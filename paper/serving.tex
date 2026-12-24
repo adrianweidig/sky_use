@@ -1,0 +1,22 @@
+\chapterpage{04\quad INFERENCE UNDER LOAD}{Concurrency changes the age of an answer}
+The local vLLM server ran a pinned Cloudflare Clef-Flash model in a Linux container under WSL2. Its limit of 16 sequences applies to a server iteration~\cite{vllmargs}. It is distinct from the number of requests a client should keep in flight. Serving efficiency is a core design concern in vLLM~\cite{vllm}. This study measures behavior of the installed stack without attributing a speedup to a specific kernel or cache.
+
+\topic{A changing panel}
+A dark circle on a $320\times180$ panel followed $x=160+112\cos(2.6t)$ and $y=90+22\sin(4.5t)$ in seconds. A correct answer names its horizontal half. After three warmups we issued 32 requests at each limit, with at least 1/60\,s between launches for limits above one. The order was ascending. We timed image creation through decision decoding. Retained answers were those with a newer index than every prior completion. Published results include abstentions. We scored the side at capture and again at arrival.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrrr@{}}
+\toprule
+Limit & Kept/s & p50 & p95 & Queue & Capture /32 & Arrival /kept & Late\\
+\midrule
+\SweepRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 3}{Latency and mean queue time in ms. Queue time uses differences in aggregate server counters. Late answers were discarded before scoring arrival. At 16 slots every source choice was correct, but only 7 of the 18 ordered results were still correct on arrival.}
+
+\art{\LoadGraph}
+\capline{Figure 2}{Sending eight requests at a time delivered essentially the same ordered rate as four, with a much older median answer. The queue counter alone would not reveal this change.}
+
+\topic{A synchronized burst has a different objective}
+For independent views, a barrier released batches of 1, 2, 4, 8 or 16 requests. The highest observed throughput was 8.12/s at 16. The median time until the last answer was 1,972\,ms. Only 3 of 48 individual replies at that setting arrived within a second. Each burst reused a deterministic set of positions. The complete aggregate is in Appendix A.
+
+\result{Operational implication}{Prefer a small starting window for moving tasks. Allow a larger ceiling for independent work. Measure answer age, ordering and task correctness under the expected load before choosing a fixed limit.}

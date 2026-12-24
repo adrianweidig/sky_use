@@ -1,0 +1,68 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 3.3\enspace / \enspace Follow-up measurements\enspace / \enspace Preprint draft}
+\chapterpage{C\quad FOLLOW-UP EXPERIMENTS}{When does a combined request save time?}
+
+The original comparison used SkyUse 3.2. We returned to the same ARM64 machine after revising the input and observation paths. No local decision model was running. We first repeated the two blocks of labeled buttons and fixed strings on the Windows fixture, using SkyUse 3.3 alone. The fixture again recorded each of the 16 inputs in order, including both exact text matches.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Action & $n$ & Input & Read & Cycle & Block 1 & Block 2\\
+\midrule
+\RecheckRows
+\bottomrule
+\end{tabular*}}
+\capline{Table C1}{Medians in ms. A cycle sums the input call and the following accessibility read at the same position. Each block contains seven clicks and one text entry. The setup and client deliberation are outside the clock.}
+
+The same scripts and stimulus order make this a useful check on current behavior. A fresh control arm is absent. Host load, process lifetime, caching, session order and changes in the client can all affect these times. We keep the original paired comparison intact and make no causal claim about the difference between versions.
+
+\topic{Returning a crop with the action}
+On a second fixture a green circle moved to a new position after each of five hits and disappeared after hit six. Both paths knew its color. The separate path requested a newer image after the action. The combined path sampled a region before input and returned an updated crop in the same response. We alternated paths and reversed the assignment in a second block. Both paths delivered six successful inputs and six updated images on each platform.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+ARM64 host & Two calls & One call & Difference\\
+\midrule
+\ReceiptRows
+\bottomrule
+\end{tabular*}}
+\capline{Table C2}{Median local cycle in ms and difference of medians. Windows used a visible desktop. Linux ran an isolated X11 server under Xvfb. Both runs excluded verification of the received JPEG by the client.}
+
+\topic{A conditional latency argument}
+Let $S$ and $J$ be the local service times for separate and joint observations of one action. Let $H$ represent the extra time spent handing the request back to a remote client between the separate calls. If the remaining costs match, joining the operations helps when $H>J-S$. The table estimates neither $H$ nor the distribution of $J-S$. Different change detectors also contribute to the observed times. The numbers show the local cost at these two operating points.
+
+\result{Practical implication}{For known success text, a local label check can return a count and frame identifier. When visual inspection matters, a combined crop can remove a client round trip. Both paths still require a test of the intended outcome.}
+
+\chapterpage{D\quad FEEDBACK AFTER A SEQUENCE}{A newer frame can still be premature}
+
+Two failures in a visible management simulation motivated separate checks. In one, a dialog opened during a sequence of four clicks. The controller delivered four inputs, but only one of two intended structures appeared. In the other, the first response after three selections showed a subtotal for two items. Two frames later the third item appeared. We used neutral fixtures to isolate the two mechanisms.
+
+\topic{Interrupting a plan}
+An optional guard compares a small region with its appearance before the first action. The test kept a valid target available throughout. A separate dialog appeared and later disappeared. On both platforms, each change halted the plan after one click. Both stable conditions delivered two clicks. The fixture confirmed the six events on each platform.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+ARM64 host & Appears & Stays open & Closes & Stays closed\\
+\midrule
+\DialogRows
+\bottomrule
+\end{tabular*}}
+\capline{Table D1}{One local call per cell in ms. These measurements preceded an additional check before target lookup. A late dialog or a change outside the chosen region can escape detection.}
+
+\topic{Waiting for the observed value to settle}
+The client selects the relevant area. A sample contains at most $96\times64$ BGR pixels. For a sample of size $N$, two views differ if at least $\max(3,\lceil N/400\rceil)$ pixels change by 16 or more levels in any channel. A significant change starts a candidate interval and replaces its reference. The controller requires a further, distinct frame after the requested quiet interval. The sampled value must still differ from the original view. A stalled stream cannot qualify simply because time passes.
+
+The fixture first displayed an intermediate color. It scheduled the final color 65\,ms after the second click. During the third pair it instead changed color every 26\,ms. An unrelated animation kept the stream active outside the watched area. Each pair used a 95\,ms delay before the second input and requested 100\,ms of stability within a 550\,ms observation budget.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+ARM64 host & Final blue & Final violet, guard on & Continuous change\\
+\midrule
+\SettlingRows
+\bottomrule
+\end{tabular*}}
+\capline{Table D2}{Whole two-click calls in ms, one per cell. Both final colors were verified in the returned JPEG. Continuous change produced an input receipt without an image on both systems.}
+
+In the subsequent field trial the sole returned crop contained both selected rows and their expected total. An intermediate value can itself remain stable beyond the chosen interval. A task-specific check of the displayed result is still necessary. These trials test the mechanism on known transitions and provide no estimate of its error rate in other applications.
+\clearpage
+\endgroup

@@ -1,0 +1,97 @@
+{
+  "captured": "2026-12-24",
+  "scope": "One local workstation. No host name, account, endpoint credentials, user text or images.",
+  "platform": {
+    "os": "Windows 11 Pro",
+    "build": 28000,
+    "arch": "ARM64",
+    "hardware": "NVIDIA RTX Spark N1X",
+    "cpu_cores": 20,
+    "gpu_cores": 6144,
+    "driver": "32.0.16.2147"
+  },
+  "clients": {
+    "cu": "Codex Windows Computer Use @oai/sky 26.1218.51550",
+    "sk": "SkyUse 3.2.0 local MCP stdio",
+    "operation": "Visible Windows fixtures with application receipts. The field controller used local Desktop with the same tool dispatcher."
+  },
+  "environment": {
+    "python": "3.13.17",
+    "pillow": "13.0.0",
+    "pydantic": "2.14.4",
+    "pydantic_settings": "2.12.0",
+    "pyyaml": "6.0.3",
+    "model": "Cloudflare/clef-flash",
+    "model_revision": "22b75507981345858dd152fbd9a6f8c0c4068b0a",
+    "serving": "vLLM 0.36.0rc1.dev564+gfc6955592 in a Linux container under WSL2",
+    "max_num_seqs": 16,
+    "protocol": "systemone"
+  },
+  "uia": {
+    "description": "Single timings transcribed from the native test output. Synthetic window, no interaction with third-party content. Region width and height in physical pixels.",
+    "bounds": [
+      3840,
+      2088
+    ],
+    "wide": [
+      2960,
+      0,
+      880,
+      200
+    ],
+    "narrow": [
+      3740,
+      70,
+      95,
+      80
+    ],
+    "center": [
+      3783,
+      108
+    ],
+    "native_arm64": {
+      "controls": 362,
+      "wide_ms": 46.5,
+      "narrow_ms": 7.5,
+      "full_ms": 458.7
+    },
+    "native_x64_on_arm": {
+      "controls": 362,
+      "wide_ms": 109.5,
+      "narrow_ms": 10.9,
+      "full_ms": 506.8
+    },
+    "webview2_arm64": {
+      "controls": 363,
+      "wide_ms": 46.2,
+      "narrow_ms": 26.1,
+      "full_ms": 84.2,
+      "wide_raw_count": 3,
+      "narrow_raw_count": 2,
+      "narrow_distinct": 1,
+      "wide_visited": 13,
+      "narrow_visited": 13,
+      "full_visited": 373,
+      "narrow_inspect_ms": 35.2,
+      "guard": "Off-screen window had no usable image. The separate input check declined the action."
+    }
+  },
+  "previous": {
+    "date": "2026-12-23",
+    "version": "Skydive Local predecessor, historical illustration only. No raw event log in this dataset.",
+    "five_actions_ms": {
+      "sk": 222.2,
+      "cu": 737.5,
+      "cu_additional_reads_excluded": 421.4
+    },
+    "second_named_click_ms": {
+      "sk": 42.1,
+      "cu": 171.1
+    },
+    "lookup_to_first_click_ms": {
+      "sk": 775.3,
+      "cu": 512.4
+    },
+    "caveat": "CU was initialized, SK opened a new session. Different setup paths and versions. Do not pool with the current experiment."
+  }
+}

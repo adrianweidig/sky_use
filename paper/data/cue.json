@@ -1,0 +1,646 @@
+{
+  "seed": 809581,
+  "description": "Offline directional rule using tracked marker and target only.",
+  "rows": [
+    {
+      "case": 0,
+      "output": "A0"
+    },
+    {
+      "case": 1,
+      "output": "A1"
+    },
+    {
+      "case": 2,
+      "output": "A1"
+    },
+    {
+      "case": 3,
+      "output": "A0"
+    },
+    {
+      "case": 4,
+      "output": "WAIT"
+    },
+    {
+      "case": 5,
+      "output": "WAIT"
+    },
+    {
+      "case": 6,
+      "output": "A0"
+    },
+    {
+      "case": 7,
+      "output": "A0"
+    },
+    {
+      "case": 8,
+      "output": "A0"
+    },
+    {
+      "case": 9,
+      "output": "A1"
+    },
+    {
+      "case": 10,
+      "output": "A1"
+    },
+    {
+      "case": 11,
+      "output": "A0"
+    },
+    {
+      "case": 12,
+      "output": "WAIT"
+    },
+    {
+      "case": 13,
+      "output": "WAIT"
+    },
+    {
+      "case": 14,
+      "output": "A1"
+    },
+    {
+      "case": 15,
+      "output": "A0"
+    },
+    {
+      "case": 16,
+      "output": "A1"
+    },
+    {
+      "case": 17,
+      "output": "A0"
+    },
+    {
+      "case": 18,
+      "output": "A0"
+    },
+    {
+      "case": 19,
+      "output": "A1"
+    },
+    {
+      "case": 20,
+      "output": "WAIT"
+    },
+    {
+      "case": 21,
+      "output": "WAIT"
+    },
+    {
+      "case": 22,
+      "output": "A0"
+    },
+    {
+      "case": 23,
+      "output": "A0"
+    },
+    {
+      "case": 24,
+      "output": "A1"
+    },
+    {
+      "case": 25,
+      "output": "A0"
+    },
+    {
+      "case": 26,
+      "output": "A0"
+    },
+    {
+      "case": 27,
+      "output": "A1"
+    },
+    {
+      "case": 28,
+      "output": "WAIT"
+    },
+    {
+      "case": 29,
+      "output": "WAIT"
+    },
+    {
+      "case": 30,
+      "output": "WAIT"
+    },
+    {
+      "case": 31,
+      "output": "A0"
+    },
+    {
+      "case": 32,
+      "output": "A0"
+    },
+    {
+      "case": 33,
+      "output": "A1"
+    },
+    {
+      "case": 34,
+      "output": "A1"
+    },
+    {
+      "case": 35,
+      "output": "A0"
+    },
+    {
+      "case": 36,
+      "output": "WAIT"
+    },
+    {
+      "case": 37,
+      "output": "WAIT"
+    },
+    {
+      "case": 38,
+      "output": "A1"
+    },
+    {
+      "case": 39,
+      "output": "A1"
+    },
+    {
+      "case": 40,
+      "output": "A0"
+    },
+    {
+      "case": 41,
+      "output": "A1"
+    },
+    {
+      "case": 42,
+      "output": "A1"
+    },
+    {
+      "case": 43,
+      "output": "A0"
+    },
+    {
+      "case": 44,
+      "output": "WAIT"
+    },
+    {
+      "case": 45,
+      "output": "WAIT"
+    },
+    {
+      "case": 46,
+      "output": "A1"
+    },
+    {
+      "case": 47,
+      "output": "A1"
+    },
+    {
+      "case": 48,
+      "output": "A1"
+    },
+    {
+      "case": 49,
+      "output": "A0"
+    },
+    {
+      "case": 50,
+      "output": "A0"
+    },
+    {
+      "case": 51,
+      "output": "A1"
+    },
+    {
+      "case": 52,
+      "output": "WAIT"
+    },
+    {
+      "case": 53,
+      "output": "WAIT"
+    },
+    {
+      "case": 54,
+      "output": "A0"
+    },
+    {
+      "case": 55,
+      "output": "A1"
+    },
+    {
+      "case": 56,
+      "output": "A1"
+    },
+    {
+      "case": 57,
+      "output": "A0"
+    },
+    {
+      "case": 58,
+      "output": "A0"
+    },
+    {
+      "case": 59,
+      "output": "A1"
+    },
+    {
+      "case": 60,
+      "output": "WAIT"
+    },
+    {
+      "case": 61,
+      "output": "WAIT"
+    },
+    {
+      "case": 62,
+      "output": "WAIT"
+    },
+    {
+      "case": 63,
+      "output": "A1"
+    },
+    {
+      "case": 64,
+      "output": "A0"
+    },
+    {
+      "case": 65,
+      "output": "A1"
+    },
+    {
+      "case": 66,
+      "output": "A1"
+    },
+    {
+      "case": 67,
+      "output": "A0"
+    },
+    {
+      "case": 68,
+      "output": "WAIT"
+    },
+    {
+      "case": 69,
+      "output": "WAIT"
+    },
+    {
+      "case": 70,
+      "output": "WAIT"
+    },
+    {
+      "case": 71,
+      "output": "A0"
+    },
+    {
+      "case": 72,
+      "output": "A0"
+    },
+    {
+      "case": 73,
+      "output": "A1"
+    },
+    {
+      "case": 74,
+      "output": "A1"
+    },
+    {
+      "case": 75,
+      "output": "A0"
+    },
+    {
+      "case": 76,
+      "output": "WAIT"
+    },
+    {
+      "case": 77,
+      "output": "WAIT"
+    },
+    {
+      "case": 78,
+      "output": "A1"
+    },
+    {
+      "case": 79,
+      "output": "A0"
+    },
+    {
+      "case": 80,
+      "output": "A1"
+    },
+    {
+      "case": 81,
+      "output": "A0"
+    },
+    {
+      "case": 82,
+      "output": "A0"
+    },
+    {
+      "case": 83,
+      "output": "A1"
+    },
+    {
+      "case": 84,
+      "output": "WAIT"
+    },
+    {
+      "case": 85,
+      "output": "WAIT"
+    },
+    {
+      "case": 86,
+      "output": "A0"
+    },
+    {
+      "case": 87,
+      "output": "A0"
+    },
+    {
+      "case": 88,
+      "output": "A1"
+    },
+    {
+      "case": 89,
+      "output": "A0"
+    },
+    {
+      "case": 90,
+      "output": "A0"
+    },
+    {
+      "case": 91,
+      "output": "A1"
+    },
+    {
+      "case": 92,
+      "output": "WAIT"
+    },
+    {
+      "case": 93,
+      "output": "WAIT"
+    },
+    {
+      "case": 94,
+      "output": "A1"
+    },
+    {
+      "case": 95,
+      "output": "A1"
+    },
+    {
+      "case": 96,
+      "output": "A0"
+    },
+    {
+      "case": 97,
+      "output": "A1"
+    },
+    {
+      "case": 98,
+      "output": "A1"
+    },
+    {
+      "case": 99,
+      "output": "A0"
+    },
+    {
+      "case": 100,
+      "output": "WAIT"
+    },
+    {
+      "case": 101,
+      "output": "WAIT"
+    },
+    {
+      "case": 102,
+      "output": "A1"
+    },
+    {
+      "case": 103,
+      "output": "A0"
+    },
+    {
+      "case": 104,
+      "output": "A0"
+    },
+    {
+      "case": 105,
+      "output": "A1"
+    },
+    {
+      "case": 106,
+      "output": "A1"
+    },
+    {
+      "case": 107,
+      "output": "A0"
+    },
+    {
+      "case": 108,
+      "output": "WAIT"
+    },
+    {
+      "case": 109,
+      "output": "WAIT"
+    },
+    {
+      "case": 110,
+      "output": "A1"
+    },
+    {
+      "case": 111,
+      "output": "A1"
+    },
+    {
+      "case": 112,
+      "output": "A1"
+    },
+    {
+      "case": 113,
+      "output": "A0"
+    },
+    {
+      "case": 114,
+      "output": "A0"
+    },
+    {
+      "case": 115,
+      "output": "A1"
+    },
+    {
+      "case": 116,
+      "output": "WAIT"
+    },
+    {
+      "case": 117,
+      "output": "WAIT"
+    },
+    {
+      "case": 118,
+      "output": "WAIT"
+    },
+    {
+      "case": 119,
+      "output": "A1"
+    },
+    {
+      "case": 120,
+      "output": "A1"
+    },
+    {
+      "case": 121,
+      "output": "A0"
+    },
+    {
+      "case": 122,
+      "output": "A0"
+    },
+    {
+      "case": 123,
+      "output": "A1"
+    },
+    {
+      "case": 124,
+      "output": "WAIT"
+    },
+    {
+      "case": 125,
+      "output": "WAIT"
+    },
+    {
+      "case": 126,
+      "output": "A1"
+    },
+    {
+      "case": 127,
+      "output": "A1"
+    },
+    {
+      "case": 128,
+      "output": "A0"
+    },
+    {
+      "case": 129,
+      "output": "A1"
+    },
+    {
+      "case": 130,
+      "output": "A1"
+    },
+    {
+      "case": 131,
+      "output": "A0"
+    },
+    {
+      "case": 132,
+      "output": "WAIT"
+    },
+    {
+      "case": 133,
+      "output": "WAIT"
+    },
+    {
+      "case": 134,
+      "output": "A1"
+    },
+    {
+      "case": 135,
+      "output": "A0"
+    },
+    {
+      "case": 136,
+      "output": "A0"
+    },
+    {
+      "case": 137,
+      "output": "A1"
+    },
+    {
+      "case": 138,
+      "output": "A1"
+    },
+    {
+      "case": 139,
+      "output": "A0"
+    },
+    {
+      "case": 140,
+      "output": "WAIT"
+    },
+    {
+      "case": 141,
+      "output": "WAIT"
+    },
+    {
+      "case": 142,
+      "output": "A0"
+    },
+    {
+      "case": 143,
+      "output": "A0"
+    },
+    {
+      "case": 144,
+      "output": "A1"
+    },
+    {
+      "case": 145,
+      "output": "A0"
+    },
+    {
+      "case": 146,
+      "output": "A0"
+    },
+    {
+      "case": 147,
+      "output": "A1"
+    },
+    {
+      "case": 148,
+      "output": "WAIT"
+    },
+    {
+      "case": 149,
+      "output": "WAIT"
+    },
+    {
+      "case": 150,
+      "output": "A1"
+    },
+    {
+      "case": 151,
+      "output": "A1"
+    },
+    {
+      "case": 152,
+      "output": "A1"
+    },
+    {
+      "case": 153,
+      "output": "A0"
+    },
+    {
+      "case": 154,
+      "output": "A0"
+    },
+    {
+      "case": 155,
+      "output": "A1"
+    },
+    {
+      "case": 156,
+      "output": "WAIT"
+    },
+    {
+      "case": 157,
+      "output": "WAIT"
+    },
+    {
+      "case": 158,
+      "output": "A1"
+    },
+    {
+      "case": 159,
+      "output": "A0"
+    }
+  ]
+}

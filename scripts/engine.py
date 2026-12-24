@@ -1,0 +1,865 @@
+"""Skydive Local. One selected window at a time, continuous inference across explicit switches."""
+import ctypes as C
+import base64
+from ctypes import wintypes as W
+from collections import deque
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+from risk import SYSTEM_APPS, category as risk_category, plan_warning
+from skydive_pipeline.motion import architecture, library
+from skydive_pipeline.gesture import Drag
+from skydive_pipeline.preview_target import ChangedTarget
+from skydive_pipeline.feedback import GuardStop, OPTIONS as FEEDBACK_OPTIONS
+
+ROOT = Path(__file__).resolve().parent
+
+clock = time.perf_counter
+U = C.WinDLL("user32", use_last_error=True)
+K = C.WinDLL("kernel32", use_last_error=True)
+D = C.WinDLL("dwmapi")
+U.GetForegroundWindow.restype = W.HWND
+U.GetWindowTextW.argtypes=[W.HWND,W.LPWSTR,C.c_int]
+U.GetWindowThreadProcessId.argtypes = [W.HWND,C.POINTER(W.DWORD)]
+U.SetThreadDpiAwarenessContext(C.c_void_p(-4))
+K.OpenProcess.restype = W.HANDLE
+K.CloseHandle.argtypes = [W.HANDLE]
+K.QueryFullProcessImageNameW.argtypes = [W.HANDLE,W.DWORD,W.LPWSTR,C.POINTER(W.DWORD)]
+dll = library("stream-31.dll")
+dll.sky_call.argtypes = [C.c_wchar_p]
+dll.sky_call.restype = C.c_wchar_p
+dll.sky_watch.argtypes = [C.c_int]
+dll.sky_watch.restype = C.c_int
+
+
+def ensure(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+class ConfirmationNeeded(ValueError):
+    """Report the matched category without reflecting typed text or a screen label."""
+    def __init__(self,effect,source):
+        super().__init__("Kritischer Schritt. skydive_pipeline mit Windows-Bestätigung verwenden.")
+        self.details=dict(code="confirmation_required",effect=effect,source=source,
+            requires_user_confirmation=True,
+            next="Schritt angehalten. Vorherige Eingaben prüfen. Nur die einzelne beauftragte Aktion mit sichtbarem Ziel über skydive_pipeline und interactive_approval bestätigen lassen. Sonst an den Nutzer übergeben.")
+
+
+indicator=None
+task=None
+watcher=None
+
+
+def notice(activity,seconds=1.15):
+    if indicator is not None:indicator.activity_for(activity,seconds)
+
+
+def native(cmd, **args):
+    if cmd in ("open","switch"):
+        args["indicator"]=bool(indicator and indicator.hwnd)
+    raw = dll.sky_call(json.dumps(dict(cmd=cmd, **args), ensure_ascii=True, allow_nan=False))
+    result = json.loads(raw)
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    if cmd=="send":
+        point=result.pop("pointer",None)
+        if indicator and point:indicator.pointer.show(args["kind"],point)
+    if cmd in ("keyboard","chord","switch") and indicator and getattr(indicator,"pointer",None):
+        indicator.pointer.clear()
+    if cmd=="switch" and indicator:indicator.move(args["hwnd"])
+    if cmd=="switch" and watcher:watcher.switch(result)
+    return result
+
+
+def windows(query="", titles=False):
+    desktop=native("desktop")["desktop"]
+    ensure(desktop!="locked","Windows ist gesperrt. Nach dem Entsperren die Fenster abfragen.")
+    ensure(desktop=="interactive","Kein aktiver Windows-Desktop. Lokale Anmeldung prüfen.")
+    items = []
+    @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    def visit(hwnd, _):
+        if not U.IsWindowVisible(hwnd) or U.IsIconic(hwnd) or not U.GetWindowTextLengthW(hwnd):
+            return True
+        cloaked = W.DWORD()
+        D.DwmGetWindowAttribute(hwnd, 14, C.byref(cloaked), 4)
+        if cloaked.value:
+            return True
+        pid = W.DWORD()
+        U.GetWindowThreadProcessId(hwnd, C.byref(pid))
+        title = C.create_unicode_buffer(256)
+        U.GetWindowTextW(hwnd, title, len(title))
+        path = C.create_unicode_buffer(1024)
+        handle = K.OpenProcess(0x1000, False, pid.value)
+        if handle:
+            try:
+                K.QueryFullProcessImageNameW(handle, 0, path, C.byref(W.DWORD(len(path))))
+            finally:
+                K.CloseHandle(handle)
+        exe = Path(path.value).name
+        if query.casefold() in (title.value+" "+exe).casefold():
+            entry = dict(window=f"{hwnd}.{pid.value}", app=exe, active=hwnd==U.GetForegroundWindow())
+            if titles:
+                entry["title"] = title.value[:96]
+            items.append(entry)
+        return True
+    U.EnumWindows(visit, 0)
+    return items
+
+
+def status():
+    from skydive_pipeline.task import connection_status
+    from skydive_pipeline.config import Settings
+    return dict(**connection_status(Settings.load()),
+                desktop=native("desktop")["desktop"],
+                capture="Windows.Graphics.Capture · D3D11",
+                architecture=architecture(), executable=str(ROOT))
+
+
+def number(value, low, high, name):
+    ensure(type(value) is int and low <= value <= high, f"{name} muss ganzzahlig zwischen {low} und {high} liegen.")
+    return value
+
+
+def norm(s):
+    return " ".join(s.casefold().split()).strip()
+
+
+def center(box):
+    x,y,w,h = box
+    return x+w//2, y+h//2
+
+
+def timing(t):
+    return round((clock()-t)*1000, 2)
+
+
+def decision_scope(region):
+    from contextlib import nullcontext
+    from skydive_pipeline.transport import remote_region
+    if not getattr(task.settings.decision,"remote",False):return nullcontext()
+    ensure(region and region.get("region") and native("stats")["foreground"] and not dll.sky_watch(0),
+           "Externe Analyse braucht einen expliziten Ausschnitt im aktiven Fenster.")
+    return remote_region()
+
+
+def model_image(region):
+    ensure(task is not None,"Sitzung mit Auftragsziel erforderlich.")
+    ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+    notice("decision",3)
+    raw=native("vision",size=1280,**region)
+    return base64.b64decode(raw["jpeg"],validate=True),raw
+
+
+def choose(goal, options, region=None):
+    with task.inference,decision_scope(region):
+        image,_=model_image(region or {})
+        index,info=task.choose(image,goal,options)
+    ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+    return index,info
+
+
+live=None
+_grounding={}
+
+
+def describe():
+    s=native("stats")
+    s["vision_stream"]=live.report() if live else {"state":"native_only"}
+    s["indicator"]=bool(indicator and indicator.hwnd)
+    if indicator:s["overlay"]={"style":"compact","glow":indicator.appearance.glow,"edges":indicator.edge_count,
+                               "cursor":indicator.pointer.enabled,"cursor_visible":indicator.cursor_visible}
+    if task:s["task"]=task.describe()
+    if watcher:s["model_stream"]=watcher.report()
+    return s
+
+
+def observe(timeout_ms,threshold=0,region=None,after_input=None):
+    number(timeout_ms,0,60000,"timeout_ms")
+    ensure(type(threshold) in (float,int) and 0<=threshold<=2,"Ungültige Änderungsschwelle.")
+    ensure(live is not None,"Für fortlaufendes Sehen eine Sitzung mit start öffnen.")
+    stats=native("stats")
+    indices=None
+    if region:
+        validate({"target":"read","region":region})
+        x,y,w,h=region
+        width,height=stats["bounds"][2:]
+        ensure(w and h and x+w<=width and y+h<=height,"Ausschnitt außerhalb des Fensters.")
+        indices=[j*10+i for j in range(6) for i in range(10)
+                 if i*width<(x+w)*10 and (i+1)*width>x*10 and
+                 j*height<(y+h)*6 and (j+1)*height>y*6]
+    after=(stats["frames"] if threshold else 0) if after_input is None else number(
+        after_input,0,stats["frames"],"after_frame")
+    if threshold:notice("observe",timeout_ms/1000+.1)
+    try:
+        hit=live.wait(stats["generation"],after,threshold,timeout_ms/1000,indices)
+    finally:
+        if threshold:notice("live",.3)
+    latest=describe()
+    if after_input is not None:
+        ensure((latest["window"],latest["generation"])==(stats["window"],stats["generation"]),
+               "Bildstrom gewechselt. Aktuellen Stand erneut prüfen.")
+        if hit:ensure(hit["frame"]>after,"Bildfolge ist nicht aktuell.")
+    return {"stream":latest,"event":hit,"timed_out":hit is None}
+
+
+def visual(goal, region, tracking=False):
+    from skydive_pipeline.grounding import parse_box
+    from skydive_pipeline.visual import locate_image
+    ensure(task is not None,"Sitzung mit Auftragsziel erforderlich.")
+    ensure(task.settings.grounding is not None,"Zusätzlicher Zielerkennungsdienst fehlt. Sichtbares Ziel über UIA, OCR oder Vorschau auswählen.")
+    verifier=task.decision()
+    image,raw=model_image(region)
+    notice("vision",4)
+    found=task.call(locate_image,task.settings.grounding,goal,image)
+    box=parse_box(found,raw["box"])
+    ensure(box is not None and "box" in found,"Ziel nicht eindeutig im Livebild gefunden.")
+    ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+    notice("decision",3)
+    ensure(task.call(verifier.verify_target,task.goal,goal,found["box"],image),
+           "Das visuelle Ziel ist nicht hinreichend bestätigt.")
+    ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+    x,y=center(box)
+    if tracking:
+        fresh=native("compare",x=x,y=y,radius=46)
+        ensure(fresh["change"]<.025 and fresh["contrast"]>=12,"Ziel hat sich während der Prüfung bewegt.")
+    return (x,y),dict(source="vision",frame=raw["frame"],samples=1,label=goal,
+                      model=task.settings.grounding.model,verified_by=task.settings.decision.model)
+
+
+KEYS={"enter":13,"tab":9,"backspace":8,"space":32,"delete":46,"insert":45,
+      "left":37,"up":38,"right":39,"down":40,"home":36,"end":35,"pageup":33,"pagedown":34,
+      **{chr(i).lower():i for i in range(65,91)},**{str(i):48+i for i in range(10)},
+      **{"f"+str(i):111+i for i in range(1,13)}}
+
+
+def keycodes(value):
+    ensure(type(value) is str,"key erwartet eine Taste oder Kombination.")
+    parts=[s.strip().lower() for s in value.split("+")]
+    mods=parts[:-1]
+    ensure(parts[-1] in KEYS and set(mods)<={"ctrl","shift","alt"} and
+           len(set(mods))==len(mods)<=2,"Unbekannte Taste. Beispiel Ctrl+L, Enter, Shift+Tab.")
+    if "alt" in mods:
+        ensure(parts[-1] in ("left","right","up","down","home","enter"),"Diese Alt-Kombination ist fensterübergreifend. focus verwenden.")
+    return [{"ctrl":17,"shift":16,"alt":18}[k] for k in mods]+[KEYS[parts[-1]]]
+
+
+def holdcodes(keys):
+    ensure(type(keys) is list and 1<=len(keys)<=6,"hold erwartet 1–6 Tasten in keys.")
+    codes=[]
+    for key in keys:
+        ensure(type(key) is str and key.lower() in KEYS,"Unbekannte Halte-Taste.")
+        vk=KEYS[key.lower()]
+        ensure((vk==32 or 37<=vk<=40 or 48<=vk<=57 or 65<=vk<=90) and vk not in codes,
+               "Pfeiltasten, Leertaste (space), Buchstaben und Ziffern jeweils nur einmal halten.")
+        codes.append(vk)
+    return codes
+
+
+def window_id(value):
+    ensure(type(value) is str and re.fullmatch(r"[1-9]\d{0,9}\.[1-9]\d{0,9}",value),
+           "Fensterkennung aus windows erforderlich.")
+    hwnd,pid=map(int,value.split("."))
+    ensure(hwnd<=0xffffffff and pid<=0xffffffff,"Ungültige Fensterkennung.")
+    return dict(hwnd=hwnd,pid=pid)
+
+
+def validate(step):
+    ensure(type(step) is dict,"Erwartet wird ein Aktionsobjekt.")
+    op=step.get("action")
+    if op in ("key","hold","type","focus","wait_change"):
+        fields={"key":{"key"},"hold":{"keys","duration_ms"},"type":{"text"},"focus":{"window"},"wait_change":{"threshold","timeout_ms","region"}}
+        ensure(set(step)<=fields[op]|{"action","wait_ms"},"Unpassendes Feld bei "+op)
+        number(step.get("wait_ms",0),0,10000,"wait_ms")
+        if op=="key":keycodes(step.get("key"))
+        elif op=="hold":
+            holdcodes(step.get("keys"))
+            number(step.get("duration_ms"),16,2500,"duration_ms")
+        elif op=="type":
+            s=step.get("text")
+            ensure(type(s) is str and 0<len(s.encode("utf-16-le"))<=8192 and
+                   all(ord(c)>=32 and ord(c)!=127 for c in s),
+                   "Einzeiliger Text mit bis zu 4096 UTF-16-Einheiten. Enter und Tab als key senden.")
+        elif op=="focus":window_id(step.get("window"))
+        else:
+            number(step.get("timeout_ms",3000),1,60000,"timeout_ms")
+            value=step.get("threshold",.08)
+            ensure(type(value) in (float,int) and 0<value<=2,"Ungültige Änderungsschwelle.")
+            if "region" in step:validate({"target":"read","region":step["region"]})
+        return
+    allowed={"target","action","via","region","colors","tolerance","ticks","follow_ms","history",
+             "to","wait_ms","choices","duration_ms","anchor","point"}
+    ensure(isinstance(step,dict) and set(step)<=allowed,"Unbekannte Felder im Schritt.")
+    goal=step.get("target")
+    ensure(isinstance(goal,str) and 0<len(goal.strip())<=200,"Kurze Zielbeschreibung fehlt.")
+    action=step.get("action","click")
+    via=step.get("via","auto")
+    ensure(action in ("move","click","right","double","wheel","drag"),"Unbekannte Mausaktion.")
+    ensure(via in ("auto","uia","ocr","decision","vision","color","preview"),"Unbekannter Auswahlmodus.")
+    from skydive_pipeline.preview_target import validate_point
+    validate_point(step)
+    if "anchor" in step:
+        ensure(isinstance(step["anchor"],str) and re.fullmatch("[0-9a-f]{16}",step["anchor"])
+               and via in ("auto","uia","ocr","preview") and not step.get("follow_ms"),"Ungültige Zielreferenz.")
+    if "region" in step:
+        b=step["region"]
+        ensure(type(b) is list and len(b)==4 and all(type(v) is int and 0<=v<=32768 for v in b),
+               "region erwartet [x,y,Breite,Höhe].")
+    number(step.get("wait_ms",0),0,10000,"wait_ms")
+    number(step.get("history",1),1,3,"history")
+    if "history" in step: ensure(via=="vision","history erfordert vision.")
+    if action=="wheel":
+        ensure(number(step.get("ticks",0),-12,12,"ticks")!=0,"ticks darf nicht 0 sein.")
+    else: ensure("ticks" not in step,"ticks erfordert wheel.")
+    if action=="drag":
+        point=step.get("to")
+        ensure(type(point) is list and len(point)==2 and all(type(v) is int and 0<=v<=32768 for v in point),
+               "drag erfordert ein Endziel to=[x,y].")
+        number(step.get("duration_ms",180),60,2500,"duration_ms")
+    else: ensure("to" not in step and "duration_ms" not in step,"Endpunkt erfordert drag.")
+    if via=="color":
+        colors=step.get("colors")
+        ensure(isinstance(colors,dict) and 1<=len(colors)<=12,
+               "colors erwartet 1 bis 12 benannte Farben.")
+        ensure(all(isinstance(k,str) and k.strip() and len(k)<=200 for k in colors),
+               "Farbnamen müssen 1 bis 200 Zeichen lang sein.")
+        ensure(all(isinstance(v,str) and re.fullmatch("#[0-9a-fA-F]{6}",v) for v in colors.values()),
+               "Farbwerte im Format #RRGGBB angeben.")
+        ensure(len(set(v.lower() for v in colors.values()))==len(colors),"Doppelte Farbwerte.")
+        number(step.get("tolerance",16),0,45,"tolerance")
+    else: ensure(not {"colors","tolerance"}&set(step),"Farboptionen erfordern color.")
+    number(step.get("follow_ms",0),0,15000,"follow_ms")
+    ensure(not step.get("follow_ms") or (action in ("move","click") and via in ("color","vision")),
+           "Nachführung erfordert move oder click mit color oder vision.")
+    if "choices" in step:
+        names=step["choices"]
+        ensure(via=="decision" and isinstance(names,list) and 1<=len(names)<=32 and
+               all(isinstance(s,str) and 0<len(s)<=100 for s in names),"choices erfordert decision und Beschriftungen.")
+
+
+def region_of(step):
+    return {"region":step["region"]} if "region" in step else {}
+
+
+def visible_controls(region):
+    from skydive_pipeline.targets import controls
+    return controls(native("controls",**region),region.get("region"))
+
+
+def find_exact(data, goal):
+    matches = [c for c in data if norm(c["label"])==norm(goal)]
+    ensure(len(matches)<2,"Ziel mehrfach sichtbar. Ausschnitt eingrenzen.")
+    return matches[0] if matches else None
+
+
+def locate(step):
+    expected=None
+    if step.get("via")=="preview":
+        ensure(task is not None,"Aktive Sitzung erforderlich.")
+        view=task.anchors.reference(native("stats"),step)
+        raw=native("vision",region=list(view.region),size=1024)
+        ensure(tuple(raw["box"])==view.region,"Bildbereich geändert.")
+        point,end=view.verify(base64.b64decode(raw["jpeg"],validate=True),step)
+        return point,dict(source="preview",label=step["target"],frame=raw["frame"],
+                          **({"end_point":list(end)} if end else {}))
+    if "anchor" in step:
+        ensure(task is not None,"Aktive Sitzung erforderlich.")
+        step,expected=task.anchors.restrict(native("stats"),step)
+    goal=step["target"]
+    via=step.get("via","auto")
+    region=region_of(step)
+    if via=="vision":
+        return visual(goal,region)
+    candidates=[]
+    meta={}
+    source="controls"
+    if via!="ocr":
+        try:
+            candidates=visible_controls(region)
+        except RuntimeError:
+            if via=="uia" or dll.sky_watch(0):raise
+    target=find_exact(candidates,goal)
+    if via=="ocr" or (via!="uia" and (not candidates or (not target and via=="auto"))):
+        source="ocr"
+        try:
+            raw=native("ocr",**region)
+        except RuntimeError:
+            raise
+        candidates=raw["targets"]
+        target=find_exact(candidates,goal)
+        meta["frame"]=raw["frame"]
+    # A visible label can be resolved locally before invoking semantic vision.
+    if (via=="auto" and not target and task and task.settings.grounding and task.settings.decision_mode=="model"
+            and not getattr(task.settings.decision,"remote",False)):
+        from skydive_pipeline.task import model_status
+        ready=model_status(task.settings)
+        if ready["grounding"]["ready"] and ready["decision"]["ready"]:
+            return visual(goal,region)
+    if via=="decision":
+        if "choices" in step:
+            allowed={norm(n) for n in step["choices"]}
+            candidates=[c for c in candidates if norm(c["label"]) in allowed]
+            ensure(bool(candidates),"Keine zugelassene Beschriftung sichtbar.")
+        if target:
+            ensure(target in candidates,"Ziel außerhalb der zulässigen Auswahl.")
+            candidates=[target]
+        opts=[f'{c["role"]} {json.dumps(c["label"],ensure_ascii=False)} bei {center(c["box"])}'
+              for c in candidates]
+        if target is not None:
+            meta["decision"]="exact-label"
+        else:
+            ensure(bool(opts),"Keine sichtbaren Ziele für die Auswahl.")
+            selected, info=choose(goal,opts,region)
+            meta.update(info)
+            target=candidates[selected]
+        ensure(sum(norm(c["label"])==norm(target["label"]) for c in candidates)==1,
+               "Beschriftung mehrfach sichtbar. Ausschnitt eingrenzen.")
+    ensure(target is not None,"Keine eindeutige sichtbare Beschriftung gefunden.")
+    if expected is not None:
+        from skydive_pipeline.anchors import check_match
+        check_match(expected,target)
+    if source=="controls":
+        if meta.get("model"):
+            fresh=find_exact(visible_controls(region),target["label"])
+            ensure(target==fresh,"Windows-Bedienelement hat sich geändert.")
+        x,y=center(target["box"])
+        bounds=native("stats")["bounds"]
+        a,b=max(0,x-56),max(0,y-56)
+        meta["frame"]=native("pin",region=[a,b,min(113,bounds[2]-a),min(113,bounds[3]-b)])["frame"]
+    meta.update(source="uia" if source=="controls" else "ocr",label=target["label"])
+    return center(target["box"]),meta
+
+def track(step, apply):
+    if step.get("via")=="vision":
+        (x,y),meta=visual(step["target"],region_of(step),tracking=True)
+        meta["video_samples"]=meta.pop("samples")
+        meta["seed"]=[x,y]
+        return follow(step,apply,"match",{"x":x,"y":y},meta)
+    colors=step["colors"]
+    names=list(colors)
+    meta={"source":"color"}
+    if len(names)>1:
+        exact=[i for i,n in enumerate(names) if norm(n)==norm(step["target"])]
+        if len(exact)==1:
+            index=exact[0]
+            meta["decision"]="exact-color"
+        else:
+            index,decision=choose(step["target"],names,region_of(step))
+            meta.update(decision)
+        ensure(not exact or exact==[index],"Farbwahl widerspricht dem eindeutigen Zielnamen.")
+    else:
+        index=0
+        ensure(norm(step["target"])==norm(names[0]),"Einzelne Farbe braucht exakt den angegebenen Zielnamen.")
+    name=names[index]
+    spec=dict(rgb=int(colors[name][1:],16),tolerance=step.get("tolerance",16),**region_of(step))
+    meta["label"]=name
+    return follow(step,apply,"color",spec,meta)
+
+
+_color_motion=deque(maxlen=8)
+
+
+def aim(trail,point,box,meta):
+    """Estimate motion over recent distinct frames, then constrain it to the visible surface."""
+    if len(trail)<3:return point
+    end,x,y=trail[-1]
+    start,a,b=trail[0]
+    if end-start<24 or end-start>165:return point
+    vx,vy=(x-a)/(end-start),(y-b)/(end-start)
+    # Frame arrivals jitter. Check the actual direction and cross-track error
+    # rather than assuming equal steps in time.
+    length=((x-a)**2+(y-b)**2)**.5
+    if length<4 or length>150:return point
+    last=0.
+    for _,px,py in trail:
+        progress=((px-a)*(x-a)+(py-b)*(y-b))/length
+        drift=abs((px-a)*(y-b)-(py-b)*(x-a))/length
+        if progress<last-2 or drift>4 or progress-last>80:return point
+        last=progress
+    # Typical click delivery on this machine takes 25–45 ms. Keep the point
+    # inside the observed target and on the same contiguous colour.
+    def offset(speed,size):
+        limit=min(16,int(size*.36))
+        return max(-limit,min(limit,round(speed*39)))
+    dx,dy=offset(vx,box[2]),offset(vy,box[3])
+    if abs(dx)+abs(dy)<2:return point
+    checked=native("lead",x=x,y=y,dx=dx,dy=dy)
+    meta["measured_point"]=[x,y]
+    meta["checked_frame"]=checked["frame"]
+    return checked["x"],checked["y"]
+
+
+def follow(step,apply,method,spec,meta):
+    duration=step.get("follow_ms",0)
+    if duration and apply:notice("follow",duration/1000+.15)
+    # A click immediately following a colour track can reuse its last few positions.
+    key=(spec.get("rgb"),spec.get("tolerance"),tuple(spec.get("region",())))
+    trail=deque(maxlen=8)
+    if method=="color" and not duration and _color_motion and _color_motion[0]==key:
+        trail.extend(_color_motion[1])
+    _color_motion.clear()
+    if trail and step.get("action")=="click":
+        current=native("stats")
+        if current["age_ms"]>10:
+            native("wait",after=current["frames"],ms=45)
+    deadline=clock()+duration/1000
+    count=0
+    timings=[]
+    last=None
+    while True:
+        t=clock()
+        hit=native(method,**spec)
+        ensure("box" in hit,"Farbziel fehlt, ist verdeckt oder mehrdeutig.")
+        box=hit["box"]
+        point=center(box)
+        stamp=hit["timestamp"]
+        while trail and stamp-trail[0][0]>135:trail.popleft()
+        if not trail or stamp>trail[-1][0]:
+            trail.append((stamp,*point))
+        if last:
+            limit=max(35,max(box[2:])*1.5)
+            ensure(abs(point[0]-last[0])<limit and abs(point[1]-last[1])<limit,
+                   "Ziel ist gesprungen. Nachführung angehalten.")
+        if duration and apply:
+            native("send",kind="move",x=point[0],y=point[1])
+        if method=="match":
+            spec.update(lastX=point[0],lastY=point[1])
+        timings.append(timing(t))
+        count+=1
+        last=point
+        if clock()>=deadline:
+            break
+        tick={"frames":hit["frame"]}
+        while clock()<deadline:
+            tick=native("wait",after=hit["frame"],ms=min(80,max(1,int((deadline-clock())*1000))))
+            if tick["frames"]>hit["frame"]:break
+        if clock()>=deadline and step.get("action")!="click":break
+        if clock()>=deadline and tick["frames"]==hit["frame"]:
+            native("wait",after=hit["frame"],ms=45)
+    if method=="color" and duration and step.get("action")=="move":
+        _color_motion.extend((key,tuple(trail)))
+    if step.get("action")=="click" and len(trail)>1:
+        point=aim(trail,point,box,meta)
+    if duration and step.get("action")=="click":
+        current=native("stats")
+        ensure(current["age_ms"]<=95 and current["frames"]-hit["frame"]<=1 and count>=2,
+               "Kein frisches Ziel zum Abschließen der Nachführung.")
+        if apply:
+            notice("click")
+            stamp=clock()
+            native("send",kind="click",x=point[0],y=point[1])
+            meta["input_frame"]=hit["frame"]
+            meta["input_ms"]=timing(stamp)
+            meta["clicked_after_tracking"]=True
+    meta.update(frame=hit["frame"],samples=count,tracking_ms=round(sum(timings)/count,2),
+                tracking_p95_ms=sorted(timings)[min(count-1,int(count*.95))])
+    return point,meta
+
+
+def execute_step(step,apply,after_input=None,gesture=None,guard=None):
+    t=clock()
+    pause=step.get("wait_ms",0)
+    if pause:
+        until=clock()+pause/1000
+        while clock()<until:
+            ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+            time.sleep(min(.03,max(0,until-clock())))
+    if guard and step.get("action")!="wait_change":
+        guard.ready()
+    before=native("stats")
+    kind=step.get("action","click")
+    if apply:
+        window=step.get("window") if kind=="focus" else before["window"]
+        hwnd,pid=map(int,window.split("."))
+        actual=W.DWORD()
+        U.GetWindowThreadProcessId(hwnd,C.byref(actual))
+        ensure(actual.value==pid,"Fenster wurde geschlossen oder ersetzt.")
+        handle=K.OpenProcess(0x1000,False,pid)
+        ensure(bool(handle),"Prozesskontext ist nicht lesbar.")
+        try:
+            path=C.create_unicode_buffer(32768)
+            size=W.DWORD(len(path))
+            ensure(K.QueryFullProcessImageNameW(handle,0,path,C.byref(size)),"Prozessname ist nicht lesbar.")
+            ensure(Path(path.value).name.casefold() not in SYSTEM_APPS,
+                   "System- und Terminalfenster sind für Eingaben gesperrt.")
+        finally:
+            K.CloseHandle(handle)
+        effect=risk_category(step.get("target",""),step.get("text",""),
+                             key=step.get("key","") if kind=="key" else "")
+        if effect:raise ConfirmationNeeded(effect,"request")
+    notice(kind if apply else "preview")
+    if kind=="focus":
+        _color_motion.clear()
+        _grounding.clear()
+        changed=native("switch",activate=apply,**window_id(step["window"]))
+        return dict(action=kind,window=changed["window"],activation=changed["activation"],applied=apply,elapsed_ms=timing(t))
+    if kind=="hold":
+        codes=holdcodes(step["keys"])
+        ms=step["duration_ms"]
+        if apply:
+            if guard:guard.check()
+            notice("hold",ms/1000+.25)
+            native("chord",codes=codes,ttl_ms=ms+80)
+            try:
+                until=clock()+ms/1000
+                while True:
+                    ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+                    left=until-clock()
+                    if left<=0:break
+                    time.sleep(min(.008,left))
+            finally:
+                native("disarm") if dll.sky_watch(0) else native("chord",codes=[])
+        return dict(action=kind,window=before["window"],applied=apply,keys=step["keys"],
+                    duration_ms=ms,elapsed_ms=timing(t),input_frame=before["frames"] if apply else None)
+    if kind in ("key","type"):
+        args={"codes":keycodes(step["key"])} if kind=="key" else {"text":step["text"]}
+        if guard:guard.check()
+        if apply:native("keyboard",**args)
+        return dict(action=kind,window=before["window"],applied=apply,elapsed_ms=timing(t),
+                    **({"input_frame":before["frames"]} if apply else {}),
+                    **({"characters":len(step["text"])} if kind=="type" else {"key":step["key"]}))
+    if kind=="wait_change":
+        event=observe(step.get("timeout_ms",3000),step.get("threshold",.08),step.get("region"),after_input)["event"]
+        ensure(event,"Keine ausreichende visuelle Änderung. Folge gestoppt.")
+        return dict(action=kind,applied=False,event=event,elapsed_ms=timing(t))
+    tracking=step.get("via")=="color" or bool(step.get("follow_ms"))
+    if tracking:
+        point,meta=track(step,apply)
+    else:
+        point,meta=locate(step)
+    x,y=point
+    effect=risk_category(label=meta.get("label",""))
+    if effect:raise ConfirmationNeeded(effect,"visible_label")
+    if not tracking:
+        check=native("compare",x=x,y=y,radius=46)
+        ensure(check["change"]<.025 and check["contrast"]>=12,"Ziel hat sich verändert oder ist nicht sichtbar.")
+        meta["checked_frame"]=check["frame"]
+    if kind=="drag":
+        x2,y2=meta.get("end_point",step["to"])
+        ensure(x2<before["bounds"][2] and y2<before["bounds"][3],"Endpunkt außerhalb des Fensters.")
+    if apply and not step.get("follow_ms"):
+        notice(kind)
+        if guard:guard.check()
+        current=native("stats")
+        if "anchor" in step:
+            task.anchors.restrict(current,step)
+        meta["input_frame"]=current["frames"]
+        start=clock()
+        if kind=="drag":
+            gesture=gesture or Drag()
+            gesture.begin()
+            native("send",kind="down",x=x,y=y)
+            gesture.pressed((x,y))
+            duration=step.get("duration_ms",180)/1000
+            down_at=clock()
+            while True:
+                fraction=min(1.,(clock()-down_at)/duration)
+                px,py=round(x+(x2-x)*fraction),round(y+(y2-y)*fraction)
+                native("send",kind="move",x=px,y=py)
+                gesture.moved((px,py))
+                if fraction>=1:break
+                time.sleep(.007)
+            native("send",kind="up",x=x2,y=y2)
+            gesture.released()
+            meta.update(end_point=[x2,y2],moves=gesture.moves)
+        else:
+            native("send",kind=kind,x=x,y=y,ticks=step.get("ticks",0))
+        meta["input_ms"]=timing(start)
+    meta.update(action=kind, point=[x,y], applied=apply, elapsed_ms=timing(t), first_frame=before["frames"])
+    return meta
+
+
+def run(plan,apply,*,guard=None):
+    ensure(type(plan) is list and 1<=len(plan)<=32,"Erwartet wird ein JSON-Array mit 1–32 Schritten.")
+    ensure(type(apply) is bool,"Ungültige Eingabefreigabe.")
+    for step in plan:
+        validate(step)
+        ensure(not apply or "action" in step,"Für eine Eingabe muss action ausdrücklich angegeben sein.")
+    if not apply:
+        warning=plan_warning(plan,windows=True)
+        if warning:return warning
+    results=[]
+    gesture=Drag()
+    try:
+        if apply and plan[0].get("action")!="focus":
+            state=native("stats")
+            if not state["foreground"]:
+                return {"error":"Zielfenster im Hintergrund. Keine Eingabe ausgeführt.","code":"focus_required",
+                        "stream":state,"steps":[],"focus_step":{"action":"focus","window":state["window"]}}
+            native("arm")
+        for i,step in enumerate(plan):
+            try:
+                if step.get("via") in ("uia","color","decision","ocr") or step.get("action") in ("type","key","hold"):
+                    _grounding.clear()
+                # The UI may repaint before the input call returns. Include those frames in wait_change.
+                args=(step,apply,results[-1].get("input_frame") if results else None)
+                kwargs={"guard":guard} if guard else {}
+                if apply and step.get("action")=="drag":
+                    gesture=Drag()
+                    result=execute_step(*args,gesture=gesture,**kwargs)
+                else:result=execute_step(*args,**kwargs)
+                results.append(result)
+                if guard:guard.sent(result)
+                if task:task.progress([result])
+                if apply and not guard and i+1<len(plan):
+                    nxt=plan[i+1].get("action")
+                    if result["action"] not in ("move","focus","wait_change") and nxt not in ("key","type","hold","wait_change"):
+                        seq=native("stats")["frames"]
+                        native("wait",after=seq,ms=55 if nxt=="focus" else 140)
+                    elif nxt in ("type","key") and result["action"] in ("click","double","key"):
+                        native("wait",after=native("stats")["frames"],ms=22)
+            finally:
+                if not dll.sky_watch(0) and not _grounding:native("forget")
+        return {"steps":results,"stream":describe()}
+    except Exception as exc:
+        detail=exc.details if isinstance(exc,(ChangedTarget,ConfirmationNeeded,GuardStop)) else gesture.error()
+        if not apply and isinstance(exc,ConfirmationNeeded):
+            detail={**detail,"preview_only":True,"critical_steps":[dict(step=i+1,effect=detail["effect"])],
+                    "next":"Keine Eingabe ausgeführt. Sichtbares Ziel einzeln über skydive_pipeline mit interactive_approval bestätigen lassen."}
+        return {"error":str(exc),"steps":results,"stopped":True,"check_effect_before_retry":apply,**detail}
+    finally:
+        native("disarm")
+
+
+def verify_goal(region, timeout_ms):
+    """Wait for a repaint after input, without ever replaying the input."""
+    deadline=clock()+min(timeout_ms/1000,1.5 if task.performed else .2)
+    stats=native("stats")
+    while True:
+        for source in ("controls","ocr"):
+            try:
+                raw={"targets":visible_controls(region)} if source=="controls" else native(source,**region)
+            except RuntimeError:
+                if source!="controls" or dll.sky_watch(0):raise
+                continue
+            hits=[t for t in raw["targets"] if norm(t["label"])==norm(task.success)]
+            if hits:break
+        frame=raw.get("frame",stats["frames"])
+        ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+        if hits or clock()>=deadline:break
+        if not live.wait(stats["generation"],after=frame,timeout=max(0,deadline-clock())):
+            break
+    return {"matched":len(hits)==1,"matches":len(hits),"source":source,"frame":frame}
+
+
+def preview(region):
+    """Return one explicitly requested foreground crop to the calling client."""
+    from io import BytesIO
+    from PIL import Image
+    validate({"target":"read","region":region})
+    before=native("stats")
+    x,y,w,h=region
+    ew,eh=before["bounds"][2:]
+    ensure(min(w,h)>=8 and x+w<=ew and y+h<=eh and (w,h)!=(ew,eh),
+           "Vorschau erfordert einen begrenzten, gültigen Fensterausschnitt.")
+    ensure(before["foreground"] and not dll.sky_watch(0),"Vorschau nur im aktiven Zielfenster.")
+    notice("observe",.45)
+    try:
+        raw=native("vision",region=region,size=1024)
+        ensure(raw.get("box")==region,"Abweichender Bildausschnitt verworfen.")
+        data=raw["jpeg"]
+        ensure(isinstance(data,str) and 0<len(data)<=1800000,"Vorschau zu groß. Ausschnitt verkleinern.")
+        with Image.open(BytesIO(base64.b64decode(data,validate=True)),formats=("JPEG",)) as im:
+            width,height=im.size
+            scale=min(1.,1024/max(w,h))
+            ensure(im.format=="JPEG" and max(width,height)<=1024 and abs(width-w*scale)<=.501 and
+                   abs(height-h*scale)<=.501,"Unerwartete Größe der Vorschau.")
+            im.verify()
+        after=native("stats")
+        ensure(after["foreground"] and not dll.sky_watch(0) and
+               all(before[k]==after[k] for k in ("window","generation","bounds")),
+               "Fokus oder Fenster geändert. Bild verworfen.")
+        target=task.anchors.preview(after,region,base64.b64decode(data,validate=True)) if task else {}
+        return {"preview":{"region":region,"width":width,"height":height,**target,
+                           "frame":raw["frame"],"mimeType":"image/jpeg"},"_preview_jpeg":data}
+    finally:native("forget")
+
+
+def request(req):
+    op=req["op"]
+    if op=="control":
+        from skydive_pipeline.control import run_control
+        return run_control(sys.modules[__name__],req)
+    if op=="stats":return describe()
+    if op=="observe":
+        ensure(not ("assess" in req and "assessments" in req),"assess oder assessments angeben.")
+        if "facts" in req:
+            ensure("assess" in req and not req.get("preview"),"facts erfordert assess ohne Vorschau.")
+        visible=req.get("preview",False)
+        ensure(type(visible) is bool,"preview muss ein Wahrheitswert sein.")
+        if visible:
+            ensure(req.get("region") and "assess" not in req and "assessments" not in req and
+                   not req.get("verify_goal"),"Vorschau separat mit expliziter region abrufen.")
+        started=clock()
+        after=number(req["after_frame"],0,2147483647,"after_frame") if "after_frame" in req else None
+        result=observe(req.get("timeout_ms",30000),req.get("threshold",0),req.get("region"),after)
+        if visible and not result["timed_out"]:
+            result.update(preview(req["region"]))
+            if after is not None:
+                ensure(result["preview"]["frame"]>after,"Vorschau nicht aktualisiert.")
+            return result
+        if not result["timed_out"] and "facts" in req:
+            ensure(native("stats")["foreground"] and not dll.sky_watch(0),"Nicht im Vordergrund.")
+            with task.inference:assessment=task.assess_text(req["facts"],req["assess"])
+            ensure(native("stats")["foreground"] and not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+            result.update(assessment=assessment,stream=describe())
+        elif not result["timed_out"] and ("assess" in req or "assessments" in req):
+            from skydive_pipeline.connection import require_input
+            require_input(task.settings,"image")
+            region={"region":req["region"]} if req.get("region") else {}
+            try:
+                with task.inference,decision_scope(region):
+                    image,raw=model_image(region)
+                    if "assessments" in req:assessment=task.assess_many(image,req["assessments"])
+                    else:assessment=task.assess(image,req["assess"])
+                ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+                result["assessment"]=dict(assessment,frame=raw["frame"],advisory=True)
+                result["stream"]=describe()
+            finally:native("forget")
+        if not result["timed_out"] and req.get("verify_goal"):
+            ensure(task and task.success,"Kein sichtbares Erfolgskriterium hinterlegt.")
+            region={"region":req["region"]} if req.get("region") else {}
+            notice("verify")
+            try:
+                remaining=max(0,req.get("timeout_ms",30000)-1000*(clock()-started))
+                result["verification"]=verify_goal(region,remaining)
+                result["stream"]=describe()
+            finally:native("forget")
+        return result
+    if op=="pipeline":
+        from skydive_pipeline.attached import run_attached
+        return run_attached(req)
+    if op=="run":
+        ensure(not FEEDBACK_OPTIONS.intersection(req),
+               "Rückmeldung über run_feedback anfordern.")
+        return run(req["plan"],req["apply"])
+    if op in ("run_feedback","run_guarded","run_settled"):
+        from skydive_pipeline.feedback import run_with_feedback
+        ensure(("settle_ms" in req) == (op=="run_settled"),"Ruheprüfung über run_settled anfordern.")
+        if op!="run_settled":
+            ensure(("guard_region" in req) == (op=="run_guarded"),"Kontrollbereich über run_guarded anfordern.")
+        ensure("preview_region" in req or "goal_region" in req or "guard_region" in req,"Ausschnitt für die Rückmeldung fehlt.")
+        verify=(lambda args: request(dict(op="observe",**args))) if task and task.success else None
+        return run_with_feedback(req,dll,describe,run,preview,check_goal=verify)
+    if op=="inspect":
+        notice("ocr" if req.get("ocr") else "inspect")
+        region={}
+        if req.get("region") is not None:
+            validate({"target":"read","region":req["region"]})
+            region["region"]=req["region"]
+        try:
+            targets=native("ocr",**region)["targets"] if req.get("ocr") else visible_controls(region)
+            match=norm(str(req.get("match") or ""))
+            targets=[e for e in targets if match in norm(e["label"])]
+            state=describe()
+            shown=targets[:64]
+            if task is not None and hasattr(task,"anchors"):
+                shown=task.anchors.issue(state,shown,"ocr" if req.get("ocr") else "uia",req.get("region"))
+            return {"stream":state,"count":len(targets),"targets":shown,"truncated":len(targets)>64}
+        finally:
+            _grounding.clear()
+            native("forget")
+    raise ValueError("Unbekannter Sitzungsbefehl.")

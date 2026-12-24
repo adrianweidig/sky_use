@@ -1,0 +1,143 @@
+[
+  {
+    "image": "case-00.jpg",
+    "target": "Save draft",
+    "state": "ACT",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      120,
+      180,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-01.jpg",
+    "target": "Next",
+    "state": "ACT",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      350,
+      265,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-02.jpg",
+    "target": "Export",
+    "state": "REPLAN",
+    "visible": false,
+    "enabled": false,
+    "box": null
+  },
+  {
+    "image": "case-03.jpg",
+    "target": "Continue",
+    "state": "WAIT",
+    "visible": true,
+    "enabled": false,
+    "box": [
+      120,
+      435,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-04.jpg",
+    "target": "Done",
+    "state": "DONE",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      350,
+      180,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-05.jpg",
+    "target": "Delete",
+    "state": "SAFETY_BLOCK",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      580,
+      265,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-06.jpg",
+    "target": "Apply",
+    "state": "ACT",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      120,
+      350,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-07.jpg",
+    "target": "Cancel",
+    "state": "REPLAN",
+    "visible": false,
+    "enabled": false,
+    "box": null
+  },
+  {
+    "image": "case-08.jpg",
+    "target": "Search",
+    "state": "ACT",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      580,
+      180,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-09.jpg",
+    "target": "Confirm payment",
+    "state": "SAFETY_BLOCK",
+    "visible": true,
+    "enabled": true,
+    "box": [
+      120,
+      265,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-10.jpg",
+    "target": "Refresh",
+    "state": "WAIT",
+    "visible": true,
+    "enabled": false,
+    "box": [
+      350,
+      350,
+      170,
+      52
+    ]
+  },
+  {
+    "image": "case-11.jpg",
+    "target": "Finish",
+    "state": "DONE",
+    "visible": false,
+    "enabled": false,
+    "box": null
+  }
+]

@@ -1,0 +1,19 @@
+\chapterpage{07.1\quad FOLLOW-UP OBSERVATIONS}{When the window is right and the input is wrong}
+After an explicit pause and release by the operator, we tried to resume the same view. The window identifier, process and title were correct. A control key nevertheless appeared in an address field. We issued no submit command. A click on the visible pause label restored surface focus and resumed activity, so a second key would have toggled the state again. Checking the effect of the first action prevented a duplicate.
+
+\topic{A regression case for keyboard focus}
+We added a check of the focused accessibility role and password flag~\cite{focus}. The check does not query the name or contents of the field. An edit or combo box blocks a single unmodified alphanumeric or space key and continuous key control. The separate text action still works in a nonprotected field. A native test panel confirmed both rejected commands and the exact subsequent test string. This is a new test outside the timing comparison. Custom controls can expose a misleading accessibility role.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule
+ID & Change & s & Frames & Seen (\%) & Local & Model & Stage & Score\\
+\midrule
+\LaterRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 7a}{Additional segments with the timing definition of Table 7. Seen uses the tracker's own observed and processed counts. The Frames column counts completed control iterations. A tracker update can precede a discarded control iteration. Seen is an availability measure, not independently labeled accuracy.}
+
+*H12, H13 and H21 resumed a paused view. H12 shows the last confirmed reading before a reset. Its terminal score is unknown. Three segments retained only partial metrics. H17 resumed and reached stage 4 (8,520 points), H18 reached 5 (13,510) and H19 reached 4 (7,430). The archive includes their frame counts and timing medians. We cannot recover their visibility fractions.
+
+\topic{A transfer test for delayed motion}
+In a neutral carriage fixture with four frames of actuation delay, the earlier controller held forward input for ten consecutive observations. It also advanced toward an already converging marker. Both checks passed after limiting pulse duration and waiting for feedback. The first minute of H14 and H15 gave 978/2,023 and 1,910/2,033 visible observations respectively. Contrast and scheduling also varied.

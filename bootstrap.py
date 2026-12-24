@@ -1,0 +1,283 @@
+"""Install the user-scoped runtime and client adapters for this desktop."""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import struct
+import subprocess
+import sys
+import sysconfig
+import tempfile
+
+SOURCE=Path(__file__).resolve().parent
+WIN=os.name=="nt"
+if WIN:
+    BASE=Path(os.environ.get("LOCALAPPDATA",Path.home()/"AppData"/"Local"))
+elif sys.platform=="darwin":
+    BASE=Path.home()/"Library"/"Application Support"
+else:
+    BASE=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local"/"share").expanduser()
+if not BASE.is_absolute():
+    raise RuntimeError("Das Datenverzeichnis muss absolut angegeben werden.")
+ROOT=BASE/"SkyUse"
+VENV=ROOT/"pipeline-venv"
+PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
+SCRIPT=ROOT/"scripts"/"skytools.py"
+MARKER=ROOT/"install.json"
+VERSION="3.3.0"
+FLAGS=["-I","-B","-X","utf8"]
+CLIENTS=("codex","claude","hermes")
+
+
+def run(argv,**opts):
+    result=subprocess.run([str(s) for s in argv],**opts)
+    if result.returncode:
+        raise RuntimeError(f"{Path(argv[0]).name} meldet Fehler {result.returncode}. Hinweise oben prüfen.")
+    return result
+
+
+def dump(data):
+    return (json.dumps(data,ensure_ascii=False,indent=2)+"\n").encode()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def write(path,data,managed=None):
+    if path.is_symlink():raise RuntimeError("Verknüpfung am Ziel bleibt unverändert.")
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as temp:
+        temp.write(data)
+    staging=Path(temp.name)
+    try:
+        try:staging.replace(path)
+        except PermissionError:
+            # Keep an already running plugin host alive when Windows has
+            # mapped its native image. Only rotate the verified previous DLL.
+            if (not managed or path.suffix.lower()!=".dll" or path.is_symlink()
+                    or not path.is_file() or digest(path.read_bytes())!=managed):raise
+            held=path.with_name(f"{path.name}.{managed}.in-use.disabled")
+            if held.exists():raise
+            path.rename(held)
+            try:staging.rename(path)
+            except BaseException:
+                held.rename(path)
+                raise
+    finally:staging.unlink(missing_ok=True)
+
+
+def server():
+    return {"command":str(PYTHON),"args":[*FLAGS,str(SCRIPT)]}
+
+
+def native_build():
+    """Build the dependency-free kernel for the host, never in the checkout."""
+    import ctypes
+    suffix=".dylib" if sys.platform=="darwin" else ".so"
+    name="libskyuse_vision"+suffix
+    if not shutil.which("cargo"):
+        raise RuntimeError("Rust mit Cargo fehlt. https://rustup.rs/ und die Plattformhinweise in docs/platforms.md beachten.")
+    with tempfile.TemporaryDirectory(prefix="skyuse-rust-") as directory:
+        run(["cargo","build","--offline","--locked","--release","--target-dir",directory,
+             "--manifest-path",SOURCE/"native"/"Cargo.toml"],cwd=SOURCE,stdout=sys.stderr)
+        path=Path(directory)/"release"/name
+        if not path.is_file() or ctypes.CDLL(str(path)).skyuse_vision_abi()!=1:
+            raise RuntimeError("Bildkern und Python-Architektur stimmen nicht überein.")
+        return "scripts/"+name,path.read_bytes()
+
+
+def payload():
+    if WIN and sysconfig.get_platform().casefold() not in ("win-amd64","win-arm64","win32"):
+        raise RuntimeError("Windows benötigt Python für x86, x64 oder ARM64.")
+    if not WIN and sys.platform not in ("linux","darwin"):
+        raise RuntimeError("Ein Windows-, macOS- oder Linux-Desktop ist erforderlich.")
+    if sys.platform=="darwin" and int(platform.mac_ver()[0].split(".")[0])<14:
+        raise RuntimeError("macOS 14 oder neuer erforderlich.")
+    if sys.version_info<(3,11):
+        raise RuntimeError("Bitte Python ab 3.11 installieren, empfohlen wird Python 3.13.")
+    files={}
+    for pattern in ("scripts/*.py","scripts/skydive_pipeline/*.py","scripts/x64/*.dll","scripts/x86/*.dll",
+                    "plugins/skyuse/**/*",".agents/plugins/marketplace.json",
+                    ".claude-plugin/marketplace.json","scripts/stream-31.dll","scripts/features.dll",
+                    "requirements-core.txt","LICENSES.md","docs/*.md","README.md","bootstrap.py","setup.cmd","setup.sh"):
+        for path in SOURCE.glob(pattern):
+            if (not path.is_file() or "__pycache__" in path.parts or path.suffix==".pyc"):continue
+            if not path.resolve().is_relative_to(SOURCE):raise RuntimeError("Datei außerhalb des Pakets.")
+            relative=path.relative_to(SOURCE).as_posix()
+            if not WIN and path.suffix in (".cmd",".dll"):continue
+            files[relative]=path.read_bytes()
+    # Portable installs never start containers or require the original machine's model cache.
+    files["scripts/config.yaml"]=b"decision_mode: model\n"
+    if not WIN:
+        name,library=native_build()
+        files[name]=library
+    for folder,machine in ((("scripts/",0xAA64),("scripts/x64/",0x8664),("scripts/x86/",0x14c)) if WIN else ()):
+        for name in ("stream-31.dll","features.dll"):
+            image=files[folder+name]
+            if struct.unpack_from("<H",image,struct.unpack_from("<I",image,60)[0]+4)[0]!=machine:
+                raise RuntimeError("Falsche Architektur im Paket.")
+    if not all(name in files for name in ("scripts/skytools.py","plugins/skyuse/plugin.json",
+            "plugins/skyuse/.codex-plugin/plugin.json","plugins/skyuse/.claude-plugin/plugin.json",
+            ".agents/plugins/marketplace.json",".claude-plugin/marketplace.json")):
+        raise RuntimeError("Unvollständiges SkyUse-Paket.")
+    cfg={"mcpServers":{"skyuse":server()}}
+    files["mcp.json"]=dump(cfg)
+    # Native paths avoid shell quoting and PATH dependencies in client subprocesses.
+    for name in ("codex","claude"):
+        files[f"plugins/skyuse/{name}.mcp.json"]=dump(cfg)
+    if not WIN:
+        files["plugins/skyuse/mcp.json"]=dump({"mcpServers":{"skyuse":{"type":"stdio",**server()}}})
+        return files
+    files["skyuse.cmd"]=(b'@echo off\r\n"%~dp0pipeline-venv\\Scripts\\python.exe" -I -B -X utf8 '
+                           b'"%~dp0bootstrap.py" %*\r\nexit /b %errorlevel%\r\n')
+    return files
+
+
+def deploy(folder,files,marker):
+    old=json.loads(marker.read_text(encoding="utf-8"))["files"] if marker.is_file() else {}
+    new={name:digest(data) for name,data in files.items()}
+    todo=[]
+    for name,data in files.items():
+        dest=folder/name
+        if not dest.resolve().is_relative_to(folder.resolve()):
+            raise RuntimeError("Ziel liegt außerhalb des SkyUse-Verzeichnisses.")
+        if dest.exists():
+            current=digest(dest.read_bytes())
+            if current==new[name]:continue
+            if old.get(name)!=current:
+                raise RuntimeError(f"Lokale Änderung geschützt. Datei prüfen: {dest}")
+        todo.append((dest,data,old.get(name)))
+    retired="scripts/skydive_pipeline/service.py"
+    previous=folder/retired
+    remove=retired in old and retired not in new and previous.exists()
+    if remove and (previous.is_symlink() or not previous.is_file()
+                   or not previous.resolve().is_relative_to(folder.resolve())
+                   or digest(previous.read_bytes())!=old[retired]):
+        raise RuntimeError("Lokale Änderung am alten Modellstarter geschützt.")
+    for dest,data,managed in sorted(todo,key=lambda item:item[0].suffix.lower() not in (".dll",".dylib",".so")):
+        write(dest,data,managed)
+        if dest.name=="setup.sh" and not WIN:dest.chmod(0o700)
+    if remove:
+        if previous.is_symlink() or digest(previous.read_bytes())!=old[retired]:
+            raise RuntimeError("Alter Modellstarter wurde während der Installation geändert.")
+        previous.unlink()
+    if todo or not marker.exists() or old!=new:
+        write(marker,dump({"version":VERSION,"files":new}))
+    return len(todo)
+
+
+def install():
+    files=payload()
+    if not PYTHON.is_file():
+        extra=["--system-site-packages"] if sys.platform=="linux" else []
+        run([sys.executable,*FLAGS,"-m","venv",*extra,VENV])
+    if not MARKER.is_file() or (ROOT/"requirements-core.txt").read_bytes()!=files["requirements-core.txt"] or subprocess.call(
+        [str(PYTHON),*FLAGS,"-c","import pydantic_settings,PIL,yaml,pydantic"])!=0:
+        run([PYTHON,*FLAGS,"-m","pip","install","--disable-pip-version-check","--no-input",
+             "--prefer-binary" if sys.platform=="linux" else "--only-binary=:all:",
+             "-r",SOURCE/"requirements-core.txt"])
+    updated=deploy(ROOT,files,MARKER)
+    print(f"SkyUse {VERSION} · {updated} Dateien aktualisiert · {ROOT}",flush=True)
+    print("MCP für weitere Clients",ROOT/"mcp.json",flush=True)
+
+
+def client_path(client):
+    if os.name=="nt":
+        for name in (client+".exe",client+".cmd"):
+            path=shutil.which(name)
+            if path:return path
+    return shutil.which(client)
+
+
+def connect(client):
+    binary=client_path(client)
+    if not binary:
+        raise RuntimeError(f"{client} ist im Suchpfad nicht verfügbar. Client installieren oder mcp.json verwenden.")
+    if client=="hermes":
+        default=BASE/"hermes" if (BASE/"hermes"/"config.yaml").is_file() else Path.home()/".hermes"
+        home=Path(os.environ.get("HERMES_HOME",default)).expanduser()
+        dest=home/"plugins"/"skyuse"
+        if (home/"plugins"/"skydivelocal"/"plugin.yaml").exists():
+            print("Hermes nutzt bereits die verwaltete Integration skydivelocal. Keine zweite Registrierung.")
+            return
+        marker=dest/".skyuse-install.json"
+        if dest.exists() and not marker.exists():raise RuntimeError("Vorhandenes Hermes-Plugin bleibt unverändert.")
+        folder=ROOT/"plugins"/"skyuse"
+        files={p.relative_to(folder).as_posix():p.read_bytes() for p in folder.rglob("*")
+               if p.is_file() and (p.name in ("launch.cmd","mcp.json","SKILL.md") or p==folder/"plugin.json")}
+        deploy(dest,files,marker)
+        run([binary,"plugins","enable","skyuse"],env=dict(os.environ,HERMES_HOME=str(home)))
+    elif client=="codex":
+        result=run([binary,"plugin","marketplace","list","--json"],capture_output=True,encoding="utf-8")
+        markets=json.loads(result.stdout)["marketplaces"]
+        existing=next((m for m in markets if m["name"]=="skyuse-local"),None)
+        if existing and Path(existing["root"]).resolve()!=ROOT.resolve():
+            raise RuntimeError("Gleichnamiger Codex-Katalog ist bereits anderweitig registriert.")
+        if any(m["name"]=="asus-local" for m in markets) and (BASE/"SkydiveLocal"/"install.json").exists():
+            print("Codex nutzt bereits die verwaltete Integration skydivelocal. Keine zweite Registrierung.")
+            return
+        if not existing:run([binary,"plugin","marketplace","add",ROOT])
+        run([binary,"plugin","add","skyuse@skyuse-local"])
+    else:
+        result=run([binary,"plugin","marketplace","list","--json"],capture_output=True,encoding="utf-8")
+        markets=json.loads(result.stdout)
+        existing=next((m for m in markets if m["name"]=="skyuse-local"),None)
+        if existing and Path(existing.get("path") or existing.get("installLocation") or "").resolve()!=ROOT.resolve():
+            raise RuntimeError("Gleichnamiger Claude-Katalog ist bereits anderweitig registriert.")
+        if not existing:run([binary,"plugin","marketplace","add",ROOT])
+        run([binary,"plugin","install","skyuse@skyuse-local"])
+    print("Registriert für",client,"· neue Sitzung öffnen.")
+
+
+def main():
+    parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse einrichten.")
+    parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
+    parser.add_argument("--client",choices=CLIENTS,action="append",default=[])
+    if sys.argv[1:2] in (["model"],["check"]):
+        extras=sys.argv[2:]
+        args=parser.parse_args(sys.argv[1:2])
+    else:
+        args=parser.parse_args()
+        extras=[]
+    action=args.action
+    if action in (None,"setup","install"):
+        if SOURCE==ROOT and action is not None:
+            raise RuntimeError("Für Updates das Setup im entpackten Paket verwenden.")
+        if SOURCE!=ROOT:install()
+        if action in (None,"setup") and not args.client:
+            clients=input("Gewünschte Clients eingeben (codex claude hermes, leer für MCP) ").lower().replace(","," ").split()
+            if any(c not in CLIENTS for c in clients):raise ValueError("Unbekannter Client.")
+            args.client=clients
+            if input("Eigenen Entscheidungsdienst statt automatischer Erkennung verbinden? [j/N] ").strip().lower() in ("j","ja","y","yes"):
+                run([PYTHON,*FLAGS,ROOT/"scripts"/"setup_model.py","model"])
+    elif WIN and action in ("model","check") and not PYTHON.is_file() and (BASE/"SkydiveLocal"/"scripts"/"setup_model.py").is_file():
+        legacy=BASE/"SkydiveLocal"
+        run([legacy/"pipeline-venv"/"Scripts"/"python.exe",*FLAGS,legacy/"scripts"/"setup_model.py",action,*extras])
+        return
+    elif not PYTHON.is_file() or not SCRIPT.is_file():
+        raise RuntimeError("Zuerst install im entpackten SkyUse-Paket ausführen.")
+    if action=="connect" and not args.client:parser.error("--client fehlt")
+    if action in (None,"install","setup","connect"):
+        failures=[]
+        for client in dict.fromkeys(args.client):
+            try:connect(client)
+            except (OSError,ValueError,RuntimeError,KeyError) as exc:failures.append(str(exc))
+        if failures:raise RuntimeError("\n".join(failures))
+    elif action=="config":
+        print(dump({"mcpServers":{"skyuse":server()}}).decode(),end="")
+    elif action=="mcp":
+        run([PYTHON,*FLAGS,SCRIPT])
+    elif action in ("model","check"):
+        run([PYTHON,*FLAGS,ROOT/"scripts"/"setup_model.py",action,*extras])
+
+
+if __name__=="__main__":
+    try:main()
+    except (OSError,ValueError,RuntimeError,KeyError,EOFError) as exc:
+        print("SkyUse ·",exc,file=sys.stderr)
+        raise SystemExit(1)

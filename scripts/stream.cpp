@@ -1,0 +1,1080 @@
+// Skydive Local. Windows 11 / ARM64, C++20. One window, one consumer, latest frame wins.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <wtsapi32.h>
+#include <dwmapi.h>
+#include <d3d11.h>
+#include <downscale.h>
+#include <windows.graphics.capture.interop.h>
+#include <windows.graphics.directx.direct3d11.interop.h>
+#include <uiautomation.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <winrt/Windows.Graphics.Imaging.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.Security.Cryptography.h>
+#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
+#include <winrt/Windows.Media.Ocr.h>
+#include <winrt/Windows.Data.Json.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <future>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+#include <memory>
+#include <utility>
+#pragma comment(lib,"windowsapp.lib")
+#pragma comment(lib,"wtsapi32.lib")
+#pragma comment(lib,"d3d11.lib")
+#pragma comment(lib,"dwmapi.lib")
+#pragma comment(lib,"user32.lib")
+#pragma comment(lib,"ole32.lib")
+#pragma comment(lib,"oleaut32.lib")
+
+using namespace winrt;
+namespace cap = winrt::Windows::Graphics::Capture;
+namespace dx = winrt::Windows::Graphics::DirectX;
+namespace img = winrt::Windows::Graphics::Imaging;
+namespace streams = winrt::Windows::Storage::Streams;
+namespace ocr = winrt::Windows::Media::Ocr;
+namespace crypto = winrt::Windows::Security::Cryptography;
+using namespace winrt::Windows::Data::Json;
+using namespace std::chrono;
+using namespace std::chrono_literals;
+using std::wstring;
+using std::vector;
+using IO = JsonObject;
+using Arr = JsonArray;
+auto val(double v) { return JsonValue::CreateNumberValue(v); }
+auto str(std::wstring_view v) { return JsonValue::CreateStringValue(hstring(v)); }
+auto flag(bool v) { return JsonValue::CreateBooleanValue(v); }
+void require(bool ok, wchar_t const* why) { if (!ok) throw hresult_error(E_FAIL, why); }
+double now() { return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count(); }
+int num(IO const& p, wchar_t const* key, int fallback = 0) { return int(p.GetNamedNumber(key, fallback)); }
+struct Box { int x,y,w,h; int cx() const{return x+w/2;} int cy() const{return y+h/2;}
+    bool contains(int px,int py) const {return px>=x && px<x+w && py>=y && py<y+h;}
+    Arr array() const {Arr a; for (int v:{x,y,w,h}) a.Append(val(v)); return a;}
+};
+Box bounds(HWND win) {
+    RECT r{};
+    check_hresult(DwmGetWindowAttribute(win, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r));
+    return {r.left,r.top,r.right-r.left,r.bottom-r.top};
+}
+DWORD owner(HWND win){ DWORD pid=0; GetWindowThreadProcessId(win,&pid); return pid; }
+// Request borderless WGC only through Windows' normal consent mechanism.
+// The application indicator must already be visible before using the grant.
+wstring borderPermission(){
+    static wstring result=[]()->wstring{
+        using Access=winrt::Windows::Security::Authorization::AppCapabilityAccess::AppCapabilityAccessStatus;
+        try{
+            auto status=cap::GraphicsCaptureAccess::RequestAccessAsync(cap::GraphicsCaptureAccessKind::Borderless).get();
+            if(status==Access::Allowed)return L"allowed";
+            if(status==Access::DeniedByUser)return L"denied_by_user";
+            if(status==Access::DeniedBySystem)return L"denied_by_system";
+            return L"unavailable";
+        }catch(hresult_error const& ex){
+            return L"unavailable_"+std::to_wstring(int(ex.code()));
+        }
+    }();
+    return result;
+}
+std::atomic<bool> cancelled=false;
+bool key(int code);
+enum class Desktop { Ready, Locked, Unavailable };
+Desktop desktopState(){
+    LPWSTR raw=nullptr; DWORD bytes=0;
+    if(!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,WTS_CURRENT_SESSION,WTSSessionInfoEx,&raw,&bytes))
+        return Desktop::Unavailable;
+    auto info=reinterpret_cast<WTSINFOEXW const*>(raw);
+    auto state=Desktop::Unavailable;
+    if(bytes>=sizeof(WTSINFOEXW) && info->Level==1){
+        auto& current=info->Data.WTSInfoExLevel1;
+        if(current.SessionFlags==WTS_SESSIONSTATE_LOCK)state=Desktop::Locked;
+        else if(current.SessionState==WTSActive && current.SessionFlags==WTS_SESSIONSTATE_UNLOCK)state=Desktop::Ready;
+    }
+    WTSFreeMemory(raw);
+    return state;
+}
+void checkDesktop(){
+    auto state=desktopState();
+    require(state!=Desktop::Locked,L"Windows ist gesperrt. Keine Eingabe. Nach dem Entsperren eine Sitzung starten.");
+    require(state==Desktop::Ready,L"Kein aktiver Windows-Desktop. Lokale Anmeldung prüfen.");
+}
+struct Image {
+    Box b{};
+    unsigned long long seq=0;
+    double timestamp=0;
+    vector<uint8_t> pixels;
+    uint8_t const* at(int x,int y) const {return pixels.data()+((y-b.y)*b.w+(x-b.x))*4;}
+};
+struct Feed : std::enable_shared_from_this<Feed> {
+    HWND win{};
+    DWORD pid{};
+    Box area{};
+    com_ptr<ID3D11Device> device;
+    com_ptr<ID3D11DeviceContext> context;
+    com_ptr<ID3D11Texture2D> staging;
+    dx::Direct3D11::IDirect3DDevice direct{nullptr};
+    cap::GraphicsCaptureItem item{nullptr};
+    cap::GraphicsCaptureSession session{nullptr};
+    cap::Direct3D11CaptureFramePool pool{nullptr};
+    cap::Direct3D11CaptureFrame latest{nullptr};
+    event_token frame_token{}, closed_token{};
+    std::mutex lock,gpu;
+    com_ptr<ID3D11ComputeShader> scaler;
+    com_ptr<ID3D11SamplerState> sampler;
+    struct Output {
+        com_ptr<ID3D11Buffer> scaled,cpu;
+        com_ptr<ID3D11UnorderedAccessView> dest;
+        unsigned count=0;
+    } motionOutput,regionOutput;
+    com_ptr<ID3D11Buffer> layout;
+    com_ptr<ID3D11Texture2D> readable;
+    unsigned generation=0;
+    wchar_t const* activation=L"none";
+    wstring border=L"system";
+    std::condition_variable cv;
+    unsigned long long seq=0;
+    double start=0, stamp=0, first=0;
+    std::atomic<bool> ended=false;
+    Image pinned;
+    void finish(){ended=true; cv.notify_all();}
+    void received(cap::Direct3D11CaptureFramePool const& sender) noexcept {
+        try {
+            std::lock_guard lk(lock);
+            if(ended) return;
+            auto f=sender.TryGetNextFrame();
+            if(!f) return;
+            auto size=f.ContentSize();
+            if(size.Width!=area.w || size.Height!=area.h){finish();return;}
+            if(latest) latest.Close();
+            latest=std::move(f);
+            stamp=now(); if(!seq) first=stamp;
+            ++seq; cv.notify_all();
+        } catch(...){finish();}
+    }
+    void open(IO const& p){
+        checkDesktop();
+        win=HWND(uintptr_t(p.GetNamedNumber(L"hwnd"))); pid=DWORD(p.GetNamedNumber(L"pid"));
+        require(pid && owner(win)==pid && IsWindowVisible(win) && !IsIconic(win) &&
+            GetAncestor(win,GA_ROOT)==win,L"Fenster nicht verfügbar oder minimiert.");
+        if(p.GetNamedBoolean(L"activate",false) && GetForegroundWindow()!=win) {
+            HWND original=GetForegroundWindow();
+            require(!key(VK_ESCAPE),L"Fensterwechsel angehalten.");
+            activation=L"windows";
+            if(!SetForegroundWindow(win) && GetForegroundWindow()!=win){
+                com_ptr<IUIAutomation> automation;
+                com_ptr<IUIAutomationElement> target;
+                if(SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation8),nullptr,CLSCTX_INPROC_SERVER,
+                    __uuidof(IUIAutomation),automation.put_void()))){
+                    if(auto u2=automation.try_as<IUIAutomation2>()){u2->put_ConnectionTimeout(500);u2->put_TransactionTimeout(500);}
+                    if(SUCCEEDED(automation->ElementFromHandle(win,target.put())) && target &&
+                        GetForegroundWindow()==original && owner(win)==pid && !cancelled && !key(VK_ESCAPE)){
+                        activation=L"uia";target->SetFocus();
+                    }
+                }
+            }
+            for(int i=0;i<20 && GetForegroundWindow()!=win;++i) Sleep(6);
+            require(GetForegroundWindow()==win && owner(win)==pid,L"Fenster nicht sicher aktivierbar. Keine Eingabe. Ziel in den Vordergrund holen.");
+        }
+        require(cap::GraphicsCaptureSession::IsSupported(),L"Windows Graphics Capture nicht verfügbar.");
+        check_hresult(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            nullptr,0,D3D11_SDK_VERSION,device.put(),nullptr,context.put()));
+        check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(),
+            reinterpret_cast<::IInspectable**>(put_abi(direct))));
+        auto factory=get_activation_factory<cap::GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
+        check_hresult(factory->CreateForWindow(win,guid_of<cap::IGraphicsCaptureItem>(),put_abi(item)));
+        area=bounds(win);
+        auto size=item.Size();
+        require(area.w==size.Width && area.h==size.Height && area.w>4 && area.h>4 &&
+            int64_t(area.w)*area.h<=36000000,L"Fenstergröße und Livebild stimmen nicht überein.");
+        pool=cap::Direct3D11CaptureFramePool::CreateFreeThreaded(direct,
+            dx::DirectXPixelFormat::B8G8R8A8UIntNormalized,3,size);
+        auto self=weak_from_this();
+        closed_token=item.Closed([self](auto&&,auto&&){if(auto s=self.lock()) s->finish();});
+        frame_token=pool.FrameArrived([self](auto&& p,auto&&){if(auto s=self.lock()) s->received(p);});
+        session=pool.CreateCaptureSession(item);
+        session.IsCursorCaptureEnabled(false);
+        if(p.GetNamedBoolean(L"indicator",false)){
+            border=borderPermission();
+            if(border==L"allowed"){
+                try{
+                    session.IsBorderRequired(false);
+                    border=session.IsBorderRequired()?L"system":L"off";
+                }catch(...){border=L"system";}
+            }
+        }
+        start=now(); session.StartCapture();
+        wait(0,3000);
+    }
+    void close() noexcept {
+        finish();
+        try {
+            if(pool && frame_token.value) pool.FrameArrived(frame_token);
+            if(item && closed_token.value) item.Closed(closed_token);
+            { std::lock_guard lk(lock); if(latest){latest.Close();latest=nullptr;} }
+            if(session) session.Close();
+            if(pool) pool.Close();
+        }catch(...){}
+    }
+    void check() const {
+        require(!ended && owner(win)==pid && IsWindowVisible(win) && !IsIconic(win),
+            L"Stream beendet, Fenster verändert oder minimiert.");
+        auto r=bounds(win);
+        require(area.x==r.x && area.y==r.y && area.w==r.w && area.h==r.h,
+            L"Fenster verschoben oder skaliert. Sitzung neu starten.");
+    }
+    void initScaler(){
+        check_hresult(device->CreateComputeShader(scaled_shader,sizeof(scaled_shader),nullptr,scaler.put()));
+        D3D11_SAMPLER_DESC settings{};
+        settings.Filter=D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        settings.AddressU=settings.AddressV=settings.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;
+        settings.MaxLOD=D3D11_FLOAT32_MAX;settings.ComparisonFunc=D3D11_COMPARISON_NEVER;
+        check_hresult(device->CreateSamplerState(&settings,sampler.put()));
+        D3D11_BUFFER_DESC b{};b.ByteWidth=32;b.Usage=D3D11_USAGE_DEFAULT;
+        b.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
+        check_hresult(device->CreateBuffer(&b,nullptr,layout.put()));
+    }
+    void sizeOutput(Output& out, unsigned count){
+        if(out.count==count)return;
+        Output next;
+        D3D11_BUFFER_DESC b{};b.ByteWidth=count*4;b.Usage=D3D11_USAGE_DEFAULT;
+        b.BindFlags=D3D11_BIND_UNORDERED_ACCESS;b.MiscFlags=D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+        b.StructureByteStride=4;
+        check_hresult(device->CreateBuffer(&b,nullptr,next.scaled.put()));
+        D3D11_UNORDERED_ACCESS_VIEW_DESC view{};
+        view.ViewDimension=D3D11_UAV_DIMENSION_BUFFER;view.Buffer.NumElements=count;
+        check_hresult(device->CreateUnorderedAccessView(next.scaled.get(),&view,next.dest.put()));
+        b.Usage=D3D11_USAGE_STAGING;b.BindFlags=0;b.MiscFlags=0;b.StructureByteStride=0;
+        b.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
+        check_hresult(device->CreateBuffer(&b,nullptr,next.cpu.put()));
+        next.count=count;
+        out=std::move(next);
+    }
+    unsigned scaleFrame(unsigned last,void* pixels,Box const* roi=nullptr,
+                        unsigned w=320,unsigned h=192,double* timestamp=nullptr){
+        std::lock_guard gl(gpu);
+        if(!scaler)initScaler();
+        Output& out=roi?regionOutput:motionOutput;
+        sizeOutput(out,w*h);
+        Box b=roi?*roi:Box{0,0,area.w,area.h};
+        struct Layout {float x,y,rw,rh;unsigned w,h,bgra,reserved;};
+        Layout args{float(b.x),float(b.y),float(b.w),float(b.h),w,h,roi?1u:0u,0};
+        context->UpdateSubresource(layout.get(),0,nullptr,&args,0,0);
+        auto params=layout.get();
+        context->CSSetConstantBuffers(0,1,&params);
+        unsigned id;
+        {
+            std::lock_guard lk(lock);
+            if(ended || !latest || seq<=last)return 0;
+            auto access=latest.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+            com_ptr<ID3D11Texture2D> tex;
+            check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D),tex.put_void()));
+            D3D11_TEXTURE2D_DESC desc{};
+            tex->GetDesc(&desc);
+            if(!(desc.BindFlags&D3D11_BIND_SHADER_RESOURCE)){
+                if(!readable){
+                    desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;desc.MiscFlags=0;
+                    check_hresult(device->CreateTexture2D(&desc,nullptr,readable.put()));
+                }
+                context->CopyResource(readable.get(),tex.get());tex=readable;
+            }
+            com_ptr<ID3D11ShaderResourceView> source;
+            check_hresult(device->CreateShaderResourceView(tex.get(),nullptr,source.put()));
+            auto srv=source.get();auto sm=sampler.get();auto dst=out.dest.get();
+            context->CSSetShader(scaler.get(),nullptr,0);
+            context->CSSetShaderResources(0,1,&srv);context->CSSetSamplers(0,1,&sm);
+            context->CSSetUnorderedAccessViews(0,1,&dst,nullptr);
+            context->Dispatch((w+7)/8,(h+7)/8,1);
+            srv=nullptr;dst=nullptr;
+            context->CSSetShaderResources(0,1,&srv);
+            context->CSSetUnorderedAccessViews(0,1,&dst,nullptr);
+            context->CopyResource(out.cpu.get(),out.scaled.get());id=unsigned(seq);
+            if(timestamp)*timestamp=stamp;
+        }
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        check_hresult(context->Map(out.cpu.get(),0,D3D11_MAP_READ,0,&mapped));
+        memcpy(pixels,mapped.pData,size_t(w)*h*4);
+        context->Unmap(out.cpu.get(),0);
+        return id;
+    }
+    Box region(IO const& p) const {
+        if(!p.HasKey(L"region")) return {0,0,area.w,area.h};
+        auto a=p.GetNamedArray(L"region");
+        Box b{int(a.GetNumberAt(0)),int(a.GetNumberAt(1)),int(a.GetNumberAt(2)),int(a.GetNumberAt(3))};
+        require(b.x>=0 && b.y>=0 && b.w>=4 && b.h>=4 && b.x<=area.w-b.w && b.y<=area.h-b.h,
+            L"Ausschnitt liegt außerhalb des Fensters.");
+        return b;
+    }
+    void wait(int after, int timeout){
+        std::unique_lock lk(lock);
+        cv.wait_for(lk,milliseconds(timeout),[&]{return ended || seq>after;});
+        require(seq && !ended,L"Kein gültiges Videobild. Fenstergröße oder Aufnahmeschutz prüfen.");
+    }
+    IO stats(){
+        check();
+        std::lock_guard lk(lock); IO r;
+        r.Insert(L"generation",val(generation));
+        r.Insert(L"activation",str(activation));
+        r.Insert(L"capture_border",str(border));
+        r.Insert(L"window",str(std::to_wstring(uintptr_t(win))+L"."+std::to_wstring(pid)));
+        r.Insert(L"frames",val(double(seq))); r.Insert(L"age_ms",val(round((now()-stamp)*10)/10));
+        r.Insert(L"fps",val(seq>1 && stamp>first ? round((seq-1)*10000/(stamp-first))/10 : 0));
+        r.Insert(L"first_ms",val(round((first-start)*10)/10)); r.Insert(L"bounds",area.array());
+        r.Insert(L"foreground",flag(GetForegroundWindow()==win)); return r;
+    }
+    Image read(Box b,uint8_t* external=nullptr){
+        check();
+        std::lock_guard gl(gpu);
+        Image out; out.b=b;
+        D3D11_TEXTURE2D_DESC desc{};
+        if(staging) staging->GetDesc(&desc);
+        if(desc.Width!=b.w || desc.Height!=b.h){
+            staging=nullptr; desc={};
+            desc.Width=b.w;desc.Height=b.h;desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+            desc.MipLevels=desc.ArraySize=desc.SampleDesc.Count=1;
+            desc.Usage=D3D11_USAGE_STAGING;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
+            check_hresult(device->CreateTexture2D(&desc,nullptr,staging.put()));
+        }
+        {
+            std::lock_guard lk(lock);
+            require(latest && !ended,L"Kein aktueller Frame.");
+            auto access=latest.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+            com_ptr<ID3D11Texture2D> tex;
+            check_hresult(access->GetInterface(__uuidof(ID3D11Texture2D),tex.put_void()));
+            D3D11_BOX src{UINT(b.x),UINT(b.y),0,UINT(b.x+b.w),UINT(b.y+b.h),1};
+            context->CopySubresourceRegion(staging.get(),0,0,0,0,tex.get(),0,&src);
+            out.seq=seq;out.timestamp=stamp;
+        }
+        if(!external)out.pixels.resize(size_t(b.w)*b.h*4);
+        uint8_t* pixels=external?external:out.pixels.data();
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        check_hresult(context->Map(staging.get(),0,D3D11_MAP_READ,0,&mapped));
+        for(int i=0;i<b.h;i++) memcpy(pixels+size_t(i)*b.w*4,
+            static_cast<uint8_t*>(mapped.pData)+i*mapped.RowPitch,b.w*4);
+        context->Unmap(staging.get(),0);
+        return out;
+    }
+};
+
+// UIA is a label source only. Never fetch editable values, password fields or document bodies.
+wstring role(int type){
+    switch(type){
+        case UIA_ButtonControlTypeId:return L"button";
+        case UIA_CheckBoxControlTypeId:return L"check";
+        case UIA_RadioButtonControlTypeId:return L"radio";
+        case UIA_TabItemControlTypeId:return L"tab";
+        case UIA_ListItemControlTypeId:return L"item";
+        case UIA_MenuItemControlTypeId:return L"menu";
+        case UIA_ComboBoxControlTypeId:return L"combo";
+        case UIA_TreeItemControlTypeId:return L"tree";
+        case UIA_HyperlinkControlTypeId:return L"link";
+        case UIA_EditControlTypeId:return L"input";
+        case UIA_SplitButtonControlTypeId:return L"split";
+        default:return {};
+    }
+}
+// A provider may block even when COM transaction timeouts are set. Only one
+// read-only request may be outstanding. Results arriving late are discarded.
+// The worker never owns a Feed, image, live session or input handle.
+struct UiScan {
+    HWND win;
+    DWORD pid;
+    Box area;
+    double deadline;
+    std::atomic<bool> abandoned=false;
+    bool stopped() const { return abandoned || cancelled || now()>deadline || owner(win)!=pid; }
+    UiScan(Feed const& f,double end):win(f.win),pid(f.pid),area(f.area),deadline(end){}
+};
+
+IO scanControls(UiScan const& f, Box b) {
+    double started=now();
+    bool scoped=b.w<f.area.w || b.h<f.area.h;
+    com_ptr<IUIAutomation> u;
+    check_hresult(CoCreateInstance(__uuidof(CUIAutomation8),nullptr,CLSCTX_INPROC_SERVER,
+        __uuidof(IUIAutomation),u.put_void()));
+    if(auto u2=u.try_as<IUIAutomation2>()){u2->put_ConnectionTimeout(450);u2->put_TransactionTimeout(600);}
+    require(!f.stopped(),L"Windows-Suche abgebrochen.");
+    com_ptr<IUIAutomationElement> root;
+    check_hresult(u->ElementFromHandle(f.win,root.put()));
+    com_ptr<IUIAutomationCacheRequest> cache;
+    check_hresult(u->CreateCacheRequest(cache.put()));
+    for(auto id:{UIA_NamePropertyId,UIA_ControlTypePropertyId,UIA_BoundingRectanglePropertyId,
+        UIA_IsOffscreenPropertyId,UIA_IsEnabledPropertyId,UIA_IsPasswordPropertyId,UIA_IsControlElementPropertyId})
+        check_hresult(cache->AddProperty(id));
+    // A window-wide call can use snapshots with no live automation references.
+    // A bounded call walks direct children only and prunes unrelated subtrees.
+    com_ptr<IUIAutomationCondition> cond;
+    if(scoped)check_hresult(u->CreateTrueCondition(cond.put()));
+    else{
+        check_hresult(cache->put_AutomationElementMode(AutomationElementMode_None));
+        check_hresult(u->get_ControlViewCondition(cond.put()));
+    }
+    vector<com_ptr<IUIAutomationElement>> pending;
+    pending.push_back(root);
+    Arr list;
+    unsigned visited=0,queries=0;
+    bool incomplete=false;
+    while(!pending.empty() && !incomplete){
+        if(f.stopped() || (scoped && queries>=480)){
+            incomplete=true;
+            break;
+        }
+        auto parent=std::move(pending.back());pending.pop_back();
+        com_ptr<IUIAutomationElementArray> found;
+        ++queries;
+        check_hresult(parent->FindAllBuildCache(scoped?TreeScope_Children:TreeScope_Descendants,
+                                                cond.get(),cache.get(),found.put()));
+        int n=0; check_hresult(found->get_Length(&n));
+        for(int i=0;i<n;++i){
+            if(!(i%32) && f.stopped()){incomplete=true;break;}
+            com_ptr<IUIAutomationElement> e;
+            if(FAILED(found->GetElement(i,e.put())) || !e){incomplete=true;break;}
+            ++visited;
+            RECT rc{};
+            bool located=SUCCEEDED(e->get_CachedBoundingRectangle(&rc)) &&
+                         rc.right>rc.left && rc.bottom>rc.top;
+            Box box{rc.left-f.area.x,rc.top-f.area.y,rc.right-rc.left,rc.bottom-rc.top};
+            if(scoped){
+                // Empty layout wrappers can still have visible descendants.
+                if(located && (box.x>=b.x+b.w || box.y>=b.y+b.h ||
+                               box.x+box.w<=b.x || box.y+box.h<=b.y))continue;
+                pending.push_back(e);
+            }
+            if(!located || box.w<4 || box.h<4 || !b.contains(box.cx(),box.cy()))continue;
+            CONTROLTYPEID type{}; BOOL hidden=TRUE,password=TRUE,enabled=FALSE,control=FALSE;
+            if(FAILED(e->get_CachedControlType(&type)) || role(type).empty() ||
+               FAILED(e->get_CachedIsControlElement(&control)) || !control ||
+               FAILED(e->get_CachedIsOffscreen(&hidden)) || hidden ||
+               FAILED(e->get_CachedIsPassword(&password)) || password ||
+               FAILED(e->get_CachedIsEnabled(&enabled)) || !enabled)continue;
+            BSTR name=nullptr;
+            if(FAILED(e->get_CachedName(&name)) || !name) continue;
+            wstring s(name,std::min<UINT>(SysStringLen(name),200)); SysFreeString(name);
+            if(s.empty())continue;
+            if(list.Size()>=400){incomplete=true;break;}
+            IO c; c.Insert(L"label",str(s)); c.Insert(L"role",str(role(type))); c.Insert(L"box",box.array());
+            list.Append(c);
+        }
+    }
+    if(f.stopped())incomplete=true;
+    IO out;out.Insert(L"targets",list);out.Insert(L"incomplete",flag(incomplete));
+    out.Insert(L"visited",val(visited));out.Insert(L"queries",val(queries));
+    out.Insert(L"uia_ms",val(round((now()-started)*10)/10));
+    return out;
+}
+
+IO controls(Feed& f,Box b){
+    // No unbounded retries or orphan pool. A lingering provider disables
+    // further UIA requests in this session until the current read returns.
+    static std::atomic<bool> busy=false;
+    double budget=(b.w<f.area.w || b.h<f.area.h)?900:1600;
+    auto scan=std::make_shared<UiScan>(f,now()+budget);
+    std::promise<wstring> completed;
+    auto result=completed.get_future();
+    require(!busy.exchange(true),L"Windows-Suche noch belegt. OCR verwenden.");
+    std::thread worker;
+    try{
+        worker=std::thread([scan,b,reply=std::move(completed)]() mutable {
+            wstring response;
+            try{
+                SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+                init_apartment(apartment_type::multi_threaded);
+                try{ response=scanControls(*scan,b).Stringify().c_str(); } catch(...){}
+                uninit_apartment();
+            }catch(...){}
+            busy=false;
+            reply.set_value(std::move(response));
+        });
+    }catch(...){busy=false;throw;}
+    while(result.wait_for(10ms)!=std::future_status::ready){
+        if(scan->stopped()){
+            scan->abandoned=true;
+            worker.detach();
+            throw hresult_error(E_FAIL,L"Windows-Suche abgebrochen oder Zeitlimit erreicht. OCR verwenden.");
+        }
+    }
+    worker.join();
+    auto response=result.get();
+    f.check();
+    require(!scan->stopped() && !response.empty(),L"Windows-Suche unvollständig. Ausschnitt verkleinern oder OCR verwenden.");
+    return IO::Parse(response);
+}
+streams::IBuffer pixelBuffer(Image const& im){
+    return crypto::CryptographicBuffer::CreateFromByteArray(im.pixels);
+}
+IO recognize(Image const& im){
+    auto engine=ocr::OcrEngine::TryCreateFromUserProfileLanguages();
+    require(bool(engine),L"Keine Windows-OCR-Sprache installiert.");
+    auto b=im.b;
+    require(UINT(std::max(b.w,b.h))<=ocr::OcrEngine::MaxImageDimension(),L"Bitte kleineren OCR-Ausschnitt wählen.");
+    auto bitmap=img::SoftwareBitmap::CreateCopyFromBuffer(pixelBuffer(im),img::BitmapPixelFormat::Bgra8,
+        b.w,b.h,img::BitmapAlphaMode::Ignore);
+    auto result=engine.RecognizeAsync(bitmap).get();
+    Arr targets;
+    for(auto const& line:result.Lines()){
+        Box box{b.w,b.h,0,0}; int x2=0,y2=0;
+        for(auto const& word:line.Words()){
+            auto rc=word.BoundingRect();
+            box.x=std::min(box.x,int(rc.X));box.y=std::min(box.y,int(rc.Y));
+            x2=std::max(x2,int(rc.X+rc.Width));y2=std::max(y2,int(rc.Y+rc.Height));
+        }
+        box.w=x2-box.x;box.h=y2-box.y;box.x+=b.x;box.y+=b.y;
+        if(box.w<2 || box.h<2 || targets.Size()>=400)continue;
+        IO c;c.Insert(L"box",box.array());c.Insert(L"role",str(L"text"));
+        c.Insert(L"label",str(wstring(line.Text()).substr(0,120)));targets.Append(c);
+    }
+    IO r; r.Insert(L"targets",targets);return r;
+}
+// Encoded in memory only for the loopback VLM. GPU capture continues during inference.
+IO encode(Image const& im,int limit){
+    auto b=im.b;
+    auto stream=streams::InMemoryRandomAccessStream();
+    auto encoder=img::BitmapEncoder::CreateAsync(img::BitmapEncoder::JpegEncoderId(),stream).get();
+    encoder.SetPixelData(img::BitmapPixelFormat::Bgra8,img::BitmapAlphaMode::Ignore,b.w,b.h,96,96,im.pixels);
+    double scale=std::min(1.0,double(limit)/std::max(b.w,b.h));
+    if(scale<1){
+        auto t=encoder.BitmapTransform();
+        t.ScaledWidth(UINT(std::max(1.,round(b.w*scale)))); t.ScaledHeight(UINT(std::max(1.,round(b.h*scale))));
+        t.InterpolationMode(img::BitmapInterpolationMode::Fant);
+    }
+    encoder.FlushAsync().get(); stream.Seek(0);
+    uint32_t n=uint32_t(stream.Size());
+    auto data=stream.ReadAsync(streams::Buffer(n),n,streams::InputStreamOptions::None).get();
+    IO out;out.Insert(L"jpeg",str(crypto::CryptographicBuffer::EncodeToBase64String(data)));
+    out.Insert(L"box",b.array());return out;
+}
+// Find a compact, unique block of a requested colour. Reject separated hits or a hole at its centre.
+IO color(Image const& im,int rgb,int tol){
+    Box b=im.b;
+    int x0=b.w,y0=b.h,x1=-1,y1=-1,hits=0;
+    int red=rgb>>16,green=(rgb>>8)&255,blue=rgb&255;
+    auto match=[&](uint8_t const* p){
+        return abs(p[0]-blue)<=tol && abs(p[1]-green)<=tol && abs(p[2]-red)<=tol && p[3]>64;};
+    int step=b.w*b.h>1800000?3:2;
+    for(int y=0;y<b.h;y+=step){
+        auto p=im.at(b.x,b.y+y);
+        for(int x=0;x<b.w;x+=step,p+=4*step) if(match(p)){
+            ++hits;x0=std::min(x,x0);x1=std::max(x,x1);y0=std::min(y,y0);y1=std::max(y,y1);
+        }
+    }
+    Box box{b.x+x0,b.y+y0,x1-x0+1,y1-y0+1};IO r;
+    if(hits>=8 && hits*step*step>=box.w*box.h*.53 && match(im.at(box.cx(),box.cy())))
+        r.Insert(L"box",box.array());
+    return r;
+}
+// Validate the patch around the target against the retained inference frame.
+IO compare(Feed& f,int x,int y,int radius){
+    auto& old=f.pinned;
+    require(old.b.contains(x,y),L"Kein Referenzbild für das Ziel.");
+    Box b{std::max(x-radius,old.b.x),std::max(y-radius,old.b.y),0,0};
+    b.w=std::min(old.b.x+old.b.w,x+radius+1)-b.x;
+    b.h=std::min(old.b.y+old.b.h,y+radius+1)-b.y;
+    auto fresh=f.read(b);
+    int changed=0, minL=255,maxL=0;
+    for(int j=b.y;j<b.y+b.h;++j)for(int i=b.x;i<b.x+b.w;++i) {
+        auto a=old.at(i,j),z=fresh.at(i,j);
+        int l=(z[0]+2*z[1]+z[2])/4; minL=std::min(l,minL);maxL=std::max(l,maxL);
+        if(abs(a[0]-z[0])+abs(a[1]-z[1])+abs(a[2]-z[2])>54) changed++;
+    }
+    IO r;r.Insert(L"change",val(double(changed)/(b.w*b.h)));
+    r.Insert(L"contrast",val(maxL-minL));r.Insert(L"frame",val(double(fresh.seq)));return r;
+}
+
+// Match a distinctive 61px patch retained from vision. First search the entire crop, then
+// a small motion window. Never change the reference (no accumulated template drift).
+IO matchPatch(Feed& f,IO const& p){
+    auto& seed=f.pinned;
+    int sx=num(p,L"x"),sy=num(p,L"y");
+    auto b=seed.b;
+    require(b.contains(sx-30,sy-30) && b.contains(sx+30,sy+30),L"Mehr Rand um das Symbol nötig.");
+    if(p.HasKey(L"lastX")){
+        int x=num(p,L"lastX"),y=num(p,L"lastY");
+        int r=106;
+        int l=std::max(b.x,x-r),t=std::max(b.y,y-r);
+        b={l,t,std::min(b.x+b.w,x+r+1)-l,std::min(b.y+b.h,y+r+1)-t};
+    }
+    require(b.w>=61 && b.h>=61 && b.w*b.h<=4300000,L"Bitte für Nachführung einen engeren Ausschnitt wählen.");
+    auto image=f.read(b);
+    struct Mark { int offset; int r,g,b; };
+    vector<Mark> marks;
+    int low=255,high=0;
+    for(int j=-30;j<=30;j+=6)for(int i=-30;i<=30;i+=6){
+        auto c=seed.at(sx+i,sy+j);
+        marks.push_back({(j*b.w+i)*4,c[2],c[1],c[0]});
+        int l=(c[0]+2*c[1]+c[2])/4;
+        low=std::min(low,l); high=std::max(high,l);
+    }
+    require(high-low>=35,L"Ziel hat zu wenig Kontrast für Nachführung.");
+    std::stable_sort(marks.begin(),marks.end(),[](auto& a,auto& b){
+        return a.r+a.g+a.b>b.r+b.g+b.b;});
+    auto score=[&](int x,int y,int ceiling){
+        auto z=image.at(x,y);int sum=0;
+        for(auto& m:marks){
+            auto c=z+m.offset;
+            sum+=abs(m.b-c[0])+abs(m.g-c[1])+abs(m.r-c[2]);
+            if(sum>=ceiling)return ceiling;
+        }
+        return sum;
+    };
+    int x0=b.x+30,y0=b.y+30,x1=b.x+b.w-31,y1=b.y+b.h-31;
+    int unit=int(marks.size())*3,limit=unit*23;
+    int best=limit,bx=0,by=0;
+    for(int y=y0;y<=y1;y+=4)for(int x=x0;x<=x1;x+=4){
+        int v=score(x,y,best);
+        if(v<best){best=v;bx=x;by=y;}
+    }
+    require(best<limit,L"Symbol im Stream verloren.");
+    int rx=bx,ry=by;
+    for(int y=std::max(y0,ry-4);y<=std::min(y1,ry+4);++y)
+        for(int x=std::max(x0,rx-4);x<=std::min(x1,rx+4);++x){
+            int v=score(x,y,best);
+            if(v<best){best=v;bx=x;by=y;}
+        }
+    require(best<unit*10,L"Symbol hat sich verändert.");
+    int cutoff=best+unit*10;
+    for(int y=y0;y<=y1;y+=4)for(int x=x0;x<=x1;x+=4){
+        if(abs(x-bx)<=20 && abs(y-by)<=20)continue;
+        require(score(x,y,cutoff)>=cutoff,L"Mehrere ähnliche Symbole. Ausschnitt eingrenzen.");
+    }
+    IO result;result.Insert(L"box",Box{bx-30,by-30,61,61}.array());
+    result.Insert(L"frame",val(double(image.seq)));result.Insert(L"timestamp",val(image.timestamp));return result;
+}
+
+// Only allow a small lead along a continuous, similarly coloured part of the current target.
+IO safeLead(Feed& f,IO const& p){
+    int x=num(p,L"x"),y=num(p,L"y"),dx=num(p,L"dx"),dy=num(p,L"dy");
+    int n=std::max(abs(dx),abs(dy));
+    require(n>0 && n<=16,L"Bewegungskorrektur außerhalb der Zielgrenze.");
+    Box b{std::min(x,x+dx),std::min(y,y+dy),abs(dx)+1,abs(dy)+1};
+    require(b.x>=0 && b.y>=0 && b.x+b.w<=f.area.w && b.y+b.h<=f.area.h,L"Ziel am Fensterrand.");
+    auto im=f.read(b);
+    require(now()-im.timestamp<90,L"Keine aktuelle Bewegung im Stream.");
+    auto origin=im.at(x,y);
+    int k=0;
+    for(int i=1;i<=n;++i){
+        auto z=im.at(x+dx*i/n,y+dy*i/n);
+        if(abs(z[0]-origin[0])+abs(z[1]-origin[1])+abs(z[2]-origin[2])>40)break;
+        k=i;
+    }
+    IO result;result.Insert(L"x",val(x+dx*k/n));result.Insert(L"y",val(y+dy*k/n));
+    result.Insert(L"frame",val(double(im.seq)));return result;
+}
+
+// The only input path. No hooks or keyboard logging. All coordinates are physical window pixels.
+std::shared_ptr<Feed> feed;
+unsigned generations=0;
+std::mutex gate;
+std::atomic<wchar_t const*> reason=L"Manuell angehalten. Neue Sitzung erforderlich.";
+bool armed=false,dragging=false;
+// Only our own key downs are tracked. The watchdog can release them even
+// while the caller is still processing the next frame.
+struct HeldKey { WORD vk; INPUT up; };
+vector<HeldKey> heldKeys;
+double heldUntil=0;
+HWND heldField=nullptr;
+POINT expected{};
+bool key(int code){return (GetAsyncKeyState(code)&0x8000)!=0;}
+bool interrupted(Feed& f){
+    POINT pt{};
+    if(cancelled)return true;
+    if(f.ended)reason=L"Videostream beendet.";
+    else if(key(VK_ESCAPE))reason=L"Esc gedrückt.";
+    else if(!armed)return false;
+    else if(GetForegroundWindow()!=f.win)reason=L"Fokuswechsel. Eingabe angehalten.";
+    else if(!GetPhysicalCursorPos(&pt))reason=L"Mausposition nicht prüfbar. Eingabe angehalten.";
+    else if(pt.x!=expected.x || pt.y!=expected.y)
+        reason=L"Maus übernommen. Eingabe angehalten.";
+    else if(key(VK_CONTROL)||key(VK_MENU)||key(VK_SHIFT)||key(VK_LWIN)||key(VK_RWIN)||
+            key(VK_RBUTTON)||key(VK_MBUTTON)||(!dragging && key(VK_LBUTTON)))
+        reason=L"Maustaste oder Modifikatortaste gedrückt.";
+    else return false;
+    return true;
+}
+INPUT mouse(DWORD flags,int wheel=0){
+    INPUT data{};data.type=INPUT_MOUSE; data.mi.dwFlags=flags; data.mi.mouseData=DWORD(wheel);return data;
+}
+void releaseKeys(){
+    for(auto it=heldKeys.rbegin();it!=heldKeys.rend();++it)SendInput(1,&it->up,sizeof(INPUT));
+    heldKeys.clear();heldUntil=0;heldField=nullptr;
+}
+void release(){
+    releaseKeys();
+    if(dragging){auto up=mouse(MOUSEEVENTF_LEFTUP);SendInput(1,&up,sizeof(INPUT));dragging=false;}
+    armed=false;
+}
+void abortInput(){cancelled=true;release();}
+void guard(Feed& f){
+    if(interrupted(f)){abortInput();require(false,reason.load());}
+    f.check();
+}
+POINT send(Feed& f,IO const& p){
+    std::lock_guard lk(gate);
+    require(armed,L"Eingabe ist nicht freigegeben.");guard(f);
+    int x=num(p,L"x",-1),y=num(p,L"y",-1);
+    require(x>=0 && y>=0 && x<f.area.w && y<f.area.h,L"Ziel außerhalb des Fensters.");
+    POINT pt{x+f.area.x,y+f.area.y};
+    auto visible=[&]{return GetAncestor(WindowFromPoint(pt),GA_ROOT)==f.win;};
+    require(visible(),L"Ziel ist verdeckt.");
+    auto kind=p.GetNamedString(L"kind");
+    if(expected.x!=pt.x || expected.y!=pt.y){
+        require(SetPhysicalCursorPos(pt.x,pt.y)!=0,L"Mausbewegung abgelehnt.");expected=pt;
+    }
+    guard(f);
+    if(kind==L"move")return pt;
+    require(visible(),L"Ziel nach Mausbewegung verdeckt.");
+    INPUT data[4]{}; UINT n=0;
+    if(kind==L"click" || kind==L"double"){
+        data[0]=data[2]=mouse(MOUSEEVENTF_LEFTDOWN);data[1]=data[3]=mouse(MOUSEEVENTF_LEFTUP);
+        n=kind==L"double"?4:2;
+    }else if(kind==L"right"){
+        data[0]=mouse(MOUSEEVENTF_RIGHTDOWN);data[1]=mouse(MOUSEEVENTF_RIGHTUP);n=2;
+    }else if(kind==L"wheel"){
+        data[0]=mouse(MOUSEEVENTF_WHEEL,num(p,L"ticks")*WHEEL_DELTA);n=1;
+    }else if(kind==L"down" && !dragging){
+        data[0]=mouse(MOUSEEVENTF_LEFTDOWN);n=1;
+    }else if(kind==L"up" && dragging){
+        data[0]=mouse(MOUSEEVENTF_LEFTUP);n=1;
+    }
+    require(n>0,L"Ungültige Eingabe.");
+    guard(f);
+    auto sent=SendInput(n,data,sizeof(INPUT));
+    if(sent!=n){
+        if(sent%2){auto up=mouse(kind==L"right"?MOUSEEVENTF_RIGHTUP:MOUSEEVENTF_LEFTUP);SendInput(1,&up,sizeof(INPUT));}
+        abortInput();require(false,L"Windows hat die Eingabe blockiert oder unvollständig ausgeführt.");
+    }
+    if(kind==L"down")dragging=true;
+    if(kind==L"up")dragging=false;
+    return pt;
+}
+HWND focusOf(Feed& f){
+    GUITHREADINFO info{sizeof(GUITHREADINFO)};
+    DWORD tid=GetWindowThreadProcessId(f.win,nullptr);
+    require(tid && GetGUIThreadInfo(tid,&info) && info.hwndFocus &&
+        GetAncestor(info.hwndFocus,GA_ROOT)==f.win,L"Kein Tastaturfokus im Zielfenster.");
+    wchar_t kind[128]{};
+    GetClassNameW(info.hwndFocus,kind,128);
+    if(!_wcsicmp(kind,L"edit") || !_wcsnicmp(kind,L"richedit",8))
+        require(!(GetWindowLongPtrW(info.hwndFocus,GWL_STYLE)&ES_PASSWORD),L"Geschütztes Eingabefeld.");
+    return info.hwndFocus;
+}
+// Foreground and HWND alone do not tell a page apart from its address bar.
+// Fetch only the role and password flag in one UIA transaction. Never read a
+// focused control's text or name. A typed string is an explicit editing action.
+void checkEditable(bool surfaceKey){
+    static thread_local com_ptr<IUIAutomation> u;
+    static thread_local com_ptr<IUIAutomationCacheRequest> cache;
+    if(!u){
+        check_hresult(CoCreateInstance(__uuidof(CUIAutomation8),nullptr,CLSCTX_INPROC_SERVER,
+            __uuidof(IUIAutomation),u.put_void()));
+        if(auto u2=u.try_as<IUIAutomation2>()){u2->put_ConnectionTimeout(600);u2->put_TransactionTimeout(650);}
+    }
+    if(!cache){
+        com_ptr<IUIAutomationCacheRequest> next;
+        check_hresult(u->CreateCacheRequest(next.put()));
+        check_hresult(next->put_TreeScope(TreeScope_Element));
+        check_hresult(next->put_AutomationElementMode(AutomationElementMode_None));
+        check_hresult(next->AddProperty(UIA_ControlTypePropertyId));
+        check_hresult(next->AddProperty(UIA_IsPasswordPropertyId));
+        cache=std::move(next);
+    }
+    com_ptr<IUIAutomationElement> e;
+    BOOL password=TRUE;
+    require(SUCCEEDED(u->GetFocusedElementBuildCache(cache.get(),e.put())) && e &&
+        SUCCEEDED(e->get_CachedIsPassword(&password)) && !password,
+        L"Passwortfeld oder Fokus nicht prüfbar. Eingabe gestoppt.");
+    if(surfaceKey){
+        CONTROLTYPEID type{};
+        require(SUCCEEDED(e->get_CachedControlType(&type)) && type,
+                L"Tastaturziel nicht prüfbar. Eingabe angehalten.");
+        require(type!=UIA_EditControlTypeId && type!=UIA_ComboBoxControlTypeId,
+                L"Textfeld hat Fokus. Steuertaste zurückgehalten.");
+    }
+}
+INPUT keyPacket(HWND win,WORD code,bool physical){
+    INPUT in{};in.type=INPUT_KEYBOARD;
+    auto layout=GetKeyboardLayout(GetWindowThreadProcessId(win,nullptr));
+    UINT scan=MapVirtualKeyExW(code,MAPVK_VK_TO_VSC_EX,layout);
+    // Include physical location for browsers that use KeyboardEvent.code.
+    in.ki.wScan=WORD(scan&255);
+    if(physical){
+        require(in.ki.wScan!=0,L"Diese Taste hat keinen Scan-Code.");
+        in.ki.dwFlags=KEYEVENTF_SCANCODE;
+    }else in.ki.wVk=code;
+    if((scan&0xff00)==0xe000 || (code>=VK_PRIOR && code<=VK_DOWN)||code==VK_DELETE || code==VK_INSERT)
+        in.ki.dwFlags|=KEYEVENTF_EXTENDEDKEY;
+    return in;
+}
+void chord(Feed& f,IO const& p){
+    auto codes=p.GetNamedArray(L"codes");
+    int ttl=num(p,L"ttl_ms",300);
+    require(codes.Size()<=6 && ttl>=16 && ttl<=2600,L"Ungültige Haltezeit oder Anzahl an Tasten.");
+    if(!codes.Size()){std::lock_guard lk(gate);releaseKeys();return;}
+    vector<WORD> wanted;
+    for(uint32_t i=0;i<codes.Size();i++){
+        auto raw=codes.GetNumberAt(i);
+        require(raw>=32 && raw<=90 && raw==int(raw),L"Ungültige Taste.");
+        WORD k=WORD(raw);
+        require((k==VK_SPACE || (k>=VK_LEFT && k<=VK_DOWN) || (k>='0' && k<='9') || (k>='A' && k<='Z')) &&
+            std::find(wanted.begin(),wanted.end(),k)==wanted.end(),L"Unzulässige oder doppelte Halte-Taste.");
+        wanted.push_back(k);
+    }
+    checkDesktop();
+    {std::lock_guard lk(gate);require(armed,L"Eingabe ist nicht freigegeben.");guard(f);}
+    HWND field=focusOf(f);checkEditable(true);
+    std::lock_guard lk(gate);
+    guard(f);
+    require(armed && focusOf(f)==field && (!heldField || heldField==field),L"Tastaturfokus gewechselt.");
+    try{
+        heldKeys.reserve(6);
+        for(auto it=heldKeys.begin();it!=heldKeys.end();){
+            if(std::find(wanted.begin(),wanted.end(),it->vk)!=wanted.end()){++it;continue;}
+            require(SendInput(1,&it->up,sizeof(INPUT))==1,L"Windows hat die Tastenfreigabe blockiert.");
+            it=heldKeys.erase(it);
+        }
+        for(auto k:wanted){
+            if(std::any_of(heldKeys.begin(),heldKeys.end(),[&](auto& h){return h.vk==k;}))continue;
+            require(!key(k),L"Taste bereits von Hand gedrückt.");
+            INPUT down=keyPacket(f.win,k,true);
+            require(SendInput(1,&down,sizeof(INPUT))==1,L"Windows hat die Tastatureingabe blockiert.");
+            down.ki.dwFlags|=KEYEVENTF_KEYUP;
+            heldKeys.push_back({k,down});
+        }
+        heldUntil=now()+ttl;heldField=field;
+    }catch(...){abortInput();throw;}
+}
+void keyboard(Feed& f,IO const& p){
+    checkDesktop();
+    {std::lock_guard lk(gate);require(armed,L"Eingabe ist nicht freigegeben.");guard(f);}
+    HWND field=focusOf(f);
+    bool surfaceKey=false;
+    if(!p.HasKey(L"text")){
+        auto codes=p.GetNamedArray(L"codes");
+        if(codes.Size()==1){
+            auto k=codes.GetNumberAt(0);
+            surfaceKey=(k==VK_SPACE || (k>='0' && k<='9') || (k>='A' && k<='Z'));
+        }
+    }
+    checkEditable(surfaceKey);
+    auto packet=[&](WORD code,bool up,bool unicodeKey){
+        INPUT in{};in.type=INPUT_KEYBOARD;
+        if(unicodeKey){in.ki.wScan=code;in.ki.dwFlags=KEYEVENTF_UNICODE;}
+        else in=keyPacket(f.win,code,false);
+        if(up)in.ki.dwFlags|=KEYEVENTF_KEYUP;
+        return in;
+    };
+    auto write=[&](vector<INPUT>& batch){
+        std::lock_guard lk(gate);guard(f);
+        require(focusOf(f)==field,L"Eingabefeld gewechselt.");
+        UINT n=SendInput(UINT(batch.size()),batch.data(),sizeof(INPUT));
+        if(n!=batch.size()){
+            for(int i=int(n)-1;i>=0;i--)if(!(batch[i].ki.dwFlags&KEYEVENTF_KEYUP)){
+                auto up=batch[i];up.ki.dwFlags|=KEYEVENTF_KEYUP;SendInput(1,&up,sizeof(INPUT));
+            }
+            abortInput();require(false,L"Windows hat die Tastatureingabe blockiert. Ziel auf gleicher Berechtigungsstufe öffnen.");
+        }
+        batch.clear();
+    };
+    vector<INPUT> batch;
+    if(p.HasKey(L"text")){
+        auto text=p.GetNamedString(L"text");
+        require(text.size() && text.size()<=4096,L"Ungültige Textlänge.");
+        for(wchar_t c:text){
+            require(c>=32 && c!=127,L"Steuerzeichen bitte als Tastenschritt senden.");
+            batch.push_back(packet(c,false,true));batch.push_back(packet(c,true,true));
+            if(batch.size()>=48 && !(c>=0xd800 && c<=0xdbff))write(batch);
+        }
+    }else{
+        auto codes=p.GetNamedArray(L"codes");
+        require(codes.Size() && codes.Size()<=3,L"Ungültige Tastenkombination.");
+        for(uint32_t i=0;i<codes.Size();i++)batch.push_back(packet(WORD(codes.GetNumberAt(i)),false,false));
+        for(uint32_t i=codes.Size();i;i--)batch.push_back(packet(WORD(codes.GetNumberAt(i-1)),true,false));
+    }
+    if(!batch.empty())write(batch);
+}
+void init(){
+    static thread_local bool ready=false;
+    if(!ready){SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        init_apartment(apartment_type::multi_threaded);ready=true;}
+}
+extern "C" __declspec(dllexport) int __stdcall sky_watch(int stop){
+    // Watchdog and observer threads can poll before their first sky_frame().
+    // A DPI-virtualized GetPhysicalCursorPos would look like manual takeover.
+    struct PhysicalCoordinates {
+        DPI_AWARENESS_CONTEXT previous=SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        ~PhysicalCoordinates(){if(previous)SetThreadDpiAwarenessContext(previous);}
+    } coordinates;
+    static thread_local double nextDesktopCheck=0;
+    bool blocked=false;
+    if(!stop && now()>=nextDesktopCheck){
+        blocked=desktopState()!=Desktop::Ready;
+        nextDesktopCheck=now()+180;
+    }
+    std::lock_guard lk(gate);
+    if(blocked)reason=L"Windows gesperrt oder Desktop inaktiv. Sitzung gestoppt.";
+    if(stop || blocked || (feed && interrupted(*feed))) abortInput();
+    if(!heldKeys.empty()){
+        if(now()>=heldUntil)releaseKeys();
+        else {
+            GUITHREADINFO info{sizeof(GUITHREADINFO)};
+            if(!feed || !GetGUIThreadInfo(GetWindowThreadProcessId(feed->win,nullptr),&info) || info.hwndFocus!=heldField){
+                reason=L"Tastaturfokus gewechselt.";abortInput();
+            }
+        }
+    }
+    return cancelled;
+}
+extern "C" __declspec(dllexport) int __stdcall sky_frame(unsigned gen,unsigned last,unsigned* packet) noexcept {
+    try {
+        init();
+        std::shared_ptr<Feed> s;
+        {std::lock_guard lk(gate);s=feed;}
+        if(!s || cancelled)return 0;
+        if(s->generation!=gen)last=0;
+        {
+            std::unique_lock lk(s->lock);
+            s->cv.wait_for(lk,70ms,[&]{return s->ended || s->seq>last;});
+            if(s->ended || s->seq<=last)return 0;
+        }
+        unsigned seq=s->scaleFrame(last,packet+2);
+        if(!seq || s->ended || cancelled)return 0;
+        packet[0]=s->generation;packet[1]=seq;return 1;
+    }catch(hresult_error const& ex){return int(ex.code());}
+    catch(...){return -1;}
+}
+// In-process CV consumers can reuse a BGRA buffer. The capture, focus checks
+// and stop signal are the same as for the normal window stream.
+extern "C" __declspec(dllexport) int __stdcall sky_region_scaled(unsigned generation,unsigned after,
+        int x,int y,int w,int h,int dw,int dh,uint8_t* pixels,unsigned capacity,double* age) noexcept {
+    try {
+        init();
+        std::shared_ptr<Feed> s;
+        {std::lock_guard lk(gate);s=feed;}
+        if(!s || cancelled || generation!=s->generation || !pixels || !age ||
+           x<0 || y<0 || w<4 || h<4 || w>s->area.w || h>s->area.h ||
+           x>s->area.w-w || y>s->area.h-h || dw<4 || dh<4 || dw>w || dh>h ||
+           size_t(dw)*dh*4>capacity || size_t(dw)*dh>36000000)return -1;
+        {
+            std::unique_lock lk(s->lock);
+            s->cv.wait_for(lk,40ms,[&]{return s->ended || s->seq>after;});
+            if(s->ended || cancelled)return -1;
+            if(s->seq<=after)return 0;
+        }
+        Box roi{x,y,w,h};
+        unsigned id;
+        double stamp;
+        if(dw==w && dh==h){
+            auto im=s->read(roi,pixels);
+            id=unsigned(im.seq);stamp=im.timestamp;
+        }else{
+            s->check();
+            id=s->scaleFrame(after,pixels,&roi,dw,dh,&stamp);
+            if(!id)return 0;
+        }
+        {std::lock_guard lk(gate);if(cancelled || feed!=s || s->ended)return -1;}
+        *age=now()-stamp;
+        return int(id);
+    }catch(...){return -1;}
+}
+extern "C" __declspec(dllexport) int __stdcall sky_region(unsigned generation,unsigned after,
+        int x,int y,int w,int h,uint8_t* pixels,unsigned capacity,double* age) noexcept {
+    return sky_region_scaled(generation,after,x,y,w,h,w,h,pixels,capacity,age);
+}
+IO dispatch(IO const& p){
+    auto cmd=p.GetNamedString(L"cmd");
+    if(cmd==L"border_access"){
+        IO r;r.Insert(L"permission",str(borderPermission()));return r;
+    }
+    if(cmd==L"desktop"){
+        IO r;auto state=desktopState();
+        r.Insert(L"desktop",str(state==Desktop::Ready?L"interactive":state==Desktop::Locked?L"locked":L"unavailable"));
+        return r;
+    }
+    if(cmd==L"open"){
+        require(!feed,L"Es läuft bereits ein Stream.");
+        auto s=std::make_shared<Feed>();
+        try{s->open(p);} catch(...){s->close();throw;}
+        std::lock_guard lk(gate);s->generation=++generations;feed=s;cancelled=false;reason=L"Sitzung angehalten.";return s->stats();
+    }
+    if(cmd==L"close"){
+        std::shared_ptr<Feed> s;
+        {std::lock_guard lk(gate);release();s=std::exchange(feed,nullptr);}
+        if(s)s->close();return IO{};
+    }
+    require(bool(feed),L"Kein Stream.");auto& f=*feed;
+    if(cmd==L"disarm"){std::lock_guard lk(gate);release();return IO{};}
+    require(!cancelled,reason.load());
+    if(cmd==L"stats")return f.stats();
+    if(cmd==L"switch"){
+        bool apply=p.GetNamedBoolean(L"activate",false);
+        POINT old{};
+        {
+            std::lock_guard lk(gate);
+            guard(f);require(!dragging && GetPhysicalCursorPos(&old),L"Fensterwechsel derzeit nicht möglich.");
+            release();
+        }
+        auto next=std::make_shared<Feed>();
+        try{
+            next->open(p);
+            std::lock_guard lk(gate);
+            require(!cancelled,L"Fensterwechsel abgebrochen.");
+            if(apply){
+                expected=old;armed=true;
+                guard(*next);
+            }
+            next->generation=++generations;
+            std::swap(next,feed);
+        }catch(...){next->close();throw;}
+        next->close();
+        return feed->stats();
+    }
+    if(cmd==L"wait"){f.wait(num(p,L"after"),num(p,L"ms"));return f.stats();}
+    if(cmd==L"arm"){
+        checkDesktop();
+        std::lock_guard lk(gate);
+        require(GetForegroundWindow()==f.win && GetPhysicalCursorPos(&expected),L"Zielfenster ist nicht im Vordergrund.");
+        armed=true;guard(f);return IO{};
+    }
+    if(cmd==L"send"){
+        // Only the in-process indicator consumes these verified physical pixels.
+        auto pt=send(f,p);
+        Arr at; at.Append(val(pt.x)); at.Append(val(pt.y));
+        IO r; r.Insert(L"pointer",at); return r;
+    }
+    if(cmd==L"keyboard"){keyboard(f,p);return IO{};}
+    if(cmd==L"chord"){chord(f,p);return IO{};}
+    if(cmd==L"match")return matchPatch(f,p);
+    if(cmd==L"lead")return safeLead(f,p);
+    if(cmd==L"compare")return compare(f,num(p,L"x"),num(p,L"y"),num(p,L"radius",38));
+    auto b=f.region(p);
+    if(cmd==L"controls"){f.check();return controls(f,b);}
+    if(cmd==L"color"){
+        auto im=f.read(b);auto r=color(im,num(p,L"rgb"),num(p,L"tolerance",16));
+        r.Insert(L"frame",val(double(im.seq)));r.Insert(L"timestamp",val(im.timestamp));return r;
+    }
+    if(cmd==L"forget"){f.pinned={};return IO{};}
+    if(cmd==L"pin"||cmd==L"ocr"||cmd==L"vision"){
+        f.pinned=f.read(b);IO r;
+        if(cmd==L"ocr")r=recognize(f.pinned);
+        if(cmd==L"vision")r=encode(f.pinned,num(p,L"size",960));
+        r.Insert(L"frame",val(double(f.pinned.seq)));return r;
+    }
+    throw hresult_invalid_argument(L"Unbekannter Befehl.");
+}
+extern "C" __declspec(dllexport) wchar_t const* __stdcall sky_call(wchar_t const* json) noexcept {
+    thread_local wstring result;
+    try{init();result=dispatch(IO::Parse(json)).Stringify().c_str();}
+    catch(hresult_error const& ex){
+        IO err;err.Insert(L"error",str(ex.message()));err.Insert(L"hresult",val(int(ex.code())));
+        result=err.Stringify().c_str();
+    }catch(...){result=LR"({"error":"Native Liveverarbeitung fehlgeschlagen."})";}
+    return result.c_str();
+}

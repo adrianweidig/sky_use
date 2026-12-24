@@ -1,0 +1,23 @@
+\chapterpage{07.3\quad PORTABILITY}{How much time does the pixel kernel save?}
+The portable component operates on a packed pixel buffer. It returns a bounded array of component descriptors through a versioned C interface. Capture, authorization, tracking history and input remain outside that call. We compared the Rust implementation with the earlier C++ routine inside the same Python process on Windows ARM64.
+
+\topic{A paired comparison at two resolutions}
+The generator draws filled shapes, rings and pointed symbols in three colors on light and dark panels. Each implementation received a warmup, then the same bytes from each of 48 panels. We timed one call per implementation per panel with a local monotonic clock. The timer covered the foreign function call and excluded drawing and subsequent comparisons. Call order alternated by pairs of panels. Order was therefore confounded with background color.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Process & Pixels & Rust (ms) & C++ (ms) & Ratio & Rust faster\\
+\midrule
+\KernelRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 7c}{Medians at each size and the ratio of C++ to Rust medians. Last column counts within-panel wins. The x64 and 32-bit x86 processes ran under emulation on the same ARM64 computer. We had no paired x86 reference.}
+
+For each paired architecture, the component counts agreed and all compared entries across 6,205 component rows had zero measured difference. The test rejected nonfinite fields and used tolerance $10^{-4}$. It compared angles modulo $2\pi$ and skipped the angle for near-symmetric shapes with skew below $10^{-5}$. This check covers the generated inputs only.
+
+On the larger panels, the native median fell from 3.432 to 2.014\,ms, about 41\%. A single call saved roughly 1.4\,ms at these medians. Responses from the decision service took hundreds of milliseconds. The gain matters most in the local loop that runs between such responses.
+
+\topic{Three different levels of evidence}
+Windows ARM64 provided the live desktop. Separate Windows x64 and x86 processes loaded the libraries and enumerated the tools. Linux ARM64 ran an isolated X11 server with a window manager and real GTK controls. It exercised focus changes, held keys, typed text, image feedback, stale references and operator interruption. Its motion service used a test double.
+
+On Wayland the adapter restricts observation to a portal selection. Tests covered simulated consent and a real GStreamer test frame. On macOS we tested the adapter against simulated API responses. Rust target checks for Linux and macOS cover compilation stages only. Physical Macs and a Wayland compositor with interactive consent remain unverified.

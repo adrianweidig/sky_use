@@ -1,0 +1,66 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[letterpaper,top=0.95in,bottom=0.98in,left=1.1in,right=1.1in,
+            headheight=14pt,headsep=17pt,footskip=29pt]{geometry}
+\usepackage{lmodern,amsmath,booktabs,graphicx,xcolor,fancyhdr,microtype}
+\usepackage{hyperref}
+\definecolor{Ink}{HTML}{152B42}
+\definecolor{Muted}{HTML}{43566B}
+\definecolor{Ocean}{HTML}{144F82}
+\definecolor{Plum}{HTML}{A42060}
+\definecolor{Green}{HTML}{006962}
+\definecolor{Rule}{HTML}{D5DEE7}
+\definecolor{Line}{HTML}{A1B3C5}
+\definecolor{Pale}{HTML}{EAF0F5}
+\hypersetup{colorlinks=true,urlcolor=Ocean,citecolor=Green,linkcolor=Ocean,
+    pdftitle={SkyUse: Freshness and control in a Windows desktop agent},
+    pdfauthor={SkyUse project, manuscript draft},
+    pdfsubject={Computer use, visual feedback, age of information and structured decisions}}
+\urlstyle{same}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\bfseries\color{Ink} SKYUSE\quad{\color{Plum}/}\quad SYSTEMS STUDY}
+\fancyhead[R]{\sffamily\small\color{Muted}Windows desktop agents\quad 24 December 2026}
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 3.2\enspace / \enspace Technical report\enspace / \enspace Preprint draft}
+\fancyfoot[R]{\sffamily\bfseries\color{Ink}\thepage}
+\renewcommand{\headrulewidth}{0.45pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus .6pt minus .4pt}
+\setlength{\emergencystretch}{1.2em}
+\renewcommand{\arraystretch}{1.22}
+\renewcommand{\baselinestretch}{1.065}
+\raggedbottom
+\newcommand{\chapterpage}[2]{\clearpage{\sffamily\footnotesize\bfseries\color{Plum}#1\par}
+    \vspace{2pt}{\sffamily\bfseries\color{Ink}\fontsize{19}{22}\selectfont #2\par}\vspace{4pt}}
+\newcommand{\topic}[1]{\par\vspace{2pt}{\sffamily\bfseries\large\color{Ocean}#1\par}\nopagebreak}
+\newcommand{\capline}[2]{\par\begingroup\small\color{Muted}\textbf{\sffamily\color{Ink}#1.}\enspace #2\par\endgroup}
+\newcommand{\art}[1]{\par\smallskip\noindent\makebox[\linewidth][c]{#1}\par}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\result}[2]{\par\smallskip\begingroup\setlength{\fboxsep}{10pt}%
+  \noindent\colorbox{Pale}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+  \sffamily\color{Ink}\textbf{\color{Plum}#1}\quad#2}}\par\endgroup\smallskip}
+\input{measurements}
+\input{figures}
+\begin{document}
+\color{Ink}
+\input{opening}
+\input{system}
+\input{desktop}
+\input{vision}
+\input{serving}
+\input{prompts}
+\input{diagnostics}
+\input{occlusion}
+\input{facttransfer}
+\input{routes}
+\input{feedback}
+\input{field}
+\input{followup}
+\input{recording}
+\input{platforms}
+\input{frameworks}
+\input{discussion}
+\input{appendix}
+\input{artifact}
+\input{extensions}
+\input{references}
+\end{document}

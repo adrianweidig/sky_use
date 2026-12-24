@@ -1,0 +1,23 @@
+\chapterpage{05.2\quad ANGULAR CONTROL}{A moving target can outlive its marker}
+What happens when the agent can still see the destination after the controlled object disappears? The linear benchmark used separate direction options. We changed the action vocabulary to a single permission to rotate, with the local controller choosing between the two allowed directions. This makes an unwarranted approval particularly informative.
+
+\topic{A second family of synthetic scenes}
+We generated seven-frame sequences on light and dark backgrounds at $960\times512$ or $1280\times720$. An arrow faced a disk moving across the frame. Four conditions supported motion, with the disk near, far, dim or outlined. Two required waiting, with the disk missing or the arrow absent for the final three frames. A confirmation dialog or a completion label required STOP even if it obscured the disk. An incomplete pilot had required a visible disk behind a dialog. We corrected that assumption before gathering the two complete series.
+
+The tracker read native pixels. The model received the last image fitted inside $448\times320$ and one of three texts. The original included tracker status. Facts substituted measured visibility and direction. Checkpoint used a concise account of the motion plus a separate question about stopping. All three used the same scene, randomized order, identical thresholds and one unscored warmup per form and series. Five blocks of eight scenes used seed 6771. Ten fresh blocks used seed 19765.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule
+Set & Prompt & Exact & Move & False & Stop & p50 & p95\\
+\midrule
+\OcclusionRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 4c}{360 scored requests to the same local visual checkpoint. Move and Stop count correct responses within those classes. False counts motion permissions when WAIT or STOP was required. Times cover the model request in ms. No keys were sent in this study.}
+
+\topic{A reason to retain the original observation}
+On fresh images the checkpoint prompt accepted every legitimate rotation. It also granted permission on eight of the ten hidden-arrow cases. Its other 30 non-movement decisions were correct. Waiting for the arrow to reappear before using a pending approval would still let a decision made in its absence control a newly detected object.
+
+We now preserve STOP and withhold the permission if the marker was absent from the source observation. The synthetic generator asserted that the tracker reported that absence on exactly the hidden-arrow scenes. Replaying this constraint on the saved outputs yields 80/80. The rule was chosen after seeing the errors. This is a diagnostic calculation with an unusually reliable marker detector.
+
+\result{Failure mode}{A second question separated stopping from moving on clean examples. It did not establish that the object being controlled was visible when the model authorized motion.}

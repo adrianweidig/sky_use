@@ -1,0 +1,22 @@
+\chapterpage{07.2\quad RECORDED TRIAL}{Two clocks behind one visible action}
+H24 reached stage ten with 25,440 points over 415.5\,s of control, using Clef-Flash with images. We recorded a separate run, V01, from the start control through the verified pause. It reached stage ten with 29,370 points. The clock from the start request to the OCR match was 952.054\,s. The different decision paths, scenes and capture loads preclude a comparison of model quality.
+
+\art{\TimelinePlot}
+\capline{Figure 4}{Chapter boundaries read from the visible display after recording. Stage ten first appears at 953.24\,s of source video, 0.173\,s before the goal event. This interval includes sampling and scheduling. It is not a benchmark of OCR alone.}
+
+\topic{A decision about motion, then a local choice of keys}
+The in-process SkyUse controller sent the goal, visibility, relative direction, risk and allowed action to a local \href{https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4}{NVIDIA Nemotron 3.5 Decision 8B NVFP4} endpoint. The model received text derived from the pixels. It could approve one key group, wait or stop. On each fresh observation the tracker could suppress any subset of the approved keys. Visible stop text and loss of the marker could interrupt the lease. A subsequent revision also requires a current motion target before applying such a decision.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrlr@{}}
+\toprule
+Measurement & Value & Measurement & Value\\
+\midrule
+\FilmRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 7b}{Unweighted medians of 16 block medians for times, totals for counts. Model frame to input ages the evidence behind each change to nonempty keys. Current frame to control times the latest local observation through the control check. Neither measures visible application response.}
+
+Of 5,786 requests, 5,470 distinct decisions were consumed. The scheduler discarded 72 overtaken replies. A request can still be in flight at the end of a block or be superseded before use. The counters do not resolve every remaining case. The write log confirms 11,752 active changes. Repeated lease renewals are excluded.
+
+\topic{From capture to demonstration}
+The 957\,s window recording contains 23,925 frames at 25\,Hz, including 6,027 repeats for constant-rate output. The 119.2\,s edit retains the opening and close at normal speed and samples the middle at $8.472\times$. Windows draws the indicator separately. The edit re-renders it from live state events, adds elapsed time and shows issued keys with a brief afterglow. The key display records commands, not application receipts.

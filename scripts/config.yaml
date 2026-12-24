@@ -1,0 +1,21 @@
+appearance:
+  glow: blue
+  # Optional from 3.2.0. Omit for clients started before cursor support.
+  # cursor: false
+  intensity: 0.82
+  width_dip: 18
+# A published local decision connection is read on session start.
+# Optional planner and grounding services require explicit endpoint settings.
+min_confidence: 0.65
+min_margin: 0.15
+min_visual_confidence: 0.85
+delta_threshold: 0.08
+settle_timeout_s: 3
+max_steps: 12
+decision_mode: model
+live:
+  parallel: 8
+  stagger_ms: 50
+  latency_target_ms: 780
+browser_cdp: ""
+browser_url: ""

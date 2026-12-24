@@ -1,0 +1,21 @@
+\chapterpage{02\quad PAIRED DESKTOP EXPERIMENT}{Confirmed inputs on a native panel}
+We compared the Codex Windows Computer Use adapter (CU, 26.1218.51550, \code{@oai/sky}) with SkyUse 3.2 (SK, local MCP over standard input/output). Both operated the same visible window and native controls. The hardware ran Windows 11 Pro build 28000 on an NVIDIA RTX Spark N1X, a 20-core ARM64 CPU and a 6,144-core GPU, driver 32.0.16.2147. The test process used Python 3.13.17.
+
+\topic{Design}
+Each of two sequences contained six spatially reordered buttons, one button that focused a native edit field, and one text entry. The stimuli were \emph{Rosa 42} and \emph{Caf\'e 17}. The order was CU-I, SK-I, SK-II, CU-II. CU used the latest accessibility index, with a new tree after each action and screenshots disabled. SK used a unique UIA name in each single-step request, followed by an explicit inspection. The panel observed button notifications and exact text matches. Each client's 16 events appeared in the expected order, with no extra events. The fixture never stored arbitrary text.
+
+We timed each call locally with a monotonic clock. For a cycle we added the paired action and subsequent read, then took the median. Gaps between calls, controller reasoning, test harness checks and setup were excluded. The two paths return different representations of the window. The timings include their native transport costs. CU used a JavaScript performance timer and SK the Python performance counter.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Operation & Pairs & CU (ms) & SK (ms) & CU/SK & Paired saving (ms)\\
+\midrule
+\DesktopRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 1}{Medians. The ratio divides the two medians. The last column takes the median of within-position differences. These are distinct estimators. Text estimates have only two observations.}
+
+\art{\PairedGraph}
+\capline{Figure 1}{Each line joins the two cycle times at one matched click position. Circles denote SK and squares CU. The SK range was 114.9--151.8\,ms and the CU range 236.1--430.6\,ms.}
+
+An inference study overlapped the beginning of CU-I. In the later pair of blocks the ratio was still 1.94. With one host and two orders, neither a causal adjustment for that load nor an independent population estimate is justified.

@@ -1,0 +1,295 @@
+"""Short input leases. Desktop callbacks do not receive model-generated code."""
+from contextlib import contextmanager
+import math
+import re
+import threading
+from time import perf_counter as clock
+from risk import category, SYSTEM_APPS
+
+HANDOFF = "Maus übernommen. Eingabe angehalten."
+INTERRUPTED = "Fokuswechsel. Eingabe angehalten."
+FIELD = "Textfeld hat Fokus. Steuertaste zurückgehalten."
+NO_FOCUS = "Tastaturziel nicht prüfbar. Eingabe angehalten."
+BLOCKED = SYSTEM_APPS | {"iterm2", "iterm", "terminal", "konsole", "xterm", "kitty",
+                         "alacritty", "wezterm", "tilix", "gnome-terminal-server",
+                         "gnome-terminal", "gnome-console", "org.gnome.console", "ghostty",
+                         "xfce4-terminal", "lxterminal", "org.gnome.ptyxis", "loginwindow",
+                         "system settings", "system preferences", "securityagent", "keychain access"}
+MOUSE = frozenset(("move", "click", "right", "double", "drag", "wheel"))
+HOLD = re.compile(r"(left|right|up|down|space|[a-z0-9])")
+KEYS = {"tab", "shift+tab", "home", "end", "pageup", "pagedown", "ctrl+l", "ctrl+a"}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def number(n, lo, hi, name):
+    require(type(n) is int and lo <= n <= hi, f"{name} muss zwischen {lo} und {hi} liegen.")
+    return n
+
+
+def chord(keys):
+    require(type(keys) is list and 1 <= len(keys) <= 6 and
+            all(type(k) is str and HOLD.fullmatch(k.lower()) for k in keys)
+            and len({k.lower() for k in keys}) == len(keys), "Ungültige Halte-Tasten.")
+    return tuple(k.lower() for k in keys)
+
+
+def validate(step):
+    require(isinstance(step, dict), "Ungültiger Schritt.")
+    op = step.get("action")
+    fields = dict(key={"key"}, hold={"keys","duration_ms"}, type={"text"},
+                  focus={"window"}, wait_change={"threshold","timeout_ms","region"})
+    require(op in fields or op in MOUSE, "Unbekannte Aktion.")
+    allowed = fields.get(op, {"target","via","region","colors","tolerance","ticks","duration_ms","to","anchor","point"})
+    require(set(step) <= allowed | {"action", "wait_ms"}, "Unpassende Aktionsfelder.")
+    number(step.get("wait_ms", 0), 0, 10000, "wait_ms")
+    if op == "focus":
+        require(isinstance(step.get("window"), str), "Fensterkennung fehlt.")
+    if op == "key":
+        k = step.get("key", "")
+        require(isinstance(k, str) and (k.lower() in KEYS or HOLD.fullmatch(k.lower())),
+                "Nicht freigegebene Taste.")
+    if op == "hold":
+        chord(step.get("keys"))
+        number(step.get("duration_ms"), 16, 2500, "duration_ms")
+    if op == "type":
+        text = step.get("text")
+        require(isinstance(text, str) and text.isprintable() and 0 < len(text.encode("utf-16-le")) <= 8192
+                and not category(text=text), "Nur nicht vertraulichen einzeiligen Text eingeben.")
+    if "region" in step:
+        box = step["region"]
+        require(type(box) is list and len(box) == 4 and all(type(i) is int and 0 <= i <= 32768 for i in box)
+                and min(box[2:]) >= 8, "Ungültiger Ausschnitt.")
+    if op == "wait_change":
+        number(step.get("timeout_ms", 3000), 1, 60000, "timeout_ms")
+        require(type(step.get("threshold", .08)) in (int, float) and 0 < step.get("threshold", .08) <= 2,
+                "Ungültige Schwelle.")
+    if op in MOUSE:
+        if "anchor" in step:
+            require(isinstance(step["anchor"],str) and re.fullmatch("[0-9a-f]{16}",step["anchor"])
+                    and step.get("via") != "color", "Ungültige Zielreferenz.")
+        target = step.get("target", "")
+        require(isinstance(target, str) and 0 < len(target.strip()) <= 200 and not category(target=target),
+                "Sichtbares, freigegebenes Ziel erforderlich.")
+        via = step.get("via", "auto")
+        require(via in ("auto","accessibility","ocr","color","preview"), "Unbekannte Zielsuche.")
+        from skydive_pipeline.preview_target import validate_point
+        validate_point(step)
+        if via == "color":
+            colors = step.get("colors")
+            require(isinstance(colors, dict) and isinstance(colors.get(target), str)
+                    and re.fullmatch("#[0-9a-fA-F]{6}", colors[target]), "Farbe im Format #rrggbb fehlt.")
+            number(step.get("tolerance", 14), 0, 45, "tolerance")
+        else:
+            require(not ({"colors","tolerance"} & set(step)), "Farbparameter erfordern color.")
+        if op == "wheel":
+            require(number(step.get("ticks"), -12, 12, "ticks") != 0, "ticks darf nicht 0 sein.")
+        else:
+            require("ticks" not in step, "ticks erfordert wheel.")
+        if op == "drag":
+            number(step.get("duration_ms", 350), 60, 2500, "duration_ms")
+            to = step.get("to")
+            require(isinstance(to, list) and len(to) == 2 and
+                    all(type(v) is int and 0 <= v <= 32768 for v in to), "Zielpunkt fehlt.")
+        else:
+            require(not ({"to","duration_ms"} & set(step)), "Unzulässige Mausparameter.")
+
+
+class Guard:
+    def __init__(self, driver, window, feed, expiry):
+        self.lock = threading.RLock()
+        self.io, self.target, self.feed = driver, window, feed
+        self.expiry, self.until = expiry, 0
+        self.down, self.pressed = (), set()
+        self.armed, self.pointer = False, None
+        self.cursor = None
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+        self.thread.start()
+
+    def enable_cursor(self):
+        import os
+        if (self.io.read_only or not self.io.input or not getattr(type(self.io),"cursor_supported",False)
+                or os.getenv("SKYUSE_CURSOR")=="0"):return
+        from skydive_pipeline.cursor_surface import Surface
+        with self.lock:
+            if self.feed.closed.is_set() or self.cursor:return
+            try:self.cursor=Surface(self.io)
+            except OSError:pass
+
+    def release(self):
+        with self.lock:
+            for key in reversed(self.down):
+                self.io.key(key, False)
+            self.down = ()
+            for button in list(self.pressed):
+                self.io.button(button, False)
+                self.pressed.discard(button)
+            self.until = 0
+
+    def close(self):
+        self.feed.close()
+        self.thread.join(.6)
+        self.release()
+
+    def watch(self):
+        try:
+            while not self.feed.closed.wait(.012 if self.armed else .055):
+                if clock() >= self.expiry():
+                    self.feed.close("Sitzung abgelaufen.")
+                    break
+                with self.lock:
+                    if self.armed:
+                        if self.until and clock() >= self.until:
+                            self.release()
+                        self.check()
+                    elif not self.io.read_only:
+                        pos,_,esc,_=self.io.states()
+                        if esc:self.feed.close("Esc gedrückt.")
+                        if self.cursor:self.cursor.check(pos,self.target)
+        except Exception as exc:
+            self.feed.close(str(exc) if isinstance(exc, RuntimeError) else INTERRUPTED)
+        finally:
+            self.release()
+            if self.cursor:self.cursor.close()
+
+    def check(self, initial=False):
+        if self.feed.closed.is_set():
+            raise RuntimeError(self.feed.reason)
+        pos, buttons, esc, extra = self.io.states()
+        if esc:
+            raise RuntimeError("Esc gedrückt.")
+        if extra or buttons != self.pressed:
+            raise RuntimeError("Maustaste oder Modifikatortaste gedrückt.")
+        if self.pointer is not None and math.dist(self.pointer, pos) > 2:
+            raise RuntimeError(HANDOFF)
+        if self.io.foreground() != self.target.xid:
+            raise RuntimeError(INTERRUPTED)
+        now = self.io.current(self.target)
+        if now != self.target:
+            raise RuntimeError("Fenstertitel oder Sitzungszustand geändert. Eingabe angehalten.")
+        if initial:
+            self.pointer = pos
+
+    @contextmanager
+    def arm(self):
+        require(not self.io.read_only and self.io.input, "Diese Sitzung erlaubt nur Beobachtung.")
+        require(self.target.app.casefold() not in BLOCKED, "Gesperrtes Systemfenster.")
+        try:
+            with self.lock:
+                require(not self.armed, "Eingabe läuft bereits.")
+                self.check(initial=True)
+                self.armed = True
+            yield
+        except RuntimeError as err:
+            self.feed.close(str(err))
+            raise
+        finally:
+            with self.lock:
+                self.release()
+                self.armed, self.pointer = False, None
+
+    def field(self, purpose, previous=None):
+        try:
+            kind, identity = self.io.access(self.target, focus=True)
+        except Exception:
+            raise RuntimeError(NO_FOCUS) from None
+        if kind == "private" or (purpose == "type" and kind != "edit"):
+            raise RuntimeError(NO_FOCUS)
+        if purpose == "control" and kind != "control":
+            raise RuntimeError(FIELD)
+        if previous is not None and previous != identity:
+            raise RuntimeError("Eingabefeld gewechselt.")
+        return identity
+
+    def keys(self, desired, ttl):
+        with self.lock:
+            if self.cursor:self.cursor.clear()
+            self.check()
+            require(self.armed, "Tastatursteuerung beendet.")
+            require(len(set(desired)) == len(desired), "Doppelte Taste.")
+            for key in reversed(self.down):
+                if key not in desired:
+                    self.io.key(key, False)
+                    self.down = tuple(k for k in self.down if k != key)
+            for key in desired:
+                if key not in self.down:
+                    self.down += (key,)
+                    self.io.key(key, True)
+            self.until = clock() + ttl / 1000 if desired else 0
+
+    def delay(self, ms):
+        if self.feed.closed.wait(ms / 1000):
+            raise RuntimeError(self.feed.reason)
+
+    def keyboard(self, step):
+        if self.cursor:self.cursor.clear()
+        op = step["action"]
+        if op == "type":
+            units = self.io.text_units(step["text"])
+            target = self.field("type")
+            for unit in units:
+                self.field("type", target)
+                with self.lock:
+                    self.check()
+                    self.io.type_unit(unit)
+        else:
+            keys = chord(step["keys"]) if op == "hold" else tuple(step["key"].lower().split("+"))
+            self.field("control" if op == "hold" or (len(keys) == 1 and (len(keys[0]) == 1 or keys[0] == "space"))
+                       else "navigate")
+            duration = step.get("duration_ms", 24)
+            self.keys(keys, duration)
+            self.delay(duration)
+            self.release()
+
+    def move(self, point):
+        with self.lock:
+            self.check()
+            x, y = point
+            left, top, w, h = self.target.bounds
+            require(0 <= x < w and 0 <= y < h, "Mausziel außerhalb des Fensters.")
+            self.io.motion(left+x, top+y, bool(self.pressed))
+            self.pointer = (left+x, top+y)
+            self.check()
+            require(self.io.hit(self.target), "Mausziel wird von einem anderen Fenster verdeckt.")
+            if self.cursor:self.cursor.show("move",self.pointer)
+
+    def mouse(self, step, point, gesture=None):
+        op = step["action"]
+        self.move(point)
+        if op == "move":
+            return
+        if op == "wheel":
+            with self.lock:
+                self.check()
+                self.io.scroll(step["ticks"])
+                if self.cursor:self.cursor.show("wheel",self.pointer)
+            return
+        button = 3 if op == "right" else 1
+        for seq in range(1, 3 if op == "double" else 2):
+            if seq > 1:
+                self.delay(65)
+            with self.lock:
+                self.check()
+                require(self.io.hit(self.target), "Ziel verdeckt.")
+                if gesture:gesture.begin()
+                self.pressed.add(button)
+                self.io.button(button, True, seq)
+                if gesture:gesture.pressed(point)
+                if self.cursor and op=="drag":self.cursor.show("down",self.pointer)
+            if op == "drag":
+                duration = step.get("duration_ms", 350)
+                n = max(3, duration // 12)
+                for i in range(1, n+1):
+                    self.delay(duration/n)
+                    coordinate=[round(a+(b-a)*i/n) for a,b in zip(point, step["to"])]
+                    self.move(coordinate)
+                    if gesture:gesture.moved(coordinate)
+            with self.lock:
+                self.io.button(button, False, seq)
+                self.pressed.discard(button)
+                if gesture:gesture.released()
+                if self.cursor and (op!="double" or seq==2):
+                    self.cursor.show("up" if op=="drag" else op,self.pointer)

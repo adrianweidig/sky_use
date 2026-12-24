@@ -1,0 +1,298 @@
+{
+  "date": "2026-12-24",
+  "order": [
+    "pilot",
+    "cu",
+    "sk"
+  ],
+  "cu": {
+    "client": "Computer Use",
+    "version": "26.1218.51550",
+    "setup_ms": {
+      "first_app_lookup": 381.043,
+      "second_window_lookup": 47.544,
+      "activate_session": 513.746,
+      "inspect": 723.9
+    },
+    "rows": [
+      {
+        "position": 1,
+        "action_ms": 155.511,
+        "state_ms": 191.321,
+        "counter_readback": 1
+      },
+      {
+        "position": 2,
+        "action_ms": 152.406,
+        "state_ms": 196.81,
+        "counter_readback": 2
+      },
+      {
+        "position": 3,
+        "action_ms": 169.29,
+        "state_ms": 209.495,
+        "counter_readback": 3
+      },
+      {
+        "position": 4,
+        "action_ms": 158.601,
+        "state_ms": 205.641,
+        "counter_readback": 4
+      },
+      {
+        "position": 5,
+        "action_ms": 140.112,
+        "state_ms": 207.556,
+        "counter_readback": 5
+      },
+      {
+        "position": 6,
+        "action_ms": 146.589,
+        "state_ms": 212.738,
+        "counter_readback": 6
+      }
+    ]
+  },
+  "sk": {
+    "client": "SkyUse MCP",
+    "version": "3.2.0",
+    "setup_ms": {
+      "lookup": 66.911,
+      "activate_session": 737.316,
+      "inspect": 26.723
+    },
+    "rows": [
+      {
+        "block": 1,
+        "position": 1,
+        "kind": "click",
+        "event": "Hit 1",
+        "action_ms": 27.201,
+        "state_ms": 24.647,
+        "accepted": true,
+        "input_frame": 3,
+        "observed_frame": 5,
+        "changed": true
+      },
+      {
+        "block": 1,
+        "position": 2,
+        "kind": "click",
+        "event": "Hit 2",
+        "action_ms": 22.208,
+        "state_ms": 69.706,
+        "accepted": true,
+        "input_frame": 6,
+        "observed_frame": 7,
+        "changed": true
+      },
+      {
+        "block": 1,
+        "position": 3,
+        "kind": "click",
+        "event": "Hit 3",
+        "action_ms": 20.068,
+        "state_ms": 57.552,
+        "accepted": true,
+        "input_frame": 7,
+        "observed_frame": 8,
+        "changed": true
+      },
+      {
+        "block": 1,
+        "position": 4,
+        "kind": "click",
+        "event": "Hit 4",
+        "action_ms": 21.723,
+        "state_ms": 65.108,
+        "accepted": true,
+        "input_frame": 8,
+        "observed_frame": 9,
+        "changed": true
+      },
+      {
+        "block": 1,
+        "position": 5,
+        "kind": "click",
+        "event": "Hit 5",
+        "action_ms": 22.385,
+        "state_ms": 57.035,
+        "accepted": true,
+        "input_frame": 9,
+        "observed_frame": 10,
+        "changed": true
+      },
+      {
+        "block": 1,
+        "position": 6,
+        "kind": "click",
+        "event": "Hit 6",
+        "action_ms": 22.666,
+        "state_ms": 69.049,
+        "accepted": true,
+        "input_frame": 10,
+        "observed_frame": 11,
+        "changed": true
+      }
+    ],
+    "capture_size": [
+      724,
+      485
+    ],
+    "preview_size": [
+      708,
+      469
+    ]
+  },
+  "pilot": {
+    "client": "SkyUse MCP",
+    "version": "3.2.0",
+    "setup_ms": {
+      "lookup": 49.799,
+      "activate_session": 682.743,
+      "inspect": 26.265
+    },
+    "rows": [
+      {
+        "block": 1,
+        "position": 1,
+        "kind": "click",
+        "event": "Hit 1",
+        "action_ms": 22.897,
+        "state_ms": 4.057,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 2,
+        "kind": "click",
+        "event": "Hit 2",
+        "action_ms": 22.547,
+        "state_ms": 4.224,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 3,
+        "kind": "click",
+        "event": "Hit 3",
+        "action_ms": 25.555,
+        "state_ms": 5.273,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 4,
+        "kind": "click",
+        "event": "Hit 4",
+        "action_ms": 24.979,
+        "state_ms": 4.827,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 5,
+        "kind": "click",
+        "event": "Hit 5",
+        "action_ms": 10.603,
+        "state_ms": 4.007,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 6,
+        "kind": "click",
+        "event": "Hit 6",
+        "action_ms": 9.701,
+        "state_ms": 4.506,
+        "accepted": true
+      }
+    ],
+    "capture_size": [
+      724,
+      485
+    ],
+    "preview_size": [
+      708,
+      469
+    ]
+  },
+  "sk_receipts": [
+    {
+      "event": "Hit 1",
+      "ms": 19666.861
+    },
+    {
+      "event": "Hit 2",
+      "ms": 19953.048
+    },
+    {
+      "event": "Hit 3",
+      "ms": 20283.186
+    },
+    {
+      "event": "Hit 4",
+      "ms": 20603.32
+    },
+    {
+      "event": "Hit 5",
+      "ms": 20932.362
+    },
+    {
+      "event": "Hit 6",
+      "ms": 21252.358
+    }
+  ],
+  "cu_receipts": [
+    {
+      "event": "Hit 1",
+      "ms": 40219.089
+    },
+    {
+      "event": "Hit 2",
+      "ms": 44251.413
+    },
+    {
+      "event": "Hit 3",
+      "ms": 48919.671
+    },
+    {
+      "event": "Hit 4",
+      "ms": 52801.144
+    },
+    {
+      "event": "Hit 5",
+      "ms": 56636.405
+    },
+    {
+      "event": "Hit 6",
+      "ms": 60502.212
+    }
+  ],
+  "pilot_receipts": [
+    {
+      "event": "Hit 1",
+      "ms": 17380.861
+    },
+    {
+      "event": "Hit 2",
+      "ms": 17643.756
+    },
+    {
+      "event": "Hit 3",
+      "ms": 17909.66
+    },
+    {
+      "event": "Hit 4",
+      "ms": 18175.952
+    },
+    {
+      "event": "Hit 5",
+      "ms": 18426.257
+    },
+    {
+      "event": "Hit 6",
+      "ms": 18676.111
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "skyuse",
+  "version": "3.3.0",
+  "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+  "author": {
+    "name": "SkyUse"
+  },
+  "interface": {
+    "displayName": "SkyUse",
+    "shortDescription": "Lokale Fenstersteuerung mit Bildanalyse",
+    "longDescription": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+    "developerName": "SkyUse",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive"
+    ],
+    "defaultPrompt": "Nutze SkyUse für eine Desktop-Aufgabe und prüfe das sichtbare Ergebnis."
+  },
+  "mcpServers": "./codex.mcp.json",
+  "skills": "./skills/"
+}

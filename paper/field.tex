@@ -1,0 +1,19 @@
+\chapterpage{07\quad EXPLORATORY FIELD STUDY}{Fast updates do not guarantee success}
+We asked SK to reach the tenth stage of an existing arcade game in a visible Chrome window. We supplied a goal, allowed key groups, a starting marker position, an angular axis and regions for the visible stop and success labels. Screen pixels were the sole observation of play. The game, its timing, state and source were untouched. No browser debugging interface, internal state query, scripted input sequence for play or application-specific controller was used.
+
+\topic{A development log, with failures retained}
+The first run offered direct key choices to the local vision model. The action gate emitted WAIT 121 times. No applied key change was recorded, and the score was zero. In subsequent segments the model could authorize a group of keys and the controller could suppress individual keys. This changes the decision problem. In particular, thousands of command changes do not imply thousands of independent decisions by the model.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule
+ID & Change & s & Frames & Keys & Local & Model & Stage & Score\\
+\midrule
+\FieldRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 7}{Ordered retained segments. Keys counts transitions to a nonempty key set. Local and Model are medians of interval medians in ms, without weighting by interval length. Local runs from local frame time to the control check. Model times a response. *H02 resumes an interrupted session. Timing covers its retained part only.}
+
+\topic{Reading the evidence}
+The controller learned from measured delay, ignored settled labels and tracked a marker by shape and color under changing illumination. Later checks retained the last accepted pose independently of mutable tracks, rejected rapidly expanding contours and required consecutive evidence for new motion. A separate clutter fixture assigned the correct pointer on 94 of 94 visible frames after the pose change, up from 40. False locks on the two hidden frames fell from two to zero.
+
+Stage and score were read from the visible interface at the end of each segment in this table. A model stop can precede game termination. The model was the same, while visual conditions, wording, timing targets and controller revisions varied. Aborted starts and an older task-specific demonstration are excluded. The next page extends the record after manual intervention. This log provides failure examples and feasibility evidence. It does not estimate a win rate or isolate the effect of any single change.

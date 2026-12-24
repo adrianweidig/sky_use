@@ -1,0 +1,225 @@
+{
+  "client": "SkyUse MCP",
+  "version": "3.3.0",
+  "setup_ms": {
+    "lookup": 67.544,
+    "activate_session": 833.536,
+    "inspect": 45.489
+  },
+  "rows": [
+    {
+      "block": 1,
+      "position": 1,
+      "kind": "click",
+      "event": "Nord",
+      "action_ms": 53.042,
+      "state_ms": 39.406,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 2,
+      "kind": "click",
+      "event": "Sued",
+      "action_ms": 51.894,
+      "state_ms": 34.652,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 3,
+      "kind": "click",
+      "event": "West",
+      "action_ms": 45.287,
+      "state_ms": 28.615,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 4,
+      "kind": "click",
+      "event": "Mitte",
+      "action_ms": 49.894,
+      "state_ms": 27.908,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 5,
+      "kind": "click",
+      "event": "Lila",
+      "action_ms": 49.963,
+      "state_ms": 39.261,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 6,
+      "kind": "click",
+      "event": "Ost",
+      "action_ms": 46.031,
+      "state_ms": 35.243,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 7,
+      "kind": "click",
+      "event": "Eingabe",
+      "action_ms": 42.237,
+      "state_ms": 38.031,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "position": 8,
+      "kind": "type",
+      "event": "Text A",
+      "action_ms": 13.904,
+      "state_ms": 42.298,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 1,
+      "kind": "click",
+      "event": "Lila",
+      "action_ms": 48.136,
+      "state_ms": 34.957,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 2,
+      "kind": "click",
+      "event": "West",
+      "action_ms": 47.405,
+      "state_ms": 28.475,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 3,
+      "kind": "click",
+      "event": "Ost",
+      "action_ms": 49.312,
+      "state_ms": 25.161,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 4,
+      "kind": "click",
+      "event": "Nord",
+      "action_ms": 40.439,
+      "state_ms": 30.506,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 5,
+      "kind": "click",
+      "event": "Mitte",
+      "action_ms": 47.124,
+      "state_ms": 30.414,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 6,
+      "kind": "click",
+      "event": "Sued",
+      "action_ms": 50.049,
+      "state_ms": 28.173,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 7,
+      "kind": "click",
+      "event": "Eingabe",
+      "action_ms": 49.187,
+      "state_ms": 40.696,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "position": 8,
+      "kind": "type",
+      "event": "Text B",
+      "action_ms": 11.504,
+      "state_ms": 37.788,
+      "accepted": true
+    }
+  ],
+  "receipts": [
+    {
+      "event": "Nord",
+      "ms": 1110.223
+    },
+    {
+      "event": "Sued",
+      "ms": 1441.469
+    },
+    {
+      "event": "West",
+      "ms": 1757.157
+    },
+    {
+      "event": "Mitte",
+      "ms": 2073.233
+    },
+    {
+      "event": "Lila",
+      "ms": 2391.571
+    },
+    {
+      "event": "Ost",
+      "ms": 2710.042
+    },
+    {
+      "event": "Eingabe",
+      "ms": 3024.807
+    },
+    {
+      "event": "Text A",
+      "ms": 3325.145
+    },
+    {
+      "event": "Lila",
+      "ms": 3641.786
+    },
+    {
+      "event": "West",
+      "ms": 3958.003
+    },
+    {
+      "event": "Ost",
+      "ms": 4273.149
+    },
+    {
+      "event": "Nord",
+      "ms": 4574.847
+    },
+    {
+      "event": "Mitte",
+      "ms": 4890.906
+    },
+    {
+      "event": "Sued",
+      "ms": 5209.143
+    },
+    {
+      "event": "Eingabe",
+      "ms": 5523.732
+    },
+    {
+      "event": "Text B",
+      "ms": 5820.891
+    }
+  ],
+  "platform": "Windows",
+  "machine": "ARM64",
+  "date_utc": "2026-12-24",
+  "clock": "Separate MCP run and inspect calls in ms, excluding panel log check"
+}

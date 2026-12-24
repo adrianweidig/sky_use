@@ -1,0 +1,9 @@
+{
+  "name": "skyuse",
+  "version": "3.3.0",
+  "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+  "author": {
+    "name": "SkyUse"
+  },
+  "mcpServers": "./claude.mcp.json"
+}

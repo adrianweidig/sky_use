@@ -1,0 +1,17 @@
+{
+  "name": "skyuse-local",
+  "metadata": {
+    "description": "SkyUse für Windows, macOS und Linux."
+  },
+  "owner": {
+    "name": "SkyUse"
+  },
+  "plugins": [
+    {
+      "name": "skyuse",
+      "source": "./plugins/skyuse",
+      "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+      "version": "3.3.0"
+    }
+  ]
+}

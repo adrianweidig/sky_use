@@ -1,0 +1,46 @@
+{
+  "model": "Cloudflare/clef-flash",
+  "input": "Synthetic 480x240 panel. One image per HTTP call.",
+  "series": {
+    "1": {
+      "questions": 1,
+      "requests": 4,
+      "median_ms": 216.1,
+      "ms_per_question": 216.1,
+      "target_marked": 4,
+      "other_marked": 0
+    },
+    "2": {
+      "questions": 2,
+      "requests": 4,
+      "median_ms": 228.3,
+      "ms_per_question": 114.1,
+      "target_marked": 4,
+      "other_marked": 0
+    },
+    "4": {
+      "questions": 4,
+      "requests": 4,
+      "median_ms": 348.4,
+      "ms_per_question": 87.1,
+      "target_marked": 4,
+      "other_marked": 0
+    },
+    "8": {
+      "questions": 8,
+      "requests": 4,
+      "median_ms": 664.1,
+      "ms_per_question": 83.0,
+      "target_marked": 4,
+      "other_marked": 0
+    },
+    "16": {
+      "questions": 16,
+      "requests": 4,
+      "median_ms": 1162.5,
+      "ms_per_question": 72.7,
+      "target_marked": 4,
+      "other_marked": 0
+    }
+  }
+}

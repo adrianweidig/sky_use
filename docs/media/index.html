@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SkyUse · Welle 10 in Chrome</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050914;color:#eef6ff;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1150px,100%);margin:auto;padding:clamp(12px,3vw,34px)}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:clamp(21px,3.8vw,34px);line-height:1.25;letter-spacing:-.03em}
+h1 span{color:#ff97c7}
+h2{font-size:16px}
+p{color:#bdd0e7;font-size:15px}
+header p{font-variant-numeric:tabular-nums}
+video{display:block;width:100%;height:auto;aspect-ratio:16/9;margin:0 auto;background:#02050d}
+#stage{margin:18px auto 16px}
+#stage:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#02050d}
+#stage:fullscreen video{max-height:calc(100vh - 60px);min-height:0;object-fit:contain}
+#tools:not([hidden]){display:flex;align-items:center;gap:12px;padding:8px 0}
+#stage:fullscreen #tools{padding:10px 24px}
+button{color:#eaf3ff;border:1px solid #335575;background:#0d2239;font:600 14px/1.3 system-ui;
+ padding:8px 14px;border-radius:6px;cursor:pointer}
+#toggle{min-width:9em}
+button:hover{background:#193a5a}
+input{flex:1;min-width:50px;accent-color:#70c4ff}
+output{font:14px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+@media(max-width:560px){
+  #tools:not([hidden]){gap:7px;flex-wrap:wrap}
+  #toggle{min-width:7em}
+  #seek{order:-1;flex-basis:100%}
+  button{font-size:13px;padding:8px 10px}
+  output{font-size:12px;margin:auto}
+}
+nav{display:grid;grid-template-columns:repeat(10,1fr);margin:10px 0 20px;gap:6px}
+nav a{font-variant-numeric:tabular-nums;text-align:center;padding:9px 0;display:block;text-decoration:none;
+ color:#f1f8ff;background:#0e1a2c;border:1px solid #2e435e;border-radius:8px;font-weight:650}
+small{display:block;color:#abc6e5;font:12px/1.5 ui-monospace,monospace}
+a{color:#8ed2ff;text-underline-offset:3px}
+nav a:hover,nav a[aria-current]{background:#123a60;border-color:#70c4ff}
+:focus-visible{outline:3px solid #ff9acf;outline-offset:3px}
+footer{padding-top:14px;border-top:1px solid #233752}
+footer p{max-width:62ch}
+@media(max-width:850px){nav{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:390px){nav{gap:4px}small{font-size:11px}}
+</style>
+<main>
+<header>
+<h1><span>SkyUse</span> · Welle 10 in Chrome</h1>
+<p>29.370 Punkte · 15:52 Spielzeit</p>
+</header>
+<section id="stage" aria-label="Videoplayer">
+<video id="film" controls playsinline preload="metadata" width="1920" height="1080"
+       poster="skyuse-poster.jpg" aria-label="Aufnahme von SkyUse beim Spielen" aria-describedby="details">
+ <source src="skyuse-demo.mp4" type="video/mp4">
+ <a href="skyuse-demo.mp4">MP4 herunterladen</a>
+</video>
+<div id="tools" hidden>
+<button id="toggle" type="button">Abspielen</button>
+<input id="seek" type="range" min="0" max="119.2" step="0.04" value="0" aria-label="Position im Film">
+<output id="elapsed" aria-live="off">0:00 / 1:59</output>
+<button id="expand" type="button" hidden>Vollbild</button>
+</div>
+</section>
+<h2>Direkt zu einer Welle springen</h2>
+<nav aria-label="Wellen im Zeitraffer">
+ <a href="skyuse-demo.mp4#t=1.52" aria-label="Welle 1 bei 0:01,52">1<small>0:01,52</small></a>
+ <a href="skyuse-demo.mp4#t=9.12" aria-label="Welle 2 bei 0:09,12">2<small>0:09,12</small></a>
+ <a href="skyuse-demo.mp4#t=17.72" aria-label="Welle 3 bei 0:17,72">3<small>0:17,72</small></a>
+ <a href="skyuse-demo.mp4#t=27.24" aria-label="Welle 4 bei 0:27,24">4<small>0:27,24</small></a>
+ <a href="skyuse-demo.mp4#t=42.44" aria-label="Welle 5 bei 0:42,44">5<small>0:42,44</small></a>
+ <a href="skyuse-demo.mp4#t=72.36" aria-label="Welle 6 bei 1:12,36">6<small>1:12,36</small></a>
+ <a href="skyuse-demo.mp4#t=82.68" aria-label="Welle 7 bei 1:22,68">7<small>1:22,68</small></a>
+ <a href="skyuse-demo.mp4#t=96.08" aria-label="Welle 8 bei 1:36,08">8<small>1:36,08</small></a>
+ <a href="skyuse-demo.mp4#t=104.28" aria-label="Welle 9 bei 1:44,28">9<small>1:44,28</small></a>
+ <a href="skyuse-demo.mp4#t=115.44" aria-label="Welle 10 bei 1:55,44">10<small>1:55,44</small></a>
+</nav>
+<footer>
+<p id="details">Eine durchgehende Runde im Zeitraffer. Der blaue Rahmen und der Status stammen aus dem SkyUse-Renderer. Die Tasten leuchten nach einer Eingabe kurz nach.</p>
+<a href="skyuse-demo.mp4" download>MP4 speichern · 9,21 MB</a>
+</footer>
+</main>
+<script>
+const film=document.getElementById('film');
+const cues=Array.from(document.querySelectorAll('nav a'),link=>({link,time:Number(link.hash.slice(3))}));
+function mark(){
+  const current=cues.filter(cue=>cue.time<=film.currentTime+0.001).pop();
+  for(const cue of cues) {
+    if(cue===current)cue.link.setAttribute('aria-current','step');
+    else cue.link.removeAttribute('aria-current');
+  }
+}
+for(const cue of cues)cue.link.addEventListener('click',event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  film.currentTime=cue.time;
+  mark();
+  film.play().catch(()=>film.focus());
+});
+const stage=document.getElementById('stage');
+const tools=document.getElementById('tools');
+const toggle=document.getElementById('toggle');
+const seek=document.getElementById('seek');
+const elapsed=document.getElementById('elapsed');
+const expand=document.getElementById('expand');
+const stamp=secs=>Math.floor(secs/60)+':'+String(Math.floor(secs%60)).padStart(2,'0');
+function sync(){
+  const limit=Number.isFinite(film.duration)?film.duration:119.2;
+  const pos=film.currentTime;
+  const label=film.ended?'Noch einmal':film.paused?'Abspielen':'Pause';
+  if(toggle.textContent!==label)toggle.textContent=label;
+  seek.max=String(limit);
+  seek.value=String(pos);
+  elapsed.textContent=stamp(pos)+' / '+stamp(limit);
+  seek.setAttribute('aria-valuetext',stamp(pos)+' von '+stamp(limit));
+  mark();
+}
+function playPause(){
+  if(film.paused||film.ended)film.play().catch(()=>{film.controls=true});
+  else film.pause();
+}
+toggle.addEventListener('click',playPause);
+film.addEventListener('click',playPause);
+seek.addEventListener('input',()=>{film.currentTime=Number(seek.value);sync()});
+if(stage.requestFullscreen&&document.fullscreenEnabled){
+  expand.hidden=false;
+  expand.addEventListener('click',async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else await stage.requestFullscreen();
+    }catch{film.controls=true}
+  });
+  document.addEventListener('fullscreenchange',()=>{
+    expand.textContent=document.fullscreenElement?'Verkleinern':'Vollbild';
+  });
+}
+for(const type of ['loadedmetadata','timeupdate','seeked','play','pause','ended'])film.addEventListener(type,sync);
+film.addEventListener('error',()=>{film.controls=true;tools.hidden=true});
+sync();
+tools.hidden=false;
+film.controls=false;
+</script>
+</html>

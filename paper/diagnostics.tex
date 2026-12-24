@@ -1,0 +1,30 @@
+\chapterpage{05.1\quad POST HOC ANALYSIS}{What did the model contribute?}
+An aggregate increase in accuracy does not establish that the model inferred the direction. The revised prompt already includes a direction from a local tracker. We therefore replayed all 160 synthetic replication cases and compared a simple geometric rule, a diagnostic combination of that rule with the recorded stop answer, and the complete two-question decision.
+
+\topic{Reconstructing a directional baseline}
+For the geometric rule, the input was the tracked pair in the final frame and the externally specified key mapping. The rule returned WAIT if either component was absent or the offset lay in the alignment band. Otherwise it chose the option corresponding to the sign of the measured offset. It had no access to the expected answer or the dialog label. The combined replay used the saved gate response, including its probability threshold and margin, and used geometry only for a confidently open gate.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Replay & Exact & Move & Wait & Stop & Reversed & Inappropriate\\
+\midrule
+\CueRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 4a}{Out of 160 observations, 80 required movement. Reversed means a wrong direction when movement was needed. Inappropriate means moving when waiting or stopping was required. Four of the stop cases elicited WAIT from the rule alone.}
+
+The rule solved the moving cases and failed to recognize any stop. The recorded gate separated all 40 stops from the other cases. Their favorable combination is a diagnostic result on clean stimuli. Gate probabilities came from a joint request that also included the action question. We did not independently test a single-question model or measure the latency of this hypothetical policy.
+
+\topic{Which correct responses were lost?}
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Direction & Cases & Correct top choice & Correct output & Low confidence\\
+\midrule
+\DirectionRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 4b}{Raw and authorized movement choices with the checkpoint prompt. Negative means left or up. The confidence filter suppressed 32 correct choices and two incorrect ones.}
+
+All 34 withheld movements were associated with insufficient action confidence. The imbalance was much smaller by option identifier, with 24/40 correct outputs for the first identifier and 22/40 for the second. These observations motivate separate tests of action wording and perception under image corruption.
+
+\result{Deployment decision}{Keep the action check. A geometric rule can follow the wrong marker in clutter. Replaying a successful gate on a known dataset provides no evidence that a future low-confidence choice should be executed.}

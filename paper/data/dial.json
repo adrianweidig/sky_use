@@ -1,0 +1,120 @@
+{
+  "description": "Closed-loop synthetic rotary dial. Aggregates transcribed from the recorded test outputs. Inputs and scoring in test/test_servo_response.py.",
+  "measure_seconds": 5,
+  "warmup_seconds": 1.5,
+  "baseline_commit": "46e3135",
+  "scenes": [
+    "dark",
+    "bright",
+    "gray-wrap"
+  ],
+  "fps": [
+    40,
+    40,
+    50
+  ],
+  "delay": [
+    50,
+    75,
+    80
+  ],
+  "rate": [
+    145,
+    145,
+    175
+  ],
+  "old": {
+    "delay": [
+      50,
+      25,
+      20
+    ],
+    "rate": [
+      146.2,
+      148.1,
+      112.6
+    ],
+    "median": [
+      2.2,
+      2.76,
+      2.63
+    ],
+    "p95": [
+      4.46,
+      5.37,
+      8.32
+    ],
+    "on_target": [
+      100,
+      98.5,
+      87.6
+    ],
+    "lock": [
+      100,
+      100,
+      100
+    ],
+    "premature_reversals": [
+      0,
+      0,
+      6
+    ]
+  },
+  "revised": {
+    "delay": [
+      50,
+      75,
+      80
+    ],
+    "rate": [
+      145.6,
+      145.8,
+      177.1
+    ],
+    "median": [
+      1.26,
+      1.59,
+      1.97
+    ],
+    "p95": [
+      3.52,
+      4.31,
+      5.24
+    ],
+    "on_target": [
+      100,
+      100,
+      98.4
+    ],
+    "lock": [
+      96,
+      96,
+      100
+    ],
+    "premature_reversals": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "source": "test/test_visual_clutter.py",
+    "fps": 40,
+    "visible": 94,
+    "hidden": 2,
+    "before_pose_guard": {
+      "correct": 40,
+      "hidden_lock": 2,
+      "recovery_frames": 54,
+      "max_px": 140.62,
+      "max_deg": 142.85
+    },
+    "after_pose_guard": {
+      "correct": 94,
+      "hidden_lock": 0,
+      "recovery_frames": 0,
+      "max_px": 5.25,
+      "max_deg": 3
+    }
+  }
+}

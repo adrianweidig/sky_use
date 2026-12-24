@@ -1,0 +1,23 @@
+\chapterpage{01\quad SYSTEM AND MEASUREMENT MODEL}{What does a faster agent mean?}
+
+A user experiences the time from instruction to visible completion. An inference server sees request latency and throughput. An input adapter sees the interval until a particular call returns. These quantities have different endpoints. A control loop adds a fourth concern, the age of the image that still authorizes a key.
+
+\topic{A selected window, two clocks}
+SkyUse opens a Windows Graphics Capture session for a selected window and uses Direct3D to scale the most recent image~\cite{wgc}. A monitor may read that image without acting. A client may request an explicit crop. A live controller submits a JPEG only when a model slot is available. The capture session persists between requests. The tested model endpoint received individual current images, with no persistent video decoder or recurrent visual memory at the server.
+
+For a frame acquired at $s_i$, let $r_i$ be the time its answer returns. Let $j(t)$ index the newest frame with a published response by time $t$. For a control decision at $t$ using the latest locally analyzed frame $k$, we distinguish
+\[
+  L_i=r_i-s_i,\qquad A(t)=t-s_{j(t)},\qquad B(t)=t-s_k .
+\]
+$L_i$ measures completion latency, $A$ measures model evidence age, and $B$ measures local frame age. Age of information formalizes why these can diverge~\cite{aoi}. Once a newer answer is published, an older completion cannot supersede it. A fast local update can suppress a movement even while $A$ remains high. None of the three quantities includes display scanout or independently measured physical device latency.
+
+\topic{Authority and observation}
+For ordinary actions, a client supplies a target and bounded action. SkyUse resolves it through Windows UI Automation (UIA), text recognition or an explicit visual rule. A separate path can propose a target using a model. For continuous control, the caller provides a set of keys $K$ and named options $C_i\subseteq K$. The model can select one of these options, wait or stop. On the non-predictive tracking path, the controller satisfies
+\[
+    U_t \subseteq C_i\subseteq K,\qquad
+    U_t=\emptyset\quad\text{if the required observations or authorization lapse.}
+\]
+Section 6 describes an optional conditional branch. The online loop verifies the selected window, title and focus, and limits key leases to at most 185\,ms, renewed only while valid. Escape and manual intervention cancel control. These checks reduce risk without removing the Windows integrity boundary~\cite{input}. They cannot ensure a target application implements the intended semantics.
+
+\topic{What the comparison can identify}
+General desktop suites such as OSWorld and Windows Agent Arena measure completion across applications~\cite{osworld,waa}. OSWorld-Human examines efficiency on tasks with a human reference~\cite{osh}. This study isolates lower-level paths on one host. It cannot infer a general success rate, the cost of planning a long workflow or the quality of an untested alternative agent.

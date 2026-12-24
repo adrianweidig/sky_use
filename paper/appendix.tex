@@ -1,0 +1,25 @@
+\chapterpage{A\quad ADDITIONAL MEASUREMENTS}{Selection history and server behavior}
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule
+Set & Prompt & $n$ & Exact & Move & Wait & Stop & False move & p50 (ms)\\
+\midrule
+\DevRows
+\bottomrule
+\end{tabular*}}
+\capline{Table A1}{Successive design rounds D1, D2 and D3 used the same 48 cases. C1 was the 80-case check after D2. Each row has $n/2$ move, $n/4$ wait and $n/4$ stop opportunities. Counts exclude warmups. The 160-case replication R is reported separately in Table 4.}
+
+D used a circular marker, seed 191827. C1 and R used a diamond and a different palette, seeds 508643 and 809581. Each scene used the respective seed plus its case number. The same 160 R cases were scored for three prompts. The minimum winning probability was 0.65 and minimum margin was 0.15. Invalid responses did not authorize a move.
+
+For case $i$ we subtract original correctness from checkpoint correctness. Ten consecutive blocks of 16 paired differences each preserve both axes. With seed 89203, we sampled ten blocks with replacement 10,000 times and took nearest-rank percentiles 2.5 and 97.5 of the mean changes. This range describes sensitivity to resampling the designed blocks. It does not account for model selection, other generators or machines.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Burst size & Requests & Replies/s & Last reply, p50 (ms) & Replies $<1$ s\\
+\midrule
+\PanelRows
+\bottomrule
+\end{tabular*}}
+\capline{Table A2}{Each repetition started a fixed number of independent requests at a barrier. The last column counts individual completions. Timing a burst until its final reply measures the cost of waiting for all answers.}
+
+\topic{Reusing a single view}
+We placed 16 labels on a $480\times240$ panel, rotated the layout and varied proposal order. The goal specified SAVE. Moving repeated instructions into a shared legend reduced median request latency from 348 to 288\,ms at four proposals, 664 to 410\,ms at eight and 1,163 to 787\,ms at sixteen. In each condition the correct proposal was selected in all four trials, with no extra selections. These are simultaneous advisory questions about one view. Their scores share evidence and may have correlated errors. The experiment is too small to compare reliability.

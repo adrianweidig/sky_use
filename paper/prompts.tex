@@ -1,0 +1,21 @@
+\chapterpage{05\quad STRUCTURED DECISIONS}{Separate permission to proceed from direction}
+Clef-Flash jointly scores typed questions over a shared visual and textual input~\cite{clef,systemone}. We examined whether the representation of observations and options could reduce abstentions without introducing inappropriate actions. This follows the broader motivation of simplifying what an agent observes and how it can act~\cite{occam}.
+
+\topic{Data, selection and held-out replication}
+Each synthetic scene contained a marker, a moving square when present, and sometimes a dialog or completion label. A tracker observed seven frames at nominal 30\,Hz. The model received the last image as a $384\times272$ JPEG, the goal and options. A measured direction came from the pixels. It was never populated from the answer key. In each eight-case block four cases required movement, two required waiting, and two required stopping. Axes alternated by block and option order varied. Each image was reused across prompts with a shuffled order and one unscored warmup per style.
+
+We compared six formulations on 48 development images. On a new 80-case set the preferred motion cue improved exact decisions but authorized motion twice when completion was visible. We then studied three variants on the original development set. The best exact result with no wrong or inappropriate moves used an additional check \emph{before} the direction question in the same request. We compared it with two baselines on 160 new cases. All 1,072 scored requests, including discarded designs, appear in the archive. Appendix A gives the selection history.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule
+Set & Prompt & $n$ & Exact & Move & Wait & Stop & False move & p50 (ms)\\
+\midrule
+\StudyRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 4}{Move, Wait and Stop give correct counts out of 80, 40 and 40. False move counts actions on the 80 cases requiring no movement. No variant chose the opposite direction on a movement case.}
+
+\art{\PromptGraph}
+\capline{Figure 3}{Correct outputs by class. Blank space represents the remaining errors. The last row's 34 errors were abstentions on actionable views. It approved 30 of 40 negative and 16 of 40 positive directions, an asymmetry that merits further study.}
+
+Across pairs, 60 cases improved, 100 tied and none regressed. The 37.5 percentage point gain had a 30.6--44.4 point resampling range (Appendix A). Reusing the same generator limits external validity. Even treating the 80 non-movement cases as independent, the illustrative 95\% Wilson upper bound for 0/80 is 4.58\%~\cite{wilson}. A perfect safety claim would be unjustified.

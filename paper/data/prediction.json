@@ -1,0 +1,108 @@
+{
+  "direct": {
+    "model": "Cloudflare/clef-flash",
+    "frames": 733,
+    "votes": {
+      "A1": 10,
+      "A0": 11
+    },
+    "model_ms": {
+      "median": 519.0,
+      "p95": 682.5
+    },
+    "applied": 0,
+    "stop": "duration",
+    "anticipation": null,
+    "side": "right",
+    "crossings": 10,
+    "correct": 229,
+    "wrong": 432,
+    "idle": 40,
+    "matched_crossings": 9,
+    "median_to_correct_ms": 763.7,
+    "transitions_ms": [
+      781.6,
+      772.6,
+      656.3,
+      571.5,
+      897.6,
+      763.7,
+      601.9,
+      903.9,
+      718.7
+    ]
+  },
+  "anticipate": {
+    "model": "Cloudflare/clef-flash",
+    "frames": 705,
+    "votes": {
+      "A1": 6,
+      "WAIT": 6,
+      "A0": 7
+    },
+    "model_ms": {
+      "median": 585.1,
+      "p95": 690.8
+    },
+    "applied": 0,
+    "stop": "duration",
+    "anticipation": {
+      "plan_ms": 597.5,
+      "prepared": 2,
+      "transitions": 9
+    },
+    "side": "right",
+    "crossings": 10,
+    "correct": 408,
+    "wrong": 0,
+    "idle": 266,
+    "matched_crossings": 10,
+    "median_to_correct_ms": 1.35,
+    "transitions_ms": [
+      1050.3,
+      1.2,
+      16.9,
+      38.3,
+      117.6,
+      0.9,
+      1.5,
+      1.0,
+      0.9,
+      1.0
+    ]
+  },
+  "assist": {
+    "model": "Cloudflare/clef-flash",
+    "frames": 709,
+    "votes": {
+      "A1": 9,
+      "WAIT": 2,
+      "A0": 10
+    },
+    "model_ms": {
+      "median": 559.7,
+      "p95": 612.2
+    },
+    "applied": 0,
+    "stop": "duration",
+    "anticipation": null,
+    "side": "right",
+    "crossings": 10,
+    "correct": 92,
+    "wrong": 0,
+    "idle": 588,
+    "matched_crossings": 9,
+    "median_to_correct_ms": 925.4,
+    "transitions_ms": [
+      1091.8,
+      1053.1,
+      974.9,
+      925.4,
+      849.2,
+      810.9,
+      797.8,
+      669.0,
+      1095.5
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+\chapterpage{03\quad GRAPHICAL TARGETS}{Seeing the effect of a click}
+A second fixture drew a green disk among distractors. Its location changed after a correct click and it disappeared after hit six. It exposed no accessibility name for the disk. Each client had its own fresh instance of the same fixture. We ran a pilot, then CU, then the revised SK path.
+
+\topic{Two ways to locate a target}
+CU returned a window image. The operator selected coordinates from the displayed image, issued the click and read a new image. The visible counter had to advance by one. SK received the exact target color and a region inset from the edges of the window. It located the color inside the click call. The next request asked for an explicit JPEG crop, with a frame index beyond the one recorded at input. A separate detector checked that the highlight had moved or disappeared. The test application independently recorded all hits.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Operation, six pairs & CU (ms) & SK (ms) & CU/SK\\
+\midrule
+\VisualRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 2}{Median call times. Both clients achieved six hits in six attempts. All six SK response frames had a strictly higher index and passed the independent visual check.}
+
+These measurements cover call time. Coordinate selection between CU calls, inspection of returned crops, and checks of the application record were outside the timer. The SK color rule had privileged information about the stimulus. Image resolution, encoding, transport, selection and verification differed. The ratio describes two specific ways to operate this fixture. It cannot establish a speed ratio for general visual understanding.
+
+\topic{An informative failed measurement}
+An initial SK run also produced six hits. Its median cycle took only 26.9\,ms. The read could return a cached image acquired before the input took effect. We excluded this pilot from Table 2, kept its receipts and introduced a lower bound on the frame index. A frame index establishes order within one capture session. A change threshold alone can be satisfied by an unrelated animation. The expected visible change and the fixture receipt complete the check.
+
+\topic{A second failure mode in accessibility}
+A separate WebView2 fixture contained 363 buttons, including two overlapping copies of the same name and role. A small query returned both raw entries in 26.1\,ms. SK groups geometrically coincident results and refuses distinct ambiguous matches. Cached accessibility properties reduce cross-process calls~\cite{uia}. This was a synthetic reproduction. No inference about the latency of a third-party application follows from it.
+
+\result{Privacy boundary}{A requested crop is returned to the calling client as image content~\cite{mcp}. That client may retain it or send it to a model provider. A local inference endpoint alone cannot guarantee that pixels remain on the device.}

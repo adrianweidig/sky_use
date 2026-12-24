@@ -1,0 +1,55 @@
+{
+  "client": "SkyUse MCP",
+  "version": "3.3.0",
+  "setup_ms": {
+    "lookup": 460.243,
+    "activate_session": 56.946,
+    "inspect": 11.621
+  },
+  "rows": [
+    {
+      "condition": "appears",
+      "requested": 2,
+      "applied": 1,
+      "events": 1,
+      "stopped": true,
+      "ms": 54.189
+    },
+    {
+      "condition": "stable",
+      "requested": 2,
+      "applied": 2,
+      "events": 3,
+      "stopped": false,
+      "ms": 64.653
+    },
+    {
+      "condition": "disappears",
+      "requested": 2,
+      "applied": 1,
+      "events": 4,
+      "stopped": true,
+      "ms": 61.567
+    },
+    {
+      "condition": "stable",
+      "requested": 2,
+      "applied": 2,
+      "events": 6,
+      "stopped": false,
+      "ms": 60.445
+    }
+  ],
+  "capture_size": [
+    720,
+    438
+  ],
+  "preview_size": [
+    704,
+    422
+  ],
+  "platform": "Linux",
+  "machine": "aarch64",
+  "date_utc": "2026-12-24",
+  "clock": "Local MCP run call in ms, excluding panel log check"
+}

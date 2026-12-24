@@ -1,0 +1,25 @@
+{\sffamily\color{Plum}\bfseries\small EMPIRICAL SYSTEMS REPORT\enspace / \enspace WINDOWS ON ARM64\par}
+\vspace{9pt}
+{\sffamily\bfseries\fontsize{28}{31}\selectfont
+SkyUse\quad{\color{Plum}/}\quad Freshness and\\
+control in a Windows desktop agent\par}
+\vspace{3pt}
+{\sffamily\large\color{Muted}A paired comparison with Computer Use and an evaluation of local visual decisions under load\par}
+\vspace{8pt}
+{\sffamily\small SkyUse project \quad$\cdot$\quad Working manuscript \quad$\cdot$\quad Single-host study\par}
+
+\topic{Abstract}
+Interactive desktop agents make decisions about interfaces that may change before an answer arrives. We examine three questions. How much time do two deployed control paths spend on input and observation? When does parallel vision inference improve the freshness of decisions? Which observations should an agent send to a structured decision model?
+
+On one Windows host, SkyUse 3.2 and the Computer Use Windows adapter in Codex each delivered all 16 requested inputs to a neutral application. The median duration of a button call plus a fresh accessibility read was 127.8\,ms for SkyUse and 271.5\,ms for Computer Use across 14 matched positions. These intervals exclude agent deliberation. A separate local experiment with 336 measured requests found that increasing concurrency from one to four raised the rate of ordered results from 4.79 to 6.65 per second while increasing median response time from 212 to 500\,ms. Only 18 of 28 retained responses at four slots still matched the moving target on arrival.
+
+A measured direction and a separate stop question improved exact action classification from 66 to 126 of 160 fresh synthetic cases. The revised prompt withheld movement in all 80 non-movement cases. In a separate angular task it authorized motion on 8 of 40 non-movement cases. All eight errors occurred when the controlled marker was hidden. This motivated a check on visibility at the time of the request.
+
+Two live runs reached the tenth stage of an unmodified browser game. In a recorded run the median local control interval from the latest frame was 15.47\,ms, while a decision used for an input change was based on evidence 359.2\,ms old, using medians across blocks. We provide paired measurements, synthetic stimuli and an offline analysis program.
+
+\result{Main finding}{A useful decision has to arrive while its evidence still applies. Input time, response rate and action accuracy describe different properties of a desktop agent.}
+
+\topic{Scope and contributions}
+We report a transport-level comparison, a controlled study of decision inputs, and a hybrid visual controller that can withhold keys as observations change. Appendices C and D examine SkyUse 3.3 separately. Neither tool was asked to solve a private workflow. The evidence comes from application receipts, labeled synthetic imagery and an external window observed through rendered pixels.
+
+{\small\textbf{Keywords}\quad Computer use, visual servoing, decision models, information age, multimodal inference, human oversight.\par}

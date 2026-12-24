@@ -1,0 +1,29 @@
+\chapterpage{05.4\quad MODEL SELECTION}{Can one model handle both inputs?}
+Clef-Flash accepted both JPEG images and text-only requests on the same local SystemOne server. We compared it with a separate Nemotron Decision service on 128 matched panels. Each language had 64 panels. Half the cases required one of two opposite keys. A quarter required waiting and a quarter required stopping. Image requests also received tracking facts. We checked equal pixel, goal, mapping and observation fingerprints across conditions.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Model and input & $n$ & Raw & Filter & OCR & False & p50 & p95\\
+\midrule
+\RouteRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 4e}{Correct decisions before filtering, after confidence and permission checks, and after the local text veto. False counts remaining incorrect movement choices. Times in ms include a local request and response processing. Capture, OCR and input are separate. No keys were sent.}
+
+\topic{A text prompt transfers poorly between models}
+Reusing the specialist's wording gave 22 false movement choices even after filtering. We then named the directions explicitly, kept the key mapping and supplied a distinct missing or aligned state. Local OCR recovered all 32 stops that the revised facts request missed. For image input the model identified all 32 stops itself, but filtering withheld six correct movements. The raw decision missed one more. On the angular pairs of Section 5.3, the same Clef service made 94 correct choices before filtering and 126 with the local checks, using 32 distinct calls.
+
+We explored wording on related panels after seeing baseline errors. The last two rows use the selected templates with 64 fresh pixel seeds and new instructions. They retain the same generator and clean status bands. Repeated text inputs and shared layouts limit independence. The OCR rule also changed after the initial run missed 16 grouped cancel labels. Rechecking just those bands raised the co-resident Nemotron result from 103 to 119 without new model calls.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{8 concurrent} & \multicolumn{2}{c}{16 concurrent}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Input & p50 (ms) & Below 1\,s & p50 (ms) & Below 1\,s\\
+\midrule
+\RouteLoad
+\bottomrule
+\end{tabular*}}
+\capline{Table 4f}{Two bursts per width and configuration with separate requests. Co-residence, order and server settings were uncontrolled across models. A shared image with many questions has different costs (Appendix A).}
+
+\result{Deployment choice}{Use one local Clef service when a task alternates between visual interpretation and tracked movement. For short deadlines on reliable text observations, the isolated specialist had the lowest latency here.}

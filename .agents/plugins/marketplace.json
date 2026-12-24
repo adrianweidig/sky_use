@@ -1,0 +1,20 @@
+{
+  "name": "skyuse-local",
+  "interface": {
+    "displayName": "SkyUse"
+  },
+  "plugins": [
+    {
+      "name": "skyuse",
+      "source": {
+        "source": "local",
+        "path": "./plugins/skyuse"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

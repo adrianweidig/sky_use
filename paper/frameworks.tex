@@ -1,0 +1,31 @@
+\chapterpage{07.4\quad RELATED SYSTEMS}{Which design choices transfer between desktops?}
+A desktop agent needs to identify a surface, decide what changed and determine which action the host permits. We examined published interfaces for each responsibility. The linked documentation describes systems with different scopes. Only the two Windows paths in Section 2 were timed against each other on the same application.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{0.20\linewidth}p{0.35\linewidth}p{0.38\linewidth}@{}}
+\toprule
+Project & Documented mechanism & Implication for SkyUse\\
+\midrule
+\href{https://github.com/openclaw/Peekaboo}{Peekaboo}
+& The macOS \href{https://github.com/openclaw/Peekaboo/blob/main/docs/commands/see.md}{inspection tool} labels elements. Its \href{https://github.com/openclaw/Peekaboo/blob/main/docs/commands/capture.md}{live capture} can retain selected frames and video.
+& Reuse a short reference to a control. Keep recording opt-in and separate from the live control stream.\\[5pt]
+\href{https://github.com/trycua/cua/blob/main/docs/content/docs/cua-driver/concepts/how-cua-driver-works.mdx}{Cua Driver}
+& Window identifiers and element tokens link visual state to native accessibility actions.
+& Constrain a subsequent lookup by window, capture generation and provider. Verify the foreground before sending input.\\[5pt]
+\href{https://github.com/CursorTouch/Windows-MCP}{Windows-MCP}
+& A Windows tool server combines UI Automation with desktop actions.
+& Expose a named action and a separate, testable postcondition. Treat provider response time as part of the task.\\[5pt]
+\href{https://docs.screenpi.pe/architecture}{screenpipe}
+& The local history links screen observations, accessibility information and OCR over time.
+& Keep the time of the observation available to a controller. A live decision needs only a bounded view of recent state.\\[5pt]
+\href{https://github.com/nashaofu/xcap}{XCap} and \href{https://github.com/enigo-rs/enigo}{Enigo}
+& Rust libraries expose capture and input. Video and Wayland coverage depend on the backend.
+& Share the pixel kernel. Let each desktop adapter enforce its own grant, focus and cancellation checks.\\
+\bottomrule
+\end{tabular*}}
+\capline{Table 7d}{Design comparison based on project documentation accessed 24 December 2026. The third column gives our engineering interpretation. We implemented these mechanisms independently. No performance inference follows from this comparison.}
+
+\topic{A reference is a test of identity}
+An inspection can supply a random handle valid for 45\,s and retained among at most 128 entries per session. A second lookup must still match the normalized label, role, source, window, region and generation. Each coordinate of the returned box must remain within two pixels of the recorded value. A stale handle requires fresh inspection. Two semantically different controls can still look identical to this test.
+
+\topic{Capture and input are separate permissions}
+A macOS \href{https://developer.apple.com/documentation/screencapturekit/sccontentfilter}{content filter} scopes the \href{https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos}{stream}. Linux exposes separate interfaces for \href{https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html}{screen capture} and \href{https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html}{remote control}. The Wayland adapter offers read-only tools. A grant to inspect a window cannot authorize typing into it.

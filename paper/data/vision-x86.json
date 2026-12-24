@@ -1,0 +1,342 @@
+{
+  "abi": "win32",
+  "python": "3.13.18",
+  "rows": [
+    {
+      "i": 0,
+      "width": 1536,
+      "height": 792,
+      "components": 142,
+      "rust": 4.3284
+    },
+    {
+      "i": 1,
+      "width": 480,
+      "height": 300,
+      "components": 42,
+      "rust": 0.6071
+    },
+    {
+      "i": 2,
+      "width": 1536,
+      "height": 792,
+      "components": 177,
+      "rust": 4.0635
+    },
+    {
+      "i": 3,
+      "width": 480,
+      "height": 300,
+      "components": 49,
+      "rust": 0.7698
+    },
+    {
+      "i": 4,
+      "width": 1536,
+      "height": 792,
+      "components": 210,
+      "rust": 5.3885
+    },
+    {
+      "i": 5,
+      "width": 480,
+      "height": 300,
+      "components": 56,
+      "rust": 0.9868
+    },
+    {
+      "i": 6,
+      "width": 1536,
+      "height": 792,
+      "components": 219,
+      "rust": 4.8519
+    },
+    {
+      "i": 7,
+      "width": 480,
+      "height": 300,
+      "components": 53,
+      "rust": 1.1604
+    },
+    {
+      "i": 8,
+      "width": 1536,
+      "height": 792,
+      "components": 249,
+      "rust": 6.4483
+    },
+    {
+      "i": 9,
+      "width": 480,
+      "height": 300,
+      "components": 54,
+      "rust": 1.3415
+    },
+    {
+      "i": 10,
+      "width": 1536,
+      "height": 792,
+      "components": 146,
+      "rust": 3.9495
+    },
+    {
+      "i": 11,
+      "width": 480,
+      "height": 300,
+      "components": 40,
+      "rust": 0.7507
+    },
+    {
+      "i": 12,
+      "width": 1536,
+      "height": 792,
+      "components": 189,
+      "rust": 4.7605
+    },
+    {
+      "i": 13,
+      "width": 480,
+      "height": 300,
+      "components": 58,
+      "rust": 0.7853
+    },
+    {
+      "i": 14,
+      "width": 1536,
+      "height": 792,
+      "components": 214,
+      "rust": 4.2029
+    },
+    {
+      "i": 15,
+      "width": 480,
+      "height": 300,
+      "components": 62,
+      "rust": 0.9775
+    },
+    {
+      "i": 16,
+      "width": 1536,
+      "height": 792,
+      "components": 224,
+      "rust": 5.2105
+    },
+    {
+      "i": 17,
+      "width": 480,
+      "height": 300,
+      "components": 64,
+      "rust": 1.0298
+    },
+    {
+      "i": 18,
+      "width": 1536,
+      "height": 792,
+      "components": 254,
+      "rust": 5.4194
+    },
+    {
+      "i": 19,
+      "width": 480,
+      "height": 300,
+      "components": 33,
+      "rust": 0.5198
+    },
+    {
+      "i": 20,
+      "width": 1536,
+      "height": 792,
+      "components": 162,
+      "rust": 3.8597
+    },
+    {
+      "i": 21,
+      "width": 480,
+      "height": 300,
+      "components": 52,
+      "rust": 0.6792
+    },
+    {
+      "i": 22,
+      "width": 1536,
+      "height": 792,
+      "components": 194,
+      "rust": 4.4325
+    },
+    {
+      "i": 23,
+      "width": 480,
+      "height": 300,
+      "components": 61,
+      "rust": 0.794
+    },
+    {
+      "i": 24,
+      "width": 1536,
+      "height": 792,
+      "components": 219,
+      "rust": 5.9015
+    },
+    {
+      "i": 25,
+      "width": 480,
+      "height": 300,
+      "components": 56,
+      "rust": 0.9598
+    },
+    {
+      "i": 26,
+      "width": 1536,
+      "height": 792,
+      "components": 238,
+      "rust": 8.8184
+    },
+    {
+      "i": 27,
+      "width": 480,
+      "height": 300,
+      "components": 58,
+      "rust": 2.171
+    },
+    {
+      "i": 28,
+      "width": 1536,
+      "height": 792,
+      "components": 265,
+      "rust": 4.4084
+    },
+    {
+      "i": 29,
+      "width": 480,
+      "height": 300,
+      "components": 34,
+      "rust": 0.8985
+    },
+    {
+      "i": 30,
+      "width": 1536,
+      "height": 792,
+      "components": 165,
+      "rust": 3.9077
+    },
+    {
+      "i": 31,
+      "width": 480,
+      "height": 300,
+      "components": 50,
+      "rust": 0.9985
+    },
+    {
+      "i": 32,
+      "width": 1536,
+      "height": 792,
+      "components": 197,
+      "rust": 4.5799
+    },
+    {
+      "i": 33,
+      "width": 480,
+      "height": 300,
+      "components": 58,
+      "rust": 1.1008
+    },
+    {
+      "i": 34,
+      "width": 1536,
+      "height": 792,
+      "components": 210,
+      "rust": 4.5473
+    },
+    {
+      "i": 35,
+      "width": 480,
+      "height": 300,
+      "components": 64,
+      "rust": 0.9604
+    },
+    {
+      "i": 36,
+      "width": 1536,
+      "height": 792,
+      "components": 250,
+      "rust": 6.7643
+    },
+    {
+      "i": 37,
+      "width": 480,
+      "height": 300,
+      "components": 50,
+      "rust": 1.271
+    },
+    {
+      "i": 38,
+      "width": 1536,
+      "height": 792,
+      "components": 149,
+      "rust": 4.3474
+    },
+    {
+      "i": 39,
+      "width": 480,
+      "height": 300,
+      "components": 37,
+      "rust": 0.5796
+    },
+    {
+      "i": 40,
+      "width": 1536,
+      "height": 792,
+      "components": 184,
+      "rust": 4.3399
+    },
+    {
+      "i": 41,
+      "width": 480,
+      "height": 300,
+      "components": 60,
+      "rust": 1.195
+    },
+    {
+      "i": 42,
+      "width": 1536,
+      "height": 792,
+      "components": 198,
+      "rust": 4.0842
+    },
+    {
+      "i": 43,
+      "width": 480,
+      "height": 300,
+      "components": 52,
+      "rust": 2.4217
+    },
+    {
+      "i": 44,
+      "width": 1536,
+      "height": 792,
+      "components": 227,
+      "rust": 4.3965
+    },
+    {
+      "i": 45,
+      "width": 480,
+      "height": 300,
+      "components": 63,
+      "rust": 1.0866
+    },
+    {
+      "i": 46,
+      "width": 1536,
+      "height": 792,
+      "components": 260,
+      "rust": 5.6261
+    },
+    {
+      "i": 47,
+      "width": 480,
+      "height": 300,
+      "components": 57,
+      "rust": 1.3222
+    }
+  ]
+}

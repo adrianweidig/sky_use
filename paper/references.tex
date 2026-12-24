@@ -1,0 +1,35 @@
+\chapterpage{C\quad SOURCES}{References and implementation notes}
+\begingroup
+\makeatletter
+\renewcommand{\section}{\@ifstar{\@gobble}{\@gobble}}
+\makeatother
+\small
+\begin{thebibliography}{99}
+\raggedright
+\setlength{\itemsep}{4.2pt}
+\setlength{\parskip}{1pt}
+\bibitem{wgc} Microsoft. \href{https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture}{Screen capture}. Windows Graphics Capture, frame pools and frame arrival. Microsoft Learn.
+\bibitem{aoi} R.~D. Yates, Y. Sun, D.~R. Brown III, S.~K. Kaul, E. Modiano and S. Ulukus.
+\href{https://arxiv.org/abs/2007.08564}{Age of Information: An Introduction and Survey}. arXiv:2007.08564, 2020.
+\bibitem{input} Microsoft. \href{https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput}{SendInput function}. Win32 input synthesis and User Interface Privilege Isolation. Microsoft Learn.
+\bibitem{osworld} T. Xie et al. \href{https://arxiv.org/abs/2404.07972}{OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments}. arXiv:2404.07972, 2024.
+\bibitem{waa} R. Bonatti et al. \href{https://arxiv.org/abs/2409.08264}{Windows Agent Arena: Evaluating Multi-Modal OS Agents at Scale}. arXiv:2409.08264, 2024.
+\bibitem{osh} R. Abhyankar, Q. Qi and Y. Zhang. \href{https://arxiv.org/abs/2506.16042}{OSWorld-Human: Benchmarking the Efficiency of Computer-Use Agents}. arXiv:2506.16042, 2025.
+\bibitem{uia} Microsoft. \href{https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-cachingforclients}{Caching UI Automation properties and control patterns} and
+\href{https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationelement-findallbuildcache}{IUIAutomationElement::FindAllBuildCache}. Microsoft Learn.
+\bibitem{mcp} Model Context Protocol contributors. \href{https://modelcontextprotocol.io/specification/2025-11-25/server/tools\#image-content}{Tools, image content}. Specification dated 25 November 2025.
+\bibitem{vllmargs} vLLM contributors. \href{https://docs.vllm.ai/en/stable/configuration/engine_args/}{Engine arguments, scheduler configuration} and \href{https://docs.vllm.ai/en/stable/configuration/optimization/}{Optimization and tuning}. vLLM documentation.
+\bibitem{vllm} W. Kwon et al. \href{https://arxiv.org/abs/2309.06180}{Efficient Memory Management for Large Language Model Serving with PagedAttention}. arXiv:2309.06180, 2023.
+\bibitem{clef} Cloudflare. \href{https://huggingface.co/Cloudflare/clef-flash}{Clef-Flash model card}. Model revision used for the experiments was \code{22b75507981345858dd152fbd9a6f8c0c4068b0a}.
+\bibitem{systemone} vLLM contributors. \href{https://docs.vllm.ai/en/latest/models/structured_decisions_models/}{Structured Decisions Models}. Input schema, multimodal inputs and score interpretation. vLLM documentation.
+\bibitem{occam} K. Yang et al. \href{https://arxiv.org/abs/2410.13825}{AgentOccam: A Simple Yet Strong Baseline for LLM-Based Web Agents}. arXiv:2410.13825, 2024.
+\bibitem{wilson} E.~B. Wilson. \href{https://doi.org/10.1080/01621459.1927.10502953}{Probable inference, the law of succession, and statistical inference}. Journal of the American Statistical Association, 22(158), 209--212, 1927.
+\bibitem{servo} B. Espiau, F. Chaumette and P. Rives. \href{https://www-sop.inria.fr/members/Patrick.Rives/Publications/ITRA-espiau-chaumette-rives-92.pdf}{A new approach to visual servoing in robotics}. IEEE Transactions on Robotics and Automation, 8(3), 313--326, 1992.
+\bibitem{focus} Microsoft. \href{https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation-getfocusedelementbuildcache}{GetFocusedElementBuildCache} and \href{https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-controltype-ids}{Control type identifiers}. Microsoft Learn.
+\end{thebibliography}
+\endgroup
+
+\topic{Reproduction environment}
+The visual studies ran on Python 3.13.17 with Pillow 13.0.0, Pydantic 2.14.4, Pydantic Settings 2.12.0 and PyYAML 6.0.3. The vision server used vLLM \code{0.36.0rc1.dev564+gfc6955592} and a 16-sequence ceiling. Clef-Flash supplied the scored visual responses. The separate V01 run used a local Nemotron model on motion facts. Neither a remote planner nor a cloud service was part of the serving sweep.
+
+\capline{Provenance}{The linked sources describe prior work and platform capabilities. The numerical results are original measurements of the specified local configuration. Live documentation can change. Source links were checked on 24 December 2026.}

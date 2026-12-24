@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "skyuse": {
+      "type": "stdio",
+      "command": "py",
+      "args": [
+        "-3",
+        "-I",
+        "-B",
+        "${CLAUDE_PLUGIN_ROOT}/launch.py"
+      ]
+    }
+  }
+}

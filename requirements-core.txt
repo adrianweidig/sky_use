@@ -1,0 +1,11 @@
+pillow>=11.3,<14
+pydantic>=2.11,<3
+pydantic-settings>=2.10,<3
+PyYAML>=6.0.2,<7
+python-xlib>=0.33,<0.34; sys_platform == "linux"
+pyobjc-framework-ScreenCaptureKit>=11,<14; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=11,<14; sys_platform == "darwin"
+pyobjc-framework-Quartz>=11,<14; sys_platform == "darwin"
+pyobjc-framework-CoreMedia>=11,<14; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=11,<14; sys_platform == "darwin"
+pyobjc-framework-libdispatch>=11,<14; sys_platform == "darwin"

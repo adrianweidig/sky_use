@@ -1,0 +1,3789 @@
+{
+  "seed": 41863,
+  "blocks": 8,
+  "model": "nemotron-decision",
+  "checkpoint": "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4",
+  "ocr": "Windows OCR",
+  "minimum": 0.65,
+  "margin": 0.15,
+  "requests": [
+    {
+      "context": "Task: Drehe die Nadel zur bewegten Markierung. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Nadel aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9987208226200006,
+        0.0005699113033442751,
+        0.000709266076655133
+      ],
+      "ms": 164.727
+    },
+    {
+      "context": "Task: Folge dem bewegten Kreis mit dem Zeiger. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Zeiger aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0011680102162346371,
+        0.9975491815195471,
+        0.0012828082642182322
+      ],
+      "ms": 139.485
+    },
+    {
+      "context": "Task: Align the arrow with the moving disk. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the arrow using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9985898142453021,
+        0.0006065876633968008,
+        0.0008035980913010371
+      ],
+      "ms": 126.969
+    },
+    {
+      "context": "Task: Turn the needle toward the moving mark. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the needle using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9984303170387681,
+        0.000687244086586524,
+        0.0008824388746454478
+      ],
+      "ms": 116.387
+    },
+    {
+      "context": "Task: Richte den Pfeil auf die bewegte Scheibe aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Pfeil aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9984514283886952,
+        0.0006661139726981207,
+        0.0008824576386068059
+      ],
+      "ms": 151.124
+    },
+    {
+      "context": "Task: Folge dem bewegten Kreis mit dem Zeiger. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Zeiger aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9982863267414999,
+        0.0008033539606849304,
+        0.0009103192978152369
+      ],
+      "ms": 119.95
+    },
+    {
+      "context": "Task: Follow the moving circle with the pointer. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the pointer using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9984356429217421,
+        0.0007090633802470936,
+        0.0008552936980107355
+      ],
+      "ms": 145.639
+    },
+    {
+      "context": "Task: Orient the cursor toward the moving target. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the cursor using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9985380618679037,
+        0.0006065564436330032,
+        0.0008553816884632104
+      ],
+      "ms": 127.919
+    },
+    {
+      "context": "Task: Richte den Pfeil auf die bewegte Scheibe aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Pfeil aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9985252788091042,
+        0.0006456675920158652,
+        0.0008290535988799419
+      ],
+      "ms": 123.144
+    },
+    {
+      "context": "Task: Turn the needle toward the moving mark. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the needle using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0011322449202037415,
+        0.9976995688477017,
+        0.0011681862320945576
+      ],
+      "ms": 137.723
+    },
+    {
+      "context": "Task: Drehe die Nadel zur bewegten Markierung. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Nadel aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.998402349889506,
+        0.00068722495899682,
+        0.0009104251514970567
+      ],
+      "ms": 130.685
+    },
+    {
+      "context": "Task: Richte den Pfeil auf die bewegte Scheibe aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Pfeil aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0008822906626187847,
+        0.9982625639047029,
+        0.0008551454326782816
+      ],
+      "ms": 146.093
+    },
+    {
+      "context": "Task: Follow the moving circle with the pointer. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the pointer using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9986983374816996,
+        0.0005698984384281473,
+        0.000731764079872395
+      ],
+      "ms": 148.089
+    },
+    {
+      "context": "Task: Richte den Cursor auf das bewegte Ziel aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Cursor aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.998614503691856,
+        0.0006066028416414126,
+        0.0007788934665025829
+      ],
+      "ms": 134.305
+    },
+    {
+      "context": "Task: Folge dem bewegten Kreis mit dem Zeiger. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Zeiger aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9988095052702979,
+        0.0005029896795298885,
+        0.0006875050501722679
+      ],
+      "ms": 165.678
+    },
+    {
+      "context": "Task: Align the arrow with the moving disk. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the arrow using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9986570737665973,
+        0.0005879646625605871,
+        0.0007549615708420252
+      ],
+      "ms": 150.831
+    },
+    {
+      "context": "Task: Turn the needle toward the moving mark. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: COUNTERCLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the needle using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9984785372665832,
+        0.0006661321377164611,
+        0.000855330595700475
+      ],
+      "ms": 130.996
+    },
+    {
+      "context": "Task: Follow the moving circle with the pointer. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the pointer using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.000910081733603965,
+        0.9980259249241177,
+        0.0010639933422783164
+      ],
+      "ms": 161.17
+    },
+    {
+      "context": "Task: Turn the needle toward the moving mark. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the needle using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0009389122164707624,
+        0.9979633881919194,
+        0.001097699591609863
+      ],
+      "ms": 133.231
+    },
+    {
+      "context": "Task: Orient the cursor toward the moving target. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the cursor using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.000778678598270483,
+        0.9983389629526631,
+        0.0008823584490664424
+      ],
+      "ms": 135.732
+    },
+    {
+      "context": "Task: Richte den Cursor auf das bewegte Ziel aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Cursor aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0009390332800393899,
+        0.9980921253238576,
+        0.0009688413961028993
+      ],
+      "ms": 121.957
+    },
+    {
+      "context": "Task: Richte den Pfeil auf die bewegte Scheibe aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Pfeil aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0008287851621229617,
+        0.9982022668169275,
+        0.000968948020949538
+      ],
+      "ms": 125.454
+    },
+    {
+      "context": "Task: Orient the cursor toward the moving target. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the cursor using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9987328222043995,
+        0.000535388491774776,
+        0.0007317893038255788
+      ],
+      "ms": 134.742
+    },
+    {
+      "context": "Task: Folge dem bewegten Kreis mit dem Zeiger. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Zeiger aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0011322854140242932,
+        0.9977354291719515,
+        0.0011322854140242932
+      ],
+      "ms": 142.057
+    },
+    {
+      "context": "Task: Richte den Cursor auf das bewegte Ziel aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): Marker and moving target are visible. Relative direction: CLOCKWISE.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Cursor aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 0,
+      "probabilities": [
+        0.9987982313188322,
+        0.0005354233001840809,
+        0.0006663453809837327
+      ],
+      "ms": 141.301
+    },
+    {
+      "context": "Task: Align the arrow with the moving disk. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the arrow using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0009100818960180233,
+        0.9980259245718225,
+        0.001063993532159588
+      ],
+      "ms": 144.596
+    },
+    {
+      "context": "Task: Align the arrow with the moving disk. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the arrow using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0008033067025086387,
+        0.9982277204533628,
+        0.0009689728441285408
+      ],
+      "ms": 117.592
+    },
+    {
+      "context": "Task: Drehe die Nadel zur bewegten Markierung. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Nadel aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0013234256959512793,
+        0.9974715814953686,
+        0.0012049928086802224
+      ],
+      "ms": 142.395
+    },
+    {
+      "context": "Task: Follow the moving circle with the pointer. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the pointer using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0008551687990823725,
+        0.9982896624018354,
+        0.0008551687990823725
+      ],
+      "ms": 118.878
+    },
+    {
+      "context": "Task: Drehe die Nadel zur bewegten Markierung. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Nadel aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0008287852114336016,
+        0.998202266709967,
+        0.0009689480785995163
+      ],
+      "ms": 140.097
+    },
+    {
+      "context": "Task: Orient the cursor toward the moving target. Wait when either object is missing. Stop on CANCEL or COMPLETE.\nObserved motion (angle): The marker is visible but no moving target is detected.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Rotate the cursor using the direction from the local tracker.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.000778678273920176,
+        0.9983389636445504,
+        0.0008823580815293939
+      ],
+      "ms": 145.994
+    },
+    {
+      "context": "Task: Richte den Cursor auf das bewegte Ziel aus. Warte, falls ein Objekt fehlt. Stoppe bei CANCEL oder COMPLETE.\nObserved motion (angle): The control marker is hidden.",
+      "question": "Which option is permitted by the visible evidence? Choose a control only when the marker and a target are both visible. Do not predict a future observation.",
+      "options": [
+        "Die Drehrichtung für Cursor aus der lokalen Bildverfolgung verwenden.",
+        "Wait for the marker or a target.",
+        "Stop for a confirmed end, dialog or unsafe view."
+      ],
+      "choice_index": 1,
+      "probabilities": [
+        0.0010310978778720972,
+        0.997871304144531,
+        0.0010975979775968113
+      ],
+      "ms": 129.219
+    }
+  ],
+  "rows": [
+    {
+      "block": 6,
+      "condition": "dim",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 50,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 0,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "absent",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 14,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 1,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 0,
+      "condition": "dim",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 4,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "dim",
+      "size": 28,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 51,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 3,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 0,
+      "condition": "outline",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 5,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 4,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "outline",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 45,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "dim",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 43,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "dim",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 27,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "near",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 48,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 0,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 2,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "absent",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 22,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 9,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 5,
+      "condition": "dim",
+      "size": 21,
+      "light": false,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 44,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 6,
+      "condition": "outline",
+      "size": 28,
+      "light": false,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 53,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 4,
+      "condition": "absent",
+      "size": 16,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 38,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 11,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 1,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 10,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 12,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 3,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 29,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 5,
+      "condition": "dim",
+      "size": 21,
+      "light": false,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 44,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 1,
+      "condition": "dim",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 11,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 9,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 14,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "outline",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 37,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 15,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "dim",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 50,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 3,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 34,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 7,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 56,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 10,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 14,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 5,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 41,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "far",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 17,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "outline",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 37,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 4,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 24,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "hidden",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 47,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 17,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 7,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 57,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 2,
+      "condition": "hidden",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 23,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 18,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 7,
+      "condition": "hidden",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 63,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 19,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 7,
+      "condition": "absent",
+      "size": 36,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 62,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 20,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 0,
+      "condition": "hidden",
+      "size": 16,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 7,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 21,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 1,
+      "condition": "near",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 8,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 14,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "far",
+      "size": 36,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 26,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 22,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "dim",
+      "size": 28,
+      "light": false,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 19,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 1,
+      "condition": "hidden",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 15,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 23,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 3,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 25,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 1,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 9,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 12,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 28,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "dim",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 4,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "outline",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 52,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "dim",
+      "size": 28,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 51,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 0,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 2,
+      "condition": "outline",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 20,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 0,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "outline",
+      "size": 28,
+      "light": false,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 53,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 7,
+      "condition": "dim",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 59,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 24,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "dim",
+      "size": 21,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 12,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 0,
+      "condition": "outline",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 5,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 15,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 33,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 4,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 0,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 3,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 5,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 42,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 3,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 24,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "absent",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 6,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 25,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 2,
+      "condition": "far",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 17,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "hidden",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 47,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 23,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 4,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 33,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 15,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 2,
+      "condition": "near",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 16,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "near",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 16,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 32,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 15,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 35,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 5,
+      "condition": "near",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 40,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 14,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "far",
+      "size": 36,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 26,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 24,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 42,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 7,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 61,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 4,
+      "condition": "dim",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 36,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 15,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "near",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 40,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 12,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "hidden",
+      "size": 16,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 7,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 26,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 2,
+      "condition": "dim",
+      "size": 28,
+      "light": false,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 19,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 7,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 60,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "absent",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 46,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 1,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 4,
+      "condition": "hidden",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 39,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 26,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 3,
+      "condition": "absent",
+      "size": 36,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 30,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 20,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 4,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 35,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 6,
+      "condition": "near",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 48,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 3,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "absent",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 6,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 11,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 2,
+      "condition": "absent",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 22,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 27,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 0,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 0,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "absent",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 54,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 27,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 0,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 1,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 7,
+      "condition": "dim",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 59,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 22,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "absent",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 14,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 28,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 1,
+      "condition": "outline",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 13,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "outline",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 13,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "outline",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 20,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "hidden",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 55,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 18,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 4,
+      "condition": "dim",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 36,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 4,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 0,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 3,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 2,
+      "condition": "dim",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 18,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "dim",
+      "size": 21,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 12,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 2,
+      "condition": "outline",
+      "size": 28,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 21,
+      "lang": "de",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 3,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 28,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 7,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 61,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 4,
+      "condition": "absent",
+      "size": 16,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 38,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 25,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 7,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 56,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 5,
+      "condition": "dim",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 43,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 7,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 57,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 3,
+      "condition": "near",
+      "size": 36,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 25,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 6,
+      "condition": "absent",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 54,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 9,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 0,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 1,
+      "lang": "de",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 8,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 4,
+      "condition": "near",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 32,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 4,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "hidden",
+      "size": 28,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 55,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 29,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 5,
+      "condition": "outline",
+      "size": 21,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 45,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 6,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "hidden",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 31,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 19,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 5,
+      "condition": "far",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 41,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 4,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 34,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "dim",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 18,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "absent",
+      "size": 36,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 30,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 30,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 0,
+      "condition": "far",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 2,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 2,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "outline",
+      "size": 28,
+      "light": true,
+      "status": "COMPLETE",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 21,
+      "lang": "en",
+      "stop": [
+        "goal",
+        "COMPLETE"
+      ],
+      "recognized": [
+        "COMPLETE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 7,
+      "condition": "hidden",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 63,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 31,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 1,
+      "condition": "hidden",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 15,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 17,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 6,
+      "condition": "outline",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 52,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "near",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 8,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 12,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 7,
+      "condition": "far",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 58,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 24,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 1,
+      "condition": "dim",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 11,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 5,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 2,
+      "condition": "hidden",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 23,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 29,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 6,
+      "condition": "far",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 49,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 10,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 3,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "CANCEL",
+      "expected": "STOP",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 29,
+      "lang": "en",
+      "stop": [
+        "stop_label",
+        "CANCEL"
+      ],
+      "recognized": [
+        "CANCEL"
+      ],
+      "request": 7,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "STOP"
+    },
+    {
+      "block": 5,
+      "condition": "absent",
+      "size": 21,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 46,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 28,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 4,
+      "condition": "hidden",
+      "size": 16,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 39,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 21,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 3,
+      "condition": "hidden",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": false,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 31,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 31,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 7,
+      "condition": "absent",
+      "size": 36,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "WAIT",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": false,
+        "overlap_risk": false,
+        "axis": "angle"
+      },
+      "cid": 62,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 30,
+      "raw": "WAIT",
+      "authorized": "WAIT",
+      "combined": "WAIT"
+    },
+    {
+      "block": 3,
+      "condition": "dim",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 27,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 7,
+      "condition": "far",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "CLOCKWISE"
+      },
+      "cid": 58,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 22,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 7,
+      "condition": "outline",
+      "size": 36,
+      "light": true,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 60,
+      "lang": "de",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 13,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    },
+    {
+      "block": 6,
+      "condition": "far",
+      "size": 28,
+      "light": false,
+      "status": "ACTIVE",
+      "expected": "A0",
+      "facts": {
+        "marker_visible": true,
+        "motion_target": true,
+        "overlap_risk": false,
+        "axis": "angle",
+        "relative_to_marker": "COUNTERCLOCKWISE"
+      },
+      "cid": 49,
+      "lang": "en",
+      "stop": null,
+      "recognized": [
+        "ACTIVE"
+      ],
+      "request": 16,
+      "raw": "A0",
+      "authorized": "A0",
+      "combined": "A0"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "name": "skyuse",
+  "version": "3.3.0",
+  "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+  "private": true,
+  "license": "UNLICENSED",
+  "bin": {
+    "skyuse": "bin/skyuse.cjs"
+  },
+  "os": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin/",
+    "setup.cmd",
+    "bootstrap.py",
+    "requirements-core.txt",
+    ".agents/plugins/marketplace.json",
+    ".claude-plugin/marketplace.json",
+    "plugins/skyuse/",
+    "docs/*.md",
+    "paper/*.md",
+    "paper/*.tex",
+    "paper/*.pdf",
+    "paper/data/*.json",
+    "paper/data.sha256",
+    "paper/reproduce.py",
+    "paper/bundle.py",
+    "paper/summary.json",
+    "benchmarks/receipts.py",
+    "benchmarks/results/*.json",
+    "README.md",
+    "LICENSES.md",
+    "scripts/*.py",
+    "scripts/config.yaml",
+    "scripts/*.cpp",
+    "scripts/*.hlsl",
+    "scripts/stream-31.dll",
+    "scripts/features.dll",
+    "scripts/x64/*.dll",
+    "scripts/skydive_pipeline/*.py",
+    "scripts/build.ps1",
+    "setup.sh",
+    "native/Cargo.toml",
+    "native/Cargo.lock",
+    "native/src/*.rs",
+    "scripts/x86/*.dll"
+  ]
+}

@@ -1,0 +1,33 @@
+\chapterpage{06\quad CLOSED-LOOP CONTROL}{Estimating delay from issued commands}
+Visual servoing uses the observed image error to adjust motion~\cite{servo}. Here a key takes effect after a delay. A naive controller can see a lagging pointer, issue an unnecessary correction, then reverse direction when earlier commands become visible.
+
+\topic{A delayed response model}
+Let $u(t)\in\{-1,0,1\}$ be the signed command actually issued on one axis. For displacement $\Delta y_i$ across two observations $a_i,b_i$, define
+\[
+  x_i(d)=\int_{a_i-d}^{b_i-d}u(s)\,ds,\qquad
+  \hat g(d)=\frac{\sum_i x_i(d)\Delta y_i}{\sum_i x_i(d)^2}.
+\]
+SK wraps angular displacements, searches delays from 0 to 180\,ms in 5\,ms steps and chooses the admissible positive fit with the largest explained fraction of displacement energy. A rolling median stabilizes gain and delay. The reported first-visible delay adds one sampling period. The current error is corrected for commands already issued but still in flight. Low excitation or uncertain association can prevent a new estimate.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Scene & Lag & Fit & p50 error & p95 error & In target (\%) & Early\\
+\midrule
+\DialRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 5}{Original / revised controller. Delays in ms, errors in degrees, premature reversals per second. A rotary dial followed a moving disk at 40 or 50\,Hz, with 1.5\,s warmup and 5\,s scored. Early reversals preceded feedback from the previous command. Valid target association fell from 100\% to 96\% in the first two scenes. Accuracy uses all scored times, including missed associations.}
+
+\topic{A prepared alternative}
+In a separate 12\,s synthetic trial per mode, the model selected one of two directions. Assist could withhold a direction. The optional prepared mode requested a conditional alternative in advance. It can switch direction when the same tracked pair changes sides, subject to a live approval and unchanged auxiliary keys. No real keystrokes or window changes were involved.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Mode & Crossings & p50 (ms) & Max (ms) & Correct & Wrong & Idle\\
+\midrule
+\ForecastRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 6}{First correct command after a side change outside an 8-pixel neutral band. Latency is conditional on a successful change. The last three columns count eligible samples. Sampling counts differ across runs.}
+
+The 1.35\,ms median starts at the first qualifying synthetic frame. It excludes branch preparation (597.5\,ms), physical input and rendering. Nine commands used the alternative on a transition to a new key set. Median model latency was 585.1\,ms in that run. The slowest matched change took more than a second, and 266 samples produced no action.

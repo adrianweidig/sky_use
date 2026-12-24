@@ -1,0 +1,33 @@
+\chapterpage{B\quad MEASUREMENT AND REPRODUCTION}{Inspecting the measurement boundaries}
+\topic{Arrival bursts and the age of an observation}
+Consider the interval from retained completion $r_i$ up to $r_{i+1}$. The age of the published evidence rises linearly from $r_i-s_i$ to $r_{i+1}-s_i$. A burst can have a very small typical gap between replies while leaving long intervals with no new evidence.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+Limit & Gap p50 & Gap p95 & Interval age p50 & Interval age p95\\
+\midrule
+\GapRows
+\bottomrule
+\end{tabular*}}
+\capline{Table B1}{All entries in ms. The archived sampler took 100 equally spaced midpoint samples in each gap between retained answers. Each gap therefore receives equal weight regardless of duration. These ages describe a typical gap, not an arbitrary instant of desktop use.}
+
+For a time-weighted calculation let $l_i=r_i-s_i$ and $h_i=r_{i+1}-s_i$. Over a window from the first retained completion to the last, the fraction of time below age $z$ is
+\[
+  F(z)=\frac{\sum_i \max(0,\min(z,h_i)-l_i)}{\sum_i (h_i-l_i)} .
+\]
+Our updated benchmark saves the required timestamps and computes this quantity for future trials. The original sweep retained aggregates only. Its time-weighted distribution cannot be recovered from the archived percentiles.
+
+\topic{An independent accessibility fixture}
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Provider & Controls & Wide (ms) & Narrow (ms) & Full (ms)\\
+\midrule
+\ProviderRows
+\bottomrule
+\end{tabular*}}
+\capline{Table B2}{Single observations in fixed order on a $3840\times2088$ synthetic window. Regions measured $880\times200$ and $95\times80$ pixels. Wide and narrow preceded the full query. Cache state and timing order confound any inference about query area.}
+
+The off-screen WebView2 test located the shared center of two overlapping buttons. A separate input check declined the operation because the window had no usable image. This is evidence for bounded lookup and ambiguity handling. No click on a third-party window was tested.
+
+\topic{Artifact and disclosure}
+The repository includes sanitized receipts, per-case outputs, run summaries, stimulus generators, an offline analysis script and a short video of V01. The comparison adapter, model weights, private desktop material and game software are excluded. The standalone manuscript contains no video. A coding agent assisted with implementation, execution, statistical summaries and writing. Human authors should verify the analysis, disclosures and release rights before submission.

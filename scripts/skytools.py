@@ -1,0 +1,380 @@
+"""Shared local tool contracts. No desktop access during discovery. UTF-8 JSON-RPC over stdio."""
+import json
+import sys
+import os
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parent
+VERSION="3.3.0"
+def obj(props,required=()):
+    return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
+def label(text):
+    return {"type":"string","description":text}
+def integer(lo,hi):
+    return {"type":"integer","minimum":lo,"maximum":hi}
+def fixed(n):
+    return {"type":"array","minItems":n,"maxItems":n,"items":integer(0,32768)}
+
+session={"session":dict(label("Kennung aus skydive_start."),pattern="^[0-9a-f]{24}$")}
+goal=dict(label("Konkretes Ziel aus dem Nutzerauftrag mit sichtbarem Endzustand. Ein Satz, keine Geheimnisse oder Bildschirmtexte."),minLength=1,maxLength=600,pattern=r"^\S(?:[^\r\n]*\S)?$")
+window=dict(label("Fenster-ID HWND.PID aus skydive_windows."),pattern=r"^[1-9]\d{0,9}\.[1-9]\d{0,9}$")
+boolean={"type":"boolean"}
+bounds={"region":dict(fixed(4),description="Ausschnitt [x,y,Breite,Höhe] in Fensterpixeln einschließlich Rahmen.")}
+change={"threshold":{"type":"number","minimum":0,"maximum":2,"description":"Lokale Merkmalsänderung, z. B. 0.08."},
+        "timeout_ms":integer(0,60000)}
+step=obj({"action":{"type":"string","enum":["focus","type","key","hold","click","double","right","move","drag","wheel","wait_change"]},
+    "window":window,
+    "target":label("Mausziel als sichtbare Beschriftung, Symbolbeschreibung oder Farbname."),
+    "anchor":dict(label("Zielreferenz aus inspect oder bei via=preview aus der letzten expliziten Vorschau. Maximal 45 Sekunden. Quelle und Ausschnitt werden erneut geprüft."),pattern="^[0-9a-f]{16}$"),
+    "point":dict(fixed(2),description="Nur via=preview. [x,y] in den Pixeln des letzten Vorschaubildes ab links oben. anchor und target angeben, region weglassen. Bei drag auch to in Vorschaupixeln."),
+    "text":label("type schreibt einzeiligen Unicode-Text ins fokussierte Feld. Keine Geheimnisse."),
+    "key":label("key sendet z. B. ctrl+l, ctrl+a, tab, shift+tab, space oder left. Enter, Backspace und Ctrl+Z nur in skydive_pipeline mit Einzelbestätigung."),
+    "keys":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":True,
+            "items":{"type":"string","pattern":"^(left|right|up|down|space|[a-zA-Z0-9])$"},
+            "description":"hold hält diese Tasten gleichzeitig für duration_ms."},
+    "via":{"type":"string","enum":["auto","uia","ocr","decision","vision","color","preview"]},
+    "colors":{"type":"object","description":"Sichtbare Zielnamen mit 1 bis 200 Zeichen und je einem Farbwert #RRGGBB. Für eine einzelne Farbe exakt den Namen aus target verwenden.","additionalProperties":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$"}},
+    "tolerance":integer(0,45),"follow_ms":integer(0,15000),"ticks":integer(-12,12),"to":fixed(2),
+    "duration_ms":dict(integer(16,2500),description="Bei hold 16–2500 ms, bei drag 60–2500 ms."),
+    "wait_ms":dict(integer(0,10000),description="Wartezeit vor diesem Schritt. Für die Wirkung eines Klicks im Anschluss wait_change verwenden."),
+    "choices":{"type":"array","items":{"type":"string"},"maxItems":32},
+    **bounds,**change},["action"])
+control_key={"type":"string","pattern":"^(left|right|up|down|space|[a-z0-9])$"}
+proposals={"type":"array","minItems":1,"maxItems":16,"uniqueItems":True,
+           "items":{"type":"string","minLength":1,"maxLength":180}}
+schedule={
+    "parallel":dict(integer(1,16),description="Höchstens so viele aktuelle Bildanfragen gleichzeitig. Lokal 1–16, extern 1. Ohne Vorgaben gilt live_defaults aus skydive_status."),
+    "stagger_ms":dict(integer(0,3000),description="Mindestabstand zwischen den Starts von Modellanfragen."),
+    "latency_target_ms":dict(integer(50,3000),description="Optionales Ziel für das Bildalter bei Antwort. Startet mit einer Anfrage und regelt die Last bis parallel nach. Bei Steuerung höchstens max_age_ms.")}
+key_set={"type":"array","items":control_key,"minItems":1,"maxItems":6,"uniqueItems":True}
+tracking=obj({
+    "origin":{"type":"array","minItems":2,"maxItems":2,"items":integer(0,1000),
+              "description":"Position der sichtbaren Steuermarke im Ausschnitt, x und y jeweils 0 bis 1000."},
+    "axis":{"type":"string","enum":["horizontal","vertical","angle"]},
+    "negative":dict(control_key,description="Links, oben oder gegen den Uhrzeigersinn."),
+    "positive":dict(control_key,description="Rechts, unten oder im Uhrzeigersinn."),
+    "approach":dict(control_key,description="Optionaler Vorschub zur Annäherung bei passender Ausrichtung."),
+    "clearance":dict(control_key,description="Optionaler Vorschub zum seitlichen Ausweichen an einer Drehachse. Schließt approach aus."),
+    "separate":dict(control_key,description="Optionale Ausweichtaste bei unmittelbar drohender Überlappung."),
+    "contrast":integer(5,255)
+},["axis","negative","positive","origin"])
+specs={
+    "control":("Kurzzeitig eine der freigegebenen Tastenoptionen per Modell wählen lassen. Nur im bereits aktiven Fenster. "
+               "tracking kann innerhalb der gewählten Tasten eine sichtbare Marke an beweglichen Zielen ausrichten. "
+               "Ohne apply keine Eingabe. Bei unbekannten Tasten oder kritischer Aktion nicht verwenden.",
+               obj({**session,**bounds,"allowed":key_set,
+                    "model_input":{"type":"string","enum":["image","motion_facts"],
+                        "description":"Eine aktive Verbindung. Standard image, bei reiner Textauswahl motion_facts. Dafür sind tracking, success_label, goal_region und stop_labels erforderlich. Kein anticipate mit motion_facts."},
+                    "options":{"type":"array","minItems":1,"maxItems":10,"items":obj({
+                          "keys":key_set,"description":dict(label("Bedeutung und passender sichtbarer Zustand."),minLength=1,maxLength=200)},
+                          ["keys","description"])},
+                    "duration_ms":integer(250,60000),"max_age_ms":integer(100,3000),
+                    **schedule,
+                    "anticipate":dict(boolean,description="Für lokale visuelle Achsensteuerung beide Richtungen vorab durch das Modell wählen. Umschalten erst bei bestätigtem Seitenwechsel derselben Marke und desselben Ziels."),
+                    "resolution":integer(128,2048),"tracking":tracking,"apply":boolean,
+                    "goal_region":dict(fixed(4),description="Bei exaktem success_label in diesem Fensterbereich stoppen."),
+                     "active_label":dict(label("Optionale sichtbare Betriebsanzeige. Nur bei genau einem OCR-Treffer weitersteuern, z. B. READY. Ohne aktive Anzeige weglassen."),minLength=1,maxLength=100),
+                     "active_region":dict(fixed(4),description="Ausschnitt für active_label. Sonst stop_region bzw. region."),
+                    "stop_labels":{"type":"array","items":{"type":"string","minLength":1,"maxLength":100},"maxItems":8},
+                    "stop_region":fixed(4)},["session","region","allowed","options","apply"]),False),
+    "pipeline":("Modellpipeline. Bestehende session übernimmt Ziel und Fenster. Für einen Einzelauftrag window und goal statt session übergeben. "
+                "Ohne apply bleibt die Eingabe aus. Kritische Schritte benötigen eine echte Bestätigung.",
+        obj({**session,"window":window,"goal":dict(goal,maxLength=2000),
+             "steps":{"type":"array","maxItems":32,"items":obj({
+                 "action":{"type":"string","enum":["click","double","move","wheel","key","type","wait","focus"]},
+                 "window":window,
+                 "target":label("Sichtbare Zielbeschriftung."),"text":label("Text für das Zielfeld."),
+                 "key":label("Erlaubte Taste oder Kombination."),"ticks":integer(-12,12),
+                 "effect":{"type":"string","enum":["read","navigate","edit","delete","pay","send","system"]},
+                 "expect":label("Sichtbare Beschriftung zur Ergebnisprüfung."),
+                 "region":dict(fixed(4),description="Optionaler Fensterbereich.")},["action"])},
+             "apply":boolean,"interactive_approval":boolean}),False),
+    "demo":("Für eine ausdrücklich gewünschte allgemeine SkyUse-Vorführung einmal ohne Argumente aufrufen. Zeigt eine sichtbare Mausbewegung und zwei Klicks im eigenen hochauflösenden Windows-Testfenster. Keine Sitzung oder Zielsuche nötig.",
+            obj({}),False),
+    "windows":("Windows-Fenster für einen konkreten App-Auftrag finden. Bei reiner Vorführung skydive_demo nehmen. query durchsucht App und Titel. Titel nur wenn nötig.",
+               obj({"query":label("Optionaler Suchtext."),"titles":boolean}),True),
+    "status":("Ohne session zeigt models.decision die aktive Verbindung mit state, model und capabilities. SkyUse startet keine Modelle. Mit session die aktiven Live-Zähler lesen.",
+              obj(session),True),
+    "start":("SkyUse mit window und goal starten. Ziel aus dem Auftrag selbst formulieren. Für Eingaben activate=true. Sitzung auch beim Fensterwechsel wiederverwenden. Ziel erteilt keine Handlungsfreigabe.",
+             obj({"window":window,"goal":goal,
+                  "success_label":dict(label("Optionaler eindeutiger sichtbarer Ergebnistext für verify_goal."),minLength=1,maxLength=200),
+                  "model_watch":dict(label("Den nächsten Schritt laufend im Vordergrund bewerten. Mit parallel, stagger_ms und latency_target_ms steuerbar. Externe Dienste erfordern model_region. Benötigt einen bereitgestellten Dienst mit image. Antworten unter model_stream."),minLength=1,maxLength=250),
+                  **schedule,
+                  "assessments":dict(proposals,description="Alternativ zu model_watch bis zu 16 Vorschläge je Bild in einer gemeinsamen lokalen Anfrage laufend bewerten. Nur Hinweise unter model_stream.latest.items."),
+                  "model_region":dict(fixed(4),description="Ausschnitt für model_watch oder assessments [x,y,Breite,Höhe]. Bei Fensterwechsel pausiert diese Auswertung."),
+                  "activate":boolean,"native_only":dict(boolean,description="Nur auf Wunsch ohne Live-Encoder."),
+                  "idle_seconds":dict(integer(0,3600),description="Standard 600. 0 bis zum expliziten Stopp.")},["window","goal"]),False),
+    "inspect":("Sichtbare Ziele mit label und box finden. match grenzt Namen ein. Bei leerem UIA-Treffer mit match folgt einmal OCR. ocr=true liest direkt den angegebenen Ausschnitt.",
+               obj({**session,**bounds,"match":label("Teil der Beschriftung."),"ocr":boolean},["session"]),True),
+    "observe":("Bildänderung oder Bereitschaft prüfen. Nur preview=true mit region zeigt dem aufrufenden Client einen echten Bildausschnitt. verify_goal prüft eine Beschriftung. assess bewertet einen vorgeschlagenen Schritt. Keine Eingabe. match sucht Beschriftungen.",
+               obj({**session,**bounds,**change,"include_targets":boolean,"ocr":boolean,"match":label("Gesuchte Beschriftung."),
+                    "after_frame":dict(integer(0,2147483647),description="Erst ein neueres Bild derselben Aufnahme auswerten. Nach Eingaben input_frame des Schritts nutzen. Bei timed_out nur den Zustand neu prüfen."),
+                    "preview":dict(boolean,description="Nur auf ausdrücklichen Abruf ein JPEG des Vordergrund-Ausschnitts an diesen Client übergeben. Erfordert region. Nicht mit Modellbewertungen oder Textsuche kombinieren. Keine vertraulichen Inhalte."),
+                    "assess":dict(label("Nächster Schritt zur Bewertung mit Sitzungsziel und Bild oder facts."),minLength=1,maxLength=250),
+                    "facts":dict(label("Mit assess eine kurze geprüfte Textbeobachtung ohne Bild lokal bewerten. Keine Geheimnisse, keine Eingabe, keine Bestätigung der Bildlage."),minLength=1,maxLength=600),
+                    "assessments":dict(proposals,description="Bis zu 16 Vorschläge gemeinsam am selben Bild bewerten. Eine lokale Anfrage, ohne Eingabe. Alternativ zu assess."),
+                    "verify_goal":boolean},["session"]),True),
+    "run":("Maus und Tastatur ausführen. key tippt, hold hält keys gleichzeitig für duration_ms. apply=true führt aus. false prüft ohne Eingabe und nennt bei erkannten kritischen Schritten deren Positionen in critical_steps ab 1. Bei foreground=false mit beauftragtem focus und window beginnen. Nur focus setzt window. Sonst arbeiten alle Schritte im aktuellen Sitzungsfenster. Allgemeine Vorführung über skydive_demo.",
+           obj({**session,"plan":{"type":"array","minItems":1,"maxItems":32,"items":step},
+                "guard_region":dict(fixed(4),description="Bei mehreren Eingaben optional einen ruhigen Teilbereich [x,y,Breite,Höhe] in Fensterpixeln auf Dialogwechsel prüfen. Bei Änderung oder fehlendem Folgebild vor der nächsten Eingabe stoppen. Ohne focus und follow_ms. Allein keine Bildausgabe."),
+                "goal_region":dict(fixed(4),description="Nach der Eingabe success_label im neueren Bild lokal prüfen. Enger Ausschnitt in Fensterpixeln [x,y,Breite,Höhe]. Ohne focus, ohne Bildausgabe, alternativ zu preview_region."),
+                "preview_region":dict(fixed(4),description="Optionaler JPEG-Ausschnitt [x,y,Breite,Höhe] nach der Eingabe. Nur bei Freigabe und ohne focus, höchstens 4 Mio. Pixel. Ersetzt eine separate Bildabfrage. Keine vertraulichen Inhalte."),
+                "watch_region":dict(fixed(4),description="Optional nur in diesem Teil von preview_region auf Änderung warten. Fensterpixel. Änderung allein belegt keinen Erfolg."),
+                "preview_timeout_ms":dict(integer(1,2000),description="Maximale Wartezeit auf Bildänderung, Standard 400 ms. Bei fehlender Bestätigung nur prüfen, nie automatisch wiederholen."),
+                "settle_ms":dict(integer(1,500),description="Optional für nachlaufende Beträge und Listen mit preview_region. Nur eine Änderung zurückgeben, die über mehrere Bilder so lange ruhig blieb. Kleiner als preview_timeout_ms. Bei unstable Eingaben prüfen, niemals automatisch wiederholen."),
+                "apply":dict(boolean,description="Nur für vom Nutzer beauftragte Eingaben wahr setzen.")},["session","plan","apply"]),False),
+    "stop":("Eigene SkydiveLocal-Sitzung, Video und Eingaben beenden. Im Notfall lokal Esc drücken.",
+            obj(session,["session"]),False),
+}
+PORTABLE=sys.platform in ("darwin","linux")
+if PORTABLE:
+    # Discovery runs without importing a platform backend, opening an input
+    # connection, requesting screen permissions or starting a model.
+    del specs["pipeline"],specs["demo"]
+    def describe(key,description):
+        specs[key]=(description,*specs[key][1:])
+    window["description"]="Fenster-ID aus skydive_windows."
+    bounds["region"]["description"]="Ausschnitt [x,y,Breite,Höhe] in lokalen Pixeln des gewählten Fensterstreams."
+    step["properties"]["key"]["description"]="Einzelne Taste oder freigegebenes Tastenkürzel. Keine Sende-, Lösch- oder Systembefehle."
+    step["properties"]["via"]["enum"]=["auto","ocr","color","accessibility","preview"]
+    for prop in ("choices","follow_ms"):
+        step["properties"].pop(prop,None)
+    start_props=specs["start"][1]["properties"]
+    start_props.pop("native_only",None)
+    start_props["model_watch"]["description"]="Vorgeschlagenen Schritt fortlaufend bewerten. Externe Dienste erfordern model_region."
+    describe("windows","Sichtbare App-Fenster finden. Titel nur bei Bedarf. Unter Wayland ist eine Freigabe über das Desktopportal erforderlich.")
+    describe("inspect","Ziele im ausgewählten Fenster über Bedienungshilfen oder OCR suchen. match grenzt ein. ocr=true liest nur den Ausschnitt.")
+    describe("run","Freigegebene Schritte bündeln. apply=false plant ohne Eingabe. Ein beauftragter Fensterwechsel beginnt mit focus und window. Beachte die gemeldeten Plattformfähigkeiten.")
+    describe("stop","Eigene Sitzung, Video und Eingaben beenden.")
+    if sys.platform=="linux" and (os.getenv("XDG_SESSION_TYPE","").lower()=="wayland" or os.getenv("WAYLAND_DISPLAY")):
+        del specs["run"],specs["control"]
+        start_props.pop("activate",None)
+        describe("windows","Das Desktopportal als Quelle finden. Erst start fragt nach einem einzelnen Fenster.")
+        describe("start","Ein Fenster im Systemdialog auswählen lassen. Nur lesen. Keine Eingaben, keine externe Bildübertragung.")
+        describe("inspect","Im freigegebenen Fenster lokal nach Text suchen. OCR mit optionaler region und match.")
+        describe("observe","Lokale Auswertung des ausgewählten Fensters. Für eine Bildvorschau explizit preview=true mit engem Ausschnitt angeben.")
+
+TOOLS=[{"name":"skydive_"+key,"description":desc,"inputSchema":schema,
+        "annotations":{"readOnlyHint":read,"destructiveHint":key in ("run","pipeline","control"),"openWorldHint":key in ("run","pipeline","control"),"idempotentHint":read}}
+       for key,(desc,schema,read) in specs.items()]
+
+
+_HANDOFF_ERRORS=frozenset((
+    "Maus übernommen. Eingabe angehalten.", "Maustaste oder Modifikatortaste gedrückt.",
+    "Esc gedrückt.", "Manuelle Übernahme oder Stopp.", "Manuell angehalten. Neue Sitzung erforderlich.",
+))
+_FOCUS_ERRORS=frozenset((
+    "Fokuswechsel. Eingabe angehalten.", "Tastaturfokus gewechselt.", "Eingabefeld gewechselt.",
+    "Fenstertitel oder Sitzungszustand geändert. Eingabe angehalten.",
+    "Mausposition nicht prüfbar. Eingabe angehalten.", "Tastaturziel nicht prüfbar. Eingabe angehalten.",
+    "Kein Tastaturfokus im Zielfenster.", "Windows gesperrt oder Desktop inaktiv. Sitzung gestoppt.",
+))
+
+
+def explain(result):
+    error=result.get("error")
+    if error in _HANDOFF_ERRORS or error in _FOCUS_ERRORS or error=="Textfeld hat Fokus. Steuertaste zurückgehalten.":
+        # A partial plan is not safe to replay. Preserve completed steps, but
+        # do not suggest reactivation when the user has taken control.
+        result.pop("focus_step",None)
+        result.update(input_state="stopped",stopped=True,check_effect_before_retry=True)
+        if error in _HANDOFF_ERRORS:
+            result.update(code="manual_stop",requires_user_resume=True,
+                next="Keine weiteren Eingaben oder Fokuswechsel. Erst nach erneuter Freigabe den sichtbaren Zustand prüfen. Den Plan nicht erneut abspielen.")
+        elif error in _FOCUS_ERRORS:
+            result.update(code="input_interrupted",
+                next="Eingabe unterbrochen. Nicht erneut senden. Fokus und bisherige Wirkung prüfen. Bei Übernahme auf Freigabe warten.")
+        else:
+            result.update(code="text_field_focused",
+                next="Steuertaste blockiert. Ziel und bisherige Wirkung prüfen. Für Text type verwenden. Für die Steuerung zuerst die gewünschte Fläche fokussieren und die Wirkung prüfen.")
+        return result
+    if "error" in result and "Live-Sitzung belegt" in result["error"]:
+        result.update(code="session_busy",next="Keine zweite Sitzung starten. Nur eine eigene bekannte Sitzung verwenden oder ihren Abschluss abwarten.")
+        return result
+    state=result.get("stream",result)
+    if not isinstance(state,dict) or not state.get("window") or "foreground" not in state:
+        return result
+    if not state["foreground"]:
+        result.update(input_state="background",focus_step={"action":"focus","window":state["window"]},
+                      next="Nur Beobachtung. Bei beauftragten Eingaben focus_step als ersten Schritt in skydive_run mit derselben session verwenden. Kein Neustart. Bei manueller Übernahme stoppen.")
+    else:
+        result["input_state"]="foreground"
+    return result
+
+
+def inspect_targets(sky,token,opts):
+    scan={k:v for k,v in opts.items() if k in ("match","region","ocr")}
+    r=sky.client(token,dict(op="inspect",**scan))
+    if not r.get("error") and not r.get("count") and scan.get("match") and "ocr" not in scan:
+        scan["ocr"]=True
+        r=sky.client(token,dict(op="inspect",**scan))
+    if not r.get("error"):
+        r["source"]="ocr" if scan.get("ocr") else "uia"
+        r["targets"]=r.get("targets",[])[:16]
+        r["truncated"]=r["count"]>len(r["targets"])
+        if not r["count"]:
+            r["next"]="Keine Treffer. Ausschnitt oder Suchbegriff prüfen. Keinen Klick raten."
+    return r
+
+
+def invoke(name,args,*,local=None):
+    def ensure(ok,message):
+        if not ok:raise ValueError(message)
+    key=name.removeprefix("skydive_")
+    ensure(name=="skydive_"+key and key in specs,"Unbekanntes Werkzeug.")
+    schema=specs[key][1]
+    ensure(type(args) is dict and set(args)<=set(schema["properties"]) and set(schema["required"])<=set(args),
+           "Argumente gemäß Werkzeugbeschreibung angeben.")
+    for k,v in args.items():
+        typ=schema["properties"][k]["type"]
+        ensure(type(v) in {"boolean":(bool,),"string":(str,),"integer":(int,),"array":(list,),"object":(dict,),"number":(int,float)}[typ],
+               "Ungültiger Typ bei "+k)
+    if key=="run":
+        from skydive_pipeline.feedback import validate_options
+        validate_options(args)
+    if key=="observe" and args.get("preview"):
+        box=args.get("region")
+        ensure(box and len(box)==4 and all(type(i) is int and i>=0 for i in box)
+               and min(box[2:])>=8 and "assess" not in args and "assessments" not in args
+               and not any(args.get(k) for k in ("verify_goal","include_targets","match","ocr")),
+               "Vorschau separat mit expliziter region abrufen.")
+    if PORTABLE:
+        import skyportable
+        return explain((local or skyportable).invoke(name,args))
+    import sky
+    if local is not None:sky=local
+    from engine import window_id
+    if key=="pipeline":
+        if "session" in args:
+            ensure(not ({"window","goal"} & set(args)),"Sitzung oder window und goal angeben.")
+            return explain(sky.client(args["session"],dict(op="pipeline",**{k:v for k,v in args.items() if k!="session"})))
+        ensure({"window","goal"}<=set(args),"Ohne Sitzung sind window und goal erforderlich.")
+        window_id(args["window"])
+        import subprocess
+        root=Path(__file__).resolve().parent
+        python=root.parent/"pipeline-venv"/"Scripts"/"python.exe"
+        if not python.is_file():
+            return {"status":"REPLAN","reason":"Pipeline-Laufzeit fehlt. Install.ps1 erneut ausführen."}
+        request={k:v for k,v in args.items() if k!="interactive_approval"}
+        cmd=[str(python),"-I","-B","-X","utf8",str(root/"pipeline_entry.py")]
+        if args.get("interactive_approval",False):
+            cmd.append("--interactive-approval")
+        try:
+            p=subprocess.run(cmd,input=json.dumps(request,ensure_ascii=True).encode(),
+                capture_output=True,timeout=900,creationflags=subprocess.CREATE_NO_WINDOW)
+            if p.returncode:
+                return {"status":"REPLAN","reason":"Pipeline-Prozess fehlgeschlagen."}
+            return json.loads(p.stdout)
+        except (ValueError,subprocess.TimeoutExpired):
+            return {"status":"REPLAN","reason":"Pipeline-Zeitlimit oder ungültige Antwort."}
+    if key=="windows":
+        rows=sky.windows(**args)
+        if rows:return {"windows":rows}
+        return {"windows":[],"next":"Nur sichtbare Fenster sind erreichbar. Eine minimierte oder ausgeblendete App kann als Prozess laufen. Nur bei entsprechendem Auftrag normal öffnen und die Fenster erneut abfragen."}
+    if key=="demo":
+        from demo import demo
+        r=demo(True,quick=True)
+        r["next"]="Nur das gemessene Ergebnis kurz melden. Kein weiterer Klick."
+        return r
+    if key=="status" and not args:
+        status=sky.status()
+        return {**status,"name":"SkyUse","version":VERSION,"actions":step["properties"]["action"]["enum"],
+                "continuous_encoder":"native-motion","pipeline":status.get("models",{}).get("decision",{}).get("protocol"),
+                "rg_required":False}
+    if key=="start":
+        window_id(args["window"])
+        ensure(not ("model_watch" in args and "assessments" in args),"model_watch oder assessments angeben.")
+        return explain(sky.start(**args))
+    opts=dict(args)
+    token=opts.pop("session")
+    if key=="inspect":
+        return explain(inspect_targets(sky,token,opts))
+    if key=="observe":
+        watch={k:v for k,v in opts.items() if k in ("region","threshold","timeout_ms","assess","facts","assessments","verify_goal","preview","after_frame")}
+        ensure(not ("assess" in opts and "assessments" in opts),"assess oder assessments angeben.")
+        ensure("assess" not in opts or bool(opts["assess"].strip()),"Konkreten nächsten Schritt angeben.")
+        r=sky.client(token,dict(op="observe",**watch))
+        if "error" in r:return r
+        if "after_frame" in watch and r.get("timed_out"):
+            return explain(dict(r,next="Kein neues Bild bestätigt. Keine Eingabe wiederholen. Zustand erneut prüfen."))
+        if opts.get("include_targets") or opts.get("match") or opts.get("ocr"):
+            found=inspect_targets(sky,token,opts)
+            if found.get("error"):return found
+            if found["stream"]["window"]!=r["stream"]["window"]:
+                return {"error":"Fenster gewechselt. Aktuelles Ziel mit skydive_inspect prüfen."}
+            r.update(found)
+        elif not (opts.get("assess") or opts.get("assessments") or opts.get("verify_goal") or opts.get("preview")):
+            r["next"]="Messwerte des Livestreams. Beschriftungen über skydive_inspect suchen. Nur für eine nötige Bildprüfung skydive_observe separat mit preview=true und engem region-Ausschnitt abrufen."
+        return explain(r)
+    # Older session workers ignore extra fields on "run". A dedicated operation
+    # makes them reject the request before an unverified input can land.
+    op="stats" if key=="status" else key
+    if key=="run":
+        if "settle_ms" in opts:op="run_settled"
+        elif "guard_region" in opts:op="run_guarded"
+        elif {"preview_region","goal_region"}.intersection(opts):op="run_feedback"
+    return explain(sky.client(token,dict(op=op,**opts)))
+
+
+def reply(msg):
+    method=msg.get("method")
+    params=msg.get("params") or {}
+    if method=="initialize":
+        version=params.get("protocolVersion")
+        if version not in ("2024-11-05","2025-03-26","2025-06-18","2025-11-25","2026-07-28"):
+            version="2025-11-25"
+        if PORTABLE:
+            return dict(protocolVersion=version,capabilities={"tools":{"listChanged":False}},
+                        serverInfo={"name":"skyuse","version":VERSION},
+                        instructions="SkyUse für lokale Fenster. skydive_windows, dann skydive_start mit window und goal. Fähigkeiten prüfen. Sitzung bis skydive_stop wiederverwenden. Bei Übernahme stoppen.")
+        return dict(protocolVersion=version,capabilities={"tools":{"listChanged":False}},
+                    serverInfo={"name":"skydivelocal","version":VERSION},
+                    instructions="SkyUse für Windows-Aufgaben. skydive_windows, dann skydive_start mit window und goal aus dem Auftrag. Schritte bündeln, Zustand prüfen, session wiederverwenden und am Ende stoppen. Bei Hintergrundfenster focus_step beachten. Manuelle Übernahme respektieren. Allgemeine Mausdemo direkt mit skydive_demo.")
+    if method=="ping":return {}
+    if method=="tools/list":return {"tools":TOOLS}
+    if method=="tools/call":
+        try:
+            result=invoke(params["name"],params.get("arguments") or {})
+        except PermissionError:
+            result={"error":"Zugriff auf das Ziel verweigert. Berechtigungen prüfen, keine automatische Wiederholung."}
+        except Exception as exc:
+            result={"error":str(exc)[:320]}
+        result=explain(result)
+        picture=result.pop("_preview_jpeg",None)
+        content=[{"type":"text","text":json.dumps(result,ensure_ascii=False,separators=(",",":"))}]
+        name = params.get("name")
+        args = params.get("arguments") or {}
+        if not isinstance(args,dict):args={}
+        show = name=="skydive_observe" and args.get("preview") is True
+        if name=="skydive_run" and args.get("apply") is True and "preview_region" in args:
+            meta = result.get("preview", {})
+            feedback = result.get("feedback", {})
+            show = (feedback.get("state") in ("changed","unchanged") and not result.get("stopped")
+                    and result.get("stream", {}).get("foreground") is True
+                    and meta.get("region")==args["preview_region"] and meta.get("mimeType")=="image/jpeg"
+                    and meta.get("frame",0)>feedback.get("after_frame",0))
+        if picture and show and "error" not in result:
+            content.append({"type":"image","mimeType":"image/jpeg","data":picture})
+        return {"content":content,"isError":"error" in result}
+    raise KeyError(method)
+
+
+def main():
+    sys.path.insert(0,str(ROOT))
+    for raw in sys.stdin.buffer:
+        objid=None
+        try:
+            msg=json.loads(raw)
+            if "id" not in msg:continue
+            objid=msg["id"]
+            body={"result":reply(msg)}
+        except KeyError:
+            body={"error":{"code":-32601,"message":"Method not found"}}
+        except Exception:
+            body={"error":{"code":-32600,"message":"Invalid request"}}
+        out={"jsonrpc":"2.0","id":objid,**body}
+        sys.stdout.buffer.write(json.dumps(out,ensure_ascii=False).encode()+b"\n")
+        sys.stdout.buffer.flush()
+
+
+if __name__=="__main__":main()

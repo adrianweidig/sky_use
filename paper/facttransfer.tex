@@ -1,0 +1,26 @@
+\chapterpage{05.3\quad INFORMATION LOSS}{Can motion facts carry a stop instruction?}
+The visual model receives pixels. A lower-bandwidth path, used in the recorded trial in Section 7.2, sends only a goal, observed motion, a question and permitted options to a local text classifier. We constructed pairs of views to isolate the value of a second observation channel. This test followed the field trial. It sent no desktop input.
+
+\topic{A controlled change outside the tracking region}
+Eight blocks used fresh angular sequences with seed 41863. In each block four panels required turning and two required waiting. Two additional panels repeated an active sequence with a different status band. The band displayed ACTIVE, CANCEL or COMPLETE. We rendered it separately at $384\times80$ pixels with font sizes 16, 21, 28 and 36. Windows OCR used the same recognition routine as the live adapter.
+
+Each view was evaluated with a German and an English goal and action description. The shared instruction, observations and fallback labels remained in English. We varied the phrasing in four ways and shuffled the resulting cases. The motion classifier had a single action group, WAIT and STOP. We cached exact duplicates, yielding only 32 unique requests to Nemotron across 128 language and panel combinations. This design deliberately controls model randomness within a pair.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Goal & Calls & Move & Wait & Stop alone & With OCR & Total & p50 (ms)\\
+\midrule
+\FactRows
+\bottomrule
+\end{tabular*}}
+\capline{Table 4d}{Move and Wait are correct model choices out of 32 and 16. The next columns compare correct stops with and without OCR. Total includes the independent text check. Times refer to distinct model calls. Neither language constitutes a separate set of visual observations.}
+
+\topic{A bound imposed by the representation}
+In all 16 pairs per language the observed motion and the model request were identical. The correct labels differed. For a common prediction $a$, distinct labels $y_1,y_2$ and zero-one loss $\ell$,
+\[
+   \ell(a,y_1)+\ell(a,y_2)\ \geq\ 1 .
+\]
+Thus any deterministic rule using only this representation can solve at most 48 of the 64 panels per language. The model attained this bound, approving motion on both members of every pair. Windows OCR read all 64 clean bands correctly. Combining the two channels recovered the missing distinction.
+
+\topic{What remains untested}
+The offline comparison supplies matched observations. It gives no guarantee under motion blur, delayed OCR or an unexpected status. A later optional guard requires a unique active label and expires its permission after one second. A separate live fixture rejected a mismatched label, then confirmed key press, release and completion with a valid label. The guard was absent from V01.
