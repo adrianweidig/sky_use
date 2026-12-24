@@ -2,6 +2,8 @@
 
 Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 
+Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwendet, aktualisiert sie im entpackten Ordner über PowerShell 7 mit `.\Install.ps1 -WithFreefall -LocalSpeech -Shortcut -Commands`. Die optionalen Befehle `skyuse` und `freefall` nutzen dabei das vorhandene Hermes-Befehlsverzeichnis. Bereits vorhandene Fremdbefehle bleiben erhalten. Für einen anderen Rechner gilt die portable Installation im folgenden Abschnitt.
+
 ## Voraussetzungen
 
 - Windows 11 mit einer interaktiven Benutzersitzung und Python ab 3.11. Empfehlenswert ist [Python 3.13 für Windows](https://www.python.org/downloads/windows/) mit dem Python Launcher. Das Paket liefert ARM64, x64 und x86. Die Architektur des laufenden Python-Prozesses bestimmt die verwendeten DLLs.
@@ -10,7 +12,7 @@ Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 
 ## Aktualisierung auf 3.5
 
-Lade das [Paket der Version 3.5.0](https://github.com/adrianweidig/sky_use/releases/tag/v3.5.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die Installer für die bestehende ASUS-Integration und für die portable Version haben getrennte Installationspfade. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [Paket der Version 4.0.0](https://github.com/adrianweidig/sky_use/releases/tag/v4.0.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die Installer für die bestehende ASUS-Integration und für die portable Version haben getrennte Installationspfade. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
 Öffne nach der Installation eine neue Clientsitzung. `skydive_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skydive_start` sowie `route_by_label` und `task_click` bei `skydive_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 
@@ -73,7 +75,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-3.5.0.tgz
+npm install --global .\skyuse-4.0.0.tgz
 skyuse install --client codex
 skyuse model
 skyuse check

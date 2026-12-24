@@ -57,14 +57,18 @@ def handler(name):
                          params=dict(name=name,arguments=dict(args or {})))
                 server.stdin.write(json.dumps(msg).encode()+b"\n")
                 server.stdin.flush()
-                result=json.loads(server.stdout.readline(2300000))
+                result=json.loads(server.stdout.readline(24*1024*1024 if name.startswith("freefall_") else 2300000))
                 if result.get("id")!=bridge.counter:raise ValueError("protocol")
-                bridge.timer=threading.Timer(60,shutdown,args=(bridge.counter,))
+                bridge.timer=threading.Timer(600 if name.startswith("freefall_") else 60,shutdown,args=(bridge.counter,))
                 bridge.timer.daemon=True
                 bridge.timer.start()
                 blocks=result["result"]["content"]
+                if name.startswith("freefall_") and name!="freefall_observe":
+                    if "structuredContent" in result["result"]:
+                        return json.dumps(result["result"]["structuredContent"],ensure_ascii=False)
+                    return "\n".join(b["text"] for b in blocks if b.get("type")=="text") or "[]"
                 summary=blocks[0]["text"]
-                wants_image = name=="skydive_observe" and (args or {}).get("preview") is True
+                wants_image = name=="freefall_observe" or (name=="skydive_observe" and (args or {}).get("preview") is True)
                 if name=="skydive_run" and (args or {}).get("apply") is True and "preview_region" in args:
                     receipt=json.loads(summary)
                     wants_image=(receipt.get("preview",{}).get("region")==args["preview_region"]
@@ -85,6 +89,8 @@ def handler(name):
 
 
 GUIDE="""SkyUse für Windows. Bei angeforderten App-Aufgaben direkt skydive_windows, dann skydive_start mit window, eigenem kurzen goal und ggf. success_label. Freigaben aus dem Nutzerprompt übernehmen. In derselben Sitzung selbstständig bis zum sichtbaren Ziel weiterarbeiten. Bei goal_reached=true skydive_stop. Kein Gesamtlimit für aktive Dauer oder Klickzahl. Allgemeine Mausdemo ohne Ziel-App einmal über skydive_demo({}).
+- Bei leerer Fensterliste installed_matches oder skydive_apps(query=…) prüfen. Bei beauftragtem Öffnen die eindeutige id mit apply=true und bei aktiver Sitzung auch session an skydive_apps geben. Ziel mit skydive_windows(app_id=…) oder sichtbarer Fensterliste prüfen, danach focus mit der Fenster-ID. Den Start nicht wiederholen. Keine automatische Indexierung.
+- Für ausdrückliche Freefall-Aufträge mit installierter Erweiterung freefall_tasks, freefall_run_task, freefall_task_status und freefall_stop verwenden. Vor Bild-, Sprach- oder externer Modellnutzung den freigegebenen Umfang prüfen. Keine parallelen Eingaben beider Sitzungen. Unklare Wirkung vor jedem weiteren Versuch prüfen.
 - Mit skydive_inspect gezielt suchen, bei Zeitüberschreitung ocr=true. Bei foreground=false nur einen beauftragten Fokuswechsel per focus_step ausführen. Eindeutige autorisierte Schritte mit skydive_run bündeln. Für Text type, für Tasten key und hold.
 - Zwischen zwei Eingaben wartet wait_label mit target und region auf genau einen sichtbaren Text. Bei fehlendem Treffer frühere Schritte prüfen. preflight=true mit leeren steps bedeutet keine Eingabe. Bereits erteilte Aufträge nicht erneut im Chat abfragen. Lokale Bestätigungen beachten.
 - Bei sichtbaren Alternativen route_by_label=true mit apply=true und enger goal_region verwenden. Plan aus click-Zielen, Erfolg über success_label. Nach Teilfortschritt Schritte und Wirkung prüfen und neu planen. Keine blinde Wiederholung.

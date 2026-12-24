@@ -1,0 +1,59 @@
+# Learn local application names
+
+Run `skyuse learn scan` once to opt in. SkyUse reads application registrations on this computer and builds a local search index. This operation uses no model, screen capture, document search or activity history. Repeat it after installing, moving or removing software.
+
+## Find and open an app
+
+In Studio choose **Lernmodus → Apps erfassen** and search for the program. Select one row. **Spitzname** saves a local nickname. **App öffnen** asks before opening it. **Fenster wählen** looks for a matching visible window without launching an app. Pick the window and confirm the crop. Studio keeps the draft task and resets the previous live, focus, external sharing and success-label settings. If a program cannot be matched reliably, pick a window manually. The CLI equivalent for the filtered list is `skyuse windows --app-id 0123456789abcdef`.
+
+```sh
+skyuse learn status
+skyuse learn scan
+skyuse learn find "Example Editor" --limit 3
+```
+
+Choose the intended result. Replace `0123456789abcdef` below with its exact `id`. A typo can produce suggestions. Check the name and `launchable` flag before opening one.
+
+```sh
+skyuse learn remember 0123456789abcdef "my editor"
+skyuse learn open 0123456789abcdef
+skyuse learn open 0123456789abcdef --apply
+```
+
+The first `open` previews the selection. Only `--apply` requests a launch. SkyUse checks the current registration and name again. `launched: true` means the request was submitted. Check the resulting window before sending input.
+
+**MCP** uses `skydive_apps` with exactly one of `query` or `id`. A query returns matching names and IDs to the caller. An ID previews the selection unless you also set `apply` to `true`. Scanning, assigning nicknames and clearing the index stay in Studio and the local CLI.
+
+To open a second requested application during a task, include the current `session` with `id` and `apply=true`. The session rechecks the goal and stop status after the system lookup. A different controller cannot launch while the session owns input. A rejected or expired session never triggers a separate launch.
+
+Look up `skydive_windows(app_id=…)` using the same application ID. This returns candidate windows without titles. An app ID identifies a registration, not a window. Verify the intended window before using its `window` ID in a separate `focus` step in the same session. If the registration has no safe process mapping, inspect the visible window list instead. Do not retry a launch on a missing window.
+
+An explicit `skydive_windows` search first tries visible windows. If none match, the enabled index can resolve an exact nickname to a running app or suggest up to three installed matches. The lookup never launches an app on its own. The read-only Wayland adapter skips this MCP integration.
+
+![Studio learning mode with synthetic entries](media/skyuse-learning.png)
+
+## What qualifies for launch
+
+| Platform | Sources and prerequisites |
+|---|---|
+| Windows | [Get-StartApps](https://learn.microsoft.com/en-us/powershell/module/startlayout/get-startapps) supplies current-user package IDs. [App Paths](https://learn.microsoft.com/en-us/windows/win32/shell/app-registration) and Start menu shortcuts can supply a local executable. SkyUse reads shortcut metadata and accepts a direct executable with no arguments. Registry installation names alone are searchable. |
+| macOS | System, shared and user Applications folders. An app needs a valid bundle with an [executable](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleexecutable) and permission to run. Launch uses `/usr/bin/open`. |
+| Linux | [XDG desktop entries](https://specifications.freedesktop.org/desktop-entry-spec/latest/recognized-keys.html) in user and system application directories. Hidden entries take precedence. Launch requires `/usr/bin/gio` and a supported local executable. Terminal, D-Bus and complex argument forms remain search-only. |
+
+On Windows, the launch check for a package ID verifies its [registration for the current user](https://learn.microsoft.com/en-us/windows/win32/api/appmodel/nf-appmodel-getpackagesbypackagefamily). It resolves that single [AppsFolder item](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shparsedisplayname) and checks its [ID and display name](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-shgetnamefromidlist). If those APIs are unavailable, SkyUse checks the current user's Start menu again. A mismatched registration blocks launch.
+
+Coverage is intentionally partial. Redirected directories, network targets and unsupported registrations may be skipped. Inspect the warning codes in `status` if results seem incomplete.
+
+On Linux the ID includes the resolved executable and allowed field codes. If the launcher target changes, scan again and select the new program. A `linux_rescan_required` warning means older entries lack that binding. Those entries remain searchable. A rescan enables eligible launches, without moving nicknames to a different executable. Registration checks do not verify the binary contents at a fixed path.
+
+## Local data
+
+The index contains names, launch references, aliases, nicknames and accepted launch counts used to rank matches. Treat it as private. Rescanning retains preferences for unchanged application IDs.
+
+| OS | Index |
+|---|---|
+| Windows | `%LOCALAPPDATA%\SkyUse\learning\apps.json` |
+| macOS | `~/Library/Application Support/SkyUse/learning/apps.json` |
+| Linux | `$XDG_STATE_HOME/SkyUse/learning/apps.json`, defaulting to `~/.local/state/SkyUse/learning/apps.json` |
+
+`skyuse learn clear --confirm` deletes the index and nicknames. An empty `edit.lock` may remain for coordinating concurrent operations.

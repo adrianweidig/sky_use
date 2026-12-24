@@ -15,6 +15,7 @@ import time
 from engine import K, dll, ensure, native, request, status, windows, U
 import engine
 from continuous import NativeEncoder
+from skydive_pipeline import ownership
 
 MAX = 60000
 MAX_PREVIEW = 2*1024*1024
@@ -132,6 +133,8 @@ class Session:
         self.idle=engine.number(idle,0,3600,"idle_seconds")
         self.until=time.monotonic()+self.idle
         self.reserve()
+        if not getattr(self,"_input_owner",None):
+            self._input_owner=ownership.reserve()
         from indicator import Indicator
         ensure(native("desktop")["desktop"]=="interactive","Windows gesperrt oder Desktop inaktiv. Keine Eingabe.")
         engine.task=task
@@ -184,6 +187,7 @@ class Session:
                 engine.task=None
                 K.CloseHandle(self.event)
                 self.event=None
+                ownership.release(self)
 
     def serve(self,token,stream):
         # Restricted to this machine. Only the starter receives the random pipe identifier.
@@ -279,6 +283,9 @@ def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,s
 
 
 def main():
+    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","app","companion","pilot","studio","learn","lernmodus"):
+        from skyuse_companion import command
+        raise SystemExit(command(Path(__file__).resolve().parents[1], sys.argv[1], sys.argv[2:]))
     parser=argparse.ArgumentParser(prog="skydivelocal")
     sub=parser.add_subparsers(dest="op",required=True)
     ls=sub.add_parser("windows")

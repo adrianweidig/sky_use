@@ -5,3 +5,4 @@
 *.pdf binary
 *.mp4 binary
 *.cmd text eol=crlf
+vendor/freefall/** -text

@@ -1,0 +1,13 @@
+# Freefall source in SkyUse
+
+[Freefall](https://github.com/walidboulanouar/freefall/tree/88548c8f4d5e2bd84ec94f2fb47c63e7241db218) 0.3.1, © 2026 Freefall contributors, is redistributed under the accompanying [MIT license](LICENSE). SkyUse is an independent integration. The [upstream README](README.md) and release workflow definitions here describe the upstream project. The upstream update command checks or downloads Freefall releases. Use the [SkyUse installer](../../docs/getting-started.md) to update SkyUse.
+
+The snapshot includes all application, client, protocol, test, build and benchmark sources. Only text fixtures required by the upstream tests are needed from the website and CI definitions. The original sponsor artwork, marketing images, site deployment metadata, ownership files and unrelated repository workflows are not part of the installed runtime.
+
+The local README omits upstream promotional artwork and sponsorship links. Sixteen optional recordings in `tests/fixtures/voice/` and `tests/fixtures/voice-bench/` are excluded from source and binary releases. Only the dependent tests skip when those directories are empty. The audio benchmark needs recordings with the original fixture names and appropriate permissions. See [third-party notices](../../LICENSES.md) for the voice and Dexter licensing notes.
+
+SkyUse adds a local decider adapter, selection, transport restrictions, disclosure text and fail-closed checks for that adapter. The SkyUse-only launchers, local index, Studio, input bridge, single-window controller and MCP transport live outside this tree in [scripts](../../scripts). The release keeps [an allowlist of runtime files](skyuse-runtime.json). The original test harness and CI fixtures are source material and never run during installation.
+
+From the SkyUse root, verify with `python benchmarks/freefall_manifest.py --upstream PATH_TO_PINNED_CHECKOUT`. The output lists omitted and modified upstream paths. See the [feature matrix](../../docs/freefall-coverage.md) for supported modes and validation boundaries.
+
+The Windows test fixture opts into the same per-monitor DPI handling as the capture client. This keeps resize assertions in physical pixels at fractional display scaling.

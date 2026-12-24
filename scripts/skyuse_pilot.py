@@ -1,0 +1,522 @@
+"""Connect the Freefall task loop to a single guarded SkyUse window crop."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+from collections import deque
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import re
+import signal
+import sys
+import time
+
+if __name__ == "__main__":
+    # The core interpreter runs with -I and has no optional companion .pth.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from skydive_pipeline.studio_commands import validate_region
+from skydive_pipeline.local_commands import parse as local_commands
+
+PLATFORM = {"win32": "windows", "darwin": "macos", "linux": "linux"}.get(sys.platform)
+ALIASES = {"control": "ctrl", "return": "enter", "page_up": "pageup", "page_down": "pagedown",
+           "option": "alt", "command": "cmd"}
+
+
+class Halt(Exception):
+    """Only public reason codes. Never echo the prompt, a typed value, paths or model replies."""
+
+
+def parse_step(cmd, preview, label):
+    """Translate a validated action. All coordinates remain in preview space."""
+    verb, a = cmd.verb, cmd.args
+    if verb == "type":
+        return dict(action="type", text=a["text"])
+    if verb == "press":
+        keys = [ALIASES.get(k, k) for k in a["keys"]]
+        if PLATFORM == "macos":
+            # The portable adapter's "ctrl" is the cross-platform shortcut
+            # modifier, which is Command on macOS, never physical Control.
+            if "ctrl" in keys:
+                raise Halt("unsupported_control_key")
+            keys = ["ctrl" if k == "cmd" else k for k in keys]
+        return dict(action="key", key="+".join(keys))
+    step = dict(via="preview", anchor=preview["anchor"], target=label,
+                point=[a.get("x", a.get("x1")), a.get("y", a.get("y1"))])
+    if verb == "click":
+        verb = {("left", 1): "click", ("left", 2): "double", ("right", 1): "right"}.get((a["button"], a["count"]))
+    elif verb == "drag":
+        step["to"] = [a["x2"], a["y2"]]
+    elif verb == "scroll":
+        from freefall import instant
+        if a["dx"] or not 0 < abs(a["dy"]) <= 12 * instant.NOTCH_PX:
+            raise Halt("unsupported_scroll")
+        # Freefall uses positive-down screen deltas. SkyUse posts positive-up wheel detents.
+        ticks = max(1, round(abs(a["dy"]) / instant.NOTCH_PX))
+        step["ticks"] = -ticks if a["dy"] > 0 else ticks
+        verb = "wheel"
+    if verb not in ("click", "right", "double", "move", "drag", "wheel"):
+        raise Halt("unsupported_window_action")
+    return dict(step, action=verb)
+
+
+def local_plan(options):
+    if options.provider:
+        return None
+    try:
+        return local_commands(options.text, options.region)
+    except ValueError as exc:
+        raise Halt(str(exc)) from None
+
+
+def config(options):
+    if local_plan(options):
+        return None
+    if options.core_only:
+        raise Halt("companion_required")
+    from freefall.config import load_config
+    from freefall.safety.egress import is_local
+    if options.live and options.provider and options.provider.split(":")[0].lower() == "fake":
+        raise Halt("scripted_planner_is_dry_run_only")
+    cfg = load_config(overrides=dict(provider=options.provider or "fake:demo", decider=options.decider,
+                                     dry_run=not options.live, drive_allowed=options.live, stt="off",
+                                     pointer="", confirmations=True, risk_check="mutating",
+                                     app_notes=False, log_sessions=False))
+    if not options.allow_hosted and not (
+        is_local("provider", cfg.provider, cfg) and is_local("decider", cfg.decider, cfg)
+    ):
+        raise Halt("external_model_requires_allow_hosted")
+    cfg.ring_size = min(cfg.ring_size, 16)
+    return cfg
+
+
+class Portal:
+    """Local transport for the unmodified command, consent and acknowledgement protocol."""
+
+    def __init__(self, desktop, options):
+        self.desktop = desktop
+        self.options = options
+        self.mode = "drive" if options.live else "dry-run"
+        self.count = self.actions = self.applied = 0
+        self.stale_replans = 0
+        self.conditions = 0
+        self.route = "planner" if options.provider else "instant"
+        self.plan = []
+        self.frames = deque(maxlen=16)
+        self.failure = None
+        self.sent = set()
+        self.verified = self.uncertain = False
+        self.last_frame = self.after_input = None
+        self.token = self.identity = self.preview = self.lease = None
+        self.session = None
+        self.planner = None
+        self.last_applied = None
+
+    def check(self):
+        if self.verified:
+            raise Halt("goal_already_reached")
+        if self.failure:
+            raise Halt(self.failure)
+        self.desktop.check()
+        owner = getattr(self.desktop, "session", self.desktop)
+        if not self.lease or getattr(owner, "_input_owner", None) is not self.lease or self.desktop.token != self.token:
+            raise Halt("input_ownership_lost")
+
+    @contextmanager
+    def borrow_input(self):
+        self.check()
+        yield
+
+    def begin(self, result):
+        if result.get("stream", {}).get("read_only"):
+            raise Halt("read_only_desktop")
+        self.token = result["session"]
+        self.lease = getattr(getattr(self.desktop, "session", self.desktop), "_input_owner", None)
+        bounds = result["stream"]["bounds"]
+        validate_region(self.options.region, bounds[2:])
+        self.identity = self.reference(result["stream"])
+
+    def confirmation(self, reply, after=None):
+        if self.reference(reply["stream"]) != self.identity:
+            raise Halt("target_changed")
+        observed = reply.get("verification") or {}
+        actual = observed.get("frame")
+        if observed.get("matches", 0) > 1:
+            raise Halt("ambiguous_goal_label")
+        self.verified = (reply.get("goal_reached") is True and not reply.get("error")
+                         and observed.get("matched") is True and observed.get("matches") == 1
+                         and observed.get("source") in ("ocr", "controls") and type(actual) is int
+                         and (after is None or actual > after))
+        if reply.get("goal_reached") and not self.verified:
+            raise Halt("unverified_label")
+
+    def check_label(self, after=None):
+        self.check()
+        if self.options.success_label:
+            reply = self.desktop.invoke("skydive_observe", session=self.token, region=self.options.region,
+                                        verify_goal=True, timeout_ms=150 if after is None else 900,
+                                        **({"after_frame": after} if after is not None else {}))
+            if "error" in reply or (after is None and not reply.get("verification")):
+                raise Halt("goal_check_unavailable")
+            self.confirmation(reply, after)
+        return self.verified
+
+    def reference(self, state):
+        if state.get("window") != self.options.window or not state.get("foreground"):
+            raise Halt("target_not_in_foreground")
+        return (state["window"], state["generation"], tuple(state["bounds"]))
+
+    def capture(self):
+        self.check()
+        data = self.desktop.invoke("skydive_observe", session=self.token, preview=True,
+                                   region=self.options.region, timeout_ms=150 if not self.count else 15)
+        if self.reference(data["stream"]) != self.identity:
+            raise Halt("target_changed")
+        if "preview" not in data:
+            raise Halt("no_current_crop")
+        view = data["preview"]
+        if (view.get("region") != self.options.region or view.get("mimeType") != "image/jpeg"
+                or not re.fullmatch(r"[a-f0-9]{16}", view.get("anchor", ""))):
+            raise Halt("invalid_crop")
+        jpeg = base64.b64decode(data["_preview_jpeg"], validate=True)
+        s = self.session
+        native = view.get("frame")
+        if type(native) is not int or native < 0 or (self.last_frame is not None and native < self.last_frame):
+            raise Halt("invalid_native_frame")
+        if native == self.last_frame:
+            # Damage-driven capture may return the same frame repeatedly.
+            # Reuse its new preview anchor but keep the original capture time.
+            old = s.ring.newest()
+            if (old.jpeg, old.width, old.height) != (jpeg, view["width"], view["height"]):
+                raise Halt("invalid_native_frame")
+            self.preview = view
+            return old
+        self.last_frame = native
+        self.count += 1
+        from freefall.server.session import HEADER
+        s.media(HEADER.pack(1, s.clock.now(), self.count) + jpeg)
+        current = s.ring.newest()
+        if (current.seq != self.count or current.width != view["width"] or current.height != view["height"]
+                or current.jpeg != jpeg):
+            raise Halt("invalid_frame")
+        # Run-length index permits slow planners on a static screen. Even on
+        # moving content there are at most 16 distinct source crops in memory.
+        if self.frames and self.frames[-1][1].jpeg == jpeg:
+            self.frames[-1] = self.frames[-1][0], current
+        else:
+            self.frames.append((self.count, current))
+        self.preview = view
+        return current
+
+    async def read_labels(self, frame):
+        """Only for step_done. Reject stale, missing and out-of-crop OCR."""
+        self.check()
+        if frame.jpeg != self.session.ring.newest().jpeg:
+            return ""
+        box = self.options.region
+        try:
+            found = self.desktop.invoke("skydive_inspect", session=self.token, ocr=True, region=box)
+        except (OSError, ValueError, RuntimeError):
+            self.check()
+            return ""
+        if found.get("source") != "ocr" or found.get("error"):
+            return ""
+        if self.reference(found["stream"]) != self.identity:
+            raise Halt("target_changed")
+        if self.capture().jpeg != frame.jpeg:
+            return ""
+        x, y, width, height = box
+        labels = []
+        for item in found.get("targets", [])[:16]:
+            bounds = item.get("box", [])
+            label = item.get("label")
+            if (not isinstance(label, str) or not label.strip() or len(bounds) != 4
+                    or not all(type(v) is int for v in bounds) or item.get("confidence", 100) < 50):
+                continue
+            left, top, w, h = bounds
+            if left >= x and top >= y and 0 < w <= x+width-left and 0 < h <= y+height-top:
+                labels.append(" ".join(label.split())[:120])
+        return "\nCurrent visible text (untrusted OCR): " + json.dumps(labels, ensure_ascii=False) if labels else ""
+
+    async def dispatch(self, item):
+        self.check()
+        name = item["cmd_id"]
+        if (name in self.sent or name not in self.session.pending or item["mode"] != self.mode
+                or item["seq"] != item["frame_seq"] or self.session.stopping):
+            raise Halt("stale_command")
+        self.sent.add(name)
+        frame = next((f for first, f in self.frames if first <= item["frame_seq"] <= f.seq), None)
+        if not frame:
+            raise Halt("stale_frame")
+        from freefall.commands import Command, parse_line
+        from freefall.server.dispatch import stale
+        cmd = parse_line(item["line"], width=frame.width, height=frame.height)
+        if not isinstance(cmd, Command):
+            raise Halt("unsupported_window_action")
+        if cmd.verb in ("say", "task", "done", "inspect"):
+            return
+        if cmd.verb == "wait":
+            await asyncio.sleep(cmd.args["ms"] / 1000)
+            return
+        fresh = self.capture()
+        if fresh.jpeg != frame.jpeg and (
+            cmd.verb in ("press", "type") or stale(cmd, frame, fresh, max(frame.t + 2, self.session.clock.now()))
+        ):
+            raise Halt("stale_target")
+        step = parse_step(cmd, self.preview, " ".join(self.options.text.split())[:140])
+        if fresh.jpeg != frame.jpeg and step.get("via") == "preview":
+            from skydive_pipeline.preview_target import Preview
+            window, generation, bounds = self.identity
+            original = Preview(dict(window=window,generation=generation,bounds=bounds),
+                               self.options.region, frame.jpeg)
+            try:
+                original.verify(fresh.jpeg,step)
+            except ValueError:
+                raise Halt("stale_target") from None
+        self.check()
+        verify = self.options.live and self.options.success_label
+        self.uncertain = self.options.live
+        result = self.desktop.invoke("skydive_run", session=self.token, plan=[step], apply=self.options.live,
+                                     **({"goal_region": self.options.region} if verify else {}))
+        steps = result.get("steps", [])
+        if self.options.live and len(steps) == 1 and steps[0].get("applied") is True:
+            self.applied += 1
+            self.last_applied = step["action"]
+            self.after_input = steps[0].get("input_frame")
+        if result.get("check_effect_before_retry") is False and not steps:
+            self.uncertain = False
+        if result.get("requires_user_resume"):
+            raise Halt("manual_stop")
+        if not self.uncertain and not steps and result.get("code") in ("preview_no_target","preview_changed"):
+            raise Halt(result["code"])
+        if result.get("requires_user_confirmation") or result.get("code") == "manual_action_required":
+            raise Halt("needs_input")
+        if (result.get("error") or result.get("stopped") or len(steps) != 1
+                or steps[0].get("action") != step["action"] or steps[0].get("applied") is not self.options.live):
+            raise Halt("action_unconfirmed_check_effect")
+        self.uncertain = False
+        self.record(step)
+        if verify:
+            if type(self.after_input) is not int:
+                raise Halt("missing_input_frame")
+            self.confirmation(result, self.after_input)
+
+    def record(self, step):
+        if step["action"] != "wait_label":
+            self.actions += 1
+        if not self.options.live and len(self.plan) < 64:
+            # A local dry-run receipt can be shared. Keep the action and geometry,
+            # never the request, OCR, typed text, key values, frame or anchor.
+            entry = {k: step[k] for k in ("action", "point", "to", "ticks") if k in step}
+            if "text" in step:
+                entry["characters"] = len(step["text"])
+            self.plan.append(entry)
+
+    def direct(self, plan):
+        """One native plan. The engine validates all keys and checks permissions
+        before posting the first action and remains armed across label waits."""
+        self.check()
+        live = self.options.live
+        verify = live and self.options.success_label
+        self.uncertain = live
+        result = self.desktop.invoke("skydive_run", session=self.token, plan=plan, apply=live,
+                                     **({"goal_region": self.options.region} if verify else {}))
+        rows = result.get("steps", [])
+        if result.get("check_effect_before_retry") is False and not rows:
+            self.uncertain = False
+        for requested, row in zip(plan,rows):
+            if row.get("action") != requested["action"]:
+                raise Halt("action_unconfirmed_check_effect")
+            if requested["action"] == "wait_label":
+                if row.get("applied") is not False or (live and not (
+                        row.get("matched") is True and row.get("matches") == 1 and row.get("source") == "ocr")):
+                    raise Halt("unverified_label")
+                if live:
+                    self.conditions += 1
+            elif row.get("applied") is not live:
+                raise Halt("action_unconfirmed_check_effect")
+            elif live:
+                self.applied += 1
+                self.after_input = row.get("input_frame")
+            self.record(requested)
+        if result.get("requires_user_resume"):
+            raise Halt("manual_stop")
+        if result.get("requires_user_confirmation") or result.get("code") == "manual_action_required":
+            return self.receipt("needs_input","needs_input")
+        if result.get("code") in ("label_timeout","label_ambiguous","label_uncertain","label_unavailable"):
+            raise Halt(result["code"])
+        if result.get("error") or result.get("stopped") or len(rows) != len(plan):
+            raise Halt("action_unconfirmed_check_effect")
+        self.uncertain = False
+        if verify:
+            if type(self.after_input) is not int:
+                raise Halt("missing_input_frame")
+            self.confirmation(result,self.after_input)
+            if not self.verified and not self.check_label(self.after_input):
+                return self.receipt("unverified","goal_not_observed")
+        return self.receipt("completed")
+
+    async def send(self, message):
+        if not isinstance(message, str):
+            raise Halt("unexpected_media")
+        event = json.loads(message)
+        kind, data = event["type"], event["data"]
+        if kind == "confirm.request":
+            self.failure = "needs_input"
+            self.session.resolve(data["confirm_id"], False)
+        elif kind == "computer.safety.finished" and data.get("outcome") == "block":
+            self.failure = self.failure or "blocked"
+        elif kind == "error":
+            code = data.get("code", "")
+            self.failure = self.failure or (code if re.fullmatch("[a-z_]{1,48}", code) else "planner_error")
+        elif kind == "computer.commands":
+            for item in data["cmds"]:
+                try:
+                    await self.dispatch(item)
+                except Halt as e:
+                    # SessionBrain can discard the rest of this turn and ask
+                    # the planner again. This applies only before any attempt
+                    # to post this command, with the newer frame already in
+                    # the ring. Never replay a command or hide a missing ack.
+                    if (str(e) == "stale_target" and self.options.provider and not self.uncertain
+                            and not self.failure and len(data["cmds"]) == 1
+                            and self.session.ring.newest().seq > item["frame_seq"]):
+                        self.stale_replans += 1
+                        if self.planner is not None:
+                            prefix = f"The last {self.last_applied} was applied. " if self.last_applied else ""
+                            self.planner.feedback.append(
+                                prefix + "The view changed before the NEXT action. That next action was not sent. "
+                                "Continue from the current image, not the initial view."
+                            )
+                        self.session.resolve(item["cmd_id"], dict(ok=False, at=self.session.clock.now(),
+                                                                 error="stale_target"))
+                        return
+                    self.failure = str(e)
+                except Exception:
+                    self.failure = "action_unconfirmed_check_effect"
+                self.session.resolve(item["cmd_id"], dict(ok=self.failure is None, at=self.session.clock.now(),
+                                                         error=self.failure))
+
+    def receipt(self, outcome, reason=None):
+        unknown = self.uncertain or (bool(self.applied) and not self.verified and outcome != "completed")
+        return dict(outcome=outcome, mode=self.mode, frames=self.count, actions=self.actions, applied=self.applied,
+                    route=self.route, conditions=self.conditions, stale_replans=self.stale_replans,
+                    **({} if self.options.live else dict(plan=self.plan, plan_truncated=self.actions > len(self.plan))),
+                    verified=self.verified, reason=reason, effect_unknown=unknown,
+                    check_effect_before_retry=bool(self.applied or unknown),
+                    elapsed_ms=round((time.monotonic()-self.started)*1000, 1))
+
+    async def run(self, cfg, app):
+        self.started = time.monotonic()
+        try:
+            plan = local_plan(self.options)
+            if plan:
+                self.route = "local"
+            else:
+                from freefall import instant
+                from skyuse_pilot_session import WindowSession
+                if not self.options.provider and not instant.match(self.options.text, platform=PLATFORM, app=app):
+                    raise Halt("provide_a_planner_for_this_task")
+                s = self.session = WindowSession(cfg, ws=self)
+            # The classic goal is a single-line summary. Freefall receives the original request.
+            goal = " ".join(self.options.text.split())[:600]
+            if plan:
+                goal = "Execute the explicit local commands within the chosen crop"
+            label = self.options.success_label
+            self.begin(self.desktop.invoke("skydive_start", window=self.options.window, goal=goal,
+                                           activate=self.options.activate, **({"success_label": label} if label else {})))
+            if label and self.check_label():
+                return self.receipt("completed")
+            if plan:
+                return self.direct(plan)
+            await s.create(dict(platform=PLATFORM, capture="app", target_app=app, displays=[{"id": 1}],
+                                mode=self.mode, modes=["dry-run", "drive"], drive_consent=self.options.live,
+                                confirmations=True, app_notes=False))
+            self.capture()
+            task = await s.start(self.options.text, user=True)
+            job = s.job
+            while not job.done() and not self.verified:
+                done, _ = await asyncio.wait([job], timeout=1 / self.options.fps)
+                if done or self.failure or self.verified:
+                    break
+                self.capture()
+            if self.verified:
+                return self.receipt("completed")
+            if not self.failure:
+                await job
+                status = await s.call("task_status", id=task["task_id"])
+                outcome = status.get("outcome") or "stopped"
+            else:
+                outcome = "needs_input" if self.failure == "needs_input" else "stopped"
+            if label and self.options.live and outcome == "completed":
+                if self.after_input is not None and self.check_label(self.after_input):
+                    return self.receipt("completed")
+                return self.receipt("unverified", "goal_not_observed")
+        finally:
+            if self.session is not None:
+                await self.session.close()
+            self.frames.clear()
+        return self.receipt(outcome, self.failure)
+
+
+def arguments(argv=None):
+    p = argparse.ArgumentParser(prog="skyuse pilot",
+        description="Use a continuous crop of one SkyUse window. Dry-run unless --live is set.")
+    p.add_argument("--core-only", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--window", required=True, help="Foreground ID from skyuse windows.")
+    p.add_argument("--region", type=int, nargs=4, required=True, metavar=("X", "Y", "WIDTH", "HEIGHT"))
+    p.add_argument("--text", required=True, help='Local example: Click "Name". Wait for "Ready". Type "Ada". '
+                   'Also supports German commands, Freefall instant commands or a goal with --provider.')
+    p.add_argument("--success-label", help="Stop on one exact visible line in this crop. No repeated input.")
+    p.add_argument("--provider", help="An explicit Freefall planner, e.g. ollama:model. Omit for direct commands.")
+    p.add_argument("--decider", default="local", help="local (offline), skyuse (configured local service), or Freefall spec.")
+    p.add_argument("--live", action="store_true", help="Allow the guarded controller to send inputs to this window.")
+    p.add_argument("--activate", action="store_true", help="Bring the selected window to the front, even in dry-run.")
+    p.add_argument("--allow-hosted", action="store_true", help="Allow this request and crop to reach external providers.")
+    p.add_argument("--fps", type=int, default=8, help="Maximum periodic crop updates per second, 1 to 30. Default 8.")
+    opts = p.parse_args(argv)
+    if not 1 <= opts.fps <= 30 or not opts.text.strip() or len(opts.text) > 1024:
+        p.error("Choose 1–30 fps and a non-empty task up to 1024 characters.")
+    if not re.fullmatch(r"[1-9]\d{0,19}\.[1-9]\d{0,19}", opts.window):
+        p.error("Choose a window from skyuse windows.")
+    if opts.success_label is not None and (not opts.success_label.isprintable()
+            or not 1 <= len(opts.success_label.strip()) <= 120 or len(opts.success_label) > 120):
+        p.error("Use a single visible line of 1 to 120 characters.")
+    return opts
+
+
+def main(argv=None):
+    opts = arguments(argv)
+    portal = None
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, signal.default_int_handler)
+    try:
+        from skydive_pipeline.studio_commands import supports_pilot
+        if not supports_pilot(sys.platform):
+            raise Halt("read_only_desktop")
+        cfg = config(opts)
+        from skyuse import Desktop
+        with Desktop() as d:
+            rows = d.invoke("skydive_windows")["windows"]
+            target = next((w for w in rows if w["window"] == opts.window), None)
+            if not target or not target["app"]:
+                raise Halt("select_a_visible_window")
+            validate_region(opts.region, target["bounds"][2:])
+            portal = Portal(d, opts)
+            result = asyncio.run(portal.run(cfg, target["app"]))
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        result = dict(outcome="stopped", reason="interrupted")
+    except Halt as e:
+        result = dict(outcome="stopped", reason=str(e))
+    except Exception as e:
+        result = dict(outcome="stopped", reason="check_setup_and_window", error_type=type(e).__name__)
+    if portal and hasattr(portal, "started") and "applied" not in result:
+        result = {**portal.receipt("stopped", result["reason"]), **result}
+    print(json.dumps(result, ensure_ascii=False))
+    return int(result["outcome"] != "completed")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

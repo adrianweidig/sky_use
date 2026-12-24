@@ -1,0 +1,580 @@
+"""Offline Studio contracts. Set SKYUSE_STUDIO_TEST_DISPLAY=1 only inside a dedicated Xvfb."""
+from __future__ import annotations
+
+from dataclasses import replace
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import queue
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
+import skyuse_studio as studio
+import skyuse_windows as window_cli
+from skydive_pipeline import studio_commands as spec, studio_process as proc
+
+
+CROP = spec.Task(text="scroll down", window="13.284", app="Example",
+                 size=(640,480),region=(0,12,320,200))
+SCREEN = spec.Task(engine=spec.FREEFALL,text="Describe the toolbar",provider="vllm:example")
+ITEM = dict(id="0123456789abcdef",name="Test Editor",score=100,launchable=True)
+INDEX = dict(enabled=True,apps=4,launchable=3,updated_at="2026-03-04T05:06:07+00:00",warnings=[])
+WINDOW = dict(window="13.284",app="Editor.exe",bounds=[0,0,640,480],active=False)
+
+
+class CommandTests(unittest.TestCase):
+    def plan(self, task=CROP, platform="win32", **fields):
+        return replace(task,**fields).plan(enabled=True,platform=platform)
+
+    def test_isolated_argv_and_no_control_without_consent(self):
+        plan = self.plan()
+        self.assertEqual(plan.args,("pilot","--window","13.284","--region","0","12","320","200",
+                                    "--text","scroll down","--decider","local"))
+        argv = spec.command(plan.args)
+        self.assertEqual(argv[1:5],["-I","-B","-X","utf8"])
+        self.assertEqual(Path(argv[5]).name,"skyuse_companion.py")
+        self.assertEqual(argv[6:],list(plan.args))
+        self.assertIn("320 × 200",plan.disclosure)
+        self.assertFalse(plan.interactive)
+        with self.assertRaises(ValueError):
+            CROP.plan(enabled=False)
+        core = replace(CROP,text="Drücke „Tab“").plan(enabled=False,platform="win32")
+        self.assertIn("kein Modelldienst",core.disclosure)
+        with self.assertRaises(ValueError):
+            replace(CROP,text="Drücke „Tab“",provider="ollama:model").plan(enabled=False,platform="win32")
+        # Input is one argument even when it contains shell metacharacters.
+        text = 'type "A & B; note --live"'
+        self.assertIn(text,self.plan(text=text).args)
+        for value in ("--live", "--allow-hosted", "-v", "\0", "", "a"*1025):
+            with self.subTest(value=value[:10]), self.assertRaises(ValueError):
+                self.plan(text=value)
+
+    def test_crop_and_platform_guards(self):
+        with patch.dict(os.environ,{"XDG_SESSION_TYPE":"x11","WAYLAND_DISPLAY":""}):
+            for platform in ("win32","darwin","linux"):
+                self.assertIn("--activate",self.plan(platform=platform,activate=True).args)
+        with patch.dict(os.environ,{"WAYLAND_DISPLAY":"wayland-0"}), self.assertRaises(ValueError):
+            self.plan(platform="linux")
+        for value in ("1.-1","22.0","0.20","1","--live","123.45\n"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.plan(window=value)
+        for value in ((0,0,640,480),(0,0,7,30),(-1,4,50,50),(20,0,636,200),(0,True,20,20),(0,0,8)):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.plan(region=value)
+        with self.assertRaises(ValueError):
+            self.plan(size=(4096,2160),region=(0,0,3000,2000))
+        _,_,w,h = spec.center_region((8192,4096))
+        self.assertLessEqual(w*h,4_000_000)
+
+    def test_exact_pilot_goal_is_optional_and_scoped(self):
+        phrase = "Alle Eingaben übernommen"
+        plan = self.plan(success_label=phrase)
+        self.assertIn(phrase,plan.disclosure)
+        self.assertEqual(plan.args[plan.args.index("--success-label")+1],phrase)
+        self.assertNotIn("--success-label",self.plan(success_label="  ").args)
+        self.assertNotIn("--success-label",self.plan(SCREEN,success_label=phrase).args)
+        self.assertIn("X"*120,self.plan(success_label="X"*120).args)
+        for value in ("X"*121,"line\nline","--live"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.plan(success_label=value)
+
+    @unittest.skipIf(studio.tk is None,"Result styles require Tk")
+    def test_goal_observation_is_separate_from_execution(self):
+        result = dict(outcome="completed",verified=False)
+        self.assertIn("Trockenlauf beendet",studio.pilot_status(result,spec.DRY)[0])
+        self.assertIn("nicht separat bestätigt",studio.pilot_status(result,spec.LIVE)[0])
+        self.assertIn("Keine Eingaben",studio.pilot_status(dict(result,applied=0),spec.LIVE)[0])
+        self.assertIn("bereits sichtbar",studio.pilot_status(dict(result,verified=True,applied=0),spec.LIVE)[0])
+        self.assertIn("Erfolgszeile bestätigt",studio.pilot_status(dict(result,verified=True,applied=2),spec.LIVE)[0])
+        self.assertIn("nicht erkannt",studio.pilot_status(dict(result,outcome="unverified"),spec.LIVE)[0])
+        self.assertIn("Wirkung",studio.pilot_status(dict(result,effect_unknown=True),spec.LIVE)[0])
+
+    def test_provider_permission_is_separate_from_activation_and_live(self):
+        for fields in ({"provider":"openai:example"}, {"decider":"openai:example"}):
+            plan = self.plan(**fields)
+            self.assertNotIn("--allow-hosted",plan.args)
+            granted = self.plan(allow_hosted=True,**fields)
+            self.assertIn("--allow-hosted",granted.args)
+            self.assertIn("openai:example",granted.disclosure)
+            self.assertNotIn("--live",granted.args)
+            self.assertNotIn("--activate",granted.args)
+        local = self.plan(decider="skyuse",allow_hosted=True,mode=spec.LIVE)
+        self.assertNotIn("--allow-hosted",local.args)
+        self.assertIn("--live",local.args)
+        for value in ("--provider","https://example.invalid","abc def","sk-placeholder","vendor:sk-placeholder"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.plan(provider=value)
+
+    def test_whole_screen_microphone_and_wav_explicit(self):
+        with self.assertRaises(ValueError):
+            self.plan(SCREEN,platform="linux")
+        with self.assertRaises(ValueError):
+            self.plan(SCREEN,provider="")
+        typed = self.plan(SCREEN)
+        self.assertEqual(typed.args[:2],("freefall","run"))
+        self.assertIn("--dry-run",typed.args)
+        self.assertIn("--text",typed.args)
+        self.assertIn("off",typed.args)
+        self.assertIn("gesamten",typed.disclosure)
+        live = self.plan(SCREEN,mode=spec.LIVE,source=spec.MIC,stt="openai:example")
+        self.assertTrue(live.interactive)
+        self.assertIn("--voice",live.args)
+        self.assertIn("Audio",live.disclosure)
+        self.assertIn("Terminal",live.disclosure)
+        self.assertNotIn("--text",live.args)
+        for flag in ("--yes","--yes-live","--no-confirm","--no-tap","--voice-file"):
+            self.assertNotIn(flag,live.args)
+        with tempfile.TemporaryDirectory() as work:
+            wav = Path(work)/"test tone.wav"
+            with self.assertRaises(ValueError):
+                self.plan(SCREEN,source=spec.WAV,audio=str(wav))
+            wav.touch()
+            args = self.plan(SCREEN,source=spec.WAV,audio=str(wav)).args
+            self.assertIn("--voice-file",args)
+            self.assertNotIn("--voice",args)
+            self.assertIn(str(wav.resolve()),args)
+
+    def test_native_scope_and_dry_fixture(self):
+        task = replace(SCREEN,engine=spec.NATIVE)
+        plan = self.plan(task,platform="linux",mode=spec.BACKGROUND,private="Example",pipewire=True)
+        self.assertTrue(plan.interactive)
+        self.assertIn("--private",plan.args)
+        self.assertIn("--pipewire",plan.args)
+        self.assertNotIn("--yes",plan.args)
+        self.assertNotIn("--pipewire",self.plan(task,pipewire=True).args)
+        for fields in (dict(mode=spec.BACKGROUND), dict(source=spec.MIC), dict(mode=spec.LIVE), dict(platform="darwin")):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.plan(task,**fields)
+        self.assertIn("Demo",self.plan(SCREEN,provider="fake:demo").disclosure)
+        with self.assertRaises(ValueError):
+            self.plan(SCREEN,provider="fake:demo",mode=spec.LIVE)
+
+    def test_learning_has_no_execution_by_label(self):
+        self.assertEqual(spec.open_action(ITEM),["learn","open",ITEM["id"],"--apply"])
+        self.assertEqual(spec.remember_action(ITEM,"Notes"),["learn","remember",ITEM["id"],"Notes"])
+        for item in ({},{**ITEM,"launchable":False},{**ITEM,"id":"--apply"},{**ITEM,"id":1234567890123456}):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                spec.open_action(item)
+        for alias in ("--apply",";command","foo\nbar","a/b","x"*65):
+            with self.subTest(alias=alias), self.assertRaises(ValueError):
+                spec.remember_action(ITEM,alias)
+
+    def test_matches_real_parsers_when_companion_is_installed(self):
+        try:
+            from freefall.cli import build_parser
+            import skyuse_pilot
+        except ModuleNotFoundError as exc:
+            self.skipTest(f"Optional companion unavailable: {exc.name}")
+        parser = build_parser()
+        for source in (spec.TEXT,spec.MIC):
+            args = parser.parse_args(self.plan(SCREEN,source=source).args[1:])
+            self.assertEqual(args.voice,source==spec.MIC)
+            self.assertFalse(args.live or args.no_confirm or args.yes_live)
+        pilot = skyuse_pilot.arguments(self.plan(activate=True,success_label="Page two").args[1:])
+        self.assertEqual(tuple(pilot.region),CROP.region)
+        self.assertEqual(pilot.success_label,"Page two")
+        self.assertTrue(pilot.activate)
+        self.assertFalse(pilot.live or pilot.allow_hosted)
+        if sys.platform in ("win32","linux"):
+            from skyuse_native_client import _args
+            native = _args(list(self.plan(SCREEN,engine=spec.NATIVE,private="Example").args[1:]))
+            self.assertEqual(native.mode,spec.DRY)
+            self.assertFalse(native.yes)
+
+
+class AppWindowTests(unittest.TestCase):
+    """Resolve real IDs in an isolated index. Never enumerate running applications."""
+    def setUp(self):
+        from skydive_pipeline import learning
+        self.learning = learning
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.enterContext(patch.object(learning,"path",return_value=Path(tmp.name)/"apps.json"))
+        self.tool = Mock()
+        self.enterContext(patch.dict(sys.modules,{"skytools":self.tool}))
+        self.exe = dict(name="Test Editor", kind="windows_exe", target=r"C:\Example\Editor.exe",aliases=["Editor"])
+
+    def index(self, *rows):
+        with patch.object(self.learning.app_inventory,"inventory",return_value=(list(rows),[])):
+            self.learning.scan()
+        return self.learning.find(rows[0]["name"])["matches"][0]["id"]
+
+    def request(self, *args):
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(window_cli.main(list(args)),0)
+        return json.loads(output.getvalue())
+
+    def test_exact_id_never_matches_document_titles_nicknames_or_substrings(self):
+        key = self.index(self.exe)
+        self.learning.remember(key,"Notes")
+        self.tool.invoke.return_value = {"windows":[
+            {**WINDOW,"title":"private title","path":self.exe["target"]},
+            {**WINDOW,"window":"77.91","app":"EDITOR.EXE"},
+            {**WINDOW,"app":"not-editor.exe","title":"Editor.exe"},
+            {**WINDOW,"app":"Notes"}, {**WINDOW,"app":"Editor"},
+            {**WINDOW,"bounds":[0,0,0,0]}]}
+        result = self.request("--app-id",key)
+        self.tool.invoke.assert_called_once_with("skydive_windows",{"query":"","titles":False})
+        self.assertEqual(result,{"matched_by":"local_app_index","windows":[WINDOW,
+                         {**WINDOW,"window":"77.91","app":"EDITOR.EXE"}]})
+
+    def test_missing_unsupported_or_colliding_entries_are_not_guesses(self):
+        duplicate = dict(self.exe,name="Other",target=r"C:\Second\Editor.exe")
+        key = self.index(self.exe,duplicate)
+        self.assertEqual(self.request("--app-id",key),{"windows":[],"reason":"ambiguous"})
+        item = self.index(dict(name="Store app",kind="installed",target="",aliases=[]))
+        self.assertEqual(self.request("--app-id",key)["reason"],"index_changed")
+        self.assertEqual(self.request("--app-id",item)["reason"],"no_binding")
+        self.tool.invoke.assert_not_called()
+
+    def test_registered_mac_and_x11_names(self):
+        for kind in ("linux_desktop","mac_bundle"):
+            row = dict(name="Example app",kind=kind,target="/example/Test",aliases=["example-bin"])
+            if kind=="linux_desktop":
+                row["exec_id"] = "1"*64
+            key = self.index(row)
+            self.tool.invoke.return_value = {"windows":[dict(WINDOW,app="Example-bin")]}
+            self.assertEqual(len(self.request("--app-id",key)["windows"]),1)
+            self.tool.invoke.return_value = {"windows":[]}
+            self.assertEqual(self.request("--app-id",key)["reason"],"not_visible")
+
+    def test_filter_refuses_titles_and_query_but_plain_window_lookup_stays_available(self):
+        for args in (["--app-id","--live"],["--app-id","Editor"],
+                     ["--app-id",ITEM["id"],"--titles"],["Editor","--app-id",ITEM["id"]]):
+            with self.subTest(args=args),redirect_stderr(StringIO()),self.assertRaises(SystemExit):
+                window_cli.main(args)
+        self.tool.invoke.assert_not_called()
+        self.tool.invoke.return_value = {"windows":[]}
+        self.request("Example")
+        self.tool.invoke.assert_called_once_with("skydive_windows",{"query":"Example","titles":False})
+
+
+class ProcessTests(unittest.TestCase):
+    def synthetic(self, script, interactive=False):
+        argv = [sys.executable,"-I","-B","-X","utf8","-c",script]
+        with patch.object(proc,"command",return_value=argv):
+            return proc.Runner(["test"],interactive=interactive)
+
+    def drain(self, job):
+        output = ""
+        while True:
+            kind,value = job.events.get(timeout=9)
+            if kind=="done":
+                return value,output
+            output += value
+
+    def test_utf8_and_child_environment(self):
+        script = ("import os; print('Größe'); print(os.environ['FREEFALL_CONFIRMATIONS']); "
+                  "print(os.environ['FREEFALL_GROUNDER']==''); print(os.environ['FREEFALL_STT'])")
+        job = self.synthetic(script)
+        code,output = self.drain(job)
+        self.assertEqual(code,0)
+        self.assertEqual(output.splitlines(),["Größe","true","True","off"])
+
+    def test_interrupt_reaches_synthetic_child_and_allows_release(self):
+        script = ("import time\ntry:\n print('ready',flush=True)\n time.sleep(20)\n"
+                  "except KeyboardInterrupt:\n print('released',flush=True)\n")
+        job = self.synthetic(script)
+        try:
+            self.assertIn("ready",job.events.get(timeout=5)[1])
+        finally:
+            job.stop()
+        _,output = self.drain(job)
+        self.assertIn("released",output.splitlines())
+        self.assertIsNotNone(job.proc.poll())
+
+    def test_stop_reaches_owned_child_before_forced_termination(self):
+        # Run the real launcher in an empty install with a harmless fixture worker.
+        # Its cleanup exceeds subprocess.call's KeyboardInterrupt grace time.
+        import hashlib
+        import shutil
+        import venv
+
+        worker = ("import os,time\nassert 'SKYUSE_STUDIO_WRAPPER' not in os.environ\n"
+                  "try:\n print('ready',flush=True)\n time.sleep(20)\n"
+                  "except KeyboardInterrupt:\n time.sleep(.45)\n print('released',flush=True)\n")
+        with tempfile.TemporaryDirectory() as work:
+            scripts = Path(work)/"scripts"
+            scripts.mkdir()
+            shutil.copyfile(spec.COMPANION,scripts/spec.COMPANION.name)
+            (scripts/"skyuse_pilot.py").write_text(worker,"utf-8")
+            source = Path(work)/"vendor"/"freefall"
+            source.mkdir(parents=True)
+            (source/"pyproject.toml").write_text('[project]\nversion="1"',"utf-8")
+            (source/"skyuse-runtime.json").write_bytes(b"{}")
+            cfg = dict(format=1,enabled=True,snapshot=hashlib.sha256(b"{}").hexdigest(),venv="1"*16)
+            companion = Path(work)/"companion"
+            venv.EnvBuilder(with_pip=False).create(companion/cfg["venv"])
+            (companion/"current.json").write_text(json.dumps(cfg),"utf-8")
+            with patch.object(spec,"COMPANION",scripts/spec.COMPANION.name):
+                job = proc.Runner(["pilot"])
+            try:
+                self.assertIn("ready",job.events.get(timeout=5)[1])
+            finally:
+                job.stop()
+            _,output = self.drain(job)
+            self.assertIn("released",output.splitlines())
+
+    @unittest.skipIf(os.name=="nt","Windows uses a separate interactive console")
+    def test_real_private_tty_and_no_preapproval(self):
+        job = self.synthetic("import sys; assert sys.stdin.isatty(); print(input('confirm? '))",True)
+        try:
+            self.assertIn("confirm?",job.events.get(timeout=5)[1])
+            self.assertIsNone(job.proc.poll())
+            job.answer("n")
+            self.assertEqual(self.drain(job),(0,"n\n"))
+        finally:
+            job.stop()
+
+
+class FakeSession:
+    terminal = False
+    tty = None
+    stopping = False
+
+    def __init__(self,args,interactive=False):
+        self.args = list(args)
+        self.interactive = interactive
+        self.events = queue.SimpleQueue()
+
+    def finish(self, payload, code=0):
+        self.events.put(("out",json.dumps(payload)))
+        self.events.put(("done",code))
+
+    def stop(self):
+        self.stopping = True
+        self.finish({},130)
+
+
+@unittest.skipUnless(sys.platform=="linux" and os.environ.get("SKYUSE_STUDIO_TEST_DISPLAY")=="1",
+                     "GUI tests require an isolated Xvfb display")
+class StudioTests(unittest.TestCase):
+    def setUp(self):
+        self.root = studio.tk.Tk()
+        self.addCleanup(self.root.destroy)
+        self.calls, self.errors = [], []
+        self.root.report_callback_exception = lambda *exc:self.errors.append(exc)
+
+        def runner(args,interactive=False):
+            self.calls.append(list(args))
+            return FakeSession(args,interactive)
+        self.app = studio.Studio(self.root,platform="win32",runner=runner)
+        self.finish({"enabled":True,"tools":[],"version":"test"})
+
+    def finish(self, data, code=0):
+        self.app.job.finish(data,code)
+        self.wait_done()
+
+    def wait_done(self):
+        end = time.monotonic()+2
+        while self.app.job and time.monotonic()<end:
+            self.root.update()
+            time.sleep(.01)
+        self.root.update()
+        self.assertFalse(self.errors,self.errors)
+        self.assertIsNone(self.app.job)
+
+    def select_item(self, item=ITEM):
+        app = self.app
+        app.go("learn")
+        self.finish(INDEX)
+        app.query.set("Editor")
+        app.find()
+        self.finish({**INDEX,"matches":[item],"unique":True})
+        self.assertFalse(app.window_btn.enabled)
+        app.tree.selection_set("0")
+        self.root.update()
+        self.assertTrue(app.window_btn.enabled)
+
+    def test_selected_app_requires_crop_and_carries_only_the_draft(self):
+        app = self.app
+        app.editor.insert("1.0","scroll down")
+        app.select("source",spec.MIC)
+        app.select("mode",spec.LIVE)
+        app.activate.set(True)
+        app.hosted.set(True)
+        app.success_label.set("Old label")
+        self.select_item()
+        app.window_btn.invoke()
+        self.assertEqual(self.calls[-1],["windows","--app-id",ITEM["id"]])
+        original = studio.Picker
+        dialogs = []
+        with patch.object(studio,"Picker",side_effect=lambda *a,**kw:dialogs.append(original(*a,**kw))):
+            self.finish({"matched_by":"local_app_index","windows":[WINDOW]})
+        self.assertEqual(app.page,"learn")
+        picker, = dialogs
+        self.assertFalse(picker.use_button.enabled)
+        self.assertFalse(picker.tree.selection())
+        picker.tree.selection_set("0")
+        self.root.update()
+        picker.use_button.invoke()
+        self.root.update()
+        self.assertFalse(self.errors,self.errors)
+        self.assertEqual((app.page,app.engine,app.mode,app.source),("task",spec.PILOT,spec.DRY,spec.TEXT))
+        self.assertEqual(app.editor.get("1.0","end-1c"),"scroll down")
+        self.assertFalse(app.hosted.get() or app.activate.get() or app.success_label.get())
+        self.assertEqual(app.target,WINDOW)
+        self.assertEqual([cmd[0] for cmd in self.calls],["companion","learn","learn","windows"])
+
+    def test_regular_picker_offered_only_after_explicit_fallback(self):
+        app = self.app
+        self.select_item(dict(ITEM,launchable=False))
+        self.assertFalse(app.open_btn.enabled)
+        app.ask = Mock(return_value=False)
+        app.window_btn.invoke()
+        self.finish({"reason":"no_binding","windows":[]})
+        app.ask.assert_called_once()
+        self.assertEqual(self.calls[-1],["windows","--app-id",ITEM["id"]])
+        app.ask.return_value = True
+        app.window_btn.invoke()
+        first = app.job
+        first.finish({"reason":"ambiguous","windows":[]})
+        deadline = time.monotonic()+2
+        while app.job is first and time.monotonic()<deadline:
+            self.root.update()
+            time.sleep(.01)
+        self.assertEqual(self.calls[-1],["windows"])
+        with patch.object(studio,"Picker") as picker:
+            self.finish({"windows":[WINDOW]})
+            picker.assert_called_once()
+            self.assertIsNone(picker.call_args.args[3])
+            self.assertEqual(picker.call_args.kwargs["app_name"],"")
+        self.assertEqual(app.page,"learn")
+        self.assertFalse(app.target)
+
+    def test_changed_search_invalidates_window_response(self):
+        app = self.app
+        self.select_item()
+        app.window_btn.invoke()
+        app.query.set("New query")
+        self.assertFalse(app.window_btn.enabled)
+        with patch.object(studio,"Picker") as picker:
+            self.finish({"matched_by":"local_app_index","windows":[WINDOW]})
+            picker.assert_not_called()
+        self.assertFalse(app.target)
+        self.assertEqual(app.page,"learn")
+
+    def test_open_app_has_no_side_effects_and_stop_resets_live(self):
+        app = self.app
+        self.assertEqual(self.calls,[["companion","status"]])
+        self.assertEqual(app.mode,spec.DRY)
+        app.example()
+        app.bind_window({"window":"13.284","app":"Example"},CROP.size,CROP.region)
+        app.select("mode",spec.LIVE)
+        app.ask = lambda *_:False
+        app.start()
+        self.assertEqual(len(self.calls),1)
+        app.ask = lambda *_:True
+        app.start()
+        self.assertIn("--live",self.calls[-1])
+        self.assertEqual(self.calls[-1][0],"pilot")
+        app.start()
+        self.assertEqual(len(self.calls),2)
+        app.stop()
+        self.wait_done()
+        self.assertEqual(app.mode,spec.DRY)
+        self.assertTrue(app.action.enabled)
+
+    def test_unverified_exit_is_not_reported_as_success(self):
+        app = self.app
+        app.example()
+        app.bind_window({"window":"13.284","app":"Example"},CROP.size,CROP.region)
+        app.success_label.set("Page two")
+        app.select("mode",spec.LIVE)
+        app.ask = lambda *_:True
+        app.start()
+        self.assertIn("Page two",self.calls[-1])
+        self.finish({"outcome":"unverified","verified":False,"reason":"goal_not_observed"},1)
+        self.assertIn("nicht erkannt",app.status["text"])
+        self.assertEqual(app.mode,spec.DRY)
+        app.bind_window({"window":"51.600","app":"Example"},CROP.size,CROP.region)
+        self.assertEqual(app.success_label.get(),"")
+
+    def test_learning_find_remember_open_and_clear_require_user(self):
+        app = self.app
+        app.go("learn")
+        self.assertEqual(self.calls[-1],["learn","status"])
+        self.finish(INDEX)
+        app.ask = lambda *_:False
+        app.scan()
+        app.clear()
+        self.assertEqual(len(self.calls),2)
+        app.query.set("Editor")
+        app.find()
+        self.assertEqual(self.calls[-1],["learn","find","Editor"])
+        self.finish({**INDEX,"matches":[ITEM],"unique":True})
+        self.assertEqual(len(self.calls),3)
+        app.tree.selection_set("0")
+        self.root.update()
+        app.open_selected()
+        self.assertEqual(len(self.calls),3)
+        with patch.object(studio.simpledialog,"askstring",return_value="Notes"):
+            app.remember()
+        self.assertEqual(self.calls[-1],["learn","remember",ITEM["id"],"Notes"])
+        self.finish({"remembered":True})
+        app.ask = lambda *_:True
+        app.open_selected()
+        self.assertEqual(self.calls[-1],["learn","open",ITEM["id"],"--apply"])
+        self.finish({"launched":False})
+        self.assertIn("nicht",app.status["text"])
+        app.query.set("Other")
+        self.assertFalse(app.open_btn.enabled)
+        app.clear()
+        self.assertEqual(self.calls[-1],["learn","clear","--confirm"])
+        self.finish({"enabled":False,"cleared":True})
+
+    def test_picker_voice_and_transitions(self):
+        app = self.app
+        app.pick_window()
+        self.assertEqual(self.calls[-1],["windows"])
+        self.finish({"windows":[]})
+        picker = studio.Picker(self.root,app.t,[{"window":"13.284","app":"Example","bounds":[0,0,640,480]}],
+                               "13.284",CROP.region,app.bind_window)
+        self.root.update()
+        self.assertTrue(picker.use_button.enabled)
+        picker.set_region((0,0,640,480))
+        self.assertFalse(picker.use_button.enabled)
+        picker.reset()
+        picker.use()
+        app.select("mode",spec.LIVE)
+        app.select("source",spec.MIC)
+        self.assertEqual((app.mode,app.engine),(spec.DRY,spec.FREEFALL))
+        app.provider.set("vllm:example")
+        app.ask = lambda *_:False
+        app.start()
+        self.assertIn("lokale Sprache",app.status["text"])
+        app.companion["local_stt"] = True
+        app.start()
+        self.assertEqual(self.calls,[["companion","status"],["windows"]])
+        app.ask = lambda *_:True
+        app.start()
+        self.assertIn("--voice",self.calls[-1])
+        self.finish({})
+        app.select("engine",spec.NATIVE)
+        app.go("settings")
+        self.finish({"enabled":False})
+        app.go("task")
+        self.assertEqual(app.action.text,"Einrichten")
+
+    def test_terminal_approval_only_on_explicit_word(self):
+        app = self.app
+        with patch.object(studio.simpledialog,"askstring",side_effect=[None,"live","ja","ja"]), \
+             patch.object(app,"job") as job:
+            app.prompt("Type 'live' to continue:")
+            job.answer.assert_called_with("n")
+            app.prompt("Type 'live' to continue:")
+            job.answer.assert_called_with("live")
+            app.prompt("Run it? [y/N]")
+            job.answer.assert_called_with("y")
+            app.prompt("Press Enter to accept, or type n and Enter to stop:")
+            job.answer.assert_called_with("")
+
+
+if __name__ == "__main__":
+    unittest.main()

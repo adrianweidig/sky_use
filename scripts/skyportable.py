@@ -21,6 +21,7 @@ from skydive_pipeline.config import Settings
 from skydive_pipeline.inference import live_schedule
 from skydive_pipeline.gesture import Drag
 from skydive_pipeline.preview_target import ChangedTarget
+from skydive_pipeline import ownership
 from skydive_pipeline.feedback import GuardStop
 from skydive_pipeline.label_wait import LabelGate, LabelStop
 from skydive_pipeline.motion import architecture
@@ -131,6 +132,7 @@ class Desktop:
                 if self.fd is not None:
                     os.close(self.fd)
                     self.fd = None
+                ownership.release(self)
                 if self.driver:
                     self.driver.close()
                     self.driver = None
@@ -150,6 +152,7 @@ class Desktop:
                 if self.fd is not None:
                     os.close(self.fd)
                     self.fd = None
+                ownership.release(self)
 
     def attach(self, identifier, activate):
         candidates = [w for w in self.io.windows() if w.token == identifier]
@@ -202,6 +205,8 @@ class Desktop:
         self.fd = lease()
         self.token = secrets.token_hex(12)
         try:
+            if not self.io.read_only:
+                self._input_owner = ownership.reserve()
             self.attach(window, activate)
             if "simulation_rules" in opts or "task_permissions" in opts:
                 from skydive_pipeline.simulation import request as request_simulation
@@ -514,6 +519,10 @@ class Desktop:
             self.close()
             return dict(stopped=True)
         self.check()
+        if key == "apps":
+            from skydive_pipeline.learning import session_launch
+            require(not self.io.read_only and self.io.input, "Keine Eingabeberechtigung.")
+            return session_launch(args, self.task, self.check)
         if key == "status":
             return self.stats()
         if key == "inspect":

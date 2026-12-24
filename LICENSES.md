@@ -1,4 +1,14 @@
-# Lizenzverzeichnis für die Pipeline
+# Third-party notices
+
+SkyUse includes [Freefall 0.3.1](https://github.com/walidboulanouar/freefall/tree/88548c8f4d5e2bd84ec94f2fb47c63e7241db218), copyright © 2026 Freefall contributors, under the [MIT license](vendor/freefall/LICENSE). The source and runtime distributions retain the complete copyright and permission notice. See the [integration notes](docs/freefall-coverage.md). This notice applies to Freefall. It does not change the license of SkyUse or third-party models, services or dependencies.
+
+The optional companion has its own [Python dependencies](vendor/freefall/pyproject.toml) and the native clients have a [Cargo lockfile](vendor/freefall/clients/Cargo.lock). Their upstream licenses apply. Weights and access to provider accounts are separate. Python packages are installed by the user's package manager.
+
+Freefall describes [its pointer step scheduler](vendor/freefall/src/freefall/point/dexter.py) as a port of the [Dexter step player](https://github.com/Steelman-Labs/dexter/blob/5a22b339994bf4da106f709d2dfdc27c900ce743/src/interfaces/vla_client/session.py#L470-L532) from Steelman Labs. The [Apache License 2.0 text](vendor/freefall/LICENSE-Dexter) accompanies that component. No Dexter server or model weights are bundled.
+
+SkyUse omits the upstream voice recordings in the `voice` and `voice-bench` test directories. Upstream describes macOS speech synthesis in [the voice tests](vendor/freefall/tests/test_voice_e2e.py) and [the speed benchmark](vendor/freefall/scripts/bench_speed.py). The exact voice rights could not be established for redistribution. See [Apple's system voice terms, section 2 F](https://images.apple.com/legal/sla/docs/macOS27.pdf#page=3). These fixtures are optional and have no role in the installed application.
+
+## Lizenzverzeichnis für die Pipeline
 
 Die Tabelle nennt in Tests und optionalen lokalen Integrationen verwendete Modell-IDs.
 SkyUse nutzt die vom Betreiber bereitgestellte Verbindung. Für zusätzliche Dienste und

@@ -2,6 +2,13 @@ __pycache__/
 *.py[cod]
 .venv/
 pipeline-venv/
+companion/
+learning/apps.json
+vendor/freefall/clients/target/
+vendor/freefall/app/.build/
+vendor/freefall/tests/fixtures/voice/*.wav
+vendor/freefall/tests/fixtures/voice-bench/*.wav
+.pytest_cache/
 build/
 native/target/
 scripts/libskyuse_vision.so

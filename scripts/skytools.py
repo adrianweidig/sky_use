@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="3.5.0"
+VERSION="4.0.0"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -75,6 +75,9 @@ task_permissions=obj({
     ["scope","app"])
 step["properties"]["context"]=label("Only for route_by_label with task_permissions. Exact second OCR line for a scoped click.")
 specs={
+    "apps":("Lokales App-Verzeichnis nach aktivem Lernmodus verwenden. Genau query (Programmname) oder id aus einem Treffer. Nur bei beauftragtem Start id mit apply=true und bei laufendem Auftrag auch dessen session angeben. Danach skydive_windows mit app_id prüfen. Keine Dateien oder Befehle.",
+            obj({**session,"query":dict(label("Programmname oder gelernter Spitzname."),minLength=1,maxLength=96),
+                 "id":dict(label("Exakte ID aus der lokalen Suche."),pattern="^[a-f0-9]{16}$"),"apply":boolean}),False),
     "control":("Kurzzeitig eine der freigegebenen Tastenoptionen per Modell wählen lassen. Nur im bereits aktiven Fenster. "
                "tracking kann innerhalb der gewählten Tasten eine sichtbare Marke an beweglichen Zielen ausrichten. "
                "Ohne apply keine Eingabe. Bei unbekannten Tasten oder kritischer Aktion nicht verwenden.",
@@ -108,7 +111,8 @@ specs={
     "demo":("Für eine ausdrücklich gewünschte allgemeine SkyUse-Vorführung einmal ohne Argumente aufrufen. Zeigt eine sichtbare Mausbewegung und zwei Klicks im eigenen hochauflösenden Windows-Testfenster. Keine Sitzung oder Zielsuche nötig.",
             obj({}),False),
     "windows":("Windows-Fenster für einen konkreten App-Auftrag finden. Bei reiner Vorführung skydive_demo nehmen. query durchsucht App und Titel. Titel nur wenn nötig.",
-               obj({"query":label("Optionaler Suchtext."),"titles":boolean}),True),
+               obj({"query":label("Optionaler Suchtext."),"titles":boolean,
+                    "app_id":dict(label("Nur die Fenster zum exakten Treffer aus skydive_apps. Ohne query und titles."),pattern="^[a-f0-9]{16}$")}),True),
     "status":("Ohne session zeigt models.decision die aktive Verbindung mit state, model und capabilities. SkyUse startet keine Modelle. Mit session die aktiven Live-Zähler lesen.",
               obj(session),True),
     "start":("SkyUse mit window und goal starten. Ziel aus dem Auftrag selbst formulieren. Für Eingaben activate=true. Sitzung auch beim Fensterwechsel wiederverwenden. Ziel erteilt keine Handlungsfreigabe.",
@@ -171,7 +175,8 @@ if PORTABLE:
     describe("run","Freigegebene Schritte bündeln. apply=false plant ohne Eingabe. wait_label prüft lokal Zwischenziele vor Folgeeingaben. Einen beauftragten Fensterwechsel mit focus und window separat ausführen. Beachte die gemeldeten Plattformfähigkeiten.")
     describe("stop","Eigene Sitzung, Video und Eingaben beenden.")
     if sys.platform=="linux" and (os.getenv("XDG_SESSION_TYPE","").lower()=="wayland" or os.getenv("WAYLAND_DISPLAY")):
-        del specs["run"],specs["control"]
+        del specs["run"],specs["control"],specs["apps"]
+        specs["windows"][1]["properties"].pop("app_id",None)
         start_props.pop("activate",None)
         start_props.pop("simulation_rules",None)
         start_props.pop("task_permissions",None)
@@ -181,8 +186,31 @@ if PORTABLE:
         describe("observe","Lokale Auswertung des ausgewählten Fensters. Für eine Bildvorschau explizit preview=true mit engem Ausschnitt angeben.")
 
 TOOLS=[{"name":"skydive_"+key,"description":desc,"inputSchema":schema,
-        "annotations":{"readOnlyHint":read,"destructiveHint":key in ("run","pipeline","control"),"openWorldHint":key in ("run","pipeline","control"),"idempotentHint":read}}
+        "annotations":{"readOnlyHint":read,"destructiveHint":key in ("run","pipeline","control"),"openWorldHint":key in ("run","pipeline","control","apps"),"idempotentHint":read}}
        for key,(desc,schema,read) in specs.items()]
+
+# Hermes also imports this file as a standalone schema. Read only the optional
+# registration at discovery, never import an SDK or touch a screen on startup.
+def companion_tools():
+    path=ROOT.parent/"companion"/"current.json"
+    if not path.is_file():return []
+    try:
+        import importlib.util
+        spec=importlib.util.spec_from_file_location("_skyuse_companion_contract",ROOT/"skyuse_companion.py")
+        runtime=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runtime)
+        cfg=runtime.ready(ROOT.parent)
+        if not cfg:return []
+        items=cfg["tools"]
+        allowed={"freefall_"+name for name in runtime.TOOLS}
+        if len(items)==len(allowed) and {t["name"] for t in items}==allowed:return items
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,RuntimeError,ImportError):
+        pass
+    return []
+
+COMPANION=companion_tools()
+TOOLS.extend(COMPANION)
+COMPANION_NAMES=frozenset(t["name"] for t in COMPANION)
 
 
 _HANDOFF_ERRORS=frozenset((
@@ -255,6 +283,30 @@ def invoke(name,args,*,local=None):
         typ=schema["properties"][k]["type"]
         ensure(type(v) in {"boolean":(bool,),"string":(str,),"integer":(int,),"array":(list,),"object":(dict,),"number":(int,float)}[typ],
                "Ungültiger Typ bei "+k)
+    if key=="windows" and "app_id" in args:
+        from skyuse_windows import _for_app
+        from skydive_pipeline.learning import ITEM
+        ensure(len(args)==1 and ITEM.fullmatch(args["app_id"]), "app_id erfordert eine einzelne Treffer-ID ohne query und titles.")
+        return _for_app(args["app_id"],lambda tool,params:invoke(tool,params,local=local))
+    if key=="apps" and "session" in args:
+        from skydive_pipeline.learning import ITEM
+        ensure(set(args)=={"session","id","apply"} and args["apply"] and ITEM.fullmatch(args["id"]),
+               "session nur beim beauftragten Start mit id und apply=true verwenden.")
+        # Fall through to the normal session transport. A failed or expired
+        # session must never fall back to a standalone launch.
+    elif key=="apps":
+        from skydive_pipeline import learning
+        ensure(("query" in args) != ("id" in args) and ("query" not in args or "apply" not in args),
+               "Genau query oder id mit optionalem apply angeben.")
+        try:
+            if "id" in args:
+                return learning.open_app(args["id"], args.get("apply",False))
+            found=learning.find(args["query"])
+            if not found["enabled"]:
+                return {"enabled":False,"matches":[],"next":"Lernmodus bei Bedarf lokal mit skyuse learn scan einschalten."}
+            return {k:found[k] for k in ("enabled","matches","unique")}
+        except (OSError, KeyError):
+            raise RuntimeError("Lokaler App-Index nicht erreichbar.") from None
     if key=="start" and ("task_permissions" in args or "simulation_rules" in args):
         from skydive_pipeline.simulation import validate_start
         validate_start(args.get("simulation_rules"),args.get("task_permissions"))
@@ -283,7 +335,13 @@ def invoke(name,args,*,local=None):
                "Vorschau separat mit expliziter region abrufen.")
     if PORTABLE:
         import skyportable
-        return explain((local or skyportable).invoke(name,args))
+        value=explain((local or skyportable).invoke(name,args))
+        if key=="windows" and "apps" in specs and args.get("query") and not value.get("windows"):
+            from skydive_pipeline.learning import window_hint
+            def lookup(**kw):
+                return (local or skyportable).invoke(name,kw).get("windows",[])
+            return window_hint(value,args["query"],lookup,titles=args.get("titles",False))
+        return value
     import sky
     if local is not None:sky=local
     from engine import window_id
@@ -313,7 +371,9 @@ def invoke(name,args,*,local=None):
     if key=="windows":
         rows=sky.windows(**args)
         if rows:return {"windows":rows}
-        return {"windows":[],"next":"Nur sichtbare Fenster sind erreichbar. Eine minimierte oder ausgeblendete App kann als Prozess laufen. Nur bei entsprechendem Auftrag normal öffnen und die Fenster erneut abfragen."}
+        from skydive_pipeline.learning import window_hint
+        empty={"windows":[],"next":"Nur sichtbare Fenster sind erreichbar. Eine minimierte oder ausgeblendete App kann als Prozess laufen. Bei entsprechendem Auftrag per skydive_apps suchen, öffnen und die Fenster erneut abfragen."}
+        return window_hint(empty,args.get("query",""),sky.windows,titles=args.get("titles",False))
     if key=="demo":
         from demo import demo
         r=demo(True,quick=True)
@@ -380,6 +440,9 @@ def reply(msg):
     if method=="tools/list":return {"tools":TOOLS}
     if method=="tools/call":
         try:
+            if params.get("name") in COMPANION_NAMES:
+                from skyuse_freefall_mcp import CLIENT
+                return CLIENT.call(params["name"],params.get("arguments",{}))
             result=invoke(params["name"],params.get("arguments") or {})
         except PermissionError:
             result={"error":"Zugriff auf das Ziel verweigert. Berechtigungen prüfen, keine automatische Wiederholung."}

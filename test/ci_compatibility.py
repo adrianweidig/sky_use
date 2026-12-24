@@ -1,0 +1,149 @@
+"""Fresh portable install check for hosted runners. Run with Python 3.13.
+
+Only setup downloads dependencies. The MCP exchange uses one finite stdio
+batch. Linux selects the X11 schema with no display connection. On macOS we
+compile and verify the actual Swift products without opening them.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FLAGS = ["-I", "-B", "-X", "utf8"]
+FREEFALL = {"freefall_" + name for name in (
+    "observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")}
+CORE = {"skydive_" + name for name in (
+    "apps", "control", "windows", "status", "start", "inspect", "observe", "run", "stop")}
+if sys.platform == "win32":
+    CORE.update({"skydive_demo", "skydive_pipeline"})
+
+
+def sandbox(work: Path) -> tuple[Path, dict[str, str]]:
+    """Redirect all installation and application data to this temporary profile."""
+    profile, temp = work / "Test User", work / "tmp"
+    profile.mkdir()
+    temp.mkdir()
+    # Do not pass runner tokens, provider settings, display sockets or credentials.
+    names = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE",
+             "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA", "PROCESSOR_ARCHITECTURE",
+             "NUMBER_OF_PROCESSORS", "USER", "USERNAME", "LANG", "LC_ALL", "LD_LIBRARY_PATH",
+             "DEVELOPER_DIR", "SDKROOT", "CARGO_HOME", "RUSTUP_HOME")
+    env = {name: os.environ[name] for name in names if name in os.environ}
+    if sys.platform != "win32":
+        # The runner's preinstalled Cargo can be a rustup proxy. Keep its
+        # toolchain accessible when HOME is isolated. The kernel builds offline.
+        env.setdefault("RUSTUP_HOME", str(Path.home() / ".rustup"))
+        env.setdefault("CARGO_HOME", str(Path.home() / ".cargo"))
+    env.update(HOME=str(profile), USERPROFILE=str(profile), LOCALAPPDATA=str(profile / "Local"),
+               APPDATA=str(profile / "Roaming"), XDG_DATA_HOME=str(profile / "data"),
+               XDG_CONFIG_HOME=str(profile / "config"), XDG_STATE_HOME=str(profile / "state"),
+               XDG_CACHE_HOME=str(profile / "cache"), TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp),
+               PIP_NO_INPUT="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_CONFIG_FILE=os.devnull)
+    if sys.platform == "linux":
+        env["XDG_SESSION_TYPE"] = "x11"
+    base = {"win32": profile / "Local", "darwin": profile / "Library/Application Support",
+            "linux": profile / "data"}[sys.platform]
+    return base / "SkyUse", env
+
+
+def seed_index(home: Path, env: dict[str, str]) -> str:
+    """Replace only the application source. Exercise the installed index on disk."""
+    with patch.dict(os.environ, env, clear=True), patch.object(sys, "path", [str(home / "scripts"), *sys.path]):
+        from skydive_pipeline import learning
+
+        assert Path(learning.__file__).resolve().is_relative_to(home)
+        assert learning.path().resolve().is_relative_to(Path(env["HOME"]))
+        assert not learning.status()["enabled"]
+        kind, suffix = {"win32": ("windows_exe", ".exe"), "linux": ("linux_desktop", ".desktop"),
+                        "darwin": ("mac_bundle", ".app")}[sys.platform]
+        editor = dict(name="Fixture Editor", kind=kind, target=str(home / ("Fixture" + suffix)),
+                      source="synthetic", aliases=["FixtureTool"])
+        if sys.platform == "linux":
+            editor["exec_id"] = "a" * 64
+        items = [editor, dict(name="Fixture Reader", kind="installed", target="", source="synthetic", aliases=[])]
+        with patch.object(learning.app_inventory, "inventory", return_value=(items, [])):
+            info = learning.scan()
+        assert info["apps"] == 2 and info["launchable"] == 1
+        match = learning.find("FixtureTool")
+        assert match["unique"] and match["matches"][0]["launchable"]
+        return match["matches"][0]["id"]
+
+
+def check_mcp(home: Path, python: Path, item: str, run):
+    """Use exactly the installed stdio registration, with no background server."""
+    cfg = json.loads((home / "mcp.json").read_bytes())
+    for client in ("codex", "claude"):
+        assert json.loads((home / "plugins/skyuse" / f"{client}.mcp.json").read_bytes()) == cfg
+    spec = cfg["mcpServers"]["skyuse"]
+    assert spec == {"command": str(python), "args": [*FLAGS, str(home / "scripts/skytools.py")]}
+    calls = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25",
+         "capabilities": {}, "clientInfo": {"name": "skyuse-compatibility", "version": "1"}}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list"},
+        {"id": 3, "method": "tools/call", "params": {"name": "skydive_apps", "arguments": {"query": "Pencil"}}},
+        {"id": 4, "method": "tools/call", "params": {"name": "skydive_apps", "arguments": {"id": item}}},
+    ]
+    wire = "".join(json.dumps({"jsonrpc": "2.0", **call}) + "\n" for call in calls)
+    raw = run([spec["command"], *spec["args"]], input=wire)
+    replies = [json.loads(line) for line in raw.splitlines()]
+    assert [r["id"] for r in replies] == [1, 2, 3, 4]
+    hello, catalog, search, preview = (reply["result"] for reply in replies)
+    assert "tools" in hello["capabilities"]
+    tools = catalog["tools"]
+    names = [tool["name"] for tool in tools]
+    assert set(names) == CORE | FREEFALL and len(set(names)) == len(names), sorted(names)
+    assert all(tool["inputSchema"]["type"] == "object" for tool in tools)
+    assert not search["isError"] and not preview["isError"]
+    match, selection = (json.loads(r["content"][0]["text"]) for r in (search, preview))
+    assert match["unique"] and match["matches"][0]["id"] == item
+    assert selection["name"] == "Fixture Editor" and selection["launched"] is False
+    assert "target" not in selection and "target" not in match["matches"][0]
+    print(f"Verified {len(CORE)} SkyUse and {len(FREEFALL)} Freefall tools, alias search and preview.", flush=True)
+
+
+def main():
+    if not __debug__ or sys.version_info[:2] != (3, 13):
+        raise SystemExit("Run without -O using Python 3.13.")
+    print(sys.platform, platform.machine(), platform.python_version(), flush=True)
+    with tempfile.TemporaryDirectory(prefix="skyuse-ci-") as directory:
+        work = Path(directory).resolve()
+        home, env = sandbox(work)
+        assert not home.exists() and home.is_relative_to(work)
+        python = home / "pipeline-venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        launcher = home / ("skyuse.cmd" if os.name == "nt" else "skyuse")
+
+        def run(argv, *, input=None, timeout=60, stream=False):
+            return subprocess.run(argv, cwd=work, env=env, input=input,
+                                  stdin=subprocess.DEVNULL if input is None else None,
+                                  stdout=None if stream else subprocess.PIPE, text=True,
+                                  encoding="utf-8", timeout=timeout, check=True).stdout
+
+        # Use the selected interpreter even when Windows has multiple py.exe versions.
+        run([sys.executable, *FLAGS, ROOT / "bootstrap.py", "install", "--with-freefall"],
+            timeout=900, stream=True)
+        assert python.is_file() and launcher.is_file()
+        status = json.loads(run([launcher, "companion", "status"]))
+        assert status["enabled"] and set(status["tools"]) == FREEFALL
+        assert not any(status[key] for key in ("local_stt", "capture_started", "model_started"))
+        item = seed_index(home, env)
+        assert json.loads(run([launcher, "learn", "remember", item, "Pencil"]))["remembered"]
+        check_mcp(home, python, item, run)
+        assert json.loads(run([launcher, "learn", "clear", "--confirm"]))["cleared"]
+        if sys.platform == "darwin":
+            run([launcher, "app", "build"], timeout=1100, stream=True)
+            result = json.loads(run([launcher, "app", "status"]))
+            assert result["built_for_current_sources"] and result["signing"] == "adhoc"
+            print("Built and signed the macOS app, fixture and Swift client. None was opened.")
+
+
+if __name__ == "__main__":
+    main()

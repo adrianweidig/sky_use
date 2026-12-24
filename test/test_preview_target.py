@@ -52,6 +52,88 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.view.verify(picture(),step),((93,95),(429,115)))
         with self.assertRaises(ValueError):self.view.verify(picture(other=2),step)
 
+    def test_solid_button_needs_four_stable_edges_inside_crop(self):
+        def rectangle(color="#05b69b",left=100):
+            image=Image.new("RGB",(500,320),"white")
+            ImageDraw.Draw(image).rectangle([left,60,395,260],fill=color)
+            output=io.BytesIO()
+            image.save(output,format="JPEG",quality=92)
+            return output.getvalue()
+        def setup(image):
+            info=self.items.preview(self.state,[15,10,1000,640],image)
+            step=dict(self.step,anchor=info["anchor"],point=[250,160])
+            return self.items.reference(self.state,step),step
+        image=rectangle()
+        view,step=setup(image)
+        self.assertEqual(view.verify(image,step),((516,331),None))
+        self.assertGreater(view.compare_radius,280)
+        with self.assertRaises(ChangedTarget):
+            view.verify(rectangle(left=107),step)
+        for image in (rectangle("white"),rectangle("#999999"),rectangle(left=0)):
+            view,step=setup(image)
+            with self.assertRaises(ValueError):
+                view.verify(image,step)
+
+    def test_off_center_point_needs_a_closed_rectangle(self):
+        def surface(change=None):
+            image=Image.new("RGB",(722,385),"#f8fafc")
+            draw=ImageDraw.Draw(image)
+            draw.rectangle([429,149,693,358],fill="#05b69b")
+            if change=="open":
+                draw.rectangle([492,338,515,384],fill="#05b69b")
+            if change=="obstructed":
+                draw.rectangle([481,164,535,189],fill="white")
+            if change=="moved":
+                draw.rectangle([429,149,437,358],fill="#f8fafc")
+            output=io.BytesIO()
+            image.save(output,format="JPEG",quality=88)
+            return output.getvalue()
+        def setup(image):
+            info=self.items.preview(self.state,[28,61,722,385],image)
+            step=dict(self.step,anchor=info["anchor"],point=[645,254])
+            return self.items.reference(self.state,step),step
+        image=surface()
+        view,step=setup(image)
+        self.assertEqual(view.verify(image,step),((673,315),None))
+        self.assertGreater(view.compare_radius,218)
+        with self.assertRaises(ChangedTarget):
+            view.verify(surface("moved"),step)
+        for image in (surface("open"),surface("obstructed")):
+            view,step=setup(image)
+            with self.assertRaises(ValueError):
+                view.verify(image,step)
+
+    def test_outlined_blank_field_requires_a_complete_visible_border(self):
+        def image(kind="normal"):
+            sheet=Image.new("RGB",(722,385),"#f8fafc")
+            draw=ImageDraw.Draw(sheet)
+            edge="#949494" if kind=="plain" else "#078a7c"
+            draw.rectangle([124,163,603,257],fill="white",outline=edge,width=3)
+            if kind=="gap":
+                draw.rectangle([256,161,271,173],fill="white")
+            if kind=="overlap":
+                draw.rectangle([212,180,285,230],fill="gray")
+            if kind=="new":
+                draw.rectangle([124,163,603,257],outline="#3250ab",width=3)
+            b=io.BytesIO()
+            sheet.save(b, format="JPEG", quality=84)
+            return b.getvalue()
+        def setup(jpeg):
+            anchor=self.items.preview(self.state,[0,0,722,385],jpeg)["anchor"]
+            return dict(self.step,anchor=anchor,point=[363,217])
+        before=image()
+        step=setup(before)
+        view=self.items.reference(self.state,step)
+        self.assertEqual(view.verify(before,step),((363,217),None))
+        self.assertGreater(view.compare_radius,241)
+        with self.assertRaises(ChangedTarget):
+            view.verify(image("new"),step)
+        for kind in ("plain","gap","overlap"):
+            data=image(kind)
+            step=setup(data)
+            with self.assertRaises(ValueError):
+                self.items.reference(self.state,step).verify(data,step)
+
     def test_change_suggests_only_a_subregion_without_issuing_a_new_anchor(self):
         for action,end in (("click",None),("drag",[208,52])):
             step=dict(self.step,action=action,**({"to":end} if end else {}))

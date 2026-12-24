@@ -1,10 +1,18 @@
 # SkyUse
 
-[English overview](README.md) · [Auftragsfreigaben und Zielpfade](docs/control.md#aufträge-selbstständig-ausführen)
+[English overview](README.md) · [Auftragsfreigaben und Zielpfade](docs/control.md#aufträge-selbstständig-ausführen) · [Freefall-Funktionsvergleich](docs/freefall-coverage.md)
 
-**Sichtbare Apps mit Codex, Claude Code, Hermes und weiteren MCP-Clients bedienen** · Windows, Linux und macOS · Version 3.5.0
+**Sichtbare Apps in SkyUse Studio, Codex, Claude Code und Hermes bedienen** · Windows, Linux und macOS · Version 4.0.0
 
-[**Version 3.5 herunterladen**](https://github.com/adrianweidig/sky_use/releases/tag/v3.5.0) · [Installation](#in-drei-schritten-starten) · [Neue Funktionen](#was-sich-aus-dem-spieltest-ergeben-hat) · [Arbeitsablauf](#ablauf)
+Für die eigenständige App entpacke das ZIP und führe unter Windows `.\setup.cmd install --with-freefall --shortcut` aus. Unter macOS oder Linux nutze `sh setup.sh install --with-freefall --shortcut`. Python 3.13 mit Tk und die [Systemvoraussetzungen](docs/getting-started.md#platforms) werden benötigt. Wer nur den bisherigen Desktop-Agenten nutzt, kann `--with-freefall` weglassen.
+
+Öffne **SkyUse Studio** und wähle **Lernmodus**. Beim ersten Scan liest SkyUse die lokalen Programmregistrierungen. Eigene Spitznamen helfen beim nächsten Start. Der Index enthält keine Dokumente, Bildschirmbilder oder Browserchronik. Du kannst ihn vollständig löschen. [Lernmodus](docs/learning.md) · [Fenstersteuerung und Modelle](docs/studio.md)
+
+![Lernmodus mit fiktiven Beispielprogrammen](docs/media/skyuse-learning.png)
+
+Mit **Fenster wählen** gelangst du vom markierten Eintrag direkt zur Auswahl eines sichtbaren Fensters. Bei eindeutigen Beschriftungen kannst du das Feld für die Planung leer lassen und einen lokalen Auftrag eingeben. Im [Übungsfenster](benchmarks/pilot_fixture.py) funktioniert beispielsweise `Klicke auf „Begin“. Warte auf „Reference“. Tippe „ALOE“.` Als Erfolgszeile dient `CONFIRMED`. [Messwerte und Anleitung für 4.0](docs/validation-v4.md)
+
+[**Version 4.0 herunterladen**](https://github.com/adrianweidig/sky_use/releases/tag/v4.0.0) · [Installation](#in-drei-schritten-starten) · [Neue Funktionen](#was-sich-aus-dem-spieltest-ergeben-hat) · [Arbeitsablauf](#ablauf)
 
 SkyUse bedient ein ausgewähltes Fenster mit Maus und Tastatur. Der Agent startet die Sitzung mit einem konkreten Ziel und prüft nach einer Eingabe die sichtbare Wirkung. Ein beauftragter Fensterwechsel behält das Ziel bei. Unter Windows markieren ein blauer Lichtsaum und eine kleine Statusanzeige den aktiven Monitor. **Esc** beendet die Sitzung. Der Umfang hängt vom Desktop ab. Unter Wayland gibt es aktuell nur die Beobachtung eines freigegebenen Fensters.
 
@@ -46,7 +54,7 @@ Die Frage im Test war, ob ein Agent eine unbekannte Oberfläche auch über mehre
 
 ## In drei Schritten starten
 
-1. Entpacke das [ZIP der Version 3.5.0](https://github.com/adrianweidig/sky_use/releases/download/v3.5.0/SkyUse-3.5.0.zip) oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](docs/platforms.md) erforderlich.
+1. Entpacke das [ZIP der Version 4.0.0](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.zip) oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](docs/platforms.md) erforderlich.
 2. Unter Windows `setup.cmd` doppelklicken. Unter macOS oder Linux `sh setup.sh` ausführen. Wähle die vorhandenen Clients. Eine eigene Serveradresse ist nur nötig, wenn du einen anderen Dienst anbinden möchtest oder keine automatische Verbindung existiert. SkyUse installiert die Python-Bibliotheken in einer eigenen Umgebung.
 3. Öffne eine neue Sitzung im gewünschten Client. Unter Windows kannst du mit „Nutze SkyUse für eine Mausdemo“ die Anzeige und Klicks in einem separaten Testfenster ausprobieren. Auf anderen Desktops liefert „Zeige mir den SkyUse-Status“ die verfügbaren Funktionen.
 

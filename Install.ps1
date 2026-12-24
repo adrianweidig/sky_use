@@ -1,5 +1,6 @@
 #Requires -Version 7.0
 # Windows ARM64. Install the two local plugin adapters, skills and shared runtime on this ASUS.
+param([switch]$WithFreefall, [switch]$LocalSpeech, [switch]$Shortcut, [switch]$Commands)
 $ErrorActionPreference='Stop'
 $root=Join-Path $env:LOCALAPPDATA 'SkydiveLocal'
 $hermes=Join-Path $env:LOCALAPPDATA 'hermes'
@@ -16,6 +17,22 @@ $market=(codex plugin marketplace list --json | ConvertFrom-Json).marketplaces |
 if($LASTEXITCODE -ne 0){throw 'Codex-Katalog nicht lesbar.'}
 if($market -and $market.root -ne $catalog){throw 'asus-local existiert bereits an einem anderen Ort.'}
 $files=@{}
+foreach($item in Get-ChildItem -LiteralPath "$PSScriptRoot\scripts" -Filter 'skyuse_*.py' -File){
+    $name="scripts\$($item.Name)"
+    $files[(Join-Path $root $name)]=$name
+}
+$package=Join-Path $PSScriptRoot 'vendor\freefall'
+$index=Get-Content -LiteralPath "$package\skyuse-runtime.json" -Raw | ConvertFrom-Json -AsHashtable
+foreach($key in $index.files.Keys){
+    $source=(Resolve-Path -LiteralPath (Join-Path $package $key)).Path
+    if(!$source.StartsWith("$package\",[StringComparison]::OrdinalIgnoreCase) -or
+       (Get-FileHash -LiteralPath $source).Hash -ne $index.files[$key]){throw 'Unerwartete Freefall-Quelle.'}
+    $name="vendor\freefall\"+$key.Replace('/','\')
+    $files[(Join-Path $root $name)]=$name
+}
+foreach($name in 'vendor\freefall\skyuse-runtime.json','freefall.cmd','skyuse.cmd'){
+    $files[(Join-Path $root $name)]=$name
+}
 foreach($name in 'scripts\stream-31.dll','scripts\features.dll','scripts\sky.py','scripts\engine.py','scripts\indicator.py','scripts\continuous.py','scripts\encoder.py','scripts\skytools.py','scripts\demo.py','skydivelocal.cmd'){
     $files[(Join-Path $root $name)]=$name
 }
@@ -61,6 +78,17 @@ $marker=Join-Path $root 'install.json'
 $previous=@{}
 if(Test-Path -LiteralPath $marker){
     $previous=Get-Content -LiteralPath $marker -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+}
+foreach($name in 'skyuse','freefall'){
+    $dest=Join-Path $hermes "bin\$name.cmd"
+    if(!$previous.ContainsKey($dest)){
+        if(!$Commands){continue}
+        if((Test-Path -LiteralPath $dest) -or (Get-Command $name -ErrorAction SilentlyContinue)){
+            Write-Warning "Der vorhandene Befehl $name bleibt unverändert. Der lokale Starter liegt unter $root."
+            continue
+        }
+    }
+    $files[$dest]="bin\$name-managed.cmd"
 }
 $next=@{}
 $updates=@()
@@ -133,16 +161,31 @@ foreach($item in $retired){
 if($updates.Count -or $retired.Count -or !(Test-Path -LiteralPath $marker)){
     $next | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8NoBOM
 }
+$companion=Join-Path $root 'companion\current.json'
+if($WithFreefall -or $LocalSpeech -or ((Test-Path -LiteralPath $companion) -and (Get-Content -LiteralPath $companion -Raw | ConvertFrom-Json).enabled)){
+    $extra=@()
+    if($LocalSpeech){$extra+='--local-stt'}
+    & $pipelinePython -I -B -X utf8 "$root\scripts\skyuse_companion.py" companion install @extra
+    if($LASTEXITCODE -ne 0){throw 'Freefall-Integration konnte nicht eingerichtet werden.'}
+}
+if($Shortcut){
+    & $pipelinePython -I -B -X utf8 "$root\scripts\skyuse_companion.py" shortcut install
+    if($LASTEXITCODE -ne 0){throw 'Studio-Verknüpfung konnte nicht eingerichtet werden.'}
+}
 & $vh -B -X utf8 "$PSScriptRoot\enable_hermes.py" $wr @homes
 if($LASTEXITCODE -ne 0){throw 'Hermes konnte nicht aktiviert werden.'}
 if(!$market){
     codex plugin marketplace add $catalog
     if($LASTEXITCODE -ne 0){throw 'Lokaler Codex-Katalog konnte nicht registriert werden.'}
 }
-$installed=(codex plugin list -m asus-local --json | ConvertFrom-Json).installed
+$id='skydivelocal@asus-local'
+$expected=(Get-Content -LiteralPath "$catalog\plugins\skydivelocal\.codex-plugin\plugin.json" -Raw | ConvertFrom-Json).version
+$installed=(codex plugin list -m asus-local --json | ConvertFrom-Json).installed | Where-Object pluginId -eq $id
 if($LASTEXITCODE -ne 0){throw 'Codex-Pluginliste nicht lesbar.'}
-if(!$installed -or ($updates | Where-Object { $_.StartsWith($catalog) })){
-    codex plugin add skydivelocal@asus-local
+if(!$installed -or $installed.version -ne $expected -or ($updates | Where-Object { $_.StartsWith($catalog) })){
+    codex plugin add $id
     if($LASTEXITCODE -ne 0){throw 'SkydiveLocal konnte nicht in Codex installiert werden.'}
+    $active=(codex plugin list -m asus-local --json | ConvertFrom-Json).installed | Where-Object pluginId -eq $id
+    if($LASTEXITCODE -ne 0 -or $active.version -ne $expected){throw 'Codex hat das Plugin noch nicht aktualisiert.'}
 }
 [pscustomobject]@{Updated=$updates.Count;Retired=$retired.Count;Runtime=$root;Codex='skydivelocal@asus-local';Hermes=$homes.Count}

@@ -5,9 +5,13 @@ import ctypes as C
 appdata=Path(os.environ['LOCALAPPDATA'])
 root=appdata/'hermes'
 cli=next((Path(os.environ['APPDATA'])/'npm/node_modules/@openai/codex').rglob("codex.exe"))
-EXPECTED={"skydive_"+k for k in ("pipeline","demo","status","windows","start","observe","inspect","run","control","stop")}
+EXPECTED={"skydive_"+k for k in ("pipeline","demo","status","windows","apps","start","observe","inspect","run","control","stop")}
+_optional=appdata/"SkydiveLocal"/"companion"/"current.json"
+if _optional.is_file() and json.loads(_optional.read_bytes()).get("enabled"):
+    EXPECTED.update("freefall_"+k for k in ("observe","run_task","task_status","tasks","act","point","decide","stop","set_mode"))
 def check_contract(schemas):
     start=schemas["skydive_start"]
+    assert set(schemas["skydive_apps"]["properties"])=={"query","id","apply"}
     assert {"goal","window"} <= set(start["required"])
     assert {"success_label","model_watch","model_region","simulation_rules","task_permissions"} <= set(start["properties"])
     control=schemas["skydive_control"]["properties"]
@@ -120,9 +124,12 @@ try:
     c.discover()
     for client,label in [(h,"Hermes"),(c,"Codex")]:
         info=call(client,"status")
-        assert info.get("name")=="SkyUse" and info.get("version")=="3.5.0"
+        assert info.get("name")=="SkyUse" and info.get("version")=="4.0.0"
         assert info["model_management"]=="external" and "live_model_on_demand" not in info
         assert isinstance(info["models"]["decision"]["capabilities"],list)
+        search=call(client,"apps",query="SkyUseNeutralDoesNotExist1976A")
+        assert isinstance(search["enabled"],bool) and search["matches"]==[]
+        assert set(search)<={"enabled","matches","unique","next"}
         assert {"focus","type","key","click","wait_change","wait_label"} <= set(info["actions"])
         print(label,"·",info["name"],info["version"],"·",len(EXPECTED),"Werkzeuge ·",info["state"],"· Desktop",info["desktop"],"· Modellverwaltung",info["model_management"],"· Verbindung",info["models"]["decision"]["state"],flush=True)
     if "--apply" not in sys.argv:

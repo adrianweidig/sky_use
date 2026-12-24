@@ -1,6 +1,6 @@
 {
   "name": "skydivelocal",
-  "version": "3.5.0",
+  "version": "4.0.0",
   "description": "SkyUse für lokale Windows-Steuerung mit Livebild, Maus, Tastatur und Sitzungsziel.",
   "author": {
     "name": "Lokale ASUS-Integration"

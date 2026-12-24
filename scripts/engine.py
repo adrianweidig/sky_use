@@ -12,7 +12,7 @@ import time
 from risk import SYSTEM_APPS, category as risk_category, plan_warning
 from skydive_pipeline.motion import architecture, library
 from skydive_pipeline.gesture import Drag
-from skydive_pipeline.preview_target import ChangedTarget
+from skydive_pipeline.preview_target import ChangedTarget, MissingTarget
 from skydive_pipeline.feedback import GuardStop, OBSERVATIONS, OPTIONS as FEEDBACK_OPTIONS
 from skydive_pipeline.label_wait import LabelGate, LabelStop, validate_label
 
@@ -23,6 +23,8 @@ U = C.WinDLL("user32", use_last_error=True)
 K = C.WinDLL("kernel32", use_last_error=True)
 D = C.WinDLL("dwmapi")
 U.GetForegroundWindow.restype = W.HWND
+U.GetWindowRect.argtypes = [W.HWND, C.POINTER(W.RECT)]
+D.DwmGetWindowAttribute.argtypes = [W.HWND, W.DWORD, C.c_void_p, W.DWORD]
 U.GetWindowTextW.argtypes=[W.HWND,W.LPWSTR,C.c_int]
 U.GetWindowThreadProcessId.argtypes = [W.HWND,C.POINTER(W.DWORD)]
 U.SetThreadDpiAwarenessContext(C.c_void_p(-4))
@@ -103,6 +105,9 @@ def windows(query="", titles=False):
         exe = Path(path.value).name
         if query.casefold() in (title.value+" "+exe).casefold():
             entry = dict(window=f"{hwnd}.{pid.value}", app=exe, active=hwnd==U.GetForegroundWindow())
+            box = W.RECT()
+            if D.DwmGetWindowAttribute(hwnd, 9, C.byref(box), C.sizeof(box)) == 0 or U.GetWindowRect(hwnd, C.byref(box)):
+                entry["bounds"] = [box.left, box.top, box.right-box.left, box.bottom-box.top]
             if titles:
                 entry["title"] = title.value[:96]
             items.append(entry)
@@ -369,8 +374,8 @@ def locate(step,*,permit=None,route=None):
         raw=native("vision",region=list(view.region),size=1024)
         ensure(tuple(raw["box"])==view.region,"Bildbereich geändert.")
         point,end=view.verify(base64.b64decode(raw["jpeg"],validate=True),step)
-        return point,dict(source="preview",label=step["target"],frame=raw["frame"],
-                          **({"end_point":list(end)} if end else {}))
+        return point,dict(source="preview",label=step["target"],frame=raw["frame"],compare_radius=view.compare_radius,
+                          **({"end_point":list(end),"end_compare_radius":view.end_compare_radius} if end else {}))
     if "anchor" in step:
         ensure(task is not None,"Aktive Sitzung erforderlich.")
         step,expected=task.anchors.restrict(native("stats"),step)
@@ -651,13 +656,17 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
     effect=risk_category(label=meta.get("label",""))
     if effect and not permit:raise ConfirmationNeeded(effect,"visible_label")
     if not tracking:
-        check=native("compare",x=x,y=y,radius=46)
+        radius=meta.pop("compare_radius",46)
+        check=native("compare",x=x,y=y,radius=radius)
+        if radius>46:
+            ensure(check["change"]==0,"Umriss des Bildziels hat sich verändert.")
         ensure(check["change"]<.025 and check["contrast"]>=12,"Ziel hat sich verändert oder ist nicht sichtbar.")
         meta["checked_frame"]=check["frame"]
     if kind=="drag":
         x2,y2=meta.get("end_point",step["to"])
         ensure(x2<before["bounds"][2] and y2<before["bounds"][3],"Endpunkt außerhalb des Fensters.")
-    if apply and not step.get("follow_ms"):
+    send=apply and not step.get("follow_ms")
+    if send:
         notice(kind)
         if guard:guard.check()
         current=native("stats")
@@ -670,6 +679,13 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
             meta.pop("label",None)
             meta[permit.scope.flag]=True
         meta["input_frame"]=current["frames"]
+    if kind=="drag" and step.get("via")=="preview":
+        # Only a preview pins both locations. Recheck the drop area last, before button down.
+        end=native("compare",x=x2,y=y2,radius=meta.pop("end_compare_radius"))
+        ensure(end["change"]==0 and end["contrast"]>=12,"Ziehziel hat sich verändert oder ist nicht sichtbar.")
+        meta["end_checked_frame"]=end["frame"]
+        if send:meta["input_frame"]=end["frame"]
+    if send:
         start=clock()
         if kind=="drag":
             gesture=gesture or Drag()
@@ -780,6 +796,11 @@ def run(plan,apply,*,guard=None,permit=None):
         return {"steps":results,"stream":describe()}
     except Exception as exc:
         detail=exc.details if isinstance(exc,(ChangedTarget,ConfirmationNeeded,GuardStop,LabelStop)) else gesture.error()
+        if isinstance(exc,MissingTarget):
+            detail=dict(code="preview_no_target",
+                        next="Den vollständigen Zielrand in einen neuen Ausschnitt aufnehmen und das Ziel prüfen.")
+        if isinstance(exc,(ChangedTarget,MissingTarget)) and not results:
+            detail.update(check_effect_before_retry=False)
         if isinstance(exc,ConfirmationNeeded):
             detail={**detail,"preview_only":not apply,"preflight":False,
                     "critical_steps":[dict(step=i+1,effect=detail["effect"])]}
@@ -853,6 +874,12 @@ def request(req):
 
 def _request(req):
     op=req["op"]
+    if op=="apps":
+        from skydive_pipeline.learning import session_launch
+        def check_launch():
+            ensure(native("desktop")["desktop"]=="interactive","Windows gesperrt oder Desktop inaktiv. Keine Eingabe.")
+            ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+        return session_launch(req,task,check_launch)
     if op=="control":
         from skydive_pipeline.control import run_control
         return run_control(sys.modules[__name__],req)

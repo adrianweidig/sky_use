@@ -1,0 +1,261 @@
+"""SkyUse's optional, pinned Freefall runtime. Discovery never starts a model or capture."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import locale
+import os
+from pathlib import Path
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import tomllib
+
+FLAGS = ["-I", "-B", "-X", "utf8"]
+PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
+FREEFALL = ("run", "serve", "doctor", "notes", "models", "replay", "bench", "speech-model", "update")
+ACTIONS = ("freefall", "native", "app", "companion", "pilot", "windows", "studio", "shortcut", "learn", "lernmodus", "measure", *FREEFALL)
+TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def manifest(home):
+    return home / "companion" / "current.json"
+
+
+def source_dir(home):
+    return home / "vendor" / "freefall"
+
+
+def files(source):
+    """Only distribute the explicitly recorded runtime payload. Never copy a checkout's build or logs."""
+    base = source_dir(source)
+    index = base / "skyuse-runtime.json"
+    if not index.is_file() or not index.resolve().is_relative_to(source.resolve()):
+        raise RuntimeError("The bundled Freefall manifest is missing. Use the complete SkyUse distribution.")
+    yield index.relative_to(source).as_posix(), index.read_bytes()
+    for name, fingerprint in json.loads(index.read_bytes())["files"].items():
+        path = base / name
+        if not path.resolve().is_relative_to(base.resolve()) or path.relative_to(base).as_posix() != name:
+            raise RuntimeError("Invalid path in the Freefall manifest.")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != fingerprint:
+            raise RuntimeError(f"Unexpected Freefall file contents: {name}. Extract the package again.")
+        yield path.relative_to(source).as_posix(), data
+
+
+def write(path, data):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(data)
+    tmp = Path(f.name)
+    try:
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def options(home):
+    src = source_dir(home)
+    project = tomllib.loads((src / "pyproject.toml").read_text("utf-8"))["project"]
+    return project, hashlib.sha256((src / "skyuse-runtime.json").read_bytes()).hexdigest()
+
+
+def recorded(home):
+    path = manifest(home)
+    if not path.is_file():
+        return {}
+    if path.stat().st_size > 256000 or not path.resolve().is_relative_to(home.resolve()):
+        raise RuntimeError("Invalid companion registration.")
+    cfg = json.loads(path.read_bytes())
+    if not isinstance(cfg, dict) or cfg.get("format") != 1:
+        raise RuntimeError("Invalid companion registration. Run companion install again.")
+    return cfg
+
+
+def python_path(home, cfg):
+    tag = cfg.get("venv", "")
+    if not (isinstance(tag, str) and len(tag) == 16 and all(c in "0123456789abcdef" for c in tag)):
+        raise RuntimeError("Invalid companion environment identifier.")
+    base = home / "companion" / tag
+    if not base.resolve().is_relative_to(home.resolve()):
+        raise RuntimeError("Companion environment must be inside SkyUse.")
+    return base / PY  # resolving a Unix venv symlink here would lose the virtual environment
+
+
+def ready(home):
+    cfg = recorded(home)
+    if not cfg or not cfg.get("enabled"):
+        return None
+    if cfg.get("snapshot") != options(home)[1] or not python_path(home, cfg).is_file():
+        raise RuntimeError("Companion files changed. Run companion install again before using Freefall.")
+    return cfg
+
+
+def speech_dependencies(project, platform):
+    # 1.23.2 is still required on Intel Macs, but has no native Windows ARM
+    # wheel. Keep the exception scoped to the interpreter's actual platform.
+    deps = list(project["optional-dependencies"]["local-stt"])
+    if platform == "win-arm64":
+        deps = [s.replace("onnxruntime==1.23.2;", "onnxruntime==1.24.4;") for s in deps]
+    if platform.startswith("win"):
+        deps.append("pyreadline3==3.6.1")
+    return deps
+
+
+def install(home, *, local_stt=False):
+    """Resolve the pinned dependencies inside their own venv. Commit the MCP registration last."""
+    if sys.version_info < (3, 11):
+        raise RuntimeError("Python 3.11 or later is required.")
+    if local_stt and sys.version_info[:2] not in ((3, 12), (3, 13)):
+        raise RuntimeError("Bundled on-device speech needs Python 3.12 or 3.13.")
+    if os.name == "nt" and sys.maxsize < 2**32:
+        raise RuntimeError("The Freefall dependency set needs 64-bit Python on Windows. The SkyUse core supports x86.")
+    src = source_dir(home)
+    project, snapshot = options(home)
+    for _ in files(home):
+        pass
+    deps = [*project["dependencies"], *project["optional-dependencies"]["voice"], "PyYAML>=6.0.2,<7"]
+    if sys.platform == "linux":
+        deps.append("python-xlib>=0.33,<0.34")
+    elif sys.platform == "darwin":
+        deps.append("pyobjc-framework-libdispatch==13.1")
+    if local_stt:
+        deps += speech_dependencies(project, sysconfig.get_platform())
+    # macOS Intel may have to build cryptography from source (see docs). Other hosts use wheels.
+    identity = [sys.implementation.cache_tag, sysconfig.get_platform(), sys.base_prefix, deps]
+    tag = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
+    cfg = dict(format=1, enabled=True, venv=tag, snapshot=snapshot, version=project["version"], local_stt=local_stt)
+    exe = python_path(home, cfg)
+    runtime = exe.parents[1]
+    if not exe.is_file():
+        runtime.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        subprocess.run([sys.executable, *FLAGS, "-m", "venv", str(runtime)], check=True)
+    site = Path(subprocess.check_output([exe, *FLAGS, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                                        encoding="utf-8").strip())
+    if not site.resolve().is_relative_to(runtime.resolve()):
+        raise RuntimeError("Unexpected site-packages directory.")
+    marker = runtime / "skyuse-ready"
+    if not marker.is_file() or marker.read_text("utf-8") != tag:
+        wheel = "--prefer-binary" if sys.platform == "darwin" else "--only-binary=:all:"
+        subprocess.run([exe, *FLAGS, "-m", "pip", "install", "--no-input", "--disable-pip-version-check",
+                        wheel, *deps], check=True)
+    paths = [src / "src", home / "scripts"]
+    if any(any(c in str(p) for c in "\r\n") for p in paths):
+        raise ValueError("Invalid installation directory.")
+    write(site / "skyuse_paths.pth", "".join(str(p) + "\n" for p in paths).encode("utf-8" if sys.version_info >= (3, 13) else locale.getencoding()))
+    schema = """
+import asyncio, json, freefall, yaml, skyuse_decision_bridge
+from freefall.mcp import build
+async def main():
+    tools = await build().list_tools()
+    print(json.dumps([t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in tools]))
+asyncio.run(main())
+"""
+    tools = json.loads(subprocess.check_output([exe, *FLAGS, "-c", schema], encoding="utf-8", timeout=50))
+    if local_stt:
+        subprocess.run([exe, *FLAGS, "-c", "import numpy, onnxruntime, onnx_asr"], check=True, timeout=60)
+    if {t["name"] for t in tools} != {"freefall_" + s for s in TOOLS} or len(tools) != len(TOOLS):
+        raise RuntimeError("The Freefall MCP schema differs from this integration.")
+    cfg["tools"] = tools
+    write(marker, tag.encode())
+    write(manifest(home), (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode())
+    print(f"SkyUse + Freefall {cfg['version']} · {len(tools)} additional MCP tools. Reopen your agent.", flush=True)
+    return cfg
+
+
+def setup(home, args):
+    p = argparse.ArgumentParser(prog="skyuse companion")
+    p.add_argument("operation", choices=("install", "status", "disable"), nargs="?", default="status")
+    p.add_argument("--local-stt", action="store_true", help="Also install on-device speech libraries on Python 3.12/3.13.")
+    opts = p.parse_args(args)
+    if opts.operation == "install":
+        previous = recorded(home)
+        install(home, local_stt=opts.local_stt or previous.get("local_stt", False))
+    elif opts.operation == "disable":
+        cfg = recorded(home)
+        if cfg:
+            cfg["enabled"] = False
+            write(manifest(home), json.dumps(cfg).encode())
+        print("Freefall tools disabled for new sessions. Saved preferences and data are unchanged.")
+    else:
+        cfg = ready(home)
+        print(json.dumps(dict(enabled=bool(cfg), version=options(home)[0]["version"],
+                              tools=[t["name"] for t in cfg["tools"]] if cfg else [],
+                              local_stt=bool(cfg and cfg.get("local_stt")),
+                              capture_started=False, model_started=False), indent=2))
+    return 0
+
+
+def command(home, action, args):
+    """CLI passthrough with a stable location for native products and the brain."""
+    if action in ("--version", "--help", "-h"):
+        from skydive_pipeline import __version__
+        print(f"SkyUse {__version__}")
+        if action != "--version":
+            print("Commands: studio, shortcut, learn, windows, model, check, measure, mcp, companion, pilot, native, app, freefall.")
+            print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
+        return 0
+    if action in ("model", "check", "mcp"):
+        python = home / "pipeline-venv" / PY
+        if action == "mcp":
+            return subprocess.call([python, *FLAGS, home / "scripts" / "skytools.py", *args])
+        return subprocess.call([python, *FLAGS, home / "scripts" / "setup_model.py", action, *args])
+    if action == "companion":
+        return setup(home, args)
+    if action == "shortcut":
+        from skydive_pipeline import studio_launcher
+        return studio_launcher.cli(home, args)
+    if action in ("learn", "lernmodus"):
+        from skydive_pipeline import learning
+        return learning.cli(args)
+    if action == "measure":
+        cfg = ready(home) if "choices" in args else None
+        python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
+        return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_measure.py", *args])
+    if action in ("windows", "studio"):
+        # Both also work in a core-only installation.
+        python = home / "pipeline-venv" / PY
+        return subprocess.call([python, *FLAGS, home / "scripts" / f"skyuse_{action}.py", *args])
+    if sys.platform.startswith("linux") and action == "freefall" and args == ["stop"]:
+        action = "native"
+    cfg = ready(home)
+    if action == "pilot":
+        python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
+        mode = [] if cfg else ["--core-only"]
+        return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_pilot.py", *mode, *args])
+    if not cfg:
+        raise RuntimeError("Enable Freefall with 'skyuse companion install' or 'setup install --with-freefall'.")
+    python = python_path(home, cfg)
+    src = source_dir(home)
+    if action == "native":
+        from skyuse_native_client import run
+        return run(args, python=python, home=home, source=src)
+    if action == "app":
+        return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_mac_app.py",
+                                "--root", src, "--python", python, "--home", home, *args])
+    if action not in FREEFALL and action != "freefall":
+        raise ValueError("Unknown SkyUse command.")
+    tail = [*args] if action == "freefall" else [action, *args]
+    if sys.platform == "darwin" and tail[:2] == ["bench", "live"]:
+        for opt, name in (("--freefall", "freefall-client"), ("--fixture", "FixtureApp.app")):
+            path = home / "mac-app" / "current" / name
+            if path.exists() and not any(arg == opt or arg.startswith(opt + "=") for arg in tail):
+                tail.extend([opt, str(path)])
+    return subprocess.call([python, *FLAGS, "-m", "freefall", *tail])
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT / "scripts"))
+    # Studio interrupts the entire private group. Let the worker release held input
+    # before subprocess.call can kill it during the launcher's KeyboardInterrupt.
+    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["native"], ["freefall"]):
+        import signal
+        signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        raise SystemExit(command(ROOT, sys.argv[1] if len(sys.argv)>1 else "companion", sys.argv[2:]))
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        print(f"SkyUse · {exc}", file=sys.stderr)
+        raise SystemExit(1)

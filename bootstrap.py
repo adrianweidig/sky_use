@@ -28,9 +28,11 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="3.5.0"
+VERSION="4.0.0"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin")
+sys.path.insert(0,str(SOURCE/"scripts"))
+import skyuse_companion as companion
 
 
 def run(argv,**opts):
@@ -104,7 +106,7 @@ def payload():
     for pattern in ("scripts/*.py","scripts/skydive_pipeline/*.py","scripts/x64/*.dll","scripts/x86/*.dll",
                     "plugins/skyuse/**/*",".agents/plugins/marketplace.json",
                     ".claude-plugin/marketplace.json","scripts/stream-31.dll","scripts/features.dll",
-                    "requirements-core.txt","LICENSES.md","docs/*.md","docs/media/skyuse-poster.jpg",
+                    "requirements-core.txt","LICENSES.md","docs/*.md","docs/media/skyuse-poster.jpg","docs/media/skyuse-*.png",
                     "README.md","README.de.md","bootstrap.py","setup.cmd","setup.sh"):
         for path in SOURCE.glob(pattern):
             if (not path.is_file() or "__pycache__" in path.parts or path.suffix==".pyc"):continue
@@ -114,6 +116,7 @@ def payload():
             files[relative]=path.read_bytes()
     # Portable installs never start containers or require the original machine's model cache.
     files["scripts/config.yaml"]=b"decision_mode: model\n"
+    files.update(companion.files(SOURCE))
     if not WIN:
         name,library=native_build()
         files[name]=library
@@ -134,7 +137,11 @@ def payload():
         files[f"plugins/skyuse/{name}.mcp.json"]=dump(cfg)
     if not WIN:
         files["plugins/skyuse/mcp.json"]=dump({"mcpServers":{"skyuse":{"type":"stdio",**server()}}})
+        files["freefall"]=b'#!/bin/sh\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$base/pipeline-venv/bin/python" -I -B "$base/scripts/skyuse_companion.py" freefall "$@"\n'
+        files["skyuse"]=b'#!/bin/sh\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$base/pipeline-venv/bin/python" -I -B "$base/bootstrap.py" "$@"\n'
         return files
+    files["freefall.cmd"]=(b'@echo off\r\n"%~dp0pipeline-venv\\Scripts\\python.exe" -I -B -X utf8 '
+                             b'"%~dp0scripts\\skyuse_companion.py" freefall %*\r\nexit /b %errorlevel%\r\n')
     files["skyuse.cmd"]=(b'@echo off\r\n"%~dp0pipeline-venv\\Scripts\\python.exe" -I -B -X utf8 '
                            b'"%~dp0bootstrap.py" %*\r\nexit /b %errorlevel%\r\n')
     return files
@@ -163,7 +170,7 @@ def deploy(folder,files,marker):
         raise RuntimeError("Lokale Änderung am alten Modellstarter geschützt.")
     for dest,data,managed in sorted(todo,key=lambda item:item[0].suffix.lower() not in (".dll",".dylib",".so")):
         write(dest,data,managed)
-        if dest.name=="setup.sh" and not WIN:dest.chmod(0o700)
+        if not WIN and (dest.name in ("setup.sh","skyuse","freefall","AppRun") or dest.suffix==".sh"):dest.chmod(0o700)
     if remove:
         if previous.is_symlink() or digest(previous.read_bytes())!=old[retired]:
             raise RuntimeError("Alter Modellstarter wurde während der Installation geändert.")
@@ -305,9 +312,23 @@ def connect(client):
 
 
 def main():
-    parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse einrichten.")
+    if sys.argv[1:2] and sys.argv[1] in companion.ACTIONS:
+        target=ROOT
+        if WIN and not PYTHON.is_file() and (BASE/"SkydiveLocal"/"scripts"/"skyuse_companion.py").is_file():
+            target=BASE/"SkydiveLocal"
+        script=target/"scripts"/"skyuse_companion.py"
+        if not script.is_file():
+            raise RuntimeError("Run setup install first. Add --with-freefall for the optional companion.")
+        interpreter=target/"pipeline-venv"/companion.PY
+        raise SystemExit(subprocess.call([interpreter,*FLAGS,script,*sys.argv[1:]]))
+    parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse desktop tools.",
+        epilog="After installation: studio, shortcut, learn, windows, pilot, freefall <command>, native, app, companion status. Run freefall --help for the compatible CLI.")
+    parser.add_argument("--version",action="version",version="SkyUse "+VERSION)
     parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
     parser.add_argument("--client",choices=CLIENTS,action="append",default=[])
+    parser.add_argument("--with-freefall",action="store_true",help="Include the isolated Freefall CLI and nine extra MCP tools.")
+    parser.add_argument("--shortcut",action="store_true",help="Add a per-user SkyUse Studio launcher.")
+    parser.add_argument("--local-stt",action="store_true",help="Also install on-device speech libraries on Python 3.12/3.13.")
     if sys.argv[1:2] in (["model"],["check"]):
         extras=sys.argv[2:]
         args=parser.parse_args(sys.argv[1:2])
@@ -315,10 +336,17 @@ def main():
         args=parser.parse_args()
         extras=[]
     action=args.action
+    if (args.with_freefall or args.local_stt or args.shortcut) and action not in (None,"setup","install"):
+        parser.error("--with-freefall, --local-stt and --shortcut are install options")
     if action in (None,"setup","install"):
         if SOURCE==ROOT and action is not None:
             raise RuntimeError("Für Updates das Setup im entpackten Paket verwenden.")
         if SOURCE!=ROOT:install()
+        current=companion.recorded(ROOT)
+        if args.with_freefall or args.local_stt or current.get("enabled"):
+            companion.install(ROOT,local_stt=args.local_stt or current.get("local_stt",False))
+        if args.shortcut:
+            run([PYTHON,*FLAGS,ROOT/"scripts"/"skyuse_companion.py","shortcut","install"])
         if action in (None,"setup") and not args.client:
             clients=input("Gewünschte Clients eingeben (codex claude hermes, leer für MCP) ").lower().replace(","," ").split()
             if any(c not in CLIENTS for c in clients):raise ValueError("Unbekannter Client.")
@@ -348,6 +376,6 @@ def main():
 
 if __name__=="__main__":
     try:main()
-    except (OSError,ValueError,RuntimeError,KeyError,EOFError) as exc:
+    except (OSError,ValueError,RuntimeError,KeyError,EOFError,subprocess.SubprocessError) as exc:
         print("SkyUse ·",exc,file=sys.stderr)
         raise SystemExit(1)

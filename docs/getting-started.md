@@ -1,6 +1,26 @@
 # Start with SkyUse
 
-[Download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v3.5.0/SkyUse-3.5.0.zip) and extract the whole folder. Install Python 3.11 or later and the CLI for each client you want to connect. The first run downloads Python dependencies into a dedicated environment. Use the same installer for updates. Preserve your original setup method if you already use the managed Windows integration.
+[Download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.zip) and extract the whole folder. Install Python 3.11 or later and the CLI for each client you want to connect. The first run downloads Python dependencies into a dedicated environment. Use the same installer for updates. Preserve your original setup method if you already use the managed Windows integration.
+
+## Studio and the optional companion
+
+Use Python 3.13 with Tk for the standalone interface. The standard installation includes the SkyUse desktop tools, Studio, [exact local instructions](studio.md#exact-local-instructions) and [learning mode](learning.md). The optional companion enables the Freefall task engine, nine additional MCP tools, voice support and [native client commands](freefall-coverage.md). Use one of these commands from the extracted folder.
+
+```powershell
+.\setup.cmd install --with-freefall --shortcut
+.\setup.cmd studio
+```
+
+```sh
+sh setup.sh install --with-freefall --shortcut
+sh setup.sh studio
+```
+
+Add `--client codex`, `--client claude` or `--client hermes` to the install command as needed. You can also add the companion later with `skyuse companion install`. Remove its registration with `skyuse companion disable` and restart your agent. Its optional runtime stays local for reuse. The installer never adds the original Freefall executable to a global search path or modifies a separate Freefall installation.
+
+Throughout these instructions, `skyuse` means the npm command, the installed launcher, or the setup command from the extracted folder. The installed launcher lives in `%LOCALAPPDATA%\SkyUse\skyuse.cmd`, `~/Library/Application Support/SkyUse/skyuse` or `${XDG_DATA_HOME:-~/.local/share}/SkyUse/skyuse`. On an existing managed ASUS installation, use `%LOCALAPPDATA%\SkydiveLocal\skyuse.cmd`. Use the sibling `freefall` launcher for the original command names. The setup command also accepts `freefall` followed by any upstream command.
+
+For on-device speech use `--local-stt` at install time on Python 3.12 or 3.13. It includes the companion. This installs libraries only. Select the model download separately in Studio or use `skyuse freefall speech-model --help`. Windows ARM64 uses [ONNX Runtime 1.24.4](https://pypi.org/project/onnxruntime/1.24.4/) because the original 1.23.2 pin lacks a matching wheel. A 32-bit Windows interpreter can use the core only. Studio needs a visible desktop. [First task, hosting and privacy](studio.md).
 
 ## Platforms
 
@@ -14,7 +34,7 @@
 For a Debian 13 X11 session, install the following prerequisites. The [full platform guide](platforms.md) includes Wayland, window manager requirements and OCR languages.
 
 ```sh
-sudo apt install python3 python3-venv python3-gi build-essential cargo \
+sudo apt install python3 python3-venv python3-gi python3-tk libportaudio2 build-essential cargo \
   tesseract-ocr tesseract-ocr-eng libxcomposite1 libxdamage1 libxtst6 \
   at-spi2-core gir1.2-atspi-2.0
 ```
@@ -35,7 +55,7 @@ Use `--client hermes` for automatic setup. With a new profile or a fresh Windows
 
 To choose a specific integration, use `--client hermes-plugin` for the portable plugin or `--client hermes-mcp` for MCP with a skill. Use only one method. A disabled or different MCP entry is preserved. If the Hermes package manager cannot build a dependency, check that the plugin is inactive and run `setup.cmd connect --client hermes-mcp` or `sh setup.sh connect --client hermes-mcp`.
 
-Open a fresh agent session. Ask it to call `skydive_status`. The tool prefix stays `skydive_` for compatibility. Expect version 3.5.0. A missing decision service is fine for direct control. Start with a visible practice window. A process in the tray may have no selectable window until you open it. Windows-only `skydive_demo` runs two clicks in its own test window.
+Open a fresh agent session. Ask it to call `skydive_status`. The tool prefix stays `skydive_` for compatibility. Expect version 4.0.0. A missing decision service is fine for direct control. Start with a visible practice window. A process in the tray may have no selectable window until you open it. Windows-only `skydive_demo` runs two clicks in its own test window.
 
 ## Delegate a task
 
