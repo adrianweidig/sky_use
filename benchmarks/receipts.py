@@ -17,7 +17,7 @@ def desktop(data):
     events = data["receipts"]
     if ([e["event"] for e in events]!=cues or [r["event"] for r in rows]!=cues
             or any(a["ms"]>=b["ms"] for a,b in zip(events,events[1:]))
-            or data["version"]!="3.3.0" or data["platform"]!="Windows"):
+            or data["version"] not in ("3.3.0","3.4.0") or data["platform"]!="Windows"):
         raise ValueError("Desktop application receipt order mismatch")
     for i,r in enumerate(rows):
         if (r["block"]!=1+i//8 or r["position"]!=1+i%8 or r["accepted"] is not True
@@ -38,6 +38,22 @@ def desktop(data):
 
 def summarize(filename, emit=print):
     data = json.loads(filename.read_bytes())
+    if filename.name=="x11-dialog.json":
+        pair = [data[k] for k in ("before","after")]
+        for row in pair:
+            if (row["events"] != ["clicked-1","caption-updated","down-Right","up-Right"]
+                    or not row["verified"] or not row["preflight"] or row["absent"]!="label_timeout"
+                    or not 0 < row["delay_ms"] <= row["wait_ms"] <= row["call_ms"]
+                    or row["checks"]<1):
+                raise ValueError("Invalid intermediate label receipt")
+        sim = data["simulation"]
+        if (sim["receipts"]!=["hit","hit"] or sim["blocked_replays"]!=2
+                or sim["consent"]!="fixture callback" or sim["ocr"]!="real"
+                or pair[1]["ocr_skipped"]<1 or sim["external_network"] is not False):
+            raise ValueError("Invalid simulation trial")
+        values = {k:[r[k] for r in pair] for k in ("checks","wait_ms","call_ms")}
+        emit(filename.name,"verified intermediate and simulated events",values)
+        return values
     if filename.name.endswith("-desktop.json"):
         values = desktop(data)
         emit(filename.name,"verified 16 application events, medians (ms)",values)

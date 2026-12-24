@@ -151,6 +151,69 @@ Zwischen Eingaben prüft SkyUse die Stichprobe vor der nächsten Zielsuche gegen
 
 Bei einem Stopp das sichtbare Ergebnis kontrollieren. Ein begonnenes Mehrfachkommando nie vollständig erneut senden. Sehr späte Dialoge, kleine Änderungen und Änderungen außerhalb des Ausschnitts können unbemerkt bleiben. Bei erwarteten Dialogen oder abhängigen Entscheidungen endet der Plan vor der nächsten Auswahl. Nutze dafür die Bild- oder Textprüfung. [Test mit protokollierten Klicks](performance.md#dialogwechsel-während-einer-klickfolge)
 
+### Auf eine Beschriftung warten
+
+Wenn du die nächste Anzeige im Voraus kennst, setze `wait_label` zwischen zwei Eingaben. Das Beispiel prüft nach einem Klick auf „Auswahl öffnen“ den Dialogtitel „Farbe wählen“. Nur bei genau einem Treffer erreicht die Pfeiltaste das aktive Fenster. Die Koordinaten beziehen sich auf die Pixel des ausgewählten Fensters.
+
+```json
+{
+  "session": "0123456789abcdef01234567",
+  "apply": true,
+  "plan": [
+    {"action": "click", "target": "Auswahl öffnen", "via": "ocr", "region": [40, 90, 300, 70]},
+    {"action": "wait_label", "target": "Farbe wählen", "region": [80, 120, 420, 72], "timeout_ms": 1500},
+    {"action": "key", "key": "right"}
+  ]
+}
+```
+
+- `target` ist die vollständige Textzeile. Großschreibung und unterschiedliche Abstände werden beim Vergleich vereinheitlicht. Ein Teilwort genügt nicht.
+- Standard ist `via="ocr"`. Unter Windows kann `via="uia"` die Bedienelemente abfragen. Unter macOS und X11 gibt es `via="accessibility"` bei verfügbarer Systemunterstützung. SkyUse schickt weder Text noch Bild an ein Entscheidungsmodell.
+- `region` ist ein Teilbereich im selben Fenster mit höchstens vier Millionen Pixeln. Ein Fensterwechsel mit `focus` gehört in einen eigenen Aufruf. `timeout_ms` liegt zwischen 1 und 5.000, der Standard ist 1.500. Eine bereits gestartete Systemabfrage kann später zurückkehren. Ein verspäteter Treffer gibt den Folgeschritt nicht frei.
+- Nach einer Eingabe verlangt die Prüfung ein neueres Bild. Ein bereits vorher sichtbarer Text kann weiterhin vorhanden sein. Wähle deshalb eine Beschriftung, die den gewünschten Zustand unterscheidet. Das Ergebnis gilt für den geprüften Zeitpunkt. Ein Dialog kann sich anschließend erneut ändern.
+- Die Antwort enthält `applied=false` für den Prüfschritt, `matched`, `frame`, die Anzahl der Suchläufe `checks` und die Anzahl übersprungener Wiederholungen `ocr_skipped`. Bei `apply=false` wird nur die Form geprüft. `checked=false` belegt keine Sichtprüfung.
+- Für OCR bis eine Million Pixel hält der Prüfschritt eine exakte Kopie des letzten erfolglos gelesenen Ausschnitts im Arbeitsspeicher. Schon ein geändertes Byte löst eine neue Erkennung aus. Wenn Bild und OCR verschiedene Bildnummern liefern, verwirft SkyUse den Vergleich. Für Bedienungshilfen wird immer neu abgefragt.
+
+Bei bekanntem Endziel genügt häufig `goal_region`. Wenn sich eine Zahl erst aufbauen muss und der genaue Wert unbekannt ist, hilft `settle_ms`. Wenn ein scheinbar unveränderter Dialog die Voraussetzung für weitere Klicks ist, verwende `guard_region`. [Messung mit verzögerter Beschriftung](performance.md#zwischenziele-in-der-schrittfolge)
+
+### Freigabe für eine isolierte Simulation
+
+Eine lokale Übungsanwendung kann Wörter wie „Purchase“ oder „Post“ für simulierte Vorgänge verwenden. Die normale Prüfung bleibt aktiv. Nur für einen ausdrücklich beauftragten, isolierten Versuch ohne echte Käufe, Kommunikation, Kontoaktionen oder Datenverluste kann die Person am Rechner einen engen Testbereich bestätigen. Diese Funktion schafft **keine Sandbox**. Die Person muss die Anwendung und ihre Auswirkungen kennen. Fensterinformationen und Texterkennung können sich irren. Insbesondere können reale Transaktionen in einer Spieloberfläche vorkommen.
+
+1. Vor dem Start die sichtbaren Texte feststellen. Für unbekannte Anzeigen zunächst nur beobachten. Die Testfreigabe lässt sich einer laufenden Sitzung nicht nachträglich hinzufügen.
+2. In `skydive_start` neben `window` und `goal` die exakten Paare angeben. Ein optionaler Dialog auf dem Gerät zeigt Anwendung, Fensterkennung, Schaltfläche, zweite Textzeile und Anzahl. Ohne aktives Zielfenster, ohne Tk, bei Ablehnung oder nach Ablauf des Dialogs kommt die freigegebene Sitzung nicht zustande. Der Agent darf diesen Dialog niemals selbst bedienen.
+
+```json
+{
+  "window": "110.22",
+  "goal": "Den lokalen Übungsablauf mit Testpunkten prüfen",
+  "activate": true,
+  "simulation_rules": [
+    {"target": "Purchase", "context": "200 test points", "limit": 2}
+  ]
+}
+```
+
+3. Vor jedem Klick einmal mit `skydive_inspect(session=…, ocr=true, region=[25,15,554,250])` die Texte lesen. Beide müssen vollständig, eindeutig und getrennt im selben Ausschnitt von höchstens einer Million Pixeln vorkommen. Für den Klick nur die gerade ausgegebene Referenz der Schaltfläche verwenden.
+4. Eine einzelne Eingabe über `skydive_run` senden. Ersetze beide Beispielkennungen durch die tatsächlichen Werte.
+
+```json
+{
+  "session": "0123456789abcdef01234567",
+  "apply": true,
+  "simulation_click": true,
+  "plan": [
+    {"action": "click", "via": "ocr", "target": "Purchase", "anchor": "0123456789abcdef"}
+  ]
+}
+```
+
+5. Den sichtbaren Effekt prüfen. `skydive_status` mit der Sitzungskennung liefert `simulation.active`, `remaining` und `seconds_left`. Diese Werte und die Regeln werden nicht für eine neue Sitzung gespeichert.
+
+Die Obergrenze liegt bei acht verschiedenen Paaren und insgesamt 20 Einzelklicks in 30 Minuten. Eine Regel gilt nur für die bestätigte Anwendung, den Fenstertitel, die Kennung, Geometrie und Aufnahmegeneration. Bei Wechsel, Übernahme oder Esc endet die Nutzung. Vor jedem Klick werden die beiden Texte, die Zielposition und die aktuellen Pixel erneut geprüft. Bei einem Sendefehler ist der Versuch verbraucht. Neue Vorschauen, ein anderer Betrag, eine Bildposition, Tasten, Texte, ein zweiter Schritt oder ein Entscheidungsmodell können die Freigabe nicht erweitern. Ein normaler Aufruf ohne `simulation_click=true` nutzt die regulären Schutzregeln. Das Portal unter Wayland bleibt lesend.
+
+Die positive Freigabe wurde in einem isolierten Test mit einer nur für dieses Fenster gültigen Testfunktion nachgebildet. Der lokale Dialog wurde dort separat mit Esc abgebrochen. [Testablauf und Grenzen](performance.md#zwischenziele-in-der-schrittfolge)
+
 ### Ein Symbol im Bild ansteuern
 
 Eine Vorschau aus `skydive_observe` oder `skydive_run` liefert auf Desktops mit Eingabe eine kurzlebige `preview.anchor`-Referenz. Wähle einen Punkt innerhalb des sichtbaren Symbols. Miss ab der linken oberen Ecke des **gelieferten JPEG**. `preview.width` und `preview.height` sind seine Pixelmaße. Die Fensterposition, die DPI-Skalierung und eine mögliche Verkleinerung rechnet SkyUse ein.
@@ -169,12 +232,14 @@ In einem neutralen Windows-Test traf ein Klick das Ziel. Der separate X11-Test b
 
 | Rückmeldung | Nächster Schritt |
 |---|---|
+| `preflight=true` | SkyUse hat schon im Auftrag einen kritischen Schritt erkannt. Die Positionen in `critical_steps` beginnen bei 1. Bei leeren `steps` fand auch kein Fokuswechsel statt. |
+| `label_timeout`, `label_ambiguous`, `label_uncertain`, `label_unavailable` | Der lokale Prüfschritt mit der Nummer `failed_step` hat die Folge angehalten. Vorherige Eingaben prüfen, einen zweiten Treffer eingrenzen und die Folge keinesfalls automatisch wiederholen. |
 | `preview_changed` | SkyUse hat den betroffenen Schritt vor der Eingabe gestoppt. Überprüfe, welche früheren Schritte gewirkt haben. Falls `suggested_region` vorhanden ist, liegt der Vorschlag vollständig im bisherigen Ausschnitt. Bei Bedarf und Freigabe mit `preview=true` neu ansehen und das Ziel erneut bestimmen. |
 | `partial_input` | Beim Ziehen ist die letzte abgeschlossene Phase bekannt. `press_requested` lässt offen, ob die Taste bereits unten war. Bei `pressed` oder `moving` enthält `last_sent_point` den letzten von SkyUse bestätigten Sendepunkt in physischen Fensterpixeln und `moves` die Zahl der bestätigten Bewegungsschritte. Worauf die Anwendung reagiert hat, zeigt erst das Folgebild. |
 | `manual_stop` | Bei Esc oder menschlicher Übernahme alle Eingaben aussetzen. Erst nach erneuter Freigabe mit `skydive_windows` und dem sichtbaren Zustand fortfahren. |
-| `confirmation_required` unter Windows | `effect` bezeichnet die erkannte Kategorie. `source` unterscheidet den Vorschlag (`request`) von einer gefundenen Beschriftung (`visible_label`). Auch eine Simulation kann eine solche Rückfrage auslösen. Den Vorgang einzeln mit der eingebauten Bestätigung der Pipeline prüfen lassen oder an den Nutzer übergeben. |
+| `confirmation_required` unter Windows | `effect` bezeichnet die erkannte Kategorie. `source` unterscheidet den Vorschlag (`request`) von einer gefundenen Beschriftung (`visible_label`). Bei bereits erteiltem Auftrag genügt die erforderliche lokale Bestätigung. Für isolierte Tests mit zuvor erteilter [Testfreigabe](#freigabe-für-eine-isolierte-simulation) ist ein gebundener Einzelklick möglich. |
 | `preview_only=true` | `apply=false` meldet bereits im Auftrag erkennbare kritische Schritte in `critical_steps` mit Position ab 1 und Kategorie. Bei einem erst während der Zielsuche erkannten kritischen Text endet die Windows-Prüfung dort. Die Vorschau gibt keine Aktion frei. |
-| `manual_action_required` | Die Vorschau unter X11 und macOS meldet kritische Aktionen zur manuellen Ausführung. Das Portal unter Wayland bleibt auf Beobachtung beschränkt. |
+| `manual_action_required` | Die reguläre Prüfung unter X11 und macOS meldet kritische Aktionen zur manuellen Ausführung. Das Portal unter Wayland bleibt auf Beobachtung beschränkt. |
 
 Ein Abbruch kann mitten in einer Folge auftreten. `steps` enthält die abgeschlossenen Schritte. Eine unterbrochene Bewegung bleibt separat. Eine Folge nach einem Fehler nie vollständig erneut abspielen.
 

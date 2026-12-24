@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
   "private": true,
   "license": "UNLICENSED",

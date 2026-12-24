@@ -17,6 +17,21 @@ Die Zeichenfläche maß 720 × 438 Pixel. Das aufgenommene Fenster maß unter Wi
 
 Der kombinierte Weg lohnt sich zeitlich, wenn die eingesparte Übergabe an den Client die lokale Mehrzeit übersteigt. Wie schnell der Agent das zurückgegebene Bild auswertet, wurde hier nicht gemessen. Die sechs Paare pro Plattform reichen für eine Funktionsprüfung. Der unterbrochene erste Windows-Versuch ist ausgeschlossen. Die Tabelle verwendet den anschließenden vollständigen Versuch mit zwei Blöcken. Der [X11-Versuchsaufbau](platforms.md) verwendet einen isolierten virtuellen Desktop. Im separaten GTK-Test lag der aktualisierte Bildausschnitt nach 18,13 ms vor. Die direkte OCR-Prüfung bestätigte „UPDATED“ nach 131,19 ms. Beide Zeiten beginnen erst mit dem Ende der Eingabe und stammen jeweils aus einem Einzelversuch.
 
+### Zwischenziele in der Schrittfolge
+
+Der [X11-Test](../test/test_x11_live.py) schickt einen Klick, einen lokalen `wait_label`-Schritt und die Pfeiltaste in **einem** MCP-Aufruf. Die neutrale GTK-Oberfläche zeigt erst nach 180 ms den Text „UPDATED“. Das Protokoll des Fensters enthält genau einen Klick, die aktualisierte Beschriftung sowie das Drücken und Loslassen der Pfeiltaste in dieser Reihenfolge. Die Abfrage nach einem fehlenden Text stoppte vor einer weiteren Taste. Ein separater Plan mit einem kritischen zweiten Schritt stoppte bereits vor dem ersten Klick.
+
+| Linux ARM64 unter Xvfb | OCR-Aufrufe | Gesamter Prüfschritt | Gesamter MCP-Aufruf |
+|---|---:|---:|---:|
+| Vor dem Überspringen identischer Ausschnitte | 4 | 321,96 ms | 407,14 ms |
+| Mit dem Vergleich des unveränderten Ausschnitts | 2 | 280,58 ms | 371,72 ms |
+
+Die zweite Variante übersprang zwölf weitere Aufnahmen, deren Bildausschnitt exakt der letzten erfolglosen OCR-Prüfung entsprach. Die Zahl der verfügbaren Aufnahmen hängt davon ab, wie lange eine Erkennung läuft. Jeder Wert stammt aus **einem** isolierten Durchgang. Die Differenz von 35,42 ms ist eine Einzelbeobachtung. Die Ergebnisse erlauben keine Schätzung für Windows, macOS oder andere Anwendungen.
+
+Das [separate Testfenster](../test/simulation_lab.py) lieferte zusätzlich zwei bestätigte Mausklicks bei realer Texterkennung und zwei blockierte Wiederholungen mit verbrauchten Referenzen. Für die Zustimmung diente eine auf den Testprozess, das Fenster und genau eine Regel begrenzte Funktion. Der echte lokale Dialog lehnte bei Esc ab. Die Zustimmung eines Menschen und die sichere Einordnung einer beliebigen Anwendung waren kein Bestandteil dieser Messung.
+
+[Messprotokoll](../benchmarks/results/x11-dialog.json) · [Isoliert nachstellen](platforms.md#portabilität-selbst-überprüfen) · [Optionen und Fehlerverhalten](control.md#auf-eine-beschriftung-warten)
+
 ### Dialogwechsel während einer Klickfolge
 
 Der Auslöser war eine Folge von vier Klicks in einer Aufbausimulation. Die erste Werkstatt öffnete ein Menü. Alle vier Eingaben wurden gemeldet, aber nur eine Werkstatt stand auf der Karte. Nach einer Sichtprüfung ließ sich die zweite einzeln platzieren. Die folgenden Tests prüfen die daraufhin ergänzte Option [`guard_region`](control.md#klickfolgen-bei-dialogwechseln) mit neutralen Daten.
@@ -61,6 +76,8 @@ In einem sichtbaren Aufbauspiel wurden 85 erfolgreich abgeschlossene Folgen mit 
 | Gesamt bis zur Rückgabe der Vorschau | 312 ms | 480 ms | 1.232 ms |
 
 Die Mediane wurden für jede Zeile einzeln berechnet. Die Pause wird in der Gesamtzeit mitgezählt. Erfasst wurden erfolgreiche Aufrufe mit zurückgegebenem Bild. Die Zahlen enthalten weder die Denkzeit des Agenten zwischen Folgen noch abgebrochene Versuche, den Spielstart oder separate Zustandsprüfungen. Sie eignen sich nicht zur Bestimmung einer Erfolgsquote oder für einen direkten Vergleich mit X11. [Anonymisierte Zeiten](../benchmarks/results/interactive.json)
+
+Der [zweite, getrennte Messblock](../benchmarks/results/interactive-followup.json) umfasst 191 weitere abgeschlossene Folgen mit 248 Schritten. Der Median betrug 87 ms für die Eingabe, 108 ms für die eingestellte Pause und 289 ms bis zum Bild. Zusammen sind damit **276 Folgen mit 374 Schritten** erfasst. Der zweite Block enthält andere Aufgaben und entstand während mehrerer Änderungen. Die Differenz von 312 zu 289 ms lässt sich keiner einzelnen Verbesserung zuordnen. Das [Whitepaper](../paper/main.pdf) verwendet weiterhin nur den ersten interaktiven Block. So bleiben die ursprünglichen Tabellen und Prüfwerte reproduzierbar.
 
 ### Prüfsummen der Bildziele
 

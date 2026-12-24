@@ -22,6 +22,7 @@ from skydive_pipeline.inference import live_schedule
 from skydive_pipeline.gesture import Drag
 from skydive_pipeline.preview_target import ChangedTarget
 from skydive_pipeline.feedback import GuardStop
+from skydive_pipeline.label_wait import LabelGate, LabelStop
 from skydive_pipeline.motion import architecture
 from skydive_pipeline.task import Task
 from skydive_pipeline.transport import remote_region
@@ -105,6 +106,8 @@ class Desktop:
         return items
 
     def detach(self):
+        if getattr(self.task,"simulation",None):
+            self.task.simulation.close()
         if self.watcher:
             self.watcher.stop()
             self.watcher = None
@@ -200,6 +203,14 @@ class Desktop:
         self.token = secrets.token_hex(12)
         try:
             self.attach(window, activate)
+            if "simulation_rules" in opts:
+                from skydive_pipeline.simulation import request as request_simulation
+                require(not self.io.read_only and self.io.input and self.window.app.casefold() not in BLOCKED,
+                        "Lokale Testfreigabe hier nicht verfügbar.")
+                def owner():
+                    current = self.io.current(self.window)
+                    return current.app,current.title
+                self.task.simulation = request_simulation(opts["simulation_rules"],self.stats,owner)
             if question is not None:
                 self.model_scope(region, require_active=False)
                 self.watcher = DecisionStream(self.dll, self.task, self.stats(), question, region,
@@ -225,6 +236,9 @@ class Desktop:
                       input=bool(self.io.input and not self.io.read_only),task=self.task.describe())
         if self.watcher:
             result["model_stream"] = self.watcher.report()
+        if getattr(self.task,"simulation",None):
+            if not result.get("foreground"):self.task.simulation.close()
+            result["simulation"]=self.task.simulation.status()
         cursor=self.guard.cursor
         result["overlay"]=dict(cursor=bool(cursor and cursor.ready),cursor_visible=bool(cursor and cursor.visible))
         if self.io.read_only:
@@ -362,21 +376,30 @@ class Desktop:
             result.update(self.lookup.inspect(self.stats(), opts))
         return result
 
-    def run(self, plan, apply, *, guard=None):
+    def run(self, plan, apply, *, guard=None, permit=None):
         require(type(apply) is bool and type(plan) is list and 1 <= len(plan) <= 32, "Ungültiger Plan.")
-        if not apply:
-            from risk import plan_warning
-            warning = plan_warning(plan,windows=False)
+        from risk import plan_warning
+        if permit:
+            require(apply and plan==[permit.step],"Testfreigabe gilt nur für einen einzelnen Klick.")
+        else:
+            warning = plan_warning(plan,windows=False,apply=apply)
             if warning:return warning
         for step in plan:
-            validate(step)
+            validate(step,permit=permit)
+        gate = None
+        if any(s.get("action") == "wait_label" for s in plan):
+            def scan(region, source):
+                rows, frame = self.lookup.scan(region, source)
+                return rows, frame.frame
+            gate = LabelGate(plan,self.stats,scan,self.dll.read,lambda:self.dll.sky_watch(0),self.dll)
+        continuous = apply and (guard is not None or gate is not None)
         steps, previous = [], None
         gesture=Drag()
         try:
             # A guarded plan stays armed across its waits and checks. No focus
             # change is allowed, so a handoff between actions still stops it.
-            with (self.guard.arm() if apply and guard else nullcontext()):
-                for step in plan:
+            with (self.guard.arm() if continuous else nullcontext()):
+                for pos,step in enumerate(plan,1):
                     self.check()
                     action = step["action"]
                     item = dict(action=action, applied=False, window=self.window.token)
@@ -390,16 +413,22 @@ class Desktop:
                             self.attach(step["window"], True)
                             previous = None
                             item.update(window=self.window.token, applied=True, model_watch="stopped")
+                    elif action == "wait_label":
+                        if apply:
+                            item = gate.wait(step,pos,previous.frame if previous else None)
+                        else:
+                            item["checked"] = False
                     elif action == "wait_change":
                         if apply:
                             event = self.observe({**step, "threshold": step.get("threshold", .08)}, previous)["event"]
                             require(event, "Keine ausreichende visuelle Änderung. Folge gestoppt.")
                             item["event"] = event
                     else:
-                        with (self.guard.arm() if apply and not guard else nullcontext()):
+                        with (self.guard.arm() if apply and not continuous else nullcontext()):
                             if guard:guard.ready()
                             if action in MOUSE:
-                                point, meta = self.lookup.resolve(self.stats(), step)
+                                extra = {"permit":permit} if permit else {}
+                                point, meta = self.lookup.resolve(self.stats(), step,**extra)
                                 item.update(point=list(point), **meta)
                                 if action == "drag":
                                     if "end_point" in meta:step=dict(step,to=meta["end_point"])
@@ -410,6 +439,9 @@ class Desktop:
                                 previous = self.dll.read()
                                 if "anchor" in step:
                                     self.task.anchors.restrict(self.stats(),step)
+                                if permit:
+                                    permit.spend(step)
+                                    item["simulation_click"]=True
                                 if action=="drag":
                                     gesture=Drag()
                                     self.guard.mouse(step,point,gesture)
@@ -428,7 +460,7 @@ class Desktop:
             # window but allocated the next feed without a working guard.
             if not self.dll or not self.guard or not self.live:
                 self.close()
-            detail=exc.details if isinstance(exc,(ChangedTarget,GuardStop)) else gesture.error()
+            detail=exc.details if isinstance(exc,(ChangedTarget,GuardStop,LabelStop)) else gesture.error()
             return {"error":str(exc)[:280],"steps":steps,"check_effect_before_retry":apply,**detail}
 
     def invoke(self, name, args=None, **params):
@@ -468,6 +500,9 @@ class Desktop:
             return self.observe(args)
         if key == "run":
             require(not self.io.read_only, "Das Portal erlaubt nur Beobachtung.")
+            if args.get("simulation_click"):
+                from skydive_pipeline.simulation import ticket
+                return self.run(args["plan"],True,permit=ticket(self.task,args))
             from skydive_pipeline.feedback import run_with_feedback
             return run_with_feedback(args, self.dll, self.stats, self.run,
                                      lambda box: self.observe(dict(region=box, preview=True)),

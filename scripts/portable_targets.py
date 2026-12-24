@@ -146,7 +146,7 @@ class Lookup:
         return dict(stream=state, count=len(targets), source=source, frame=frame.frame,
                     targets=shown, truncated=len(shown)<len(targets))
 
-    def resolve(self, state, step):
+    def resolve(self, state, step, *, permit=None):
         expected = None
         if step.get("via")=="preview":
             view=self.task.anchors.reference(state,step)
@@ -156,7 +156,13 @@ class Lookup:
                               **({"end_point":list(end)} if end else {}))
         if "anchor" in step:
             step, expected = self.task.anchors.restrict(state, step)
-        matches, frame, source = self.search(step, exact=True)
+        if permit:
+            source = "ocr"
+            rows,frame = self.scan(step["region"],source)
+            context = permit.verify(step,rows)
+            matches = [r for r in rows if normalized(r["label"])==normalized(step["target"])]
+        else:
+            matches, frame, source = self.search(step, exact=True)
         require(len(matches) < 2, "Ziel mehrfach sichtbar. Ausschnitt eingrenzen.")
         require(bool(matches), "Keine eindeutige sichtbare Beschriftung gefunden.")
         match = matches[0]
@@ -168,5 +174,9 @@ class Lookup:
         roi = a, b, min(93,frame.size[0]-a), min(93,frame.size[1]-b)
         before = frame.crop(roi)
         latest = self.feed.read()
+        if permit:
+            require(before.tobytes()==latest.crop(roi).tobytes() and
+                    frame.crop(context).tobytes()==latest.crop(context).tobytes(),
+                    "Testziel oder Testkontext hat sich verändert.")
         require(difference(before, latest.crop(roi)) < .025, "Ziel hat sich verändert.")
         return point, dict(source=source, frame=frame.frame, checked_frame=latest.frame)

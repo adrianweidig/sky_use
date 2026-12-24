@@ -28,7 +28,7 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="3.3.0"
+VERSION="3.4.0"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes")
 

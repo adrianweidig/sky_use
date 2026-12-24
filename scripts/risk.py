@@ -16,19 +16,24 @@ def category(target="", text="", label="", key="", effect=""):
     for kind, pattern in CRITICAL.items():
         if re.search(pattern, " ".join((target, text, label)), re.I):
             return kind
-    if key.casefold() in ("enter", "return"):
+    # Match the same key the input backend will send, including modifiers and
+    # whitespace. In particular "Ctrl + Enter" can submit a form.
+    parts = [part.strip().casefold() for part in key.split("+")]
+    if parts[-1] in ("enter", "return"):
         return result or "send"
-    if key.casefold() in ("delete", "backspace", "ctrl+z"):
+    if parts[-1] in ("delete", "backspace") or (parts[-1] == "z" and "ctrl" in parts[:-1]):
         return result or "delete"
     return result
 
 
-def plan_warning(plan, *, windows):
-    """Dry runs only. Report positions and effects, never client text or screen content."""
+def plan_warning(plan, *, windows, apply=False):
+    """Scan every requested input before dispatch. Do not echo content, even on failure."""
     flagged = []
     for pos, step in enumerate(plan, 1):
         if not isinstance(step,dict):
             return None
+        if step.get("action") in ("wait_change", "wait_label"):
+            continue
         fields = (step.get("target",""),step.get("text",""),step.get("key",""))
         if not all(isinstance(field,str) for field in fields):
             return None
@@ -39,7 +44,8 @@ def plan_warning(plan, *, windows):
         return None
     route = ("Einzeln über skydive_pipeline mit interactive_approval bestätigen lassen."
              if windows else "Diesen Schritt der Person überlassen.")
-    return dict(error="Kritische Aktion in der Vorschau.", preview_only=True, steps=[], stopped=True,
+    return dict(error="Plan vor der ersten Eingabe angehalten.", preview_only=not apply,
+                preflight=True, steps=[], stopped=True,
                 code="confirmation_required" if windows else "manual_action_required",
                 source="request",effect=flagged[0]["effect"],critical_steps=flagged,
                 requires_user_confirmation=windows, check_effect_before_retry=False,

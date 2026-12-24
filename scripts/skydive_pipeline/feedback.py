@@ -3,6 +3,7 @@ from time import perf_counter as clock, sleep
 
 PICTURE = {"preview_region", "watch_region", "preview_timeout_ms", "settle_ms"}
 OPTIONS = PICTURE | {"goal_region", "guard_region"}
+OBSERVATIONS = ("wait_change", "wait_label")
 RECHECK = "Die Eingabe wurde ausgeführt. Wirkung im Ziel prüfen, nicht erneut senden."
 
 
@@ -14,10 +15,10 @@ def validate_options(request):
     if (request.get("apply") is not True or not {"preview_region", "goal_region", "guard_region"}.intersection(request)
             or not isinstance(request.get("plan"), list) or not request["plan"]
             or any(not isinstance(s, dict) or s.get("action") == "focus" for s in request["plan"])
-            or all(s.get("action") == "wait_change" for s in request["plan"])):
+            or all(s.get("action") in OBSERVATIONS for s in request["plan"])):
         raise ValueError("Rückmeldung erfordert eine freigegebene Eingabe im selben Fenster ohne focus.")
     if "guard_region" in request:
-        moves = [s for s in request["plan"] if s.get("action") != "wait_change"]
+        moves = [s for s in request["plan"] if s.get("action") not in OBSERVATIONS]
         if len(moves) < 2 or any(s.get("follow_ms") for s in moves):
             raise ValueError("guard_region benötigt mindestens zwei Eingaben ohne laufende Mausverfolgung.")
     for name in ("preview_region", "watch_region", "goal_region", "guard_region"):

@@ -9,14 +9,15 @@ EXPECTED={"skydive_"+k for k in ("pipeline","demo","status","windows","start","o
 def check_contract(schemas):
     start=schemas["skydive_start"]
     assert {"goal","window"} <= set(start["required"])
-    assert {"success_label","model_watch","model_region"} <= set(start["properties"])
+    assert {"success_label","model_watch","model_region","simulation_rules"} <= set(start["properties"])
     control=schemas["skydive_control"]["properties"]
     assert {"parallel","stagger_ms","latency_target_ms","anticipate"} <= set(control)
     assert control["model_input"]["enum"]==["image","motion_facts"]
     assert {"active_label","active_region"} <= set(control)
     assert "anchor" in schemas["skydive_run"]["properties"]["plan"]["items"]["properties"]
     run=schemas["skydive_run"]["properties"]
-    assert {"goal_region","preview_region","watch_region","preview_timeout_ms","settle_ms"} <= run.keys()
+    assert {"goal_region","preview_region","watch_region","preview_timeout_ms","settle_ms","guard_region","simulation_click"} <= run.keys()
+    assert "wait_label" in run["plan"]["items"]["properties"]["action"]["enum"]
     assert all(run[name]["type"]=="array" for name in ("goal_region","preview_region","watch_region"))
     assert control["parallel"]["maximum"]==16
     for field in ("parallel","stagger_ms","latency_target_ms"):
@@ -119,10 +120,10 @@ try:
     c.discover()
     for client,label in [(h,"Hermes"),(c,"Codex")]:
         info=call(client,"status")
-        assert info.get("name")=="SkyUse" and info.get("version")=="3.3.0"
+        assert info.get("name")=="SkyUse" and info.get("version")=="3.4.0"
         assert info["model_management"]=="external" and "live_model_on_demand" not in info
         assert isinstance(info["models"]["decision"]["capabilities"],list)
-        assert {"focus","type","key","click","wait_change"} <= set(info["actions"])
+        assert {"focus","type","key","click","wait_change","wait_label"} <= set(info["actions"])
         print(label,"·",info["name"],info["version"],"·",len(EXPECTED),"Werkzeuge ·",info["state"],"· Desktop",info["desktop"],"· Modellverwaltung",info["model_management"],"· Verbindung",info["models"]["decision"]["state"],flush=True)
     if "--apply" not in sys.argv:
         print("Beide Plugins sind erreichbar. Keine Aufnahme und keine Eingabe.")

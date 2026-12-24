@@ -37,9 +37,12 @@ def chord(keys):
     return tuple(k.lower() for k in keys)
 
 
-def validate(step):
+def validate(step, *, permit=None):
     require(isinstance(step, dict), "Ungültiger Schritt.")
     op = step.get("action")
+    if op == "wait_label":
+        from skydive_pipeline.label_wait import validate_label
+        return validate_label(step,accessibility="accessibility")
     fields = dict(key={"key"}, hold={"keys","duration_ms"}, type={"text"},
                   focus={"window"}, wait_change={"threshold","timeout_ms","region"})
     require(op in fields or op in MOUSE, "Unbekannte Aktion.")
@@ -72,7 +75,8 @@ def validate(step):
             require(isinstance(step["anchor"],str) and re.fullmatch("[0-9a-f]{16}",step["anchor"])
                     and step.get("via") != "color", "Ungültige Zielreferenz.")
         target = step.get("target", "")
-        require(isinstance(target, str) and 0 < len(target.strip()) <= 200 and not category(target=target),
+        require(isinstance(target, str) and 0 < len(target.strip()) <= 200 and
+                (not category(target=target) or permit is not None and step==permit.step),
                 "Sichtbares, freigegebenes Ziel erforderlich.")
         via = step.get("via", "auto")
         require(via in ("auto","accessibility","ocr","color","preview"), "Unbekannte Zielsuche.")

@@ -93,6 +93,11 @@ docker run --rm --init --network none -v "$PWD:/src:ro" skyuse-x11-test \
   '
 ```
 
+Für SkyUse 3.4 ersetze die letzten drei Zeilen ab `python -I -B test/test_x11_live.py` pro frischem Container durch genau einen dieser Aufrufe.
+
+- `python -I -B test/test_x11_live.py --label-only` prüft die verzögerte Beschriftung sowie den Halt vor weiteren Eingaben.
+- `python -I -B test/simulation_lab.py` prüft die Ablehnung im echten lokalen Dialog und danach zwei OCR-Klicks mit einer eng gebundenen Testfreigabe. Die positive Zustimmung wird im Test nachgebildet. Der Test lässt sich ausschließlich im isolierten Xvfb-Container starten.
+
 Ergänze `python -I -B test/test_x11_live.py` im obigen Aufruf für eine gezielte Prüfung um `--dpi-only`, `--drag-only`, `--feedback-only` für den Bildausschnitt oder `--goal-only` für die lokale Textprüfung. Die letzten beiden Tests kontrollieren zusätzlich, ob das Testfenster genau einen Klick erhielt. Für den [Vergleich der Aufrufzeiten](performance.md#eingabe-und-rückmeldung) verwende in einem frischen Container mit Tk `python -I -B test/feedback_lab.py --apply --out /tmp/feedback.json` und danach `cat /tmp/feedback.json`. Für jeden Versuch einen eigenen virtuellen Desktop verwenden.
 
 Die ARM64-Linux-Messung lief unter Xvfb. Für Linux x64 und i686 sowie macOS x64 und ARM64 wurde der Rust-Kern zusätzlich mit `cargo check` für das jeweilige Ziel geprüft. Ein solcher Lauf prüft den Code für das Ziel und lässt Teile der Codeerzeugung aus. Ein ausführbarer Build und ein interaktiver Test auf den entsprechenden Geräten bleiben erforderlich. [Cargo check](https://doc.rust-lang.org/cargo/commands/cargo-check.html) · [Rust-Plattformen](https://doc.rust-lang.org/rustc/platform-support.html)

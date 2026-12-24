@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="3.3.0"
+VERSION="3.4.0"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -22,9 +22,9 @@ boolean={"type":"boolean"}
 bounds={"region":dict(fixed(4),description="Ausschnitt [x,y,Breite,Höhe] in Fensterpixeln einschließlich Rahmen.")}
 change={"threshold":{"type":"number","minimum":0,"maximum":2,"description":"Lokale Merkmalsänderung, z. B. 0.08."},
         "timeout_ms":integer(0,60000)}
-step=obj({"action":{"type":"string","enum":["focus","type","key","hold","click","double","right","move","drag","wheel","wait_change"]},
+step=obj({"action":{"type":"string","enum":["focus","type","key","hold","click","double","right","move","drag","wheel","wait_change","wait_label"]},
     "window":window,
-    "target":label("Mausziel als sichtbare Beschriftung, Symbolbeschreibung oder Farbname."),
+    "target":label("Mausziel oder bei wait_label die erwartete vollständige Beschriftung. wait_label benötigt region, liest lokal über OCR und setzt nur bei genau einem Treffer fort. timeout_ms 1–5000, Standard 1500. Kein focus im selben Plan."),
     "anchor":dict(label("Zielreferenz aus inspect oder bei via=preview aus der letzten expliziten Vorschau. Maximal 45 Sekunden. Quelle und Ausschnitt werden erneut geprüft."),pattern="^[0-9a-f]{16}$"),
     "point":dict(fixed(2),description="Nur via=preview. [x,y] in den Pixeln des letzten Vorschaubildes ab links oben. anchor und target angeben, region weglassen. Bei drag auch to in Vorschaupixeln."),
     "text":label("type schreibt einzeiligen Unicode-Text ins fokussierte Feld. Keine Geheimnisse."),
@@ -97,6 +97,11 @@ specs={
               obj(session),True),
     "start":("SkyUse mit window und goal starten. Ziel aus dem Auftrag selbst formulieren. Für Eingaben activate=true. Sitzung auch beim Fensterwechsel wiederverwenden. Ziel erteilt keine Handlungsfreigabe.",
              obj({"window":window,"goal":goal,
+                  "simulation_rules":{"type":"array","minItems":1,"maxItems":8,
+                        "description":"Nur auf ausdrücklichen Auftrag für eine isolierte lokale Simulation. Fragt die Person einmal lokal nach exakten Paaren aus Schaltfläche und zweiter Beschriftung. Maximal 20 Klicks insgesamt, 30 Minuten. Kein Freigabeschalter.",
+                        "items":obj({"target":label("Exakte simulierte Schaltfläche."),
+                                     "context":label("Zweite, eindeutige sichtbare Textzeile aus mindestens zwei Wörtern."),
+                                     "limit":integer(1,20)},["target","context","limit"])},
                   "success_label":dict(label("Optionaler eindeutiger sichtbarer Ergebnistext für verify_goal."),minLength=1,maxLength=200),
                   "model_watch":dict(label("Den nächsten Schritt laufend im Vordergrund bewerten. Mit parallel, stagger_ms und latency_target_ms steuerbar. Externe Dienste erfordern model_region. Benötigt einen bereitgestellten Dienst mit image. Antworten unter model_stream."),minLength=1,maxLength=250),
                   **schedule,
@@ -114,8 +119,9 @@ specs={
                     "facts":dict(label("Mit assess eine kurze geprüfte Textbeobachtung ohne Bild lokal bewerten. Keine Geheimnisse, keine Eingabe, keine Bestätigung der Bildlage."),minLength=1,maxLength=600),
                     "assessments":dict(proposals,description="Bis zu 16 Vorschläge gemeinsam am selben Bild bewerten. Eine lokale Anfrage, ohne Eingabe. Alternativ zu assess."),
                     "verify_goal":boolean},["session"]),True),
-    "run":("Maus und Tastatur ausführen. key tippt, hold hält keys gleichzeitig für duration_ms. apply=true führt aus. false prüft ohne Eingabe und nennt bei erkannten kritischen Schritten deren Positionen in critical_steps ab 1. Bei foreground=false mit beauftragtem focus und window beginnen. Nur focus setzt window. Sonst arbeiten alle Schritte im aktuellen Sitzungsfenster. Allgemeine Vorführung über skydive_demo.",
+    "run":("Maus und Tastatur bündeln. apply=true führt aus, false prüft. Erkannte kritische Schritte in critical_steps ab 1 stoppen den Plan vor der ersten Eingabe. wait_label wartet im Plan auf sichtbaren Text in region. key tippt, hold hält keys für duration_ms. Bei foreground=false zuerst beauftragten focus mit window ausführen. Sonst arbeiten alle Schritte im aktuellen Fenster. Allgemeine Vorführung über skydive_demo.",
            obj({**session,"plan":{"type":"array","minItems":1,"maxItems":32,"items":step},
+                "simulation_click":dict(boolean,description="Nur nach lokaler Freigabe über simulation_rules. Genau ein click mit via=ocr, target und frischem anchor aus inspect mit region. Nur apply=true. Keine weiteren Optionen."),
                 "guard_region":dict(fixed(4),description="Bei mehreren Eingaben optional einen ruhigen Teilbereich [x,y,Breite,Höhe] in Fensterpixeln auf Dialogwechsel prüfen. Bei Änderung oder fehlendem Folgebild vor der nächsten Eingabe stoppen. Ohne focus und follow_ms. Allein keine Bildausgabe."),
                 "goal_region":dict(fixed(4),description="Nach der Eingabe success_label im neueren Bild lokal prüfen. Enger Ausschnitt in Fensterpixeln [x,y,Breite,Höhe]. Ohne focus, ohne Bildausgabe, alternativ zu preview_region."),
                 "preview_region":dict(fixed(4),description="Optionaler JPEG-Ausschnitt [x,y,Breite,Höhe] nach der Eingabe. Nur bei Freigabe und ohne focus, höchstens 4 Mio. Pixel. Ersetzt eine separate Bildabfrage. Keine vertraulichen Inhalte."),
@@ -144,11 +150,12 @@ if PORTABLE:
     start_props["model_watch"]["description"]="Vorgeschlagenen Schritt fortlaufend bewerten. Externe Dienste erfordern model_region."
     describe("windows","Sichtbare App-Fenster finden. Titel nur bei Bedarf. Unter Wayland ist eine Freigabe über das Desktopportal erforderlich.")
     describe("inspect","Ziele im ausgewählten Fenster über Bedienungshilfen oder OCR suchen. match grenzt ein. ocr=true liest nur den Ausschnitt.")
-    describe("run","Freigegebene Schritte bündeln. apply=false plant ohne Eingabe. Ein beauftragter Fensterwechsel beginnt mit focus und window. Beachte die gemeldeten Plattformfähigkeiten.")
+    describe("run","Freigegebene Schritte bündeln. apply=false plant ohne Eingabe. wait_label prüft lokal Zwischenziele vor Folgeeingaben. Einen beauftragten Fensterwechsel mit focus und window separat ausführen. Beachte die gemeldeten Plattformfähigkeiten.")
     describe("stop","Eigene Sitzung, Video und Eingaben beenden.")
     if sys.platform=="linux" and (os.getenv("XDG_SESSION_TYPE","").lower()=="wayland" or os.getenv("WAYLAND_DISPLAY")):
         del specs["run"],specs["control"]
         start_props.pop("activate",None)
+        start_props.pop("simulation_rules",None)
         describe("windows","Das Desktopportal als Quelle finden. Erst start fragt nach einem einzelnen Fenster.")
         describe("start","Ein Fenster im Systemdialog auswählen lassen. Nur lesen. Keine Eingaben, keine externe Bildübertragung.")
         describe("inspect","Im freigegebenen Fenster lokal nach Text suchen. OCR mit optionaler region und match.")
@@ -232,6 +239,15 @@ def invoke(name,args,*,local=None):
     if key=="run":
         from skydive_pipeline.feedback import validate_options
         validate_options(args)
+        # Also protect clients connected to an older worker. A request that
+        # will require approval must not focus a window or sample a preview.
+        from risk import plan_warning
+        if args.get("simulation_click"):
+            from skydive_pipeline.simulation import validate_request
+            validate_request(args)
+        elif 1 <= len(args["plan"]) <= 32:
+            warning = plan_warning(args["plan"],windows=not PORTABLE,apply=args["apply"])
+            if warning:return warning
     if key=="observe" and args.get("preview"):
         box=args.get("region")
         ensure(box and len(box)==4 and all(type(i) is int and i>=0 for i in box)
@@ -310,7 +326,8 @@ def invoke(name,args,*,local=None):
     # makes them reject the request before an unverified input can land.
     op="stats" if key=="status" else key
     if key=="run":
-        if "settle_ms" in opts:op="run_settled"
+        if opts.get("simulation_click"):op="run_simulation"
+        elif "settle_ms" in opts:op="run_settled"
         elif "guard_region" in opts:op="run_guarded"
         elif {"preview_region","goal_region"}.intersection(opts):op="run_feedback"
     return explain(sky.client(token,dict(op=op,**opts)))

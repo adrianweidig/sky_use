@@ -13,7 +13,8 @@ from risk import SYSTEM_APPS, category as risk_category, plan_warning
 from skydive_pipeline.motion import architecture, library
 from skydive_pipeline.gesture import Drag
 from skydive_pipeline.preview_target import ChangedTarget
-from skydive_pipeline.feedback import GuardStop, OPTIONS as FEEDBACK_OPTIONS
+from skydive_pipeline.feedback import GuardStop, OBSERVATIONS, OPTIONS as FEEDBACK_OPTIONS
+from skydive_pipeline.label_wait import LabelGate, LabelStop, validate_label
 
 ROOT = Path(__file__).resolve().parent
 
@@ -168,6 +169,9 @@ _grounding={}
 
 def describe():
     s=native("stats")
+    if getattr(task,"simulation",None):
+        if not s.get("foreground"):task.simulation.close()
+        s["simulation"]=task.simulation.status()
     s["vision_stream"]=live.report() if live else {"state":"native_only"}
     s["indicator"]=bool(indicator and indicator.hwnd)
     if indicator:s["overlay"]={"style":"compact","glow":indicator.appearance.glow,"edges":indicator.edge_count,
@@ -270,6 +274,8 @@ def window_id(value):
 def validate(step):
     ensure(type(step) is dict,"Erwartet wird ein Aktionsobjekt.")
     op=step.get("action")
+    if op=="wait_label":
+        return validate_label(step,accessibility="uia")
     if op in ("key","hold","type","focus","wait_change"):
         fields={"key":{"key"},"hold":{"keys","duration_ms"},"type":{"text"},"focus":{"window"},"wait_change":{"threshold","timeout_ms","region"}}
         ensure(set(step)<=fields[op]|{"action","wait_ms"},"Unpassendes Feld bei "+op)
@@ -355,7 +361,7 @@ def find_exact(data, goal):
     return matches[0] if matches else None
 
 
-def locate(step):
+def locate(step,*,permit=None):
     expected=None
     if step.get("via")=="preview":
         ensure(task is not None,"Aktive Sitzung erforderlich.")
@@ -389,6 +395,13 @@ def locate(step):
         except RuntimeError:
             raise
         candidates=raw["targets"]
+        if permit:
+            from skydive_pipeline.targets import visible
+            context=permit.verify(step,visible(candidates,step["region"]))
+            # Compare the entire context label with the same pinned OCR frame.
+            cx,cy=center(context)
+            ref=native("compare",x=cx,y=cy,radius=max(context[2:])//2+2)
+            ensure(ref["change"]==0 and ref["contrast"]>=12,"Testkontext hat sich verändert.")
         target=find_exact(candidates,goal)
         meta["frame"]=raw["frame"]
     # A visible label can be resolved locally before invoking semantic vision.
@@ -559,7 +572,7 @@ def follow(step,apply,method,spec,meta):
     return point,meta
 
 
-def execute_step(step,apply,after_input=None,gesture=None,guard=None):
+def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None):
     t=clock()
     pause=step.get("wait_ms",0)
     if pause:
@@ -589,9 +602,10 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None):
             K.CloseHandle(handle)
         effect=risk_category(step.get("target",""),step.get("text",""),
                              key=step.get("key","") if kind=="key" else "")
-        if effect:raise ConfirmationNeeded(effect,"request")
+        if effect and not permit:raise ConfirmationNeeded(effect,"request")
     notice(kind if apply else "preview")
     if kind=="focus":
+        if getattr(task,"simulation",None):task.simulation.close()
         _color_motion.clear()
         _grounding.clear()
         changed=native("switch",activate=apply,**window_id(step["window"]))
@@ -629,10 +643,10 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None):
     if tracking:
         point,meta=track(step,apply)
     else:
-        point,meta=locate(step)
+        point,meta=locate(step,permit=permit) if permit else locate(step)
     x,y=point
     effect=risk_category(label=meta.get("label",""))
-    if effect:raise ConfirmationNeeded(effect,"visible_label")
+    if effect and not permit:raise ConfirmationNeeded(effect,"visible_label")
     if not tracking:
         check=native("compare",x=x,y=y,radius=46)
         ensure(check["change"]<.025 and check["contrast"]>=12,"Ziel hat sich verändert oder ist nicht sichtbar.")
@@ -646,6 +660,11 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None):
         current=native("stats")
         if "anchor" in step:
             task.anchors.restrict(current,step)
+        if permit:
+            ensure(check["change"]==0,"Testziel hat sich verändert.")
+            permit.spend(step)
+            meta.pop("label",None)
+            meta["simulation_click"]=True
         meta["input_frame"]=current["frames"]
         start=clock()
         if kind=="drag":
@@ -672,15 +691,31 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None):
     return meta
 
 
-def run(plan,apply,*,guard=None):
+def scan_label(region,source):
+    if source=="uia":
+        rows=visible_controls({"region":region})
+        return rows,native("stats")["frames"]
+    from skydive_pipeline.targets import visible
+    raw=native("ocr",region=region)
+    return visible(raw["targets"],region),raw["frame"]
+
+
+def run(plan,apply,*,guard=None,permit=None):
     ensure(type(plan) is list and 1<=len(plan)<=32,"Erwartet wird ein JSON-Array mit 1–32 Schritten.")
     ensure(type(apply) is bool,"Ungültige Eingabefreigabe.")
     for step in plan:
         validate(step)
         ensure(not apply or "action" in step,"Für eine Eingabe muss action ausdrücklich angegeben sein.")
-    if not apply:
-        warning=plan_warning(plan,windows=True)
+    if permit:
+        ensure(apply and plan==[permit.step],"Testfreigabe gilt nur für einen einzelnen Klick.")
+    else:
+        warning=plan_warning(plan,windows=True,apply=apply)
         if warning:return warning
+    gate=None
+    if any(s.get("action")=="wait_label" for s in plan):
+        gate=LabelGate(plan,lambda:native("stats"),scan_label,
+                       lambda seq,t:native("wait",after=seq,ms=max(1,int(t*1000))),
+                       lambda:bool(dll.sky_watch(0)),dll)
     results=[]
     gesture=Drag()
     try:
@@ -697,7 +732,12 @@ def run(plan,apply,*,guard=None):
                 # The UI may repaint before the input call returns. Include those frames in wait_change.
                 args=(step,apply,results[-1].get("input_frame") if results else None)
                 kwargs={"guard":guard} if guard else {}
-                if apply and step.get("action")=="drag":
+                if permit:kwargs["permit"]=permit
+                if step.get("action")=="wait_label":
+                    _grounding.clear()
+                    previous=next((s["input_frame"] for s in reversed(results) if s.get("input_frame") is not None),None)
+                    result=gate.wait(step,i+1,previous) if apply else dict(action="wait_label",applied=False,checked=False)
+                elif apply and step.get("action")=="drag":
                     gesture=Drag()
                     result=execute_step(*args,gesture=gesture,**kwargs)
                 else:result=execute_step(*args,**kwargs)
@@ -706,7 +746,7 @@ def run(plan,apply,*,guard=None):
                 if task:task.progress([result])
                 if apply and not guard and i+1<len(plan):
                     nxt=plan[i+1].get("action")
-                    if result["action"] not in ("move","focus","wait_change") and nxt not in ("key","type","hold","wait_change"):
+                    if result["action"] not in ("move","focus",*OBSERVATIONS) and nxt not in ("key","type","hold",*OBSERVATIONS):
                         seq=native("stats")["frames"]
                         native("wait",after=seq,ms=55 if nxt=="focus" else 140)
                     elif nxt in ("type","key") and result["action"] in ("click","double","key"):
@@ -715,10 +755,13 @@ def run(plan,apply,*,guard=None):
                 if not dll.sky_watch(0) and not _grounding:native("forget")
         return {"steps":results,"stream":describe()}
     except Exception as exc:
-        detail=exc.details if isinstance(exc,(ChangedTarget,ConfirmationNeeded,GuardStop)) else gesture.error()
-        if not apply and isinstance(exc,ConfirmationNeeded):
-            detail={**detail,"preview_only":True,"critical_steps":[dict(step=i+1,effect=detail["effect"])],
-                    "next":"Keine Eingabe ausgeführt. Sichtbares Ziel einzeln über skydive_pipeline mit interactive_approval bestätigen lassen."}
+        detail=exc.details if isinstance(exc,(ChangedTarget,ConfirmationNeeded,GuardStop,LabelStop)) else gesture.error()
+        if isinstance(exc,ConfirmationNeeded):
+            detail={**detail,"preview_only":not apply,"preflight":False,
+                    "critical_steps":[dict(step=i+1,effect=detail["effect"])]}
+            if not apply or not any(s.get("applied") for s in results):
+                detail.update(check_effect_before_retry=False,
+                    next="Keine Eingabe ausgeführt. Sichtbares Ziel einzeln über skydive_pipeline mit interactive_approval bestätigen lassen.")
         return {"error":str(exc),"steps":results,"stopped":True,"check_effect_before_retry":apply,**detail}
     finally:
         native("disarm")
@@ -832,7 +875,12 @@ def request(req):
     if op=="pipeline":
         from skydive_pipeline.attached import run_attached
         return run_attached(req)
+    if op=="run_simulation":
+        from skydive_pipeline.simulation import ticket
+        permit=ticket(task,req)
+        return run(req["plan"],True,permit=permit)
     if op=="run":
+        ensure(not req.get("simulation_click"),"Testklick benötigt eine eigene Operation.")
         ensure(not FEEDBACK_OPTIONS.intersection(req),
                "Rückmeldung über run_feedback anfordern.")
         return run(req["plan"],req["apply"])

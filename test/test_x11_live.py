@@ -33,9 +33,16 @@ def panel():
         entry.connect("changed",lambda obj: report("typed-"+obj.get_text()))
         button = Gtk.Button(label=f"Activate{number}")
         def clicked(btn,status=status,k=number):
-            status.set_markup('<span font="DejaVu Sans 26">UPDATED</span>')
             btn.grab_focus()
             report(f"clicked-{k}")
+            def updated():
+                status.set_markup('<span font="DejaVu Sans 26">UPDATED</span>')
+                if "--label-only" in sys.argv:report("caption-updated")
+                return False
+            if "--label-only" in sys.argv:
+                GLib.timeout_add(180,updated)
+            else:
+                updated()
         button.connect("clicked",clicked)
         if "--drag-only" in sys.argv:
             button.add_events(Gdk.EventMask.BUTTON1_MOTION_MASK|Gdk.EventMask.BUTTON_RELEASE_MASK)
@@ -92,7 +99,7 @@ def exercise():
         finally:d.close()
         return
     app = subprocess.Popen([sys.executable,"-I","-B",__file__,"--panel"]+
-                           (["--drag-only"] if "--drag-only" in sys.argv else []))
+                           [opt for opt in ("--drag-only","--label-only") if opt in sys.argv])
     server = subprocess.Popen([sys.executable,"-I","-B",str(ROOT/"scripts"/"skytools.py")],
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,encoding="utf-8")
     n = 0
@@ -135,6 +142,33 @@ def exercise():
             token=begin["session"]
             assert begin["stream"]["foreground"]
             print("selected",begin["stream"]["backend"],begin["stream"]["bounds"],flush=True)
+            if "--label-only" in sys.argv:
+                # Check the panel's own events, not just the input adapter's
+                # success response. The caption changes 180 ms after the click.
+                time.sleep(.42)
+                item,preview=call("observe",region=[10,130,495,116],preview=True)
+                step=dict(action="click",via="preview",target="Center button",
+                          point=[245,58],anchor=item["preview"]["anchor"])
+                gate=dict(action="wait_label",region=caption,target="UPDATED",timeout_ms=1700)
+                final=dict(action="key",key="right")
+                early=call("run",plan=[step,dict(action="click",target="Purchase")],apply=True,
+                           expect="ersten Eingabe")
+                assert early["preflight"] and not early["steps"] and not events(),early
+                started=time.perf_counter()
+                data=run(step,gate,final)
+                duration=round((time.perf_counter()-started)*1000,2)
+                a,b,c=data["steps"]
+                assert a["applied"] and b["matched"] and not b["applied"] and c["applied"],data
+                assert b["frame"]>a["input_frame"] and b["source"]=="ocr"
+                late=call("run",plan=[dict(gate,target="MISSING",timeout_ms=230),final],apply=True,
+                          expect="rechtzeitig")
+                assert late["code"]=="label_timeout" and not late["steps"],late
+                assert events()==["clicked-1","caption-updated","down-Right","up-Right"],events()
+                call("stop")
+                print(json.dumps(dict(events=events(),delay_ms=180,call_ms=duration,
+                        wait_ms=b["elapsed_ms"],checks=b["checks"],ocr_skipped=b["ocr_skipped"],preflight=early["preflight"],
+                        absent=late["code"],verified=True)))
+                return
             if "--drag-only" in sys.argv:
                 time.sleep(.42)
                 item,_=call("observe",region=[10,130,495,116],preview=True)

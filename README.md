@@ -1,6 +1,8 @@
 # SkyUse
 
-**Sichtbare Apps mit Codex, Claude Code, Hermes und weiteren MCP-Clients bedienen** · Windows, Linux und macOS · Version 3.3.0
+**Sichtbare Apps mit Codex, Claude Code, Hermes und weiteren MCP-Clients bedienen** · Windows, Linux und macOS · Version 3.4.0
+
+[**Version 3.4 herunterladen**](https://github.com/adrianweidig/sky_use/releases/tag/v3.4.0) · [Installation](#in-drei-schritten-starten) · [Neue Funktionen](#was-sich-aus-dem-spieltest-ergeben-hat) · [Arbeitsablauf](#ablauf)
 
 SkyUse bedient ein ausgewähltes Fenster mit Maus und Tastatur. Der Agent startet die Sitzung mit einem konkreten Ziel und prüft nach einer Eingabe die sichtbare Wirkung. Ein beauftragter Fensterwechsel behält das Ziel bei. Unter Windows markieren ein blauer Lichtsaum und eine kleine Statusanzeige den aktiven Monitor. **Esc** beendet die Sitzung. Der Umfang hängt vom Desktop ab. Unter Wayland gibt es aktuell nur die Beobachtung eines freigegebenen Fensters.
 
@@ -11,6 +13,19 @@ SkyUse bedient ein ausgewähltes Fenster mit Maus und Tastatur. Der Agent starte
 **[Video abspielen oder herunterladen](docs/media/skyuse-demo.mp4)** · 1:59,2 Minuten · Full HD · 9,21 MB · [Zeitmarken und Einbettung](docs/video.md)
 
 SkyUse erreichte in dieser Runde Welle 10 mit 29.370 Punkten. Vom Startauftrag bis zur Bestätigung des sichtbaren Ziels vergingen 15 Minuten und 52 Sekunden. Der Film zeigt eine durchgehende Runde im Zeitraffer. Der blaue Rahmen und die Statusleiste wurden aus dem aktiven SkyUse-Renderer mit den aufgezeichneten Zuständen eingeblendet. [Wie das lokale Modell und die Bildverfolgung zusammenarbeiteten](#belastungstest-mit-einem-sichtbaren-chrome-fenster)
+
+## Was sich aus dem Spieltest ergeben hat
+
+Die Frage im Test war, ob ein Agent eine unbekannte Oberfläche auch über mehrere Dialoge hinweg bedienen kann. Zwei Beobachtungen waren besonders wichtig. Die Anwendung zeigte zunächst eine plausible Zwischensumme, und eine simulierte Stellenanzeige trug dieselbe Aufschrift wie eine Schaltfläche für eine echte Veröffentlichung.
+
+| Situation | Was SkyUse jetzt tut |
+|---|---|
+| Der nächste Dialog erscheint später als erwartet. | [`wait_label`](docs/control.md#auf-eine-beschriftung-warten) wartet zwischen Eingaben auf einen eindeutigen Text. Bis dahin bleibt die nächste Taste aus. Für identische Ausschnitte entfällt eine erneute OCR-Prüfung. |
+| Ein Betrag wechselt nach dem ersten Bild noch einmal. | [`settle_ms`](docs/control.md#verzögerte-summen-und-listen) wartet auf eine anhaltende Änderung im gewählten Ausschnitt. Bei bekanntem Endwert prüft `wait_label` die exakte Textzeile. |
+| Ein späterer Schritt im Plan benötigt eine Freigabe. | [`preflight`](docs/control.md#nach-einer-unterbrechung) nennt alle bereits erkennbaren kritischen Schritte ab Position 1. Der gesamte Plan hält vor der ersten Eingabe. Erst am Bildschirm erkennbare Risiken stoppen den betreffenden Schritt. |
+| Dieselbe simulierte Aktion ist mehrmals nötig. | Die [lokale Testfreigabe](docs/control.md#freigabe-für-eine-isolierte-simulation) bindet eine begrenzte Anzahl Klicks an ein Fenster, eine Schaltfläche und eine zweite sichtbare Textzeile. Ein verbrauchter Verweis funktioniert kein zweites Mal. |
+
+**Ein Durchlauf pro Variante unter Linux ARM64.** Das neutrale Fenster protokollierte Klick, neue Beschriftung, Tastendruck und Loslassen in genau dieser Reihenfolge. Der Vergleich identischer Ausschnitte reduzierte die Zahl der OCR-Aufrufe von vier auf zwei. Die Zeit für den gesamten Aufruf betrug 407 bzw. 372 ms einschließlich 180 ms Verzögerung in der Anwendung. Aus zwei Durchläufen lässt sich kein allgemeiner Geschwindigkeitsvorteil ableiten. [Daten, Testaufbau und Einschränkungen](docs/performance.md#zwischenziele-in-der-schrittfolge)
 
 ## Ein aktiver Entscheidungsdienst
 
@@ -27,7 +42,7 @@ SkyUse erreichte in dieser Runde Welle 10 mit 29.370 Punkten. Vom Startauftrag b
 
 ## In drei Schritten starten
 
-1. Entpacke die Ausgabe oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](docs/platforms.md) erforderlich.
+1. Entpacke das [ZIP der Version 3.4.0](https://github.com/adrianweidig/sky_use/releases/download/v3.4.0/SkyUse-3.4.0.zip) oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](docs/platforms.md) erforderlich.
 2. Unter Windows `setup.cmd` doppelklicken. Unter macOS oder Linux `sh setup.sh` ausführen. Wähle die vorhandenen Clients. Eine eigene Serveradresse ist nur nötig, wenn du einen anderen Dienst anbinden möchtest oder keine automatische Verbindung existiert. SkyUse installiert die Python-Bibliotheken in einer eigenen Umgebung.
 3. Öffne eine neue Sitzung im gewünschten Client. Unter Windows kannst du mit „Nutze SkyUse für eine Mausdemo“ die Anzeige und Klicks in einem separaten Testfenster ausprobieren. Auf anderen Desktops liefert „Zeige mir den SkyUse-Status“ die verfügbaren Funktionen.
 
@@ -68,7 +83,7 @@ Die Tabelle beschreibt den Windows-Umfang. Andere Adapter bieten nur unterstütz
 
 ### Eingaben schneller prüfen
 
-Mit SkyUse 3.3 kannst du die Aktion und ihre Prüfung in **einem Werkzeugaufruf** bündeln. Bei einem bekannten Ergebnistext fragt `goal_region` die lokale Oberfläche ab. Bei einem Symbol liefert `preview_region` auf ausdrücklichen Wunsch den neuen Bildausschnitt. `watch_region` begrenzt die Änderungserkennung auf das relevante Element. Eine Änderung allein bestätigt keinen Erfolg. [Beispiele und Fehlerfälle](docs/control.md#eingabe-und-prüfung-in-einem-aufruf)
+Seit SkyUse 3.3 kannst du die Aktion und ihre Prüfung in **einem Werkzeugaufruf** bündeln. Bei einem bekannten Ergebnistext fragt `goal_region` die lokale Oberfläche ab. Bei einem Symbol liefert `preview_region` auf ausdrücklichen Wunsch den neuen Bildausschnitt. `watch_region` begrenzt die Änderungserkennung auf das relevante Element. Eine Änderung allein bestätigt keinen Erfolg. [Beispiele und Fehlerfälle](docs/control.md#eingabe-und-prüfung-in-einem-aufruf)
 
 | Klick bis zur Bildantwort, Median | Zwei Aufrufe | Ein Aufruf | Bestätigte Treffer |
 |---|---:|---:|---:|
@@ -81,7 +96,9 @@ Der kombinierte Weg spart einen Aufruf beim Agenten. Die lokale Arbeit nahm auf 
 
 **Zwischensummen erkennen.** Wenn eine Anzeige schrittweise aktualisiert wird, kann [`settle_ms=100`](docs/control.md#verzögerte-summen-und-listen) eine anhaltende Änderung im gewünschten Bildbereich abwarten. Bei ständig wechselnden Werten meldet SkyUse `unstable` und gibt kein Bild aus. Im [Test unter Windows und X11](docs/performance.md#verzögerte-anzeigen) kamen alle zwölf Klicks an. Ohne diese Option entsteht keine zusätzliche Wartezeit.
 
-Im sichtbaren Steam-Spiel Agromatic steuerte der Agent eine neue Testwelt über die von SkyUse gelieferten Bilder. Drei Arbeitskräfte bewirtschafteten zunächst 40 Feldstücke. Bis Tag 16 standen zwei Häuser, ein Stall und acht Sprinkler. Die Simulation bestätigte das dritte von sieben Zielen mit der Freischaltung des Angebots für das automatische Erntelager. Der Verkauf von 55 Kartoffeln brachte 2.310 Spielgold. Bei einem Eingabeplan mit vier Klicks vergingen 207 ms bis zur Rückgabe, bei fünf Ziehbewegungen 1.066 ms. Bis Tag 6 wurden zwei weitere Ziele erreicht, Tierhaltung und Holzfällerei. Die lokalen Entscheidungsmodelle blieben für diesen Versuch ausgeschaltet. Der Agent beurteilte die Bilder zwischen den Eingabeplänen. [Versuchsgrenzen und 85 gemessene Folgen](docs/performance.md#interaktiver-einsatz-unter-windows)
+**Agromatic im sichtbaren Steam-Fenster.** Der Agent setzte Werkzeuge ein, zog über Felder, organisierte Arbeitskräfte und prüfte die Ergebnisse auf den Bildern aus SkyUse. An Tag 16 standen zwei Häuser, ein Stall und acht Sprinkler. Die Testwelt bestätigte drei von sieben Zielen. Nach dem Kauf des Bauplans für 3.000 Spielgold erschien „Crop Depot“ im Baumenü. Der Bau selbst war noch offen. Später bestätigte „Worker Hired“ die Einstellung einer Handwerkskraft.
+
+Die beiden Messblöcke enthalten 276 abgeschlossene Folgen mit 374 Schritten und einer zurückgegebenen Vorschau pro Folge. Der Agent hat die Bilder beurteilt. Die lokalen Entscheidungsmodelle waren während dieses Versuchs ausgeschaltet. Die Spielsoftware blieb unverändert. SkyUse enthält keine Spielregeln für diese Testwelt. Die neuen Funktionen aus Version 3.4 wurden danach an neutralen Fenstern geprüft. [Messwerte und Grenzen](docs/performance.md#interaktiver-einsatz-unter-windows)
 
 ### Beispiel für einen Agenten
 
@@ -165,7 +182,7 @@ Auch Symbole ohne Beschriftung können mit [einer geprüften Bildposition](docs/
 
 - Die Anzeige zeigt Tätigkeiten ohne Auftragstext. Unter `appearance` steuern `glow` (blue oder pink), `intensity` und `width_dip` den Lichtsaum. Windows entscheidet, ob sein systemeigener Aufnahmerand ausgeblendet werden darf.
 - Beim Fokusverlust während der Eingabe, einer manuellen Mausübernahme, Esc oder einem gesperrten Desktop werden keine weiteren Eingaben gesendet. Gehaltene Tasten haben eine kurze Ablaufzeit. Die Koordinaten von Eingabekanal und Kontrolle verwenden dieselbe DPI-Skalierung.
-- Ein Auftrag erteilt keine zusätzliche Windows-Berechtigung. Kritische Schritte benötigen die integrierte Einzelbestätigung. Bei einer manuellen Übernahme ist eine erneute Freigabe abzuwarten.
+- Ein Auftrag erteilt keine zusätzliche Windows-Berechtigung. Kritische Schritte benötigen eine lokale Bestätigung. Für isolierte Übungen gibt es die eng begrenzte [Testfreigabe](docs/control.md#freigabe-für-eine-isolierte-simulation). Bei einer manuellen Übernahme ist eine erneute Freigabe abzuwarten.
 - `verify_goal` prüft eine eindeutige Beschriftung und kann eine kurze Aktualisierung abwarten. Die inhaltliche Richtigkeit weiterer Ergebnisse prüft der Agent gesondert.
 
 ## Bestehende ASUS-Installation

@@ -492,6 +492,32 @@ class Adapters(unittest.TestCase):
         self.assertNotIn("private data",json.dumps(result))
         self.assertFalse(self.desktop.input)
 
+    def test_preflight_sees_modified_keys_before_focus_both_clients(self):
+        token = self.codex("start",**START)["session"]
+        plan = [dict(action="focus",window=START["window"]),CLICK,
+                dict(action="key",key="ctrl + ENTER"),dict(action="key",key="SHIFT+delete"),
+                dict(action="key",key="ctrl + z"),dict(action="type",text="post private")]
+        for caller in (self.codex,self.hermes):
+            with patch.object(self.desktop.engine,"execute_step") as execute:
+                result = caller("run",session=token,apply=True,plan=plan)
+            execute.assert_not_called()
+            self.assertTrue(result["preflight"])
+            self.assertEqual(result["critical_steps"],[dict(step=i,effect=k) for i,k in
+                              enumerate(("send","delete","delete","send"),3)])
+            self.assertFalse(result["steps"] or result["check_effect_before_retry"])
+            self.assertNotIn("private",json.dumps(result))
+
+    def test_label_detected_only_at_runtime_keeps_prior_receipts_and_no_private_text(self):
+        token=self.codex("start",**START)["session"]
+        for caller in (self.codex,self.hermes):
+            with patch.object(self.desktop.engine,"locate",return_value=((57,40),dict(label="Checkout private"))):
+                result=caller("run",session=token,apply=True,plan=[dict(action="key",key="left"),CLICK])
+            self.assertFalse(result["preflight"] or result["preview_only"])
+            self.assertEqual(result["critical_steps"],[dict(step=2,effect="pay")])
+            self.assertTrue(result["check_effect_before_retry"] and result["steps"][0]["applied"])
+            self.assertNotIn("private",json.dumps(result))
+        self.assertEqual(len(self.desktop.input),2)
+
     def test_manual_takeover_disarms_and_skips_later_inputs(self):
         token = self.codex("start", **START)["session"]
         self.desktop.interrupt_hold = True

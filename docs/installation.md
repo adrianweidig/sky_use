@@ -8,6 +8,12 @@ Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 - Der gewünschte Client und seine Kommandozeile müssen bereits eingerichtet sein. Es genügt ein Client. Andere MCP-Clients können den erzeugten JSON-Block übernehmen.
 - Bei der ersten Einrichtung werden die Pakete aus `requirements-core.txt` per pip in eine eigene Python-Umgebung installiert. Die Bildaufnahme und die schnelle Bildanalyse sind vorkompiliert. Für SkyUse brauchst du weder ein bestimmtes GPU-Modell noch Docker. Dein Modellserver kann eigene Anforderungen haben.
 
+## Aktualisierung auf 3.4
+
+Lade das [Paket der Version 3.4.0](https://github.com/adrianweidig/sky_use/releases/tag/v3.4.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die Installer für die bestehende ASUS-Integration und für die portable Version haben getrennte Installationspfade. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+
+Öffne nach der Installation eine neue Clientsitzung. `skydive_status` meldet die Version. Unter Windows gehören `wait_label` zu den Aktionen und `simulation_rules` zu den optionalen Startparametern. Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
+
 ## Doppelklick oder Kommandozeile
 
 Entpacke das ZIP vollständig. Öffne `setup.cmd` und gib die gewünschten Clients ein. Alternativ genügt in diesem Ordner eine der folgenden Zeilen.
@@ -65,7 +71,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-3.3.0.tgz
+npm install --global .\skyuse-3.4.0.tgz
 skyuse install --client codex
 skyuse model
 skyuse check

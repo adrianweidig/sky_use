@@ -272,11 +272,14 @@ class Receipts(unittest.TestCase):
         self.assertIn("error",self.rpc()[0])
         self.assertFalse(self.d.input)
 
-    def test_partial_plan_does_not_send_a_picture_or_retry(self):
+    def test_late_critical_request_prevents_even_first_click_and_capture(self):
         data,pictures=self.rpc(plan=[*ARGS["plan"], dict(action="click",target="Delete")])
         self.assertEqual(data["code"],"confirmation_required")
-        self.assertEqual(len(data["steps"]),1)
-        self.assertEqual(len(self.d.input),1)
+        self.assertTrue(data["preflight"])
+        self.assertFalse(data["preview_only"] or data["check_effect_before_retry"])
+        self.assertEqual(data["critical_steps"],[dict(step=2,effect="delete")])
+        self.assertFalse(data["steps"] or self.d.input)
+        self.factory.assert_not_called()
         self.assertFalse(pictures)
         self.assertFalse(self.d.captures)
 
@@ -335,7 +338,10 @@ class PortableFeedback(unittest.TestCase):
             self.assertTrue(data["preview_only"])
             self.assertFalse(data["steps"])
             self.assertNotIn("private",json.dumps(data))
-            with self.assertRaises(ValueError):app.run(plan,True)
+            actual = app.run([dict(action="key",key="a"),*plan],True)
+            self.assertTrue(actual["preflight"])
+            self.assertFalse(actual["steps"] or actual["preview_only"])
+            self.assertEqual(actual["critical_steps"],[dict(step=2,effect="pay"),dict(step=3,effect="send")])
 
     def test_sparse_grid_uses_only_requested_bytes_including_the_last_pixel(self):
         from portable_stream import Frame

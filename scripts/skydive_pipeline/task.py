@@ -70,6 +70,7 @@ class Task:
     def __init__(self,goal,settings,success_label=None):
         from .anchors import Anchors
         self.anchors=Anchors()
+        self.simulation=None
         self.goal=clean_text(goal)
         self.success=clean_text(success_label,200) if success_label is not None else None
         self.settings=settings

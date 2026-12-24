@@ -1,0 +1,48 @@
+{
+  "date_utc": "2026-12-24",
+  "fixture": "X11 ARM64, isolated Xvfb, Openbox, no network or decision model",
+  "description": "One identical fixture trial before and one after a change to skip exact repeated OCR misses. call_ms measures the client run call. wait_ms covers the full label step. Separate simulation trial. No estimate of population speed or human response time.",
+  "before": {
+    "events": [
+      "clicked-1",
+      "caption-updated",
+      "down-Right",
+      "up-Right"
+    ],
+    "delay_ms": 180,
+    "call_ms": 407.14,
+    "checks": 4,
+    "preflight": true,
+    "absent": "label_timeout",
+    "verified": true,
+    "wait_ms": 321.96
+  },
+  "after": {
+    "events": [
+      "clicked-1",
+      "caption-updated",
+      "down-Right",
+      "up-Right"
+    ],
+    "delay_ms": 180,
+    "call_ms": 371.72,
+    "wait_ms": 280.58,
+    "checks": 2,
+    "ocr_skipped": 12,
+    "preflight": true,
+    "absent": "label_timeout",
+    "verified": true
+  },
+  "simulation": {
+    "receipts": [
+      "hit",
+      "hit"
+    ],
+    "blocked_replays": 2,
+    "consent": "fixture callback",
+    "local_escape": "not run",
+    "ocr": "real",
+    "external_network": false
+  },
+  "dialog_denial": "Escape returned no approval in a separate isolated dialog test."
+}
