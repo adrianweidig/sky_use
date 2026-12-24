@@ -203,14 +203,15 @@ class Desktop:
         self.token = secrets.token_hex(12)
         try:
             self.attach(window, activate)
-            if "simulation_rules" in opts:
+            if "simulation_rules" in opts or "task_permissions" in opts:
                 from skydive_pipeline.simulation import request as request_simulation
                 require(not self.io.read_only and self.io.input and self.window.app.casefold() not in BLOCKED,
-                        "Lokale Testfreigabe hier nicht verfügbar.")
+                        "Auftragsfreigabe hier nicht verfügbar.")
                 def owner():
                     current = self.io.current(self.window)
                     return current.app,current.title
-                self.task.simulation = request_simulation(opts["simulation_rules"],self.stats,owner)
+                self.task.simulation = request_simulation(opts.get("simulation_rules"),self.stats,owner,
+                                                            grant=opts.get("task_permissions"))
             if question is not None:
                 self.model_scope(region, require_active=False)
                 self.watcher = DecisionStream(self.dll, self.task, self.stats(), question, region,
@@ -238,7 +239,7 @@ class Desktop:
             result["model_stream"] = self.watcher.report()
         if getattr(self.task,"simulation",None):
             if not result.get("foreground"):self.task.simulation.close()
-            result["simulation"]=self.task.simulation.status()
+            result[self.task.simulation.field]=self.task.simulation.status()
         cursor=self.guard.cursor
         result["overlay"]=dict(cursor=bool(cursor and cursor.ready),cursor_visible=bool(cursor and cursor.visible))
         if self.io.read_only:
@@ -376,11 +377,30 @@ class Desktop:
             result.update(self.lookup.inspect(self.stats(), opts))
         return result
 
+    def run_route(self, args):
+        from skydive_pipeline.goal_route import Route
+        def scan(box,source):
+            rows,frame = self.lookup.scan(box,source)
+            return rows,frame.frame
+        path = Route(args,self.task,self.stats,scan,self.dll.read,lambda:bool(self.dll.sky_watch(0)))
+        def send(step,permit,route):
+            validate(step,permit=permit)
+            point,meta=self.lookup.resolve(self.stats(),step,permit=permit,route=route)
+            current=route.current()
+            self.task.anchors.restrict(current,step)
+            if permit:
+                permit.spend(step)
+                meta[permit.scope.flag]=True
+            self.guard.mouse(step,point)
+            return dict(action="click",window=self.window.token,applied=True,
+                        point=list(point),input_frame=current["frames"],**meta)
+        return path.follow(self.guard.arm,send)
+
     def run(self, plan, apply, *, guard=None, permit=None):
         require(type(apply) is bool and type(plan) is list and 1 <= len(plan) <= 32, "Ungültiger Plan.")
         from risk import plan_warning
         if permit:
-            require(apply and plan==[permit.step],"Testfreigabe gilt nur für einen einzelnen Klick.")
+            require(apply and plan==[permit.step],"Ein Zielverweis gilt nur für einen einzelnen Klick.")
         else:
             warning = plan_warning(plan,windows=False,apply=apply)
             if warning:return warning
@@ -441,7 +461,7 @@ class Desktop:
                                     self.task.anchors.restrict(self.stats(),step)
                                 if permit:
                                     permit.spend(step)
-                                    item["simulation_click"]=True
+                                    item[permit.scope.flag]=True
                                 if action=="drag":
                                     gesture=Drag()
                                     self.guard.mouse(step,point,gesture)
@@ -470,7 +490,9 @@ class Desktop:
         with self.lock:
             self.busy = True
             try:
-                return self.dispatch(name.removeprefix("skydive_"), args)
+                if self.task and args.get("session")==self.token:self.task.before_input(args)
+                result=self.dispatch(name.removeprefix("skydive_"), args)
+                return self.task.receipt(result) if self.task else result
             finally:
                 self.until = clock()+self.idle
                 self.busy = False
@@ -500,7 +522,9 @@ class Desktop:
             return self.observe(args)
         if key == "run":
             require(not self.io.read_only, "Das Portal erlaubt nur Beobachtung.")
-            if args.get("simulation_click"):
+            if args.get("route_by_label"):
+                return self.run_route(args)
+            if args.get("simulation_click") or args.get("task_click"):
                 from skydive_pipeline.simulation import ticket
                 return self.run(args["plan"],True,permit=ticket(self.task,args))
             from skydive_pipeline.feedback import run_with_feedback

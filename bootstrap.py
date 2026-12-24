@@ -28,7 +28,7 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="3.4.0"
+VERSION="3.5.0"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes")
 
@@ -104,7 +104,8 @@ def payload():
     for pattern in ("scripts/*.py","scripts/skydive_pipeline/*.py","scripts/x64/*.dll","scripts/x86/*.dll",
                     "plugins/skyuse/**/*",".agents/plugins/marketplace.json",
                     ".claude-plugin/marketplace.json","scripts/stream-31.dll","scripts/features.dll",
-                    "requirements-core.txt","LICENSES.md","docs/*.md","README.md","bootstrap.py","setup.cmd","setup.sh"):
+                    "requirements-core.txt","LICENSES.md","docs/*.md","docs/media/skyuse-poster.jpg",
+                    "README.md","README.de.md","bootstrap.py","setup.cmd","setup.sh"):
         for path in SOURCE.glob(pattern):
             if (not path.is_file() or "__pycache__" in path.parts or path.suffix==".pyc"):continue
             if not path.resolve().is_relative_to(SOURCE):raise RuntimeError("Datei außerhalb des Pakets.")
@@ -121,7 +122,8 @@ def payload():
             image=files[folder+name]
             if struct.unpack_from("<H",image,struct.unpack_from("<I",image,60)[0]+4)[0]!=machine:
                 raise RuntimeError("Falsche Architektur im Paket.")
-    if not all(name in files for name in ("scripts/skytools.py","plugins/skyuse/plugin.json",
+    if not all(name in files for name in ("scripts/skytools.py","scripts/skydive_pipeline/goal_route.py",
+            "scripts/skydive_pipeline/simulation.py","plugins/skyuse/plugin.json",
             "plugins/skyuse/.codex-plugin/plugin.json","plugins/skyuse/.claude-plugin/plugin.json",
             ".agents/plugins/marketplace.json",".claude-plugin/marketplace.json")):
         raise RuntimeError("Unvollständiges SkyUse-Paket.")

@@ -44,6 +44,11 @@ class Anchors:
         self.prune()
         return out
 
+    def consume(self, stream, step):
+        self.restrict(stream, step)
+        if self.items.pop(step["anchor"], None) is None:
+            raise ValueError("Zielreferenz bereits verwendet.")
+
     def restrict(self, stream, step):
         if step.get("via")=="preview":
             self.reference(stream,step)

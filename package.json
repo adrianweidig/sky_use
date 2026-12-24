@@ -1,7 +1,7 @@
 {
   "name": "skyuse",
-  "version": "3.4.0",
-  "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+  "version": "3.5.0",
+  "description": "Control visible desktop apps through a live window stream, local OCR and goal-scoped MCP tools.",
   "private": true,
   "license": "UNLICENSED",
   "bin": {
@@ -35,6 +35,8 @@
     "benchmarks/receipts.py",
     "benchmarks/results/*.json",
     "README.md",
+    "README.de.md",
+    "docs/media/skyuse-poster.jpg",
     "LICENSES.md",
     "scripts/*.py",
     "scripts/config.yaml",

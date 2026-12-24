@@ -171,7 +171,7 @@ def describe():
     s=native("stats")
     if getattr(task,"simulation",None):
         if not s.get("foreground"):task.simulation.close()
-        s["simulation"]=task.simulation.status()
+        s[task.simulation.field]=task.simulation.status()
     s["vision_stream"]=live.report() if live else {"state":"native_only"}
     s["indicator"]=bool(indicator and indicator.hwnd)
     if indicator:s["overlay"]={"style":"compact","glow":indicator.appearance.glow,"edges":indicator.edge_count,
@@ -361,7 +361,7 @@ def find_exact(data, goal):
     return matches[0] if matches else None
 
 
-def locate(step,*,permit=None):
+def locate(step,*,permit=None,route=None):
     expected=None
     if step.get("via")=="preview":
         ensure(task is not None,"Aktive Sitzung erforderlich.")
@@ -395,13 +395,16 @@ def locate(step,*,permit=None):
         except RuntimeError:
             raise
         candidates=raw["targets"]
+        if route:
+            from skydive_pipeline.targets import visible
+            route.recheck(visible(candidates,step["region"]))
         if permit:
             from skydive_pipeline.targets import visible
             context=permit.verify(step,visible(candidates,step["region"]))
             # Compare the entire context label with the same pinned OCR frame.
             cx,cy=center(context)
             ref=native("compare",x=cx,y=cy,radius=max(context[2:])//2+2)
-            ensure(ref["change"]==0 and ref["contrast"]>=12,"Testkontext hat sich verändert.")
+            ensure(ref["change"]==0 and ref["contrast"]>=12,"Auftragskontext hat sich verändert.")
         target=find_exact(candidates,goal)
         meta["frame"]=raw["frame"]
     # A visible label can be resolved locally before invoking semantic vision.
@@ -572,7 +575,7 @@ def follow(step,apply,method,spec,meta):
     return point,meta
 
 
-def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None):
+def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None,route=None):
     t=clock()
     pause=step.get("wait_ms",0)
     if pause:
@@ -643,7 +646,7 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
     if tracking:
         point,meta=track(step,apply)
     else:
-        point,meta=locate(step,permit=permit) if permit else locate(step)
+        point,meta=locate(step,permit=permit,route=route) if permit or route else locate(step)
     x,y=point
     effect=risk_category(label=meta.get("label",""))
     if effect and not permit:raise ConfirmationNeeded(effect,"visible_label")
@@ -660,11 +663,12 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
         current=native("stats")
         if "anchor" in step:
             task.anchors.restrict(current,step)
+        if route:route.current()
         if permit:
-            ensure(check["change"]==0,"Testziel hat sich verändert.")
+            ensure(check["change"]==0,"Ziel hat sich verändert.")
             permit.spend(step)
             meta.pop("label",None)
-            meta["simulation_click"]=True
+            meta[permit.scope.flag]=True
         meta["input_frame"]=current["frames"]
         start=clock()
         if kind=="drag":
@@ -700,6 +704,26 @@ def scan_label(region,source):
     return visible(raw["targets"],region),raw["frame"]
 
 
+def run_route(req):
+    from contextlib import contextmanager
+    from skydive_pipeline.goal_route import Route
+    path=Route(req,task,describe,scan_label,
+               lambda seq,t:native("wait",after=seq,ms=max(1,int(t*1000))),
+               lambda:bool(dll.sky_watch(0)))
+    @contextmanager
+    def arm():
+        native("arm")
+        try:yield
+        finally:
+            native("disarm")
+            if not dll.sky_watch(0):native("forget")
+    def send(step,permit,route):
+        validate(step)
+        _grounding.clear()
+        return execute_step(step,True,permit=permit,route=route)
+    return path.follow(arm,send)
+
+
 def run(plan,apply,*,guard=None,permit=None):
     ensure(type(plan) is list and 1<=len(plan)<=32,"Erwartet wird ein JSON-Array mit 1–32 Schritten.")
     ensure(type(apply) is bool,"Ungültige Eingabefreigabe.")
@@ -707,7 +731,7 @@ def run(plan,apply,*,guard=None,permit=None):
         validate(step)
         ensure(not apply or "action" in step,"Für eine Eingabe muss action ausdrücklich angegeben sein.")
     if permit:
-        ensure(apply and plan==[permit.step],"Testfreigabe gilt nur für einen einzelnen Klick.")
+        ensure(apply and plan==[permit.step],"Ein Zielverweis gilt nur für einen einzelnen Klick.")
     else:
         warning=plan_warning(plan,windows=True,apply=apply)
         if warning:return warning
@@ -822,6 +846,12 @@ def preview(region):
 
 
 def request(req):
+    if task:task.before_input(req)
+    result=_request(req)
+    return task.receipt(result) if task else result
+
+
+def _request(req):
     op=req["op"]
     if op=="control":
         from skydive_pipeline.control import run_control
@@ -875,12 +905,16 @@ def request(req):
     if op=="pipeline":
         from skydive_pipeline.attached import run_attached
         return run_attached(req)
-    if op=="run_simulation":
+    if op=="run_route":
+        return run_route(req)
+    if op in ("run_simulation","run_task_click"):
+        ensure((op=="run_task_click")==(req.get("task_click") is True),"Ungültige Klickfreigabe.")
         from skydive_pipeline.simulation import ticket
         permit=ticket(task,req)
         return run(req["plan"],True,permit=permit)
     if op=="run":
-        ensure(not req.get("simulation_click"),"Testklick benötigt eine eigene Operation.")
+        ensure(not (req.get("simulation_click") or req.get("task_click") or req.get("route_by_label")),
+               "Auftragsklick oder Zielpfad benötigt eine eigene Operation.")
         ensure(not FEEDBACK_OPTIONS.intersection(req),
                "Rückmeldung über run_feedback anfordern.")
         return run(req["plan"],req["apply"])
@@ -890,7 +924,7 @@ def request(req):
         if op!="run_settled":
             ensure(("guard_region" in req) == (op=="run_guarded"),"Kontrollbereich über run_guarded anfordern.")
         ensure("preview_region" in req or "goal_region" in req or "guard_region" in req,"Ausschnitt für die Rückmeldung fehlt.")
-        verify=(lambda args: request(dict(op="observe",**args))) if task and task.success else None
+        verify=(lambda args: _request(dict(op="observe",**args))) if task and task.success else None
         return run_with_feedback(req,dll,describe,run,preview,check_goal=verify)
     if op=="inspect":
         notice("ocr" if req.get("ocr") else "inspect")

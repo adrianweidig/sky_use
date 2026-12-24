@@ -1,5 +1,11 @@
 # Welche Parallelität passt zum Auftrag?
 
+## Zielpfad mit 25 Alternativen
+
+SkyUse 3.5 löste im isolierten Linux-ARM64-Test unter Xvfb und Openbox mit einem Aufruf 25 aufeinanderfolgende OCR-Klicks in 6,959 Sekunden aus. Die Reihenfolge der sichtbaren Schaltflächen war der Reihenfolge im Plan entgegengesetzt. Die Tk-Anwendung registrierte 25 Treffer und keinen Fehlklick. Erst die Anzeige „Exercise complete“ beendete den Ablauf. Danach war die auftragsgebundene Freigabe inaktiv.
+
+Ein einzelner Funktionstest mit realen X11-Ereignissen und Tesseract belegt die Ausführung unter diesen Bedingungen. Er misst die Zeit vom Aufruf bis zur bestätigten Abschlussanzeige, ohne Sitzungsstart oder Modellaufrufe. Die Aufgabe verwendete statische Texte und virtuelle Punkte. Ein direkter Vergleich mit Windows, der Spielrunde oder der Ausführungszeit eines vollständigen Agentenauftrags ist daraus nicht ableitbar. [Testcode](../test/simulation_lab.py) · [Testumgebung](platforms.md#portabilität-selbst-überprüfen)
+
 **Mehrere mögliche Klicks im selben Bild** lassen sich mit `skydive_observe` und `assessments` zusammen prüfen. Das spart wiederholte Bildübertragungen. **Bei laufender Bewegung** hängt die Reaktion davon ab, wie alt das Bild bei der Entscheidung ist. Verwende dafür `parallel` mit einem Latenzziel. **Bei wiederkehrenden Richtungswechseln** kann `anticipate` die nächste Richtung vorbereiten.
 
 Die [vLLM-Beschreibung für Clef-Flash](https://docs.vllm.ai/en/latest/models/structured_decisions_models/) erklärt, wie das Modell mehrere Fragen gemeinsam bearbeitet. Videodateien werden dort mit zwei Bildern pro Sekunde abgetastet. Deshalb hält SkyUse den lokalen Windows-Bildstrom offen und übermittelt jeweils den jüngsten verfügbaren Bildstand an einen freien Modellplatz. Es entstehen keine Videodateien. Der beschriebene Modellanschluss stellt keine durchgehende Videoverbindung zur GPU des Modellservers her.

@@ -93,9 +93,10 @@ docker run --rm --init --network none -v "$PWD:/src:ro" skyuse-x11-test \
   '
 ```
 
-Für SkyUse 3.4 ersetze die letzten drei Zeilen ab `python -I -B test/test_x11_live.py` pro frischem Container durch genau einen dieser Aufrufe.
+Für SkyUse 3.5 ersetze die letzten drei Zeilen ab `python -I -B test/test_x11_live.py` pro frischem Container durch genau einen dieser Aufrufe.
 
 - `python -I -B test/test_x11_live.py --label-only` prüft die verzögerte Beschriftung sowie den Halt vor weiteren Eingaben.
+- `python -I -B test/simulation_lab.py --delegated` prüft die auftragsgebundene Steuerung mit echter OCR und 25 unterschiedlichen Klickzielen in umgekehrter Planreihenfolge. Das Testfenster bestätigt jeden Treffer und zeigt erst danach das nächste Ziel. Der Lauf ist auf den isolierten virtuellen Desktop beschränkt.
 - `python -I -B test/simulation_lab.py` prüft die Ablehnung im echten lokalen Dialog und danach zwei OCR-Klicks mit einer eng gebundenen Testfreigabe. Die positive Zustimmung wird im Test nachgebildet. Der Test lässt sich ausschließlich im isolierten Xvfb-Container starten.
 
 Ergänze `python -I -B test/test_x11_live.py` im obigen Aufruf für eine gezielte Prüfung um `--dpi-only`, `--drag-only`, `--feedback-only` für den Bildausschnitt oder `--goal-only` für die lokale Textprüfung. Die letzten beiden Tests kontrollieren zusätzlich, ob das Testfenster genau einen Klick erhielt. Für den [Vergleich der Aufrufzeiten](performance.md#eingabe-und-rückmeldung) verwende in einem frischen Container mit Tk `python -I -B test/feedback_lab.py --apply --out /tmp/feedback.json` und danach `cat /tmp/feedback.json`. Für jeden Versuch einen eigenen virtuellen Desktop verwenden.

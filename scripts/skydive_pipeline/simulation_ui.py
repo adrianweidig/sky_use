@@ -16,10 +16,11 @@ def main():
         ttk.Label(box,text=text,justify="left",wraplength=640,**kw).pack(anchor="w",pady=4)
     line("Nur für eine isolierte Simulation",font=("TkDefaultFont",15,"bold"))
     line(f"Anwendung  ·  {data['app']}       Fenster  ·  {data['window']}")
-    line("Jeder Klick verlangt beide Texte im selben Fensterausschnitt. Gültig für diese Sitzung, höchstens 30 Minuten. Esc beendet die Sitzung.")
+    line("Jeder Klick verlangt beide Texte im selben Fensterausschnitt. Gültig für diese Sitzung. Esc beendet die Sitzung.")
     ttk.Separator(box).pack(fill="x",pady=10)
     for rule in data["items"]:
-        line(f"{rule['limit']} ×    „{rule['target']}“    mit    „{rule['context']}“")
+        count = f"{rule['limit']} ×" if "limit" in rule else "Ohne Mengenlimit"
+        line(f"{count}    „{rule['target']}“    mit    „{rule['context']}“")
     ttk.Separator(box).pack(fill="x",pady=10)
     line("Texte stammen aus der Anfrage. SkyUse kann echte Kosten oder externe Folgen nicht zuverlässig erkennen. Bei Unsicherheit ablehnen.")
     agreed = tk.BooleanVar(value=False)

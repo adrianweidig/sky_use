@@ -1,7 +1,7 @@
 """Opt-in integration test of real X11 OCR and clicks, in a disposable display only.
 
-A test double stands in for local consent and checks the exact fixture PID,
-app and rules. The production consent dialog is tested only for cancellation.
+The legacy test uses a fixture callback and a real cancel dialog. --delegated
+uses the production permission and routing path, without patching any backend.
 """
 import json
 import os
@@ -15,6 +15,10 @@ ROOT=Path(__file__).resolve().parents[1]
 TITLE="Local test points"
 RULES=[dict(target="Purchase",context="200 test points",limit=2)]
 EVENTS=Path("/tmp/skyuse-simulation-events")
+STAGES=("red blue green gold purple black white yellow brown orange silver violet "
+        "pink copper coral bronze water stone sand grass cloud wood light night day").split()
+LABELS=["Purchase "+item for item in STAGES]
+GOAL="Exercise complete"
 
 
 def panel():
@@ -26,9 +30,15 @@ def panel():
     area.pack(fill="both",expand=True)
     area.create_text(300,74,text=RULES[0]["context"],font=("DejaVu Sans",27))
     area.create_rectangle(125,149,475,234,width=2)
-    area.create_text(300,191,text=RULES[0]["target"],font=("DejaVu Sans",27))
+    delegated="--delegated" in sys.argv
+    index=0
+    button=area.create_text(300,191,text=LABELS[0] if delegated else RULES[0]["target"],font=("DejaVu Sans",27))
     def clicked(event):
+        nonlocal index
         hit=125<event.x<475 and 149<event.y<234
+        if delegated and hit:
+            index+=1
+            area.itemconfigure(button,text=LABELS[index] if index<len(LABELS) else GOAL)
         with EVENTS.open("a") as out:out.write("hit\n" if hit else "miss\n")
     area.bind("<Button-1>",clicked)
     # Tk 8.6 omits the PID property needed for X11 window selection.
@@ -77,11 +87,12 @@ def exercise():
     sys.path.insert(0,str(ROOT/"scripts"))
     from skyportable import Desktop
     from skydive_pipeline import simulation
-    dialog="--clicks-only" not in sys.argv
+    delegated="--delegated" in sys.argv
+    dialog=not delegated and "--clicks-only" not in sys.argv
     if dialog:cancel_dialog()
     if EVENTS.exists() or Path("/tmp/skyuse-simulation-ready").exists():
         raise RuntimeError("Start a fresh container.")
-    app=sp.Popen([sys.executable,"-I","-B",__file__,"--panel"])
+    app=sp.Popen([sys.executable,"-I","-B",__file__,"--panel"]+(["--delegated"] if delegated else []))
     try:
         until=time.monotonic()+4
         while not Path("/tmp/skyuse-simulation-ready").exists():
@@ -90,6 +101,29 @@ def exercise():
         with Desktop() as d:
             window,=d.invoke("skydive_windows",query=TITLE)["windows"]
             assert window["window"].endswith("."+str(app.pid)) and window["app"]=="Tk",window
+            if delegated:
+                info=d.invoke("skydive_start",window=window["window"],activate=True,goal="Complete the exercise",
+                              success_label=GOAL,task_permissions=dict(scope="local_simulation",app="Tk",effects=["pay"]))
+                assert info["stream"]["task_permissions"]["remaining"] is None
+                plan=[dict(action="click",via="ocr",target=name,context=RULES[0]["context"])
+                      for name in reversed(LABELS)]
+                start=time.monotonic()
+                result=d.invoke("skydive_run",session=info["session"],apply=True,route_by_label=True,
+                                plan=plan,goal_region=[25,15,554,250])
+                elapsed=time.monotonic()-start
+                if not result.get("goal_reached"):
+                    print(json.dumps({k:v if k!="steps" else len(v) for k,v in result.items()}))
+                    print(d.invoke("skydive_inspect",session=info["session"],region=[25,15,554,250],ocr=True)["targets"])
+                    raise AssertionError("Exercise did not reach goal")
+                assert not result["stream"]["task_permissions"]["active"]
+                assert all(x["task_click"] for x in result["steps"])
+                assert [x["route_choice"] for x in result["steps"]]==list(range(len(plan),0,-1))
+                d.invoke("skydive_stop",session=info["session"])
+                hits=EVENTS.read_text().splitlines()
+                assert hits==["hit"]*len(plan),hits
+                print(json.dumps(dict(receipts=len(hits),goal_verified=True,consent="client task",
+                                      seconds=round(elapsed,3),ocr="real",external_network=False)))
+                return
             def fixture_only(name,token,rules):
                 return (name,token,rules)==("Tk",window["window"],RULES) and app.poll() is None
             with patch.object(simulation,"local_confirmation",side_effect=fixture_only) as ask:

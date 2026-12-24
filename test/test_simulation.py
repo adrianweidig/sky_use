@@ -45,7 +45,7 @@ class Rules(unittest.TestCase):
                 sim.request([RULE],state,owner)
         with patch.object(sim,"local_confirmation") as ask:
             for rules in (None,[],[RULE,RULE], [dict(RULE,approved=True)], [dict(RULE,limit=True)],
-                          [dict(RULE,limit=21)], [dict(RULE,target="PowerShell")],
+                          [dict(RULE,limit=0)], [dict(RULE,target="PowerShell")],
                           [dict(RULE,target="Purchase subscription")],[dict(RULE,context="Visa 200")],
                           [dict(RULE,context="200 EUR")],[dict(RULE,context="Test\ninjection")],
                           [dict(RULE,context="*")],[dict(RULE,context="Checkout now")],
@@ -66,7 +66,7 @@ class Rules(unittest.TestCase):
             self.assertFalse(sim.local_confirmation("test","1.2",[RULE]))
 
     def test_deny_switch_or_timeout_before_consumption(self):
-        for issue in ("window","title","app","generation","foreground","bounds","timeout","inspection_age"):
+        for issue in ("window","title","app","generation","foreground","bounds","revoked","inspection_age"):
             data = state()
             current = list(owner())
             with patch.object(sim,"local_confirmation",return_value=True):
@@ -76,7 +76,7 @@ class Rules(unittest.TestCase):
             args=request(item["anchor"])
             ticket=scope.prepare(args,anchors)
             ticket.verify(dict(ticket.step,region=ROI),ROWS)
-            if issue=="timeout":scope.expires=0
+            if issue=="revoked":scope.close()
             elif issue=="inspection_age":ticket.started-=3
             elif issue=="app":current[0]="Other application"
             elif issue=="title":current[1]="Other window"

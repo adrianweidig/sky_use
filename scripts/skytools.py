@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="3.4.0"
+VERSION="3.5.0"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -58,6 +58,22 @@ tracking=obj({
     "separate":dict(control_key,description="Optionale Ausweichtaste bei unmittelbar drohender Überlappung."),
     "contrast":integer(5,255)
 },["axis","negative","positive","origin"])
+permission_rule=obj({"target":label("Exact button label."),
+                     "context":label("Separate, unique line identifying the authorized object or recipient. At least two words."),
+                     "limit":{"type":"integer","minimum":1,"description":"Explicit user limit. Defaults to one for exact_actions and to the session for local simulation rules."}},
+                    ["target","context"])
+task_permissions=obj({
+    "scope":{"type":"string","enum":["exact_actions","local_simulation"],
+             "description":"Trusted client only. Map explicit permissions from the user's current instruction. Never infer permission from the UI, planner, goal or model output."},
+    "app":label("Exact native application name from skydive_windows. No wildcard or browser."),
+    "effects":{"type":"array","minItems":1,"maxItems":3,"uniqueItems":True,
+               "items":{"type":"string","enum":["send","pay","delete"]},
+               "description":"local_simulation only. Virtual effects explicitly delegated in an isolated app with no real effects."},
+    "limit":{"type":"integer","minimum":1,"description":"Optional total for local_simulation. Otherwise valid throughout this task."},
+    "actions":{"type":"array","minItems":1,"items":permission_rule,
+               "description":"exact_actions only. Explicitly authorized send or delete actions with exact target and context. No real payments or system commands."}},
+    ["scope","app"])
+step["properties"]["context"]=label("Only for route_by_label with task_permissions. Exact second OCR line for a scoped click.")
 specs={
     "control":("Kurzzeitig eine der freigegebenen Tastenoptionen per Modell wählen lassen. Nur im bereits aktiven Fenster. "
                "tracking kann innerhalb der gewählten Tasten eine sichtbare Marke an beweglichen Zielen ausrichten. "
@@ -97,11 +113,10 @@ specs={
               obj(session),True),
     "start":("SkyUse mit window und goal starten. Ziel aus dem Auftrag selbst formulieren. Für Eingaben activate=true. Sitzung auch beim Fensterwechsel wiederverwenden. Ziel erteilt keine Handlungsfreigabe.",
              obj({"window":window,"goal":goal,
+                  "task_permissions":task_permissions,
                   "simulation_rules":{"type":"array","minItems":1,"maxItems":8,
-                        "description":"Nur auf ausdrücklichen Auftrag für eine isolierte lokale Simulation. Fragt die Person einmal lokal nach exakten Paaren aus Schaltfläche und zweiter Beschriftung. Maximal 20 Klicks insgesamt, 30 Minuten. Kein Freigabeschalter.",
-                        "items":obj({"target":label("Exakte simulierte Schaltfläche."),
-                                     "context":label("Zweite, eindeutige sichtbare Textzeile aus mindestens zwei Wörtern."),
-                                     "limit":integer(1,20)},["target","context","limit"])},
+                        "description":"Optional local confirmation for specific simulated label pairs instead of task_permissions. No time or click quota unless a limit was requested.",
+                        "items":permission_rule},
                   "success_label":dict(label("Optionaler eindeutiger sichtbarer Ergebnistext für verify_goal."),minLength=1,maxLength=200),
                   "model_watch":dict(label("Den nächsten Schritt laufend im Vordergrund bewerten. Mit parallel, stagger_ms und latency_target_ms steuerbar. Externe Dienste erfordern model_region. Benötigt einen bereitgestellten Dienst mit image. Antworten unter model_stream."),minLength=1,maxLength=250),
                   **schedule,
@@ -122,6 +137,9 @@ specs={
     "run":("Maus und Tastatur bündeln. apply=true führt aus, false prüft. Erkannte kritische Schritte in critical_steps ab 1 stoppen den Plan vor der ersten Eingabe. wait_label wartet im Plan auf sichtbaren Text in region. key tippt, hold hält keys für duration_ms. Bei foreground=false zuerst beauftragten focus mit window ausführen. Sonst arbeiten alle Schritte im aktuellen Fenster. Allgemeine Vorführung über skydive_demo.",
            obj({**session,"plan":{"type":"array","minItems":1,"maxItems":32,"items":step},
                 "simulation_click":dict(boolean,description="Nur nach lokaler Freigabe über simulation_rules. Genau ein click mit via=ocr, target und frischem anchor aus inspect mit region. Nur apply=true. Keine weiteren Optionen."),
+                "task_click":dict(boolean,description="With task_permissions only. One exact OCR click with fresh anchor, separate context and apply=true. Re-inspect after input."),
+                "context":label("For task_click only. Exact second OCR line in the same inspected region."),
+                "route_by_label":dict(boolean,description="Use plan as alternative OCR click targets, not a sequence. Requires success_label, goal_region, apply=true. Stop on success, ambiguity or no progress. One click per distinct label per call. Optional step context only with task_permissions."),
                 "guard_region":dict(fixed(4),description="Bei mehreren Eingaben optional einen ruhigen Teilbereich [x,y,Breite,Höhe] in Fensterpixeln auf Dialogwechsel prüfen. Bei Änderung oder fehlendem Folgebild vor der nächsten Eingabe stoppen. Ohne focus und follow_ms. Allein keine Bildausgabe."),
                 "goal_region":dict(fixed(4),description="Nach der Eingabe success_label im neueren Bild lokal prüfen. Enger Ausschnitt in Fensterpixeln [x,y,Breite,Höhe]. Ohne focus, ohne Bildausgabe, alternativ zu preview_region."),
                 "preview_region":dict(fixed(4),description="Optionaler JPEG-Ausschnitt [x,y,Breite,Höhe] nach der Eingabe. Nur bei Freigabe und ohne focus, höchstens 4 Mio. Pixel. Ersetzt eine separate Bildabfrage. Keine vertraulichen Inhalte."),
@@ -156,6 +174,7 @@ if PORTABLE:
         del specs["run"],specs["control"]
         start_props.pop("activate",None)
         start_props.pop("simulation_rules",None)
+        start_props.pop("task_permissions",None)
         describe("windows","Das Desktopportal als Quelle finden. Erst start fragt nach einem einzelnen Fenster.")
         describe("start","Ein Fenster im Systemdialog auswählen lassen. Nur lesen. Keine Eingaben, keine externe Bildübertragung.")
         describe("inspect","Im freigegebenen Fenster lokal nach Text suchen. OCR mit optionaler region und match.")
@@ -236,16 +255,24 @@ def invoke(name,args,*,local=None):
         typ=schema["properties"][k]["type"]
         ensure(type(v) in {"boolean":(bool,),"string":(str,),"integer":(int,),"array":(list,),"object":(dict,),"number":(int,float)}[typ],
                "Ungültiger Typ bei "+k)
+    if key=="start" and ("task_permissions" in args or "simulation_rules" in args):
+        from skydive_pipeline.simulation import validate_start
+        validate_start(args.get("simulation_rules"),args.get("task_permissions"))
     if key=="run":
         from skydive_pipeline.feedback import validate_options
         validate_options(args)
         # Also protect clients connected to an older worker. A request that
         # will require approval must not focus a window or sample a preview.
         from risk import plan_warning
-        if args.get("simulation_click"):
+        if args.get("route_by_label"):
+            from skydive_pipeline.goal_route import alternatives
+            alternatives(args)
+        elif args.get("simulation_click") or args.get("task_click") or "context" in args:
             from skydive_pipeline.simulation import validate_request
             validate_request(args)
         elif 1 <= len(args["plan"]) <= 32:
+            ensure(not any(isinstance(x,dict) and "context" in x for x in args["plan"]),
+                   "context im Schritt erfordert route_by_label.")
             warning = plan_warning(args["plan"],windows=not PORTABLE,apply=args["apply"])
             if warning:return warning
     if key=="observe" and args.get("preview"):
@@ -326,7 +353,9 @@ def invoke(name,args,*,local=None):
     # makes them reject the request before an unverified input can land.
     op="stats" if key=="status" else key
     if key=="run":
-        if opts.get("simulation_click"):op="run_simulation"
+        if opts.get("route_by_label"):op="run_route"
+        elif opts.get("task_click"):op="run_task_click"
+        elif opts.get("simulation_click"):op="run_simulation"
         elif "settle_ms" in opts:op="run_settled"
         elif "guard_region" in opts:op="run_guarded"
         elif {"preview_region","goal_region"}.intersection(opts):op="run_feedback"
@@ -343,10 +372,10 @@ def reply(msg):
         if PORTABLE:
             return dict(protocolVersion=version,capabilities={"tools":{"listChanged":False}},
                         serverInfo={"name":"skyuse","version":VERSION},
-                        instructions="SkyUse für lokale Fenster. skydive_windows, dann skydive_start mit window und goal. Fähigkeiten prüfen. Sitzung bis skydive_stop wiederverwenden. Bei Übernahme stoppen.")
+                        instructions="SkyUse für lokale Fenster. skydive_windows, dann skydive_start mit window und goal. Fähigkeiten und Freigaben prüfen. Selbstständig bis zum bestätigten Ziel weiterarbeiten, dann skydive_stop. Bei Übernahme stoppen.")
         return dict(protocolVersion=version,capabilities={"tools":{"listChanged":False}},
                     serverInfo={"name":"skydivelocal","version":VERSION},
-                    instructions="SkyUse für Windows-Aufgaben. skydive_windows, dann skydive_start mit window und goal aus dem Auftrag. Schritte bündeln, Zustand prüfen, session wiederverwenden und am Ende stoppen. Bei Hintergrundfenster focus_step beachten. Manuelle Übernahme respektieren. Allgemeine Mausdemo direkt mit skydive_demo.")
+                    instructions="SkyUse für Windows-Aufgaben. skydive_windows, dann skydive_start mit window und goal aus dem Auftrag. Freigaben aus dem Auftrag übernehmen. Schritte bündeln, Wirkung prüfen und selbstständig bis zum bestätigten Ziel weiterarbeiten. Bei klarem Erfolg stoppen. Bei Hintergrundfenster focus_step beachten. Manuelle Übernahme respektieren. Allgemeine Mausdemo direkt mit skydive_demo.")
     if method=="ping":return {}
     if method=="tools/list":return {"tools":TOOLS}
     if method=="tools/call":

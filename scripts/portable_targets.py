@@ -146,7 +146,7 @@ class Lookup:
         return dict(stream=state, count=len(targets), source=source, frame=frame.frame,
                     targets=shown, truncated=len(shown)<len(targets))
 
-    def resolve(self, state, step, *, permit=None):
+    def resolve(self, state, step, *, permit=None,route=None):
         expected = None
         if step.get("via")=="preview":
             view=self.task.anchors.reference(state,step)
@@ -156,10 +156,11 @@ class Lookup:
                               **({"end_point":list(end)} if end else {}))
         if "anchor" in step:
             step, expected = self.task.anchors.restrict(state, step)
-        if permit:
+        if permit or route:
             source = "ocr"
             rows,frame = self.scan(step["region"],source)
-            context = permit.verify(step,rows)
+            if route:route.recheck(rows)
+            if permit:context = permit.verify(step,rows)
             matches = [r for r in rows if normalized(r["label"])==normalized(step["target"])]
         else:
             matches, frame, source = self.search(step, exact=True)
@@ -177,6 +178,6 @@ class Lookup:
         if permit:
             require(before.tobytes()==latest.crop(roi).tobytes() and
                     frame.crop(context).tobytes()==latest.crop(context).tobytes(),
-                    "Testziel oder Testkontext hat sich verändert.")
+                    "Ziel oder Kontext hat sich verändert.")
         require(difference(before, latest.crop(roi)) < .025, "Ziel hat sich verändert.")
         return point, dict(source=source, frame=frame.frame, checked_frame=latest.frame)

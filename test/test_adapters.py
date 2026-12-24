@@ -72,6 +72,10 @@ class DesktopBoundary:
         from skydive_pipeline.config import Settings
         self.start_args = args
         self.engine.task = Task(args["goal"], Settings(decision=dict(protocol="systemone",url="http://127.0.0.1:1",model="test-choice")), args.get("success_label"))
+        if "task_permissions" in args:
+            from skydive_pipeline.simulation import request
+            self.engine.task.simulation=request(None,lambda:self.engine.native("stats"),
+                lambda:("example.exe","Training workspace"),grant=args["task_permissions"])
         self.token = SESSION
         return dict(session=self.token, stream=self.engine.describe())
 

@@ -76,6 +76,7 @@ class Task:
         self.settings=settings
         self.recent=deque(maxlen=5)
         self.performed=0
+        self.completed=False
         self.decisions=0
         self.last_ms=None
         self.lock=Lock()
@@ -83,6 +84,26 @@ class Task:
         self.inference=Lock()
         self.lanes=[self.inference]+[Lock() for _ in range(15)]
         self.caller=local()
+
+    def before_input(self,request):
+        if self.completed and request.get("apply"):
+            raise ValueError("Ergebnis bereits bestätigt. Sitzung beenden, keine weitere Eingabe.")
+
+    def receipt(self,result):
+        # Only a completed local verification can retire a task. A model's
+        # DONE prediction and a change of pixels are not proof of success.
+        observation=result.get("verification") or {}
+        matched=(observation.get("matched") is True and observation.get("matches")==1
+                 and observation.get("source") in ("ocr","controls"))
+        if self.success and not result.get("error") and (matched or result.get("stop")=="goal"):
+            self.completed=True
+            if self.simulation:self.simulation.close()
+            result.update(goal_reached=True,next="Erfolgsbeschriftung bestätigt. Eigene Sitzung beenden.")
+            if "stream" in result:
+                result["stream"]["task"]=self.describe()
+                if self.simulation:
+                    result["stream"][self.simulation.field]=self.simulation.status()
+        return result
 
     def progress(self,steps):
         with self.lock:
@@ -94,7 +115,7 @@ class Task:
     def describe(self):
         # Never echo the prompt, paths, typed text or screen data in status or HUD.
         with self.lock:
-            return {"goal_set":True,"success_label_set":bool(self.success),"actions":self.performed,
+            return {"goal_set":True,"success_label_set":bool(self.success),"goal_reached":self.completed,"actions":self.performed,
                     "model_calls":self.decisions,"last_model_ms":self.last_ms}
 
     def context(self):

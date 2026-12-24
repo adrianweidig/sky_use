@@ -107,7 +107,7 @@ class Session:
 
     def open(self,window,activate,continuous=False,idle=600,*,goal=None,success_label=None,
              model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,
-             simulation_rules=None):
+             simulation_rules=None,task_permissions=None):
         target=engine.window_id(window)
         from skydive_pipeline.task import Task
         from skydive_pipeline.config import Settings
@@ -137,7 +137,7 @@ class Session:
         engine.task=task
         engine.indicator=Indicator(target["hwnd"],display_state,task.settings.appearance)
         result=native("open",activate=activate,**target)
-        if simulation_rules is not None:
+        if simulation_rules is not None or task_permissions is not None:
             from skydive_pipeline.simulation import request as request_simulation
             from skydive_pipeline.native import Native
             def owner():
@@ -145,7 +145,7 @@ class Session:
                 title=C.create_unicode_buffer(1024)
                 ensure(U.GetWindowTextW(target["hwnd"],title,len(title))<len(title)-1,"Fenstertitel nicht prüfbar.")
                 return app,title.value
-            task.simulation=request_simulation(simulation_rules,lambda:native("stats"),owner)
+            task.simulation=request_simulation(simulation_rules,lambda:native("stats"),owner,grant=task_permissions)
             self.until=time.monotonic()+self.idle
         result["indicator"]=bool(engine.indicator.hwnd)
         if continuous:
@@ -254,14 +254,14 @@ def stop():
 
 def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,success_label=None,
           model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,
-          simulation_rules=None):
+          simulation_rules=None,task_permissions=None):
     engine.window_id(window)
     engine.number(idle_seconds,0,3600,"idle_seconds")
     # Keep agent prompts out of process command lines. Validate inside the worker too.
     ensure(isinstance(goal,str) and 1<=len(goal.strip())<=600 and len(goal)<=600,"Kurzes Auftragsziel (goal) erforderlich.")
     context=pack({"goal":goal,"success_label":success_label,"model_watch":model_watch,"model_region":model_region,
                   "parallel":parallel,"stagger_ms":stagger_ms,"latency_target_ms":latency_target_ms,
-                  "assessments":assessments,"simulation_rules":simulation_rules})
+                  "assessments":assessments,"simulation_rules":simulation_rules,"task_permissions":task_permissions})
     token=secrets.token_hex(12)
     worker=Path(__file__).resolve().parents[1]/"pipeline-venv"/"Scripts"/"python.exe"
     if not worker.is_file():worker=Path(sys.executable)
@@ -384,7 +384,7 @@ def main():
                       model_watch=context.get("model_watch"),model_region=context.get("model_region"),
                       parallel=context.get("parallel"),stagger_ms=context.get("stagger_ms"),
                       latency_target_ms=context.get("latency_target_ms"),assessments=context.get("assessments"),
-                      simulation_rules=context.get("simulation_rules"))
+                      simulation_rules=context.get("simulation_rules"),task_permissions=context.get("task_permissions"))
         if a.op=="serve":
             s.serve(a.token,stream)
             return
