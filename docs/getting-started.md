@@ -29,6 +29,12 @@ Open a terminal in the extracted folder. On Windows run the following command. I
 
 On macOS or Linux use the same arguments with `sh setup.sh`. For a generic MCP host or a missing client CLI, omit `--client`. Use `setup.cmd config` or `sh setup.sh config` to print the generated MCP block and add it to your client. A later `connect --client hermes` registers just that client. Choose the correct Hermes profile with `HERMES_HOME` before connecting. Avoid duplicate registrations.
 
+### Hermes
+
+Use `--client hermes` for automatic setup. With a new profile or a fresh Windows ARM64 install, the installer requests the built-in Hermes MCP connection and adds the SkyUse skill. Select the tools you want when Hermes prompts. This path avoids a full rebuild of unrelated Hermes packages. Verify the connection with `hermes mcp test skyuse`. On other initialized profiles it installs the portable plugin. Existing managed registrations retain their setup method.
+
+To choose a specific integration, use `--client hermes-plugin` for the portable plugin or `--client hermes-mcp` for MCP with a skill. Use only one method. A disabled or different MCP entry is preserved. If the Hermes package manager cannot build a dependency, check that the plugin is inactive and run `setup.cmd connect --client hermes-mcp` or `sh setup.sh connect --client hermes-mcp`.
+
 Open a fresh agent session. Ask it to call `skydive_status`. The tool prefix stays `skydive_` for compatibility. Expect version 3.5.0. A missing decision service is fine for direct control. Start with a visible practice window. A process in the tray may have no selectable window until you open it. Windows-only `skydive_demo` runs two clicks in its own test window.
 
 ## Delegate a task

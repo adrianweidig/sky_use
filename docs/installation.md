@@ -41,9 +41,11 @@ Eine Vertrauensentscheidung für einen Ordner trifft der Nutzer im Client. SkyUs
 
 ### Hermes
 
-Das Setup installiert ein portables Agent-Plugin mit `plugin.json`, `mcp.json`, `launch.cmd` und einem Skill. Die Aktivierung erfolgt über `hermes plugins enable skyuse`. Der Aufbau entspricht dem [portablen Plugin-Format von Hermes](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/agent_plugins.py). Für ein bestimmtes Profil vor dem Aufruf dessen `HERMES_HOME` setzen. Falls keine Variable gesetzt ist, wird eine bestehende Windows-Installation unter `%LOCALAPPDATA%\hermes` mit Konfiguration erkannt. Sonst wird `~/.hermes` verwendet.
+Bei einem neuen Profil und bei Neuinstallationen unter Windows ARM64 verwendet `--client hermes` die direkte MCP-Verbindung mit dem SkyUse-Skill. Wähle die freigegebenen Werkzeuge in der Hermes-Abfrage. `hermes mcp test skyuse` prüft die Verbindung. Das Setup erkennt einen bestehenden passenden Eintrag. Ein abweichender oder deaktivierter Eintrag bleibt erhalten. Die bestehende verwaltete ASUS-Integration bleibt ebenfalls erhalten.
 
-Richte Hermes vorab vollständig ein. Bei der allerersten Aktivierung kann Hermes selbst eine neue Umgebung benötigen. Meldet dieser Schritt auf ARM64 einen Build-Fehler, prüfe die Hermes-Umgebung mit `hermes pm doctor`. Bei einem bereits funktionierenden Hermes kannst du alternativ seinen Standard-MCP-Zugang verwenden. Nur einen Weg pro Profil aktivieren.
+Auf anderen bereits eingerichteten Systemen oder mit `--client hermes-plugin` installiert das Setup ein portables Agent-Plugin mit `plugin.json`, `mcp.json`, `launch.cmd` und einem Skill. Die Aktivierung erfolgt über `hermes plugins enable skyuse`. Der Aufbau entspricht dem [portablen Plugin-Format von Hermes](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/agent_plugins.py). Für ein bestimmtes Profil vor dem Aufruf dessen `HERMES_HOME` setzen. Falls keine Variable gesetzt ist, wird eine bestehende Windows-Installation unter `%LOCALAPPDATA%\hermes` mit Konfiguration erkannt. Sonst wird `~/.hermes` verwendet.
+
+Richte Hermes vorab vollständig ein. Bei der allerersten Aktivierung kann Hermes selbst eine neue Umgebung benötigen. Meldet dieser Schritt auf ARM64 einen Build-Fehler, prüfe die Hermes-Umgebung mit `hermes pm doctor`. Ist das Plugin inaktiv, kannst du mit `.\setup.cmd connect --client hermes-mcp` auf den integrierten MCP-Anschluss mit Skill wechseln. Nur einen Weg pro Profil aktivieren. Wenn du allein den MCP-Anschluss manuell einrichten möchtest, nutze folgende Befehle.
 
 ```powershell
 .\setup.cmd install

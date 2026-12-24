@@ -30,7 +30,7 @@ SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
 VERSION="3.5.0"
 FLAGS=["-I","-B","-X","utf8"]
-CLIENTS=("codex","claude","hermes")
+CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin")
 
 
 def run(argv,**opts):
@@ -196,25 +196,93 @@ def client_path(client):
     return shutil.which(client)
 
 
+def hermes_state(home):
+    """Check only the local binding. Never return other servers, secrets or YAML."""
+    config=home/"config.yaml"
+    if not config.exists():return "new"
+    probe="""
+import sys,json,yaml
+from pathlib import Path
+try:
+    cfg=yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8-sig")) or {}
+    active=(cfg.get("plugins") or {}).get("enabled") or []
+    servers=cfg.get("mcp_servers") or {}
+    if "skyuse" not in servers:
+        print("plugin" if "skyuse" in active else "absent")
+    else:
+        entry=servers["skyuse"]
+        expected=json.loads(sys.argv[2])
+        same=all(entry.get(k)==v for k,v in expected.items()) and not entry.get("url")
+        print("linked" if same and entry.get("enabled",True) is True and "skyuse" not in active else "conflict")
+except Exception:
+    print("error")
+"""
+    output=run([PYTHON,*FLAGS,"-c",probe,config,json.dumps(server())],
+               capture_output=True,encoding="utf-8")
+    status=output.stdout.strip()
+    if status not in ("new","absent","plugin","linked","conflict"):
+        raise RuntimeError("Hermes-Konfiguration nicht eindeutig lesbar. Keine Änderung.")
+    return status
+
+
+def connect_hermes(binary,client):
+    default=BASE/"hermes" if (BASE/"hermes"/"config.yaml").is_file() else Path.home()/".hermes"
+    home=Path(os.environ.get("HERMES_HOME",default)).expanduser().resolve()
+    dest=home/"plugins"/"skyuse"
+    if (home/"plugins"/"skydivelocal"/"plugin.yaml").exists():
+        print("Hermes nutzt bereits die verwaltete Integration skydivelocal. Keine zweite Registrierung.")
+        return
+    state=hermes_state(home)
+    if state=="conflict":
+        raise RuntimeError("Ein abweichender oder deaktivierter MCP-Eintrag skyuse bleibt unverändert.")
+    # Activating a native plugin can trigger a full Hermes environment rebuild.
+    # New profiles and Windows on ARM can use the built-in stdio registration.
+    arm=WIN and ("arm64" in {platform.machine().lower(),os.getenv("PROCESSOR_ARCHITEW6432","").lower()}
+                 or sysconfig.get_platform()=="win-arm64")
+    use_mcp=(client=="hermes-mcp" or
+             client=="hermes" and (state=="linked" or
+             (state!="plugin" and not dest.exists() and (state=="new" or arm))))
+    env=dict(os.environ,HERMES_HOME=str(home))
+    folder=ROOT/"plugins"/"skyuse"
+    if use_mcp:
+        if state=="plugin" or dest.exists() and not (dest/".skyuse-install.json").is_file():
+            raise RuntimeError("Vorhandenes Hermes-Plugin prüfen. Keine doppelte Registrierung.")
+        skills=home/"skills"/"skyuse"
+        marker=skills/".skyuse-install.json"
+        if skills.exists() and not marker.exists():
+            raise RuntimeError("Vorhandener Hermes-Skill skyuse bleibt unverändert.")
+        if state!="linked":
+            spec=server()
+            run([binary,"mcp","add","skyuse","--command",spec["command"],"--args",*spec["args"]],env=env)
+            # Some CLI versions return zero even when the operator cancels.
+            if hermes_state(home)!="linked":
+                raise RuntimeError("Hermes hat die MCP-Verbindung nicht aktiviert. Auswahl oder Profil prüfen.")
+        deploy(skills,{"SKILL.md":(folder/"skills"/"skyuse"/"SKILL.md").read_bytes()},marker)
+        print("Hermes · MCP und SkyUse-Skill registriert. Neue Sitzung öffnen.")
+        return
+    if state=="linked":
+        raise RuntimeError("Hermes nutzt bereits SkyUse per MCP. Keine zweite Registrierung.")
+    marker=dest/".skyuse-install.json"
+    if dest.exists() and not marker.exists():raise RuntimeError("Vorhandenes Hermes-Plugin bleibt unverändert.")
+    files={p.relative_to(folder).as_posix():p.read_bytes() for p in folder.rglob("*")
+           if p.is_file() and (p.name in ("launch.cmd","mcp.json","SKILL.md") or p==folder/"plugin.json")}
+    deploy(dest,files,marker)
+    try:
+        run([binary,"plugins","enable","skyuse"],env=env)
+    except RuntimeError as exc:
+        raise RuntimeError("Hermes konnte das Plugin nicht aktivieren. Bei einem fehlgeschlagenen "
+                           "Umgebungsaufbau den Hermes-Status prüfen und connect --client hermes-mcp verwenden.") from exc
+    print("Hermes · portables SkyUse-Plugin registriert. Neue Sitzung öffnen.")
+
+
 def connect(client):
-    binary=client_path(client)
+    hermes=client in ("hermes","hermes-mcp","hermes-plugin")
+    binary=client_path("hermes" if hermes else client)
     if not binary:
         raise RuntimeError(f"{client} ist im Suchpfad nicht verfügbar. Client installieren oder mcp.json verwenden.")
-    if client=="hermes":
-        default=BASE/"hermes" if (BASE/"hermes"/"config.yaml").is_file() else Path.home()/".hermes"
-        home=Path(os.environ.get("HERMES_HOME",default)).expanduser()
-        dest=home/"plugins"/"skyuse"
-        if (home/"plugins"/"skydivelocal"/"plugin.yaml").exists():
-            print("Hermes nutzt bereits die verwaltete Integration skydivelocal. Keine zweite Registrierung.")
-            return
-        marker=dest/".skyuse-install.json"
-        if dest.exists() and not marker.exists():raise RuntimeError("Vorhandenes Hermes-Plugin bleibt unverändert.")
-        folder=ROOT/"plugins"/"skyuse"
-        files={p.relative_to(folder).as_posix():p.read_bytes() for p in folder.rglob("*")
-               if p.is_file() and (p.name in ("launch.cmd","mcp.json","SKILL.md") or p==folder/"plugin.json")}
-        deploy(dest,files,marker)
-        run([binary,"plugins","enable","skyuse"],env=dict(os.environ,HERMES_HOME=str(home)))
-    elif client=="codex":
+    if hermes:
+        return connect_hermes(binary,client)
+    if client=="codex":
         result=run([binary,"plugin","marketplace","list","--json"],capture_output=True,encoding="utf-8")
         markets=json.loads(result.stdout)["marketplaces"]
         existing=next((m for m in markets if m["name"]=="skyuse-local"),None)
