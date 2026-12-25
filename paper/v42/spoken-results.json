@@ -1,0 +1,266 @@
+{
+  "platform": "Windows ARM64",
+  "personal_detector_source": "506aa6afebabb7d779b39567b675ec1b1f95a619",
+  "german_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "keywords_revision": "84919190fb1891bf0936dcb577d9268e467f876f",
+  "keyword_packets_ms": 30,
+  "openwakeword_packets_ms": 80,
+  "german_control": {
+    "clips": 862,
+    "samples": 181588800,
+    "seconds": 11349.3,
+    "nonempty_candidates": 5374,
+    "feature_sets": 2838,
+    "profiles": [
+      {
+        "voice": "Microsoft Hedda Desktop",
+        "word": "Jarvis",
+        "triggers": 0,
+        "controls": 18,
+        "recognized": 18
+      },
+      {
+        "voice": "Microsoft Hedda Desktop",
+        "word": "Hey Jarvis",
+        "triggers": 0,
+        "controls": 18,
+        "recognized": 18
+      },
+      {
+        "voice": "Microsoft Stefan",
+        "word": "Jarvis",
+        "triggers": 0,
+        "controls": 18,
+        "recognized": 18
+      },
+      {
+        "voice": "Microsoft Stefan",
+        "word": "Hey Jarvis",
+        "triggers": 0,
+        "controls": 18,
+        "recognized": 18
+      },
+      {
+        "voice": "Microsoft Katja",
+        "word": "Jarvis",
+        "triggers": 0,
+        "controls": 18,
+        "recognized": 18
+      },
+      {
+        "voice": "Microsoft Katja",
+        "word": "Hey Jarvis",
+        "triggers": 0,
+        "controls": 18,
+        "recognized": 18
+      }
+    ]
+  },
+  "cross_voice": {
+    "clips": {
+      "computer": 411,
+      "jarvis": 384,
+      "smart mirror": 369,
+      "snowboy": 401,
+      "view glass": 399
+    },
+    "profiles": [
+      {
+        "voice": "Microsoft Hedda Desktop",
+        "word": "Jarvis",
+        "matches": {
+          "computer": 0,
+          "jarvis": 0,
+          "smart mirror": 0,
+          "snowboy": 0,
+          "view glass": 0
+        }
+      },
+      {
+        "voice": "Microsoft Hedda Desktop",
+        "word": "Hey Jarvis",
+        "matches": {
+          "computer": 0,
+          "jarvis": 0,
+          "smart mirror": 0,
+          "snowboy": 0,
+          "view glass": 0
+        }
+      },
+      {
+        "voice": "Microsoft Stefan",
+        "word": "Jarvis",
+        "matches": {
+          "computer": 0,
+          "jarvis": 0,
+          "smart mirror": 0,
+          "snowboy": 0,
+          "view glass": 0
+        }
+      },
+      {
+        "voice": "Microsoft Stefan",
+        "word": "Hey Jarvis",
+        "matches": {
+          "computer": 0,
+          "jarvis": 0,
+          "smart mirror": 0,
+          "snowboy": 0,
+          "view glass": 0
+        }
+      },
+      {
+        "voice": "Microsoft Katja",
+        "word": "Jarvis",
+        "matches": {
+          "computer": 0,
+          "jarvis": 0,
+          "smart mirror": 0,
+          "snowboy": 0,
+          "view glass": 0
+        }
+      },
+      {
+        "voice": "Microsoft Katja",
+        "word": "Hey Jarvis",
+        "matches": {
+          "computer": 0,
+          "jarvis": 0,
+          "smart mirror": 0,
+          "snowboy": 0,
+          "view glass": 0
+        }
+      }
+    ]
+  },
+  "english_hey_jarvis": {
+    "clips": {
+      "computer": 411,
+      "jarvis": 384,
+      "smart mirror": 369,
+      "snowboy": 401,
+      "view glass": 399
+    },
+    "classifier": "hey_jarvis_v0.1",
+    "threshold": 0.5,
+    "matches": {
+      "computer": 0,
+      "jarvis": 199,
+      "smart mirror": 0,
+      "snowboy": 0,
+      "view glass": 0
+    },
+    "median_offset_ms": 150
+  },
+  "gigaspeech_keywords": {
+    "clips": {
+      "computer": 411,
+      "jarvis": 384,
+      "smart mirror": 369,
+      "snowboy": 401,
+      "view glass": 399
+    },
+    "matches": {
+      "computer": 0,
+      "jarvis": 318,
+      "smart mirror": 0,
+      "snowboy": 0,
+      "view glass": 0
+    },
+    "before_speech": 0,
+    "median_offset_ms": 350.0,
+    "p95_offset_ms": 481.5,
+    "elapsed_s": 263.658
+  },
+  "gigaspeech_early": {
+    "clips": {
+      "computer": 411,
+      "jarvis": 384,
+      "smart mirror": 369,
+      "snowboy": 401,
+      "view glass": 399
+    },
+    "matches": {
+      "computer": 0,
+      "jarvis": 318,
+      "smart mirror": 0,
+      "snowboy": 0,
+      "view glass": 0
+    },
+    "before_speech": 0,
+    "median_offset_ms": 340.0,
+    "p95_offset_ms": 440.0,
+    "elapsed_s": 262.492
+  },
+  "gigaspeech_german": {
+    "seconds": 11349.3,
+    "triggers": 0,
+    "elapsed_s": 214.244
+  },
+  "gigaspeech_early_german": {
+    "seconds": 11349.3,
+    "triggers": 0,
+    "elapsed_s": 214.397
+  },
+  "gigaspeech_prompts": {
+    "prompts": {
+      "Microsoft Hedda Desktop": {
+        "Jarvis.": {
+          "trials": 3,
+          "matches": 0
+        },
+        "Hey Jarvis.": {
+          "trials": 3,
+          "matches": 3
+        },
+        "Other": {
+          "trials": 30,
+          "matches": 0
+        }
+      },
+      "Microsoft Stefan": {
+        "Jarvis.": {
+          "trials": 3,
+          "matches": 0
+        },
+        "Hey Jarvis.": {
+          "trials": 3,
+          "matches": 2
+        },
+        "Other": {
+          "trials": 30,
+          "matches": 0
+        }
+      },
+      "Microsoft Katja": {
+        "Jarvis.": {
+          "trials": 3,
+          "matches": 0
+        },
+        "Hey Jarvis.": {
+          "trials": 3,
+          "matches": 3
+        },
+        "Other": {
+          "trials": 30,
+          "matches": 0
+        }
+      },
+      "Microsoft Zira Desktop": {
+        "Jarvis.": {
+          "trials": 3,
+          "matches": 0
+        },
+        "Hey Jarvis.": {
+          "trials": 3,
+          "matches": 3
+        },
+        "Other": {
+          "trials": 30,
+          "matches": 0
+        }
+      }
+    },
+    "elapsed_s": 16.332
+  }
+}

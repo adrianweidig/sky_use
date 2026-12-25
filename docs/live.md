@@ -47,12 +47,14 @@ To use speech in Live, choose a view, enable **Listen**, select **Start Live** a
 
 Use **Listening mode → Teach phrase** if you prefer to say a short name, hear a reply and then speak. Choose a distinctive phrase of two or three syllables. To say the name and request in a single sentence, use standard recognition.
 
-1. Choose a microphone. Enter a wake phrase and reply, then choose **Save** to keep them. A local speech recognizer is still needed for your command.
-2. Select **Teach phrase → Start training**. Say the same phrase ten times in your usual voice within 90 seconds. Pause for about half a second after each example. Watch the counter. If the set fails, try again with less background noise.
+1. Choose the microphone you intend to use. Enter a wake phrase and reply, then choose **Save** to keep them. A local speech recognizer is still needed for your command.
+2. Select **Teach phrase → Start training**. Say the same phrase ten times within 90 seconds, using your own voice at your usual distance from the microphone. Pause for about half a second after each example. Watch the counter. If the set fails, try again with less background noise.
 3. Choose **Test phrase**. Say the phrase once. Repeat the test with a similar name that should be ignored. Each test waits up to eight seconds and runs no command. [See the training dialog](media/skyuse-quick-wake.png)
 4. Close the dialog, keep **Draft only** and choose **Switch on**. Say the name by itself. Wait until the spoken reply ends or the bar asks for a command. Dictate one request and check the draft. A new request needs a new wake phrase.
 
 A check mark beside **Quick wake** means Listening mode and Live will use the sound pattern for that phrase. Clear **Use in this Studio session** to return to standard recognition. The matching pattern is available again when Studio reopens. **Delete pattern** removes it from this device. Saving a new phrase disables the previous pattern until you return to its original name or teach a new one. Training is separate from saving your voice settings.
+
+Try **Voice and language → Preview** to hear how punctuation affects pauses. A [shorter reply](../paper/v42/keyword-spotting.md#three-names-in-three-voices) lets you begin the command sooner.
 
 On Windows, Quick wake can take a moment to start. When voice replies are on, SkyUse keeps a compatible shared output ready with silence while it waits. This can use more power. Wait for the listening indicator before speaking. Turn spoken replies off for a visual cue only.
 

@@ -4,6 +4,8 @@
 
 A local sound match can let SkyUse reply before it loads a speech recognizer. In a Windows ARM64 replay, the median estimate from the end of the spoken name to the first reply signal was **178 ms**. This figure combines audio sample counts and timed software steps. The test excluded the microphone, driver and speaker. We do not yet know how long a person in the room will wait.
 
+**Will a ready-made voice profile work?** Three profiles taught with synthetic voices missed every “Jarvis” clip from other speakers. [Recorded words and German speech](spoken-keywords.md) compares them with two neural detectors.
+
 ## Choose a path
 
 | Goal | Suggested starting point | Trade-off |
@@ -37,6 +39,17 @@ Percentiles use the nearest rank. The total is computed per trial before aggrega
 **When can the next command begin?** We found an additional delay after the spoken reply. At the default rate the prepared “Ja, Sir.” waveform lasted 2,079 ms, including about 655 ms of trailing zeros. The final implementation keeps 10 ms after the last nonzero sample. With the same voice and rate the waveform lasted 1,435 ms, so the software can move on 644 ms sooner. At rates −2 and +2 the durations went from 2,594 to 1,795 ms and from 1,676 to 1,157 ms, respectively. These are sample counts, not a change in response onset. The microphone stays closed during playback and for a further 120 ms to reduce echo. The [regression test](../../test/test_speech_cache.py) checks that a long pause inside a reply and even a last sample of amplitude one survive. The trial records above predate this change to trailing zeros.
 
 **Reference prompts.** We also replayed the same three Jarvis stimuli from the baseline with each voice, using its own enrolled pattern. The detector accepted all three standalone names and ignored all three greetings. It also activated in all three combined sentences after a pause following the name. An activation only starts the cue. SkyUse closes the source and listens for a new utterance after the cue, so none of those inline commands were passed on. The extra Aurora and Orion checks use the same structure. All nine final enrollment checks kept all ten examples after the consistency safeguard was added.
+
+**Pauses inside the reply.** The text you choose affects how soon you can start a command. We passed each string unchanged to `prepare_reply` with Microsoft Hedda Desktop, German, volume 85. We divided the resulting PCM byte count by 44.1 to get milliseconds and used the same amplitude threshold of 32 for onset.
+
+| Text | SAPI rate | First signal | Prepared duration | Duration plus echo guard |
+| --- | ---: | ---: | ---: | ---: |
+| “Ja, Sir.” | 0 | 46 ms | 1,435 ms | 1,555 ms |
+| “Ja Sir.” | 0 | 57 ms | 825 ms | 945 ms |
+| “Ja Sir.” | +1 | 52 ms | 740 ms | 860 ms |
+| “Ja.” | 0 | 50 ms | 469 ms | 589 ms |
+
+Removing the comma shortened the reply by 610 ms while moving its onset 11 ms later. The numbers describe a single German voice and exclude driver and input restart time. SkyUse preserves punctuation so the person choosing the reply controls its pacing.
 
 **Two command trials.** We exercised enrollment and the listening CLI with simulated 48 kHz mono input, a real in-memory system voice, dry output and local recognizers. After “Hallo”, “Janis” and “Jarvis”, each process closed standby input, passed a single reply to the output callback and only then started loading the command recognizer. The next utterance yielded one draft in each case, “Guten Morgen!” from Parakeet V3 and “Guten Morgen.” from Canary Flash. The harness stopped the listener after the draft. The last two records under `turns` show zero captured frames and zero actions. These accelerated replays do not test spoken stop or real acoustic echo.
 

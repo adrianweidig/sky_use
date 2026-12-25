@@ -99,6 +99,7 @@
 - [Parallel request experiments](../paper/v41/README.md)
 - [Local speech recognizers and pinned model checks](../paper/v42/README.md)
 - [Quick wake detection, replay methods and false activations](../paper/v42/keyword-spotting.md)
+- [Three wake detectors on recorded words and German speech](../paper/v42/spoken-keywords.md)
 - [Contributor guide](../CONTRIBUTING.md)
 - [Third-party notices](../LICENSES.md)
 

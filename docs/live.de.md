@@ -46,11 +46,13 @@ Für Live wählst du eine Ansicht, aktivierst **Zuhören** und bestätigst **Liv
 Für ein kurzes Aktivierungswort mit anschließender Antwort öffnest du **Lauschmodus → Wort lernen**. Wähle am besten einen markanten Namen mit zwei oder drei Silben. Wenn du Name und Auftrag in einem Satz sprechen möchtest, verwende die normale Spracherkennung.
 
 1. Wähle das Mikrofon aus. Gib dein Aktivierungswort und die gewünschte Antwort ein. Mit **Speichern** behältst du beides. Für den eigentlichen Auftrag brauchst du weiterhin eine lokale Spracherkennung.
-2. Klicke auf **Wort lernen → Einlernen**. Sage das Wort innerhalb von 90 Sekunden zehnmal in deiner normalen Sprechweise. Lass nach jedem Beispiel etwa eine halbe Sekunde Pause. Die Anzeige zählt die verwertbaren Beispiele. Falls sie zu unterschiedlich klingen, versuche es in ruhigerer Umgebung erneut.
+2. Klicke auf **Wort lernen → Einlernen**. Sage das Wort innerhalb von 90 Sekunden zehnmal mit deiner eigenen Stimme und am üblichen Platz vor dem Mikrofon. Lass nach jedem Beispiel etwa eine halbe Sekunde Pause. Die Anzeige zählt die verwertbaren Beispiele. Falls sie zu unterschiedlich klingen, versuche es in ruhigerer Umgebung erneut.
 3. Klicke auf **Wort testen** und sage den Namen einmal. Teste danach getrennt einen ähnlich klingenden Namen, auf den SkyUse nicht reagieren soll. Jeder Test wartet bis zu acht Sekunden und löst keinen Auftrag aus. [Dialog ansehen](media/skyuse-quick-wake.png)
 4. Schließe den Dialog. Wähle **Nur Entwurf → Einschalten** und bestätige. Sage den Namen allein, warte das Ende der Antwort oder die Aufforderung auf der Leiste ab und diktiere einen Auftrag. Prüfe den Entwurf. Für den nächsten Auftrag sagst du den Namen erneut.
 
 Der Haken bei **Schnellstart** gilt für dieses Wort im Lauschmodus und in Live. Entferne den Haken bei **In dieser Sitzung verwenden**, um wieder die normale Erkennung zu nutzen. Beim nächsten Start verwendet Studio das zum Namen passende Muster wieder. **Muster löschen** entfernt es auf diesem Gerät. Änderst du das Aktivierungswort, bleibt das bisherige Muster ungenutzt, bis du zum ursprünglichen Namen zurückkehrst oder ein neues Wort einlernst. Das Einlernen und das Speichern der Stimmeinstellungen sind getrennt.
+
+**Früher weitersprechen.** Unter **Stimme und Sprache → Vorhören** kannst du prüfen, wie deine Stimme mit Satzzeichen umgeht. In einem [Test mit der deutschen Stimme Hedda](../paper/v42/keyword-spotting.md#three-names-in-three-voices) dauerte „Ja Sir.“ ohne Komma 825 ms, mit Komma 1.435 ms. Warte vor dem Auftrag auf das Ende der Antwort.
 
 Unter Windows kann das Einschalten kurz dauern. Bei aktiver Sprachausgabe hält SkyUse ein geeignetes Ausgabegerät mit Stille bereit. Das kann mehr Strom verbrauchen. Warte vor dem Sprechen auf die Anzeige, dass SkyUse zuhört. Schaltest du die Sprachausgabe aus, genügt das Signal auf dem Bildschirm.
 

@@ -2,6 +2,8 @@
 
 **SkyUse verwendet pro Sitzung einen Entscheidungsdienst.** Der Modellmanager übernimmt Auswahl, Start, Speicher und Stopp. Ohne laufenden Dienst kannst du Fenster bedienen, klicken, tippen, Bilder verfolgen und Text lokal erkennen. Du brauchst keine zweite Verbindung, wenn ein Dienst Bild und Text unterstützt.
 
+Für ein **Aktivierungswort** brauchst du keinen Entscheidungsdienst. Beim [Schnellstart](live.de.md#schnellstart) vergleicht SkyUse den Klang mit zehn eigenen Beispielen. Das Ergebnis ist Ja oder Nein. Erst nach einem Treffer und der gewünschten Antwort verarbeitet die lokale Spracherkennung deinen Auftrag. Trainiere das Wort mit deiner eigenen Stimme und dem Mikrofon, das du später verwendest. [Vergleich mit vortrainierten Worterkennern](../paper/v42/spoken-keywords.md)
+
 Unter Windows gelten die Befehle im entpackten Ordner. Ersetze `setup.cmd` auf macOS und Linux durch `sh setup.sh`. Nach einer npm-Installation lautet der Befehl auf allen Plattformen `skyuse`.
 
 Unter **Studio → Verbindung → Prüfung** wählst du **Integrierte Regeln** oder **Lokales Entscheidungsmodell**. Ist die zweite Option grau, prüfe zuerst, ob Freefall eingerichtet ist. Wähle im Modellmanager einen Dienst aus und klicke in Studio auf **Status prüfen**. Ein laufender Server allein stellt noch keine Verbindung her.

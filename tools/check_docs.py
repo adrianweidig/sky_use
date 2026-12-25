@@ -57,6 +57,7 @@ EXTRAS = {
     "paper/v41/README.md": "Parallel request experiments",
     "paper/v42/README.md": "Local speech recognizers and pinned model checks",
     "paper/v42/keyword-spotting.md": "Quick wake detection, replay methods and false activations",
+    "paper/v42/spoken-keywords.md": "Three wake detectors on recorded words and German speech",
     "CONTRIBUTING.md": "Contributor guide",
     "LICENSES.md": "Third-party notices",
 }
@@ -70,6 +71,7 @@ AGENT_GUIDES = {
     "docs/live.md": "Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control",
     "docs/live.de.md": "Configure a wake phrase and spoken feedback in German, with or without a shared screen",
     "paper/v42/keyword-spotting.md": "Teach a local wake phrase and interpret activation latency and false positives",
+    "paper/v42/spoken-keywords.md": "Compare personal enrollment with pretrained keyword detectors on human voices",
     "paper/v42/README.md": "Compare local speech recognizers and reproduce the speech baseline",
     "docs/security-review.md": "Review privacy controls, dependency risks and their limits",
     "docs/live-evidence.md": "Reproduce the 32-second recording on an isolated Linux test desktop",

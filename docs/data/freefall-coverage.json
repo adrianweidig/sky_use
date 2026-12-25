@@ -800,7 +800,7 @@
       "feature": "Hands-free voice listening",
       "criterion": "Clear listening indicator appears; unrelated speech never triggers actions.",
       "status": "partial",
-      "note": "Studio shows a stop bar while listening. The separate wake check runs no commands. Four local recognizers ignored all 12 synthetic greetings and matched 7 of 12 isolated wake phrases. Two draft trials ignored the next unrelated utterance. These cases cannot establish speaker identity or rule out accidental activation.",
+      "note": "Studio shows a stop bar while listening. The separate wake check runs no commands. Four local recognizers ignored all 12 synthetic greetings and matched 7 of 12 isolated wake phrases. Two draft trials ignored the next unrelated utterance. These cases cannot establish speaker identity or rule out accidental activation. Quick wake rejected 862 German read-speech recordings across six synthetic profiles. Synthetic enrollment missed all 384 human recordings of the same name. Personal enrollment and a check for similar names are important.",
       "files": [
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/companion_live.py",
@@ -812,7 +812,10 @@
         "scripts/skydive_pipeline/live_voice.py",
         "scripts/skydive_pipeline/microphone_level.py",
         "scripts/skydive_pipeline/studio_meter.py",
-        "scripts/skydive_pipeline/live_speech.py"
+        "scripts/skydive_pipeline/live_speech.py",
+        "paper/v42/spoken-keywords.md",
+        "paper/v42/spoken-results.json",
+        "scripts/skydive_pipeline/wake_audio.py"
       ],
       "tests": [
         "test/test_companion_live.py",
@@ -824,7 +827,10 @@
         "test/test_studio_meter.py",
         "paper/v42/wake.ps1",
         "paper/v42/wake.py",
-        "test/test_live_voice.py"
+        "test/test_live_voice.py",
+        "paper/v42/german.py",
+        "paper/v42/cross_voice.py",
+        "test/test_personal_listen.py"
       ]
     },
     {
@@ -887,15 +893,19 @@
       "feature": "Streaming speech with interruption",
       "criterion": "Sentences play as ready; permitted user speech immediately stops playback.",
       "status": "partial",
-      "note": "Native speech can cancel a complete say event. Realtime providers handle interruption events separately from native playback.",
+      "note": "Native speech can cancel a complete say event. Realtime providers handle interruption events separately from native playback. A prepared Windows cue stops on cancellation or device loss. The wake microphone closes before the cue, so interruption by simultaneous speech remains outside this test.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/clients/core/src/speech.rs",
-        "vendor/freefall/src/freefall/live/agent.py"
+        "vendor/freefall/src/freefall/live/agent.py",
+        "scripts/skydive_pipeline/standby_output.py",
+        "scripts/skydive_pipeline/speech_cache.py"
       ],
       "tests": [
         "vendor/freefall/clients/core/src/speech.rs",
-        "vendor/freefall/tests/test_skyuse_live_cases.py"
+        "vendor/freefall/tests/test_skyuse_live_cases.py",
+        "test/test_standby_output.py",
+        "test/test_speech_cache.py"
       ]
     },
     {
@@ -4750,7 +4760,7 @@
       "feature": "Windows microphone input",
       "criterion": "Push-to-talk captures speech with clear listening and audio disclosure.",
       "status": "partial",
-      "note": "Windows ARM64 checks used injected PCM. Studio discloses the selected input and requires a separate start for the level check or local wake phrase test. Fixtures cover silence, clipping, cancellation and device changes. Physical push-to-talk recording and the original terminal hotkey still need a device test.",
+      "note": "Windows ARM64 checks used injected PCM. Studio discloses the selected input and requires a separate start for the level check or local wake phrase test. Fixtures cover silence, clipping, cancellation and device changes. Physical push-to-talk recording and the original terminal hotkey still need a device test. The shared endpoint check covers ambiguous default names, pinned input selection and refusal to switch after an access denial.",
       "files": [
         "docs/voice-issues.md",
         "docs/windows-issues.md",
@@ -4764,7 +4774,8 @@
         "scripts/skydive_pipeline/studio_meter.py",
         "paper/v42/README.md",
         "paper/v42/results.json",
-        "scripts/skydive_pipeline/live_voice.py"
+        "scripts/skydive_pipeline/live_voice.py",
+        "scripts/skydive_pipeline/audio_route.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_windows_microphone.py",
@@ -4777,7 +4788,8 @@
         "test/test_wake_check.py",
         "test/test_wake_probe_cli.py",
         "paper/v42/wake.ps1",
-        "paper/v42/wake.py"
+        "paper/v42/wake.py",
+        "test/test_audio_route.py"
       ]
     },
     {
@@ -7421,7 +7433,7 @@
       "feature": "Voice task reliability",
       "criterion": "Voice-driven tasks must respond promptly and perform requested actions accurately.",
       "status": "partial",
-      "note": "One Windows ARM64 trial took 167 ms from transcription start to working state and another 1,079 ms to report one action. A separate 36-call replay classified 11 of 12 inline wake prefixes as tasks. It did not score command text or execute tasks. Warm timings exclude real-time audio capture and waiting for silence. Physical input and general task accuracy remain unverified.",
+      "note": "One Windows ARM64 trial took 167 ms from transcription start to working state and another 1,079 ms to report one action. A separate 36-call replay classified 11 of 12 inline wake prefixes as tasks. It did not score command text or execute tasks. Warm timings exclude real-time audio capture and waiting for silence. Physical input and general task accuracy remain unverified. A separate timed replay measured 181 ms from the end of a synthetic name to the scheduled reply signal with a real, silent Windows output. A later calendar request became a draft. The microphone and room were excluded.",
       "files": [
         "docs/reproduction-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py",
@@ -7434,7 +7446,10 @@
         "paper/v42/results.json",
         "scripts/skydive_pipeline/live_voice.py",
         "scripts/skydive_pipeline/microphone_level.py",
-        "scripts/skydive_pipeline/studio_meter.py"
+        "scripts/skydive_pipeline/studio_meter.py",
+        "paper/v42/keyword-spotting.md",
+        "paper/v42/shared-turn.json",
+        "paper/v42/output-results.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_focus_replay.py",
@@ -7447,7 +7462,9 @@
         "test/test_wake_probe_cli.py",
         "test/test_studio_meter.py",
         "paper/v42/wake.ps1",
-        "paper/v42/wake.py"
+        "paper/v42/wake.py",
+        "paper/v42/output.py",
+        "test/test_personal_listen.py"
       ]
     },
     {
