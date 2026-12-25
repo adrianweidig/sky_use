@@ -10,7 +10,10 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1] / "vendor/freefall"
-socket_path = runpy.run_path(str(ROOT / "src/freefall/control_path.py"))["socket_path"]
+# Load the package the same way as brain_ctl.py so relative imports such as
+# private_fs work in the installed environment and in a clean source checkout.
+with patch.object(sys, "path", [str(ROOT / "src"), *sys.path]):
+    from freefall.control_path import socket_path
 
 
 @unittest.skipUnless(sys.platform in ("darwin", "linux"), "Unix control socket")
