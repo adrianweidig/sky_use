@@ -97,7 +97,7 @@ class SkyUseDecider:
             self.settings = Settings.load()
             reason = self.settings.discovery if self.settings.decision is None else "unavailable"
             ep = connection.require_input(self.settings, "choice")
-            if getattr(ep, "remote", False) or ep.model.lower().endswith((":cloud", "-cloud")):
+            if not connection.local_decider(ep):
                 reason = "remote endpoint"
                 raise ValueError()
         except Exception:

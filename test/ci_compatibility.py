@@ -191,6 +191,11 @@ def main():
         status = json.loads(run([launcher, "companion", "status"]))
         assert status["enabled"] and set(status["tools"]) == FREEFALL
         assert not any(status[key] for key in ("local_stt", "capture_started", "model_started"))
+        detail = json.loads(run([launcher, "companion", "status", "--decision"]))
+        assert detail == {**status, "decision": {"state": "missing"}}
+        if os.name == "posix":
+            run([python, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
+                 "-p", "test_control_path.py", "-v"], stream=True)
         item = seed_index(home, env)
         assert json.loads(run([launcher, "learn", "remember", item, "Pencil"]))["remembered"]
         check_mcp(home, python, item, run)

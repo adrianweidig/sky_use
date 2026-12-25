@@ -11,6 +11,7 @@ Run `skyuse studio` or open **SkyUse Studio** in the application menu. Install t
 - **Aufgabe** selects an engine and a task. **Trockenlauf** plans without sending input. **Live** enables real input for the selected run. Activating a window can change focus in either mode.
 - **Lernmodus** scans installed applications on request. Browse the list or type to search. **Spitznamen** manages nicknames for the selected app. [What stays on the device](learning.md).
 - **Verbindung** selects the planner, decider and speech recognizer for this Studio session. Leave planning empty for a direct window instruction. `local` uses Freefall's offline heuristics. `skyuse` uses your configured local decision endpoint. Never paste an API key in a model name.
+- **Status prüfen** or `skyuse companion status --decision` reads local metadata only. `ready` means the model manager reports a current service. `configured` identifies an untested manual binding. `missing` means SkyUse has no binding. The status check never contacts a service or changes your selection.
 - **Erfolgszeile** is an optional single line you expect inside the selected crop. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
 - **Stopp** ends the current Studio job. Esc works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
 

@@ -11,7 +11,10 @@ if _optional.is_file() and json.loads(_optional.read_bytes()).get("enabled"):
     EXPECTED.update("freefall_"+k for k in ("observe","run_task","task_status","tasks","act","point","decide","stop","set_mode"))
 def check_contract(schemas):
     start=schemas["skydive_start"]
-    assert set(schemas["skydive_apps"]["properties"])=={"query","id","apply"}
+    apps=schemas["skydive_apps"]["properties"]
+    assert set(apps)=={"query","id","apply","session","wait_window_ms"}
+    assert apps["wait_window_ms"]["minimum"]==1 and apps["wait_window_ms"]["maximum"]==5000
+    assert schemas["skydive_windows"]["properties"]["app_id"]["pattern"]==apps["id"]["pattern"]
     assert {"goal","window"} <= set(start["required"])
     assert {"success_label","model_watch","model_region","simulation_rules","task_permissions"} <= set(start["properties"])
     control=schemas["skydive_control"]["properties"]

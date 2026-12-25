@@ -11,3 +11,5 @@ SkyUse adds a local decider adapter, selection, transport restrictions, disclosu
 From the SkyUse root, verify with `python benchmarks/freefall_manifest.py --upstream PATH_TO_PINNED_CHECKOUT`. The output lists omitted and modified upstream paths. See the [feature matrix](../../docs/freefall-coverage.md) for supported modes and validation boundaries.
 
 The Windows test fixture opts into the same per-monitor DPI handling as the capture client. This keeps resize assertions in physical pixels at fractional display scaling.
+
+On Unix, a control socket path of 104 bytes or more moves to a short, owner-only directory in /tmp. The server, MCP and brain_ctl share this rule. Task data stays in the user profile. The launcher distinguishes socket errors from occupied ports and watches the parent pipe without holding Python's buffered stdin lock at shutdown.

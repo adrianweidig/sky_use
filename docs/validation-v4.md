@@ -65,6 +65,12 @@ Run `skyuse measure choices --questions 8 --compare` with the companion enabled 
 
 One local NVIDIA endpoint, one sample per cell. The 8-question comparison used a warm-up and a semaphore limit of one for its serial run. The 16-question task also had more possible answers per question. Cache reuse, warm-up, scheduling and prompt length can all affect these values. The test measures completion of the group. It does not show lower latency for an individual decision. Independent questions can overlap. Applied actions remain ordered.
 
+## Native service startup
+
+The [compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) runs the Swift tests in sequence with the newly installed companion. This includes the tests that require a Python environment. The job output reports any opt-in tests that need a physical Mac or permission to access another app.
+
+The first hosted run with that environment exposed an incorrect busy-port message when a Unix control socket path exceeded the operating system limit. A Linux ARM64 reproduction with a 130-byte path now binds through a 63-byte path under an owner-only directory. The control client communicated with the running service. Closing the parent pipe stopped it. The [regression tests](../test/test_control_path.py) also reject a symlink, an insecure alternative directory and an insecure profile.
+
 ## Remaining checks
 
 Hosted builds use an ad-hoc signature. A physical Mac is needed to exercise permission prompts, the live microphone and background control. A physical Wayland session is needed for compositor and portal behavior. Windows x86 and x64 and Linux x64 build checks are distinct from the interactive ARM64 tests. No paid hosted provider, public sharing of desktop data or real microphone session was required for these checks. See [the feature matrix](freefall-coverage.md) for mode and platform boundaries.

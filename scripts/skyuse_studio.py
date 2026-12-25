@@ -34,6 +34,23 @@ PAGES = {
 }
 SOURCES = ((spec.TEXT, "Text", "text"), (spec.MIC, "Mikrofon", "mic"), (spec.WAV, "WAV", "folder"))
 PAGE_SIZE = 10
+
+
+def decision_note(info):
+    state = info.get("state")
+    if state in ("ready", "configured"):
+        source = "Modellmanager meldet Bereitschaft" if state == "ready" else "Lokaler Dienst eingerichtet, noch ungeprüft"
+        inputs = "Text und Bild" if "image" in info.get("capabilities", ()) else "Text"
+        return f"{source}  ·  {inputs}  ·  „local“ nutzt Regeln."
+    reason = {"missing":"Kein lokaler Dienst gemeldet.", "expired":"Dienstmeldung abgelaufen.",
+              "off":"Entscheidungsdienst ausgeschaltet.", "disabled":"Modellwahl deaktiviert.",
+              "untrusted":"Dienst nicht freigegeben.", "invalid":"Dienstmeldung ungültig.",
+              "remote":"„skyuse“ benötigt einen lokalen Dienst."}.get(state)
+    if reason:
+        return reason + "  „local“ nutzt Regeln ohne zusätzliches Modell."
+    return "Dienstmeldung prüfen  ·  „local“ nutzt Regeln ohne zusätzliches Modell."
+
+
 MODES = ((spec.DRY, "Trockenlauf"), (spec.LIVE, "Live"))
 NATIVE_MODES = ((spec.DRY, "Trockenlauf"), (spec.GUIDE, "Anleiten"), (spec.BACKGROUND, "Hintergrund"))
 REASONS = {
@@ -780,20 +797,28 @@ class Studio:
         value = (f"Version {self.companion.get('version','–')}    ·    {count} Werkzeuge verfügbar"
                  if self.enabled else "Für Modellplanung, Sprache und native Clients kannst du Freefall ergänzen.")
         t.label(card,value,13,TEXT).pack(fill="x")
-        t.label(card,"Die lokale App-Suche funktioniert unabhängig von Freefall.",12,MUTED).pack(fill="x",pady=d(5))
+        decision = self.companion.get("decision") or {}
+        t.label(card,decision_note(decision),12,MUTED).pack(fill="x",pady=d(5))
         card = self.card(248)
         row = self.row(card,29,6)
         t.label(row,"Modelle",17,bold=True).pack(side="left")
         Button(row,t,"Standardwerte",self.defaults,kind="link",height=28).pack(side="right")
         fields = [("Planung",self.provider,"leer für Direktbefehle  ·  vllm:Modell"),
-                  ("Entscheidung",self.decider,"local  ·  skyuse für Eclipse")]
+                  ("Entscheidung",self.decider,"")]
         if self.has_screen:
             fields.append(("Spracherkennung",self.stt,"parakeet:v3  ·  whisper-local"))
         for label,var,hint in fields:
             row = self.row(card,35,7)
             t.label(row,label,13,MUTED,width=17).pack(side="left")
             t.entry(row,var,width=22).pack(side="left",fill="both",expand=True)
-            t.label(row,hint,12,MUTED,width=36).pack(side="left",padx=(d(14),0))
+            if var is self.decider:
+                self.rules_button = Button(row,t,"local · Regeln",lambda:self.decider.set("local"),height=32,size=12)
+                self.rules_button.pack(side="left",padx=(d(14),d(6)))
+                self.model_button = Button(row,t,"skyuse · Modell",lambda:self.decider.set("skyuse"),height=32,size=12)
+                self.model_button.pack(side="left")
+                self.model_button.set_enabled(self.enabled and decision.get("state") in ("ready","configured"))
+            else:
+                t.label(row,hint,12,MUTED,width=36).pack(side="left",padx=(d(14),0))
         if spec.supports_pilot(self.platform):
             t.check(card,"Externe Dienste beim nächsten Start mit Fensterausschnitt erlauben",self.hosted
                     ).pack(fill="x",pady=d(5))
@@ -829,7 +854,10 @@ class Studio:
             self.hosted.set(False)
 
     def refresh(self):
-        self.run(["companion","status"],"Installation prüfen",self.config_result)
+        args = ["companion","status"]
+        if self.page == "settings":
+            args.append("--decision")
+        self.run(args,"Installation prüfen",self.config_result)
 
     def config_result(self, data):
         self.companion = data

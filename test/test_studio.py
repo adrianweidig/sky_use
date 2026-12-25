@@ -580,6 +580,28 @@ class StudioTests(unittest.TestCase):
         app.go("task")
         self.assertEqual(app.action.text,"Einrichten")
 
+    def test_settings_checks_decision_service_without_choosing_for_the_user(self):
+        app = self.app
+        app.go("settings")
+        self.assertEqual(self.calls[-1],["companion","status","--decision"])
+        self.finish({"enabled":True,"decision":{"state":"missing"}})
+        self.assertFalse(app.model_button.enabled)
+        app.model_button.invoke()
+        self.assertEqual(app.decider.get(),"local")
+        app.refresh()
+        result = {"state":"ready","capabilities":["choice","text","image"]}
+        self.finish({"enabled":True,"decision":result})
+        self.assertIn("Text und Bild",studio.decision_note(result))
+        self.assertEqual(app.decider.get(),"local")
+        app.model_button.invoke()
+        self.assertEqual(app.decider.get(),"skyuse")
+        app.refresh()
+        self.finish({"enabled":True,"decision":{"state":"expired"}})
+        self.assertFalse(app.model_button.enabled)
+        self.assertEqual(app.decider.get(),"skyuse")
+        app.rules_button.invoke()
+        self.assertEqual(app.decider.get(),"local")
+
     def test_terminal_approval_only_on_explicit_word(self):
         app = self.app
         with patch.object(studio.simpledialog,"askstring",side_effect=[None,"live","ja","ja"]), \

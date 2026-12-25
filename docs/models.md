@@ -4,6 +4,8 @@
 
 Unter Windows gelten die Befehle im entpackten Ordner. Ersetze `setup.cmd` auf macOS und Linux durch `sh setup.sh`. Nach einer npm-Installation lautet der Befehl auf allen Plattformen `skyuse`.
 
+In **Studio → Verbindung** wählst du mit **local · Regeln** die lokale Prüfung ohne weiteres Modell oder mit **skyuse · Modell** einen lokalen Entscheidungsdienst für Freefall. **Status prüfen** und `skyuse companion status --decision` lesen ausschließlich die Konfiguration. `ready` ist eine aktuelle Meldung des Modellmanagers. `configured` bezeichnet einen manuell eingerichteten, noch ungeprüften Dienst. `missing` bedeutet, dass SkyUse keine Verbindung vorliegt. Ein separat gestartetes Modell kann trotzdem laufen. SkyUse startet keine Modelle und wechselt bei einem Ausfall nicht selbstständig den Anbieter.
+
 | Verbindung | Einrichtung | Geeignet für |
 |---|---|---|
 | Eclipse vLLM oder kompatibler lokaler Modellmanager | Automatisch, sobald eine gültige Verbindung vorliegt | Je nach gemeldeter Fähigkeit Text, Bilder oder Bewegungsmerkmale |

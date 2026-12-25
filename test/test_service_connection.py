@@ -48,6 +48,26 @@ class Contract(unittest.TestCase):
         with self.assertRaises(ValueError):Task("Choose",settings).assess(b"synthetic","Read")
         with self.assertRaises(ValueError):motion_advisor(settings)
 
+    def test_studio_reports_binding_only_without_provider_details(self):
+        from skyuse_companion import decision_status
+
+        self.assertEqual(decision_status(), {"state":"missing"})
+        self.publish()
+        self.assertEqual(decision_status(), {"state":"ready","capabilities":sorted(self.valid["capabilities"])})
+        self.publish(expires_at=1999)
+        self.assertEqual(decision_status(), {"state":"expired"})
+        self.publish(**{**self.text, "auth_ref":"none"})
+        self.assertEqual(decision_status(), {"state":"ready","capabilities":["choice","motion_facts","text"]})
+        custom = self.home/"SkyUse"/"model.json"
+        custom.parent.mkdir()
+        cfg = {"url":"http://127.0.0.1:8082","protocol":"openai","model":"test","token_env":"PRIVATE_TOKEN"}
+        custom.write_text(json.dumps(cfg))
+        self.assertEqual(decision_status(), {"state":"configured","capabilities":["choice","image","text"]})
+        custom.write_text(json.dumps(dict(cfg, model="test:cloud")))
+        self.assertEqual(decision_status(), {"state":"remote"})
+        custom.write_text("invalid")
+        self.assertEqual(decision_status(), {"state":"invalid"})
+
     def test_inactive_never_falls_back_to_old_motion_profile(self):
         old=self.home/"SkyUse"/"motion.json"
         old.parent.mkdir()

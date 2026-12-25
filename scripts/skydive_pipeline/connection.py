@@ -121,6 +121,11 @@ def engine_key(endpoint):
         raise RuntimeError("Anmeldung am lokalen Entscheidungsdienst fehlt.") from None
 
 
+def local_decider(endpoint):
+    """The Freefall adapter only accepts local, non-cloud model bindings."""
+    return not getattr(endpoint, "remote", False) and not endpoint.model.lower().endswith((":cloud", "-cloud"))
+
+
 def capabilities(endpoint):
     if endpoint is None:return ()
     if isinstance(endpoint,PublishedDecision):return endpoint.capabilities

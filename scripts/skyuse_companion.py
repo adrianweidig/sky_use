@@ -166,11 +166,38 @@ asyncio.run(main())
     return cfg
 
 
+def decision_status():
+    """Read binding metadata only. Never connect, resolve a token or emit provider details."""
+    try:
+        from skydive_pipeline import connection
+        from skydive_pipeline.config import Settings
+
+        cfg = Settings.load()
+        ep = cfg.decision
+        if cfg.decision_mode != "model":
+            return {"state": "disabled"}
+        if ep is None:
+            return {"state": cfg.discovery if cfg.discovery != "ready" else "missing"}
+        if not connection.local_decider(ep):
+            return {"state": "remote"}
+        caps = set(connection.capabilities(ep)) & connection.ALLOWED
+        if "choice" not in caps:
+            return {"state": "invalid"}
+        state = "ready" if isinstance(ep, connection.PublishedDecision) else "configured"
+        return {"state": state, "capabilities": sorted(caps)}
+    except Exception:
+        # A malformed local configuration must not leak its contents or break Studio.
+        return {"state": "invalid"}
+
+
 def setup(home, args):
     p = argparse.ArgumentParser(prog="skyuse companion")
     p.add_argument("operation", choices=("install", "status", "disable"), nargs="?", default="status")
     p.add_argument("--local-stt", action="store_true", help="Also install on-device speech libraries on Python 3.12/3.13.")
+    p.add_argument("--decision", action="store_true", help="Include local decider metadata in status without a network request.")
     opts = p.parse_args(args)
+    if opts.decision and opts.operation != "status":
+        p.error("--decision requires status")
     if opts.operation == "install":
         previous = recorded(home)
         install(home, local_stt=opts.local_stt or previous.get("local_stt", False))
@@ -182,10 +209,13 @@ def setup(home, args):
         print("Freefall tools disabled for new sessions. Saved preferences and data are unchanged.")
     else:
         cfg = ready(home)
-        print(json.dumps(dict(enabled=bool(cfg), version=options(home)[0]["version"],
-                              tools=[t["name"] for t in cfg["tools"]] if cfg else [],
-                              local_stt=bool(cfg and cfg.get("local_stt")),
-                              capture_started=False, model_started=False), indent=2))
+        info = dict(enabled=bool(cfg), version=options(home)[0]["version"],
+                    tools=[t["name"] for t in cfg["tools"]] if cfg else [],
+                    local_stt=bool(cfg and cfg.get("local_stt")),
+                    capture_started=False, model_started=False)
+        if opts.decision:
+            info["decision"] = decision_status()
+        print(json.dumps(info, indent=2))
     return 0
 
 

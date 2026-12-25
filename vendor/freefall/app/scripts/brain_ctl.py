@@ -4,7 +4,7 @@
     python3 app/scripts/brain_ctl.py tasks
     python3 app/scripts/brain_ctl.py run_task "type Jev in the search field and press Search"
 
-This is the same channel the MCP server uses (~/.freefall/control-<port>.sock).
+This is the same channel the MCP server uses, including long profile paths.
 """
 
 import json
@@ -13,10 +13,13 @@ import socket
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from freefall.control_path import socket_path  # noqa: E402
+
 
 def call(op, **args):
     port = int(os.getenv("FREEFALL_PORT", "8765"))
-    path = Path.home() / ".freefall" / f"control-{port}.sock"
+    path = socket_path(port)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(float(os.getenv("FREEFALL_CTL_TIMEOUT", "120")))
         s.connect(str(path))
