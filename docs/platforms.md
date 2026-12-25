@@ -6,13 +6,13 @@ SkyUse bietet pro Desktop die Werkzeuge an, die der zugehörige Adapter unterst�
 
 | Desktop | Bildquelle und Eingabe | Nachweis dieser Ausgabe |
 |---|---|---|
-| Windows 11 ARM64 | Windows Graphics Capture, D3D11, UI Automation, Windows-OCR, native Tastatur und Maus | Echte Anwendungen, neutrale Testfenster, Browser und vollständige Live-Runde. Elf SkyUse-Werkzeuge. |
+| Windows 11 ARM64 | Windows Graphics Capture, D3D11, UI Automation, Windows-OCR, native Tastatur und Maus | Echte Anwendungen, neutrale Testfenster, Browser und vollständige Live-Runde. Zwölf SkyUse-Werkzeuge. |
 | Windows x64, Windows x86 | Getrennte DLLs für die Architektur des Python-Prozesses | Beide Bibliotheken unter emuliertem x64- und 32-Bit-Python auf Windows ARM64 geladen. Werkzeugliste und Pixelkern geprüft. Keine Laufzeitmessung auf einem physischen x86-PC. |
-| Linux X11 | XComposite und XDamage, AT-SPI, XTest und Tesseract | Linux ARM64 unter Xvfb mit Openbox und zwei GTK-Fenstern. Echte X11-Ereignisse und Bildrückmeldungen. Modelltest mit lokalem Testdienst. Neun SkyUse-Werkzeuge. |
-| Linux Wayland | Ein im Desktopportal freigegebenes Fenster über PipeWire und GStreamer | Sechs Werkzeuge zum Lesen. Quellenauswahl, Ablehnung, Werkzeugschema und synthetisches GStreamer-Bild geprüft. Eine echte Freigabe am Compositor steht aus. |
-| macOS ab 14 | ScreenCaptureKit, AX und Quartz. Neun SkyUse-Werkzeuge. | [Installation, MCP und Swift-Builds](https://github.com/adrianweidig/sky_use/actions/runs/51691564484) auf ARM64 und Intel x64 geprüft. Keine Aufnahme und keine Eingabe an einem physischen Mac geprüft. |
+| Linux X11 | XComposite und XDamage, AT-SPI, XTest und Tesseract | Linux ARM64 unter Xvfb mit Openbox und zwei GTK-Fenstern. Echte X11-Ereignisse und Bildrückmeldungen. Modelltest mit lokalem Testdienst. Zehn SkyUse-Werkzeuge. |
+| Linux Wayland | Ein im Desktopportal freigegebenes Fenster über PipeWire und GStreamer | Sieben Werkzeuge ohne Desktop-Eingabe. Quellenauswahl, Ablehnung, Werkzeugschema und synthetisches GStreamer-Bild geprüft. Eine echte Freigabe am Compositor steht aus. |
+| macOS ab 14 | ScreenCaptureKit, AX und Quartz. Zehn SkyUse-Werkzeuge. | [Installation, MCP und Swift-Builds](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) auf ARM64 und Intel x64 geprüft. Keine Aufnahme und keine Eingabe an einem physischen Mac geprüft. |
 
-Die sechs Grundwerkzeuge heißen `skyuse_windows`, `skyuse_start`, `skyuse_inspect`, `skyuse_observe`, `skyuse_status` und `skyuse_stop`. Auf X11, macOS und Windows kommen `skyuse_run`, `skyuse_control` und `skyuse_apps` für den lokalen Lernmodus hinzu. Die optionale [Freefall-Erweiterung](freefall-coverage.md) stellt zusätzlich neun Werkzeuge bereit. Unter Windows stehen zusätzlich `skyuse_demo`, `skyuse_pipeline` und die eigene leuchtende Anzeige mit Esc-Hinweis zur Verfügung. Die plattformeigene Aufnahmefreigabe bleibt maßgeblich. Eine ausbleibende Freigabe lässt sich durch den Agenten nicht ersetzen.
+Sechs Werkzeuge verwalten Fenster und Sitzungen. Dazu gehören `skyuse_windows`, `skyuse_start`, `skyuse_inspect`, `skyuse_observe`, `skyuse_status` und `skyuse_stop`. Das siebte Werkzeug `skyuse_memory` zeigt den Status des [lokalen Gedächtnisses](memory.md) und sucht auf Wunsch nach Notizen. Auf X11, macOS und Windows kommen `skyuse_run` und `skyuse_control` für Eingaben sowie `skyuse_apps` für den Lernmodus hinzu. Unter Windows gibt es außerdem `skyuse_demo` und `skyuse_pipeline`. Die optionale [Freefall-Erweiterung](freefall-coverage.md) ergänzt neun Werkzeuge. Die plattformeigene Aufnahmefreigabe bleibt maßgeblich. Eine ausbleibende Freigabe lässt sich durch den Agenten nicht ersetzen.
 
 ## Anzeige des Mauszeigers
 

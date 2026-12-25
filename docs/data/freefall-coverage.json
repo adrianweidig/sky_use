@@ -6415,7 +6415,7 @@
       "feature": "Control mode activation",
       "criterion": "Control mode becomes selectable after event-access permission.",
       "status": "partial",
-      "note": "The Apple Silicon tests verify refusal for disabled monitoring or posting, require explicit Drive opt-in and stop reconnecting after an initial refusal. A real operating system permission grant remains unverified.",
+      "note": "Apple Silicon tests covered disabled event taps, explicit opt-in and a fresh permission check after a simulated request. They also stopped reconnection after an initial refusal. The real system dialog remains a device check.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/EventPoster.swift",
@@ -6959,7 +6959,7 @@
       "feature": "History sidebar clips content",
       "criterion": "Show the task search field, day headings and row icons within the left column at narrow widths.",
       "status": "partial",
-      "note": "Search sits in the sidebar with an inset for row selection. Timing tracks fit narrow and wide views in the Intel test. The original macOS 15 clipping report needs a device check.",
+      "note": "The Apple Silicon test checked the native bounds of the search field and list at 680 by 420 and 780 by 520 points. These fit inside the content area. A visual check of the selection, group titles and icons on the originally reported macOS 15 is still open.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/HistoryView.swift",
