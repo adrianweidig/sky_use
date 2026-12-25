@@ -4,11 +4,11 @@ Run `skyuse learn scan` once to opt in. SkyUse reads application registrations o
 
 ## Find and open an app
 
-For a quick start, enter or [dictate](studio.md#dictate-a-task-without-sharing-the-screen) `Open my editor` in Studio's window mode before selecting a window. **Starten** opens the local search. It never automatically scans the device or launches the first match. This shortcut recognizes simple German and English opening requests.
+For a quick start, enter or [dictate](studio.md#dictate-a-task-without-sharing-the-screen) `Open my editor` in Studio's window mode before selecting a window. **Start** opens the local search. It never automatically scans the device or launches the first match. Try a [short opening request in any of the six Studio languages](studio.md#exact-local-instructions).
 
-Select **Nach Start Fenster wählen** before **App öffnen** to look for matching windows as soon as the launch is accepted. Studio waits up to two seconds plus the last system query and lets you choose the window and crop. If startup takes longer, use **Fenster wählen** to check again without another launch.
+Select **Choose window after launch** before **Open app** to look for matching windows as soon as the launch is accepted. Studio waits up to two seconds plus the last system query and lets you choose the window and crop. If startup takes longer, use **Choose window** to check again without another launch.
 
-In Studio choose **Lernmodus → Apps erfassen** and browse the alphabetical list or start typing. Studio searches the local index as you type. Select one row. **Spitznamen** saves a local nickname or removes a selected nickname. **App öffnen** asks before opening it. **Fenster wählen** looks for a matching visible window without launching an app. Pick the window and confirm the crop. Studio keeps the draft task and resets the previous live, focus, external sharing and success-label settings. If a program cannot be matched reliably, pick a window manually. The CLI equivalent for the filtered list is `skyuse windows --app-id 0123456789abcdef`.
+In Studio choose **Learning → Index apps** on the first scan or **Refresh** to update an existing index. Browse the alphabetical list or start typing. Studio searches the local index as you type. Select one row. **Nicknames** saves a local nickname or removes a selected nickname. **Open app** asks before opening it. **Choose window** looks for a matching visible window without launching an app. Pick the window and confirm the crop. Studio keeps the draft task and resets the previous live, focus, external sharing and success-label settings. If a program cannot be matched reliably, pick a window manually. The CLI equivalent for the filtered list is `skyuse windows --app-id 0123456789abcdef`.
 
 ```sh
 skyuse learn status
@@ -72,7 +72,7 @@ On Linux the ID includes the resolved executable and allowed field codes. If the
 
 ## Correct a nickname
 
-Select the app and open **Spitznamen**. Choose a saved nickname and click **Auswahl entfernen**. The app and its other names stay in the index.
+Select the app and open **Nicknames**. Choose a saved nickname and click **Remove selected**. The app and its other names stay in the index.
 
 ![Nickname editor with two synthetic names for a text editor](media/skyuse-nicknames.png)
 

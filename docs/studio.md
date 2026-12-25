@@ -1,6 +1,6 @@
 # SkyUse Studio
 
-Use **SkyUse Studio** for a task in a window, ongoing Live guidance, a Freefall session or a local app search. The interface supports English and German. [Deutsche Kurzanleitung](studio.de.md).
+Use **SkyUse Studio** for a task in a window, ongoing Live guidance, a Freefall session or a local app search. [Deutsche Kurzanleitung](studio.de.md).
 
 Run `skyuse studio` or open **SkyUse Studio** from your application menu. In the extracted ZIP, replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. See [setup](getting-started.md) for platform dependencies and agent connections.
 
@@ -14,7 +14,9 @@ The screenshot and video show Studio 4.1 on an isolated Debian ARM64 display (Xv
 
 Press **F1** or choose **Tutorial** to practice without capturing a real window. Find the sample app, choose a region in the actual window picker, write a quoted command, preview its plan, identify the success line and stop a practice session with **Esc**. The exercises use synthetic data, start no services and leave your task draft in place. At the end, **Go to task** returns to a dry run. Choose a real target separately.
 
-Studio starts in the system language, defaulting to English outside German locales. Choose **Deutsch** or **English** at the bottom of the sidebar. Only that choice is saved in `SkyUse/studio-language.json` under LocalAppData on Windows, Application Support on macOS or the XDG state directory on Linux. Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
+Studio starts in the system language when supported and otherwise uses English. Choose **English**, **Deutsch**, **Español**, **Français**, **Português** or **简体中文** at the bottom of the sidebar. The menu is available when no task is running. Studio saves only the language code in `SkyUse/studio-language.json` under LocalAppData on Windows, Application Support on macOS or the XDG state directory on Linux. Speech recognition and the optional native Mac app have separate language settings.
+
+Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
 
 Use **Ctrl+1** through **Ctrl+6** to switch pages. On macOS use **Command** in place of Ctrl.
 
@@ -77,7 +79,7 @@ With **Window region** and no window selected, an opening request such as `Open 
 
 ## Exact local instructions
 
-The basic installation can perform explicit commands without starting a model or installing the optional companion. Choose a window crop and leave the planner field empty. Type one quoted command per line or separate them with periods. These are the supported forms.
+The basic installation can perform explicit commands without starting a model or installing the optional companion. Choose a window crop and leave the planner field empty. Type one quoted command per line or separate them with periods. The table shows four commands with English and German examples.
 
 | English | German | Meaning |
 |---|---|---|
@@ -86,13 +88,24 @@ The basic installation can perform explicit commands without starting a model or
 | `Type "Ada".` | `Tippe „Ada“.` | Send a single line to the focused control of the selected window. |
 | `Press "Ctrl+A".` | `Drücke „Strg+A“.` | Send a supported key combination. |
 
+Copy the label exactly as it appears in the target window, even if Studio uses a different language. If the application's name is `Notes` and the button says `Next`, try these [tested phrases](../test/test_local_languages.py). Start an app search with no window selected. In Live, use a guide request to point out the button without clicking it.
+
+| Studio | App search | Live guidance | Click in a task |
+| --- | --- | --- | --- |
+| English | `Open Notes` | `Show "Next"` | `Click "Next"` |
+| Deutsch | `Öffne Notes` | `Zeig mir „Next“` | `Klicke auf „Next“` |
+| Español | `Abre Notes` | `Muestra «Next»` | `Haz clic en «Next»` |
+| Français | `Ouvre Notes` | `Montre «Next»` | `Clique sur «Next»` |
+| Português | `Abra Notes` | `Mostre “Next”` | `Clique em “Next”` |
+| 简体中文 | `打开Notes` | `显示「Next」` | `点击「Next」` |
+
 Between two inputs include a visible intermediate condition. A dry run reports the plan and sends no input. Later screens can only be checked when reached. An ambiguous target, missing intermediate condition, manual takeover or permission check stops the sequence. A matching label inside a window cannot identify a focused field by itself. Use typing only when the intended field is known to have focus. Try the [neutral practice form](validation-v4.md#reproduce-the-form-task).
 
 ## One window, one crop
 
 1. Open a neutral test document with a vertical scrollbar. Run `skyuse windows` and copy its window ID. Titles are opt-in.
-2. Select **Fensterausschnitt** and **Fenster wählen**, then drag a rectangle inside the diagram. Leave space outside the crop. Both dimensions must be at least eight pixels and the crop must contain at most four million pixels.
-3. Enter `scroll down`, choose whether SkyUse may activate that window, and try **Trockenlauf**. Check **Details**. To allow input, select **Live** and start a new run.
+2. Select **Window region** and **Choose window**, then drag a rectangle inside the diagram. Leave space outside the crop. Both dimensions must be at least eight pixels and the crop must contain at most four million pixels.
+3. Enter `scroll down`, choose whether SkyUse may activate that window, and try **Dry run**. Check **Details**. To allow input, select **Live** and start a new run.
 
 The same operation in a terminal looks like this. Replace the ID and coordinates with your selection.
 

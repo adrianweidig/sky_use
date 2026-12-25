@@ -104,15 +104,17 @@
       "feature": "Live target revalidation",
       "criterion": "Revalidate changed targets promptly before executing dependent actions.",
       "status": "partial",
-      "note": "The live frame gate detects small numeric or color changes. Real target-to-action latency requires device measurements.",
+      "note": "In an isolated X11 window the resolver followed moved controls, queried again after a new frame and element table, and refused a replacement widget with the same label. The fixture supplied widget geometry. A matched comparison of pixel-only targets with a live provider remains open.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/live/agent.py",
-        "vendor/freefall/src/freefall/live/resolve.py"
+        "vendor/freefall/src/freefall/live/resolve.py",
+        "benchmarks/linux_live/README.md"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_live_cases.py",
-        "vendor/freefall/tests/test_live_burst.py"
+        "vendor/freefall/tests/test_live_burst.py",
+        "benchmarks/linux_live/probe.py"
       ]
     },
     {
@@ -189,15 +191,20 @@
       "feature": "Live action serialization",
       "criterion": "Concurrent actions are blocked; failures and countdowns are reported correctly.",
       "status": "partial",
-      "note": "The live agent serializes acting turns and checks typing acknowledgements. No real confirmation UI was exercised.",
+      "note": "Concurrent Live actions returned busy or waited for verification. The X11 fixture received one click before a confirmed change and two later independent clicks. A separate Mac test checked the shorter of the client and server countdown limits on both architectures. Real confirmation UI and speech remain outside these checks.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/live/agent.py",
-        "vendor/freefall/src/freefall/server/session.py"
+        "vendor/freefall/src/freefall/server/session.py",
+        "benchmarks/linux_live/README.md",
+        "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
+        "vendor/freefall/app/Sources/FreefallClient/ClientSession.swift"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_live_cases.py",
-        "vendor/freefall/tests/test_live_act_limit.py"
+        "vendor/freefall/tests/test_live_act_limit.py",
+        "benchmarks/linux_live/probe.py",
+        "vendor/freefall/app/Tests/FreefallClientTests/ClientTests.swift"
       ]
     },
     {
@@ -4924,17 +4931,19 @@
       "feature": "Background input delivery",
       "criterion": "Successful commands deliver text to the focused window.",
       "status": "tested",
-      "note": "A posted message and a numeric edit match have separate receipts. An unchanged field stops the batch without automatic replay.",
+      "note": "A posted message and a numeric edit match have separate receipts. With delayed dispatch, a real Win32 EDIT confirmed the expected length and caret. Withheld messages produced input_unverified. The test read only its own known fixture text for independent confirmation.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/windows/src/win/input.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/README.md"
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/core/tests/session_fake.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/probe.rs"
       ]
     },
     {
@@ -4996,15 +5005,17 @@
       "feature": "Background status accuracy",
       "criterion": "Background status accurately reflects acknowledgments and refusal counts.",
       "status": "partial",
-      "note": "An acknowledgment does not establish a visible effect. The client distinguishes posted and verified states. Chrome-specific delivery is unproven.",
+      "note": "The hidden Win32 EDIT test distinguished a delayed insertion from queued but undelivered messages. Acknowledgment alone does not establish a visible result. Chrome delivery and the complete session status display remain unverified.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
-        "vendor/freefall/clients/windows/src/win/input.rs"
+        "vendor/freefall/clients/windows/src/win/input.rs",
+        "benchmarks/windows_edit/README.md"
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/background.rs",
-        "vendor/freefall/clients/core/tests/session_fake.rs"
+        "vendor/freefall/clients/core/tests/session_fake.rs",
+        "benchmarks/windows_edit/probe.rs"
       ]
     },
     {
@@ -5290,17 +5301,19 @@
       "feature": "Text delivery readback",
       "criterion": "Avoid reporting failed Windows background typing when an editor exposes the change late.",
       "status": "partial",
-      "note": "A synthetic edit control confirms the expected length and caret after 350 ms. Polling has a one-second budget. Unavailable readback is inconclusive. The reported Notepad UIA failure was not reproduced in a live window.",
+      "note": "A real hidden Win32 EDIT confirmed the expected length and caret 358 ms after posting when dispatch was delayed by at least 350 ms. The one-second timeout detected the undelivered case. The original Notepad UIA failure remains unverified.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/windows/src/win/input.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/README.md"
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/core/tests/session_fake.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/probe.rs"
       ]
     },
     {
@@ -6530,17 +6543,19 @@
       "feature": "Background text typing",
       "criterion": "Typed text reaches active window before task stalls.",
       "status": "partial",
-      "note": "The fallback accepts an unambiguous multiline editor or a clicked child, including recognized subclassed edits. No real Notepad test.",
+      "note": "The fallback accepts an unambiguous multiline editor or a clicked child, including recognized subclassed edits. Three posted characters reached a private multiline Win32 EDIT in the probe. Active-window selection in Notepad still needs a separate test.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/windows/src/win/input.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/README.md"
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/core/tests/session_fake.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/probe.rs"
       ]
     },
     {
@@ -7705,17 +7720,19 @@
       "feature": "Background typing output",
       "criterion": "Successful background typing inserts requested text into target window.",
       "status": "partial",
-      "note": "A click is bound to the owning process instance. Protected, ambiguous or reparented editors cannot receive fallback typing. App behavior varies.",
+      "note": "The target is bound to the owning process. A real Unicode EDIT received a selection replacement once. A second test discarded all three undelivered messages after the timeout. The fixture did not exercise cross-process target discovery or application-specific behavior.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/windows/src/win/input.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/README.md"
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/core/tests/session_fake.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/probe.rs"
       ]
     },
     {
@@ -8229,17 +8246,19 @@
       "feature": "Input success reporting",
       "criterion": "Commands report success only when requested text or key input is delivered.",
       "status": "partial",
-      "note": "Matching UTF-16 length and caret changes provide local evidence for plain edits. Posted input cannot establish task completion or support every app.",
+      "note": "A real Win32 EDIT reported the expected UTF-16 length and selection after a delayed edit. Unprocessed messages timed out as input_unverified. Matching numeric state cannot prove the exact text in an arbitrary app or establish task completion.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/windows/src/win/input.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/README.md"
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/background.rs",
         "vendor/freefall/clients/core/tests/session_fake.rs",
-        "vendor/freefall/clients/windows/src/win/edit.rs"
+        "vendor/freefall/clients/windows/src/win/edit.rs",
+        "benchmarks/windows_edit/probe.rs"
       ]
     },
     {

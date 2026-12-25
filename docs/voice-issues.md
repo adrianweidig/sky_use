@@ -117,6 +117,10 @@ The source inventory covers **75 distinct issues** in the upstream snapshot. Of 
 
 ## Offline evidence
 
+The [Linux ARM64 Live check](../benchmarks/linux_live/README.md) runs in an isolated X11 window. A named button moved before dispatch. The click landed at the new location. A replacement with the same label and position was refused. While the result was uncertain, only one click reached the window. After verification two independent requests ran in sequence. Each of the three clicks had its own acknowledgment. This checks the behavior behind [#71](https://github.com/walidboulanouar/freefall/issues/71) and [#85](https://github.com/walidboulanouar/freefall/issues/85) with fixture geometry and local color checks. It does not measure speech or vision model latency.
+
+The [Mac client](../vendor/freefall/app/Sources/FreefallClient/ClientSession.swift) limits a confirmation to the shorter of the requested interval and the user's setting. The [countdown calculation](../vendor/freefall/app/Tests/FreefallClientTests/ClientTests.swift) passed on both [Intel and Apple Silicon](https://github.com/adrianweidig/sky_use/actions/runs/51787996584). A physical confirmation popover still needs a separate check.
+
 The focused tests use isolated controls, model replies, existing upstream recordings where available, and a loopback-only WebSocket peer. They do not measure hosted model latency, recognition accuracy on a new microphone, or a successful production model download.
 
 From the optional Freefall environment in the repository root, run

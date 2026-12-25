@@ -1,6 +1,6 @@
 # SkyUse Studio
 
-Öffne **SkyUse Studio** über das Startmenü oder mit `skyuse studio`. Beim ersten Start folgt Studio der Systemsprache. Unten links kannst du zwischen **Deutsch** und **English** wechseln. Studio speichert die Wahl für den nächsten Start.
+Öffne **SkyUse Studio** über das Startmenü oder mit `skyuse studio`. Beim ersten Start übernimmt Studio eine unterstützte Systemsprache. Andernfalls startet es auf Englisch. Wähle unten links **Deutsch**, **English**, **Español**, **Français**, **Português** oder **简体中文**. Der Wechsel ist nur zwischen Aufgaben möglich. Studio merkt sich die Wahl. Für die Spracherkennung und die optionale native Mac-App gelten eigene Einstellungen.
 
 ## In sechs Schritten üben
 
@@ -11,6 +11,8 @@ Das Video und der [Screenshot](media/skyuse-studio.png) zeigen Studio 4.1 mit er
 Drücke **F1** oder wähle **Tutorial**. Du suchst die Beispiel-App „Sky Notes“, wählst einen Ausschnitt, formulierst einen Klick, prüfst den Modus und die Erfolgszeile und stoppst eine Übung mit **Esc**. Die Übung verwendet den echten Fensterdialog mit erfundenen Fenstern. Sie startet keine Programme, erfasst keine Bilder und schaltet das Mikrofon nicht ein.
 
 ## Die erste eigene Aufgabe
+
+Übernimm die Beschriftung der Schaltfläche genau so, wie sie im Zielfenster steht. Für eine Schaltfläche namens „Next“ lautet der deutsche Befehl `Klicke auf „Next“`. [Beispiele in allen sechs Sprachen](studio.md#exact-local-instructions)
 
 1. Öffne **Aufgabe** und wähle **Fensterausschnitt**. Klicke auf **Fenster wählen** und ziehe in der Skizze ein Rechteck um das Ziel. Die Skizze zeigt nur die Fenstermaße.
 2. Lass unter **Verbindung** die Planung für einen Direktbefehl leer. Gib beispielsweise `Klicke auf „Weiter“.` ein. Die Beschriftung muss im Ausschnitt eindeutig sichtbar sein.
