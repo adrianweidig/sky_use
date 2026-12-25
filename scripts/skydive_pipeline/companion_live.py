@@ -14,7 +14,8 @@ from types import SimpleNamespace
 from skyuse_pilot import Halt, Portal, config as pilot_config
 from .local_commands import _QUOTED, _TYPING
 from .session_end import End, classify
-from .studio_commands import validate_region
+from . import live_scope, live_control
+from .live_speech import Speech
 
 
 _SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:-moi)?|muestra|muéstrame|mostre|显示|指出"
@@ -28,6 +29,8 @@ _AFTER_TYPE = re.compile(r"(?:, *| +)(?:then stop|dann stopp|rồi dừng|sau đ
 _TYPE_CONTEXT = re.compile(r"\s(?:into|in (?:the|this|das|den)|vào|then|dann|rồi|sau đó)\s", re.I)
 _ADVICE = ("WAIT", "DONE", "REPLAN", "ACT", "SAFETY_BLOCK")
 _END = ("interrupted", "manual_stop", "time_limit", "user_stop", "input_closed", "voice_stop")
+_TARGET_NOT_READY = {"target_not_in_foreground", "window_not_found", "window_outside_screen",
+                     "choose_input_window", "input_unavailable"}
 
 
 def printable(value, limit=1024):
@@ -186,6 +189,7 @@ def request_options(opts, text):
     return SimpleNamespace(window=opts.window, region=opts.region, provider=opts.provider, decider=opts.decider,
                            text=text, live=opts.apply, success_label=opts.success_label, allow_hosted=False,
                            activate=False, core_only=opts.core_only, fps=opts.fps, studio_live=True,
+                           whole_window=bool(getattr(opts, "whole_window", False) or getattr(opts, "screen", None)),
                            studio_local_url=getattr(opts, "studio_local_url", None))
 
 
@@ -241,7 +245,9 @@ def prepare(opts):
 def advice_stream(desktop, state, task, opts):
     from .inference import live_schedule
     from .watcher import DecisionStream
-    if sys.platform == "win32":
+    if getattr(desktop, "is_screen", False):
+        dll, foreground = desktop.dll, desktop.foreground
+    elif sys.platform == "win32":
         from engine import dll, U
         foreground = U.GetForegroundWindow
     else:
@@ -303,6 +309,8 @@ class _BoundDesktop:
         if args.get("session") != self.token:
             raise Halt("input_ownership_lost")
         if name == "skyuse_run":
+            if getattr(live, "screen", False):
+                raise Halt("read_only_desktop")
             if args["apply"] is not live.opts.apply:
                 raise Halt("permission_changed")
             for step in args["plan"]:
@@ -316,7 +324,11 @@ class _BoundDesktop:
                 args["plan"] = self.draft.restrict(live, args["plan"])
         elif name not in ("skyuse_observe", "skyuse_inspect") or args.get("region") != live.opts.region:
             raise Halt("target_changed")
-        result = live.desktop.invoke(name, **args)
+        if name == "skyuse_observe" and args.get("preview") and getattr(live.opts, "whole_window", False):
+            with live_scope.permit_preview(state):
+                result = live.desktop.invoke(name, **args)
+        else:
+            result = live.desktop.invoke(name, **args)
         if name == "skyuse_run" and not args["apply"]:
             for item in result.get("steps", []):
                 if live.in_region(item.get("point")):
@@ -331,6 +343,10 @@ class Live:
     def __init__(self, desktop, opts, target, emit, *, config=None, watch=None):
         self.desktop, self.opts, self.target, self.emit = desktop, opts, target, emit
         self.config, self.watch = config, watch
+        self.screen = getattr(desktop, "is_screen", False)
+        self.full_access = bool(getattr(opts, "full_access", False) and opts.apply and opts.activate)
+        self.speech = Speech(self)
+        self.controller = None
         self.inbox = Inbox(opts.text or opts.ground)
         self.grounder = self.decider = None
         self.started = monotonic()
@@ -356,13 +372,16 @@ class Live:
         return dict(event="live", status=status, origin=self.origin, frames=self.frames,
                     mode="drive" if self.opts.apply else "guide", requests=self.requests,
                     applied=self.applied, actions=self.actions, verified=self.verified,
-                    mic=self.mic is not None, elapsed_ms=round((monotonic() - self.started) * 1000),
+                    mic=self.mic is not None and self.speech.stage not in ("speaking", "transcribing", "warming"),
+                    full_access=self.full_access, elapsed_ms=round((monotonic() - self.started) * 1000),
+                    **self.speech.event(),
                     **({"advice": self.advice} if self.advice else {}), **extra)
 
     def announce(self, status=None, **extra):
         if status:
             self.status = status
             self.last_status = monotonic()
+            self.speech.queue(status, extra.get("reason"))
         self.emit(self.event(self.status, **extra))
         self.last_event = monotonic()
 
@@ -377,7 +396,7 @@ class Live:
         if self.inbox.reason:
             raise Halt(self.inbox.reason)
         owner = getattr(self.desktop, "session", self.desktop)
-        if not self.lease or self.token != self.desktop.token:
+        if not self.token or self.token != self.desktop.token or (not self.screen and not self.lease):
             raise Halt("input_ownership_lost")
         # On Esc the portable watchdog can close the feed and release its
         # lock between two ticks. Keep the reason from our own stopped feed.
@@ -390,11 +409,16 @@ class Live:
             raise Halt({End.MANUAL: "manual_stop", End.FOCUS: "input_interrupted",
                         End.INDICATOR: "indicator_closed", End.IDLE: "time_limit",
                         End.DESKTOP: "desktop_unavailable"}.get(end, "capture_ended")) from None
-        if getattr(owner, "_input_owner", None) is not self.lease:
+        if not self.screen and getattr(owner, "_input_owner", None) is not self.lease:
             raise Halt("input_ownership_lost")
+        if self.controller:
+            self.controller.check_native()
 
     def validate(self, state, *, bind=False):
-        if state.get("read_only") or (self.opts.apply and state.get("input") is False):
+        if self.screen:
+            if not (state.get("is_screen") and state.get("read_only") and state.get("input") is False):
+                raise Halt("permission_changed")
+        elif state.get("read_only") or (self.opts.apply and state.get("input") is False):
             raise Halt("read_only_desktop")
         if (state.get("window") != self.opts.window or state.get("bounds") != self.target["bounds"]
                 or state.get("generation") is None or not bind and state["generation"] != self.generation):
@@ -419,7 +443,7 @@ class Live:
             self.after = None
         self.validate(state, bind=True)
         w, h = state["bounds"][2:]
-        validate_region(self.opts.region, (w, h))
+        live_scope.region(self.opts.region, (w, h), whole=self.screen or getattr(self.opts, "whole_window", False))
         _, _, rw, rh = self.opts.region
         self.stream = self.desktop.frames(self.opts.region, size=(min(144, rw), min(90, rh)))
         self.dirty, self.last_sample, self.point = True, None, None
@@ -487,7 +511,11 @@ class Live:
         hint = self.status
         if self.status in ("ready", "listening", "idle"):
             hint = self.advice or ("changed" if monotonic() < self.changed_until else self.status)
-        self.hud.update(state["bounds"], hint, self.mic is not None, self.point, self.shape, self.caption)
+        if self.speech.stage in ("speaking", "speech", "warming", "transcribing", "opening"):
+            hint = self.speech.stage
+        elif self.speech.armed:
+            hint = "awake"
+        self.hud.update(state["bounds"], hint, self.event(hint)["mic"], self.point, self.shape, self.caption)
         return True
 
     def assess(self):
@@ -534,16 +562,16 @@ class Live:
                 self.announce(status)
 
     async def listen(self):
-        from skyuse_dictate import DictationError, transcribe
         try:
-            self.voice_draft = None
-            if getattr(self.opts, "prepare_direct", False):
-                from .companion_preparation import VoiceDraft
-                draft = VoiceDraft()
-                raw = await transcribe(self.opts.stt, on_partial=lambda text: draft.offer(self, text))
-                self.voice_draft = draft.final(raw)
-            else:
-                raw = await transcribe(self.opts.stt)
+            task = await self.speech.hear()
+            if not task:
+                await asyncio.sleep(.035)
+                return None
+            from .desktop_commands import parse
+            grant, _ = live_scope.split_grant(task)
+            if grant or parse(task) is not None:
+                return task, False
+            raw = "SkyUse " + task
             heard = _VOICE.fullmatch(raw.strip()) if printable(raw) else None
             typing = _SPOKEN_TYPE.fullmatch(heard[1]) if heard else None
             ending = _AFTER_TYPE.search(typing[1]) if typing else None
@@ -552,11 +580,9 @@ class Live:
                 # in the planner's full request when one is configured.
                 raw = raw.strip()[:heard.start(1) + typing.start(1) + ending.start()]
             return spoken(raw, planner=bool(self.opts.provider)), bool(ending)
-        except DictationError as e:
-            if str(e) == "dictation_cancelled":
-                raise Halt("voice_stop") from None
-            if str(e) not in ("dictation_empty", "dictation_timeout"):
-                raise Halt("dictation_failed") from None
+        finally:
+            self.speech.armed = False
+            self.speech.stage = ""
 
     async def silence(self):
         self.voice_draft = None
@@ -565,6 +591,7 @@ class Live:
             pending.cancel()
             with suppress(asyncio.CancelledError):
                 await pending
+        self.speech.clear()
 
     async def accept(self, origin, text, draft=None):
         await self.silence()
@@ -585,6 +612,42 @@ class Live:
                 return
             self.grounder.close()
             self.grounder = None
+        from .desktop_commands import parse
+        grant, text = live_scope.split_grant(text)
+        command = parse(text)
+        if grant and not self.full_access:
+            self.inbox.done()
+            self.announce("needs_input", reason="full_access_required")
+            return
+        if not text:
+            self.inbox.done()
+            self.announce("ready")
+            return
+        if command and command.kind != "type_text":
+            try:
+                if not self.full_access:
+                    self.announce("needs_input", reason="full_access_required")
+                    return
+                self.announce("working")
+                if self.screen:
+                    await self.allow_focus()
+                try:
+                    receipt = live_control.execute(self, command)
+                except Halt as e:
+                    if str(e) not in _TARGET_NOT_READY:
+                        raise
+                    self.announce("needs_input", reason=str(e))
+                    return
+                if receipt["verified"]:
+                    status = "applied"
+                elif receipt["applied"] or receipt["check_effect_before_retry"]:
+                    status = "unverified"
+                else:
+                    status = "needs_input"
+                self.announce(status, reason=receipt["reason"])
+            finally:
+                self.inbox.done()
+            return
         match = _GUIDE.fullmatch(text.strip())
         if match:
             label = next(token for token in match.groups() if token).strip()
@@ -603,12 +666,31 @@ class Live:
                     self.announce("tracking")
             self.inbox.done()
             return
-        opts = request_options(self.opts, text)
+        if self.screen and not self.full_access and (not self.opts.provider or command):
+            self.inbox.done()
+            self.announce("needs_input", reason="screen_guide_only")
+            return
+        target = self
+        if self.screen and self.full_access:
+            try:
+                target = live_control.bind(self)
+            except Halt as e:
+                if str(e) not in _TARGET_NOT_READY:
+                    raise
+                self.inbox.done()
+                self.announce("needs_input", reason=str(e))
+                return
+        opts = request_options(target.opts, text)
+        if command:
+            # An explicitly dictated literal is never passed to a planner or parsed again.
+            self.typing_requested = True
+            opts.literal, opts.provider, opts.studio_local_url = command.body, "", None
         try:
-            if self.decider:
+            if self.decider and not command:
                 self.decider.check_binding()
-            config = self.config or _local_config(opts)
+            config = None if command else self.config or _local_config(opts)
         except Halt as e:
+            live_control.release(self)
             self.inbox.done()
             self.announce("needs_input", reason=str(e))
             return
@@ -616,9 +698,9 @@ class Live:
             from .companion_guide import Guide
             self.portal = Guide(_BoundDesktop(self), opts)
         else:
-            self.portal = Portal(_BoundDesktop(self, draft), opts)
+            self.portal = Portal(_BoundDesktop(target, draft), opts)
         self.announce("working")
-        self.job = asyncio.create_task(self.portal.run(config, self.target["app"]))
+        self.job = asyncio.create_task(self.portal.run(config, target.target["app"]))
 
     def collect(self):
         if self.portal:
@@ -645,6 +727,7 @@ class Live:
             return
         finally:
             self.collect()
+            live_control.release(self)
             self.inbox.done()
         if result["verified"]:
             self.verified, self.uncertain = True, False
@@ -709,6 +792,13 @@ class Live:
             if self.stop_after_typing:
                 raise Halt("voice_stop")
             self.scan()
+            if (self.speech.queued and self.mic and not self.speech.armed
+                    and self.speech.stage in ("quiet", "listening")):
+                # Close a silent input stream before replying to a new visual
+                # result. Never cancel speech already being recorded.
+                reply = self.speech.queued
+                await self.silence()
+                self.speech.queued = reply
             if self.grounder and not self.verified:
                 self.grounder.poll()
             if (self.status in ("ready", "guided", "applied") and not self.expires
@@ -741,12 +831,18 @@ class Live:
                     self.decider = SkyUseDecider()
                 except Exception:
                     raise Halt("local_decision_required") from None
-            await self.allow_focus()
+            if not self.screen:
+                await self.allow_focus()
             if self.inbox.reason:
                 raise Halt(self.inbox.reason)
             self.hud = Overlay(self.opts)
+            if self.screen:
+                self.hud.update(self.target["bounds"], "ready", False)
+                self.desktop.bind_indicator(self.hud.visible)
             args = dict(window=self.opts.window, goal="Assist within the shared window crop",
-                        activate=self.opts.activate)
+                        activate=self.opts.activate and not self.screen)
+            if self.screen:
+                args.update(goal="Observe the selected screen", access="observe")
             if self.opts.success_label:
                 args["success_label"] = self.opts.success_label
             result = self.desktop.invoke("skyuse_start", **args)
@@ -796,6 +892,9 @@ class Live:
                 self.collect()
             with suppress(Exception):
                 await self.silence()
+            if self.controller:
+                self.controller.close()
+                self.controller = None
             self.history.clear()
             self.clear_guide()
             self.advice = self.last_sample = None

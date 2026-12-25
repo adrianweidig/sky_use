@@ -85,8 +85,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="skyuse windows", allow_abbrev=False)
     parser.add_argument("query", nargs="?")
     parser.add_argument("--titles", action="store_true", help="Include window titles, which may contain private data.")
+    parser.add_argument("--screens", action="store_true", help="List monitor and desktop geometry without capturing pixels.")
     parser.add_argument("--app-id", help="Filter by an exact local learn find ID, without titles or launch.")
     args = parser.parse_args(argv)
+    if args.screens:
+        if args.query is not None or args.titles or args.app_id:
+            parser.error("--screens cannot filter app windows")
+        from skydive_pipeline.desktop_source import list_sources
+        print(json.dumps({"screens": list_sources()}, ensure_ascii=True))
+        return 0
     if args.app_id is not None and (args.query is not None or args.titles or not re.fullmatch(
             r"[0-9a-f]{16}", args.app_id)):
         parser.error("--app-id takes one exact local identifier, without query or --titles")

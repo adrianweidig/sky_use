@@ -13,6 +13,7 @@ _APP = "Sky Notes"
 _TOKEN = "101.201"
 _SIZE = (960, 600)
 _STEPS = 6
+_LISTEN = _STEPS + 1  # Optional exercise reached only from the completion page.
 
 
 def lessons():
@@ -63,6 +64,8 @@ class Tutorial:
         row = s.row(header, 23, 10)
         label = (tr("Schritt {i} von {n}", "Step {i} of {n}").format(i=self.step+1, n=_STEPS)
                  if self.step < _STEPS else tr("Alle Übungen abgeschlossen", "All exercises complete"))
+        if self.step == _LISTEN:
+            label = tr("Freiwillige Übung", "Optional exercise")
         t.label(row, label, 14, PINK, True).pack(side="left")
         t.label(row, tr("Übung  ·  Nur Beispieldaten", "Practice  ·  Sample data only"), 12, MUTED).pack(side="right")
         row = s.row(header, 31)
@@ -81,11 +84,14 @@ class Tutorial:
         self.next = Button(footer, t, tr("Weiter", "Next") if self.step < _STEPS else tr("Zur Aufgabe", "Go to task"),
                            self.next_step, kind="primary", icon="arrow", height=41, width=158)
         self.next.pack(side="right")
-        self.next.set_enabled(self.step >= _STEPS)
+        self.next.set_enabled(self.step == _STEPS)
         self.feedback = t.label(footer, "", 13, MUTED, wraplength=d(405))
         self.feedback.pack(side="left", padx=d(17))
         if self.step == _STEPS:
             self.finish_page(body)
+            return
+        if self.step == _LISTEN:
+            self.listen_page(body)
             return
         _, title, question = lessons_now[self.step]
         t.label(body, title, 21, bold=True).pack(fill="x")
@@ -215,7 +221,14 @@ class Tutorial:
         self.feedback.configure(text=tr("Jetzt Esc drücken oder Stopp wählen.", "Now press Esc or select Stop."))
 
     def stop(self):
-        if self.step == 5 and self.simulating:
+        if self.step == _LISTEN and not self.solved:
+            if self.check_button is not self.stop_button:
+                self.previous()
+                return
+            self.simulating = False
+            self.stop_button.set_enabled(False)
+            self.grade(True, tr("Übung beendet", "Practice ended"), "")
+        elif self.step == 5 and self.simulating:
             self.simulating = False
             self.sim_label.configure(text=tr("Übung beendet", "Practice ended"), fg=GREEN)
             self.stop_button.set_enabled(False)
@@ -244,7 +257,8 @@ class Tutorial:
             self.s.render()
 
     def next_step(self):
-        if self.step == _STEPS:
+        if self.step == _STEPS or self.step == _LISTEN and self.solved:
+            self.step = _STEPS
             self.s.mode, self.s.source = spec.DRY, spec.TEXT
             self.s.hosted.set(False)
             self.s.activate.set(False)
@@ -275,5 +289,67 @@ class Tutorial:
             tr("Verbindung   ·   Lege Planer, Entscheidungsmodell und Sprache fest.",
                "Connection   ·   Choose a planner, a decision model and speech recognition.")):
             t.label(body, text, 14, BLUE).pack(fill="x", pady=d(5))
-        Button(body, t, tr("Noch einmal üben", "Practice again"), self.restart, kind="link").pack(anchor="w", pady=d(7))
+        row = s.row(body, 40)
+        Button(row, t, tr("Noch einmal üben", "Practice again"), self.restart, kind="link").pack(side="left")
+        self.listen_button = Button(row, t, tr("Lauschmodus üben", "Practice listening mode"),
+                                    self.open_listen, icon="mic")
+        self.listen_button.pack(side="right")
         self.next.focus_set()
+
+    def open_listen(self):
+        if self.step == _STEPS:
+            self.step = _LISTEN
+            self.s.render()
+
+    def listen_page(self, body):
+        """A fixed example. Do not load the user's voice profile or open a device."""
+        s, t, d = self.s, self.s.t, self.s.d
+        t.label(body, tr("Lauschmodus üben", "Practice listening mode"), 21, bold=True).pack(fill="x")
+        t.label(body, tr("Wähle die Schaltflächen der Reihe nach. Die Antwort erscheint als Text. "
+                         "Mikrofon und Ton bleiben aus.",
+                         "Choose the buttons in order. The reply appears as text. The microphone and sound stay off."),
+                15, MUTED, wraplength=d(654)).pack(fill="x", pady=(d(10), d(14)))
+        surface = tk.Frame(body, bg=FIELD, padx=d(16), pady=d(12))
+        surface.pack(fill="both", expand=True)
+        row = s.row(surface, 40, 6)
+        self.wake_button = Button(row, t, "Jarvis", self.wake_example, kind="primary")
+        self.wake_button.pack(side="left")
+        self.reply = t.label(row, tr("Aktivierungswort", "Wake phrase"), 14, MUTED, True)
+        self.reply.pack(side="left", padx=d(16))
+        row = s.row(surface, 40, 6)
+        self.request_button = Button(row, t, tr("Öffne Sky Notes", "Open Sky Notes"), self.draft_example)
+        self.request_button.pack(side="left")
+        self.request_button.set_enabled(False)
+        self.draft_hint = t.label(row, tr("Auftrag", "Request"), 13, MUTED, wraplength=d(400))
+        self.draft_hint.pack(side="left", padx=d(16))
+        row = s.row(surface, 40)
+        self.stop_button = Button(row, t, tr("Stopp", "Stop"), self.stop, kind="danger", icon="stop")
+        self.stop_button.pack(side="left")
+        t.label(row, tr("Esc gilt hier nur für die Übung.", "Here, Esc only affects the exercise."),
+                13, MUTED).pack(side="left", padx=d(16))
+        self.feedback.configure(text=tr("Wähle zuerst „Jarvis“.", "Select “Jarvis” first."))
+        self.check_button = self.wake_button
+        self.check_button.focus_set()
+        s.note(tr("Diese Übung sendet keine Eingaben und startet keine Dienste.",
+                  "Practice sends no input and starts no services."))
+
+    def wake_example(self):
+        if self.step != _LISTEN or self.check_button is not self.wake_button:
+            return
+        self.simulating = True
+        self.wake_button.set_enabled(False)
+        self.reply.configure(text="SkyUse   ·   Ja, Sir.", fg=GREEN)
+        self.feedback.configure(text=tr("Wähle jetzt den Auftrag.", "Now select the request."))
+        self.check_button = self.request_button
+        self.check_button.set_enabled(True)
+        self.check_button.focus_set()
+
+    def draft_example(self):
+        if self.step != _LISTEN or self.check_button is not self.request_button:
+            return
+        self.request_button.set_enabled(False)
+        self.draft_hint.configure(text=tr("Nur ein Entwurf. Sky Notes bleibt geschlossen.",
+                                          "Draft only. Sky Notes stays closed."), fg=BLUE)
+        self.feedback.configure(text=tr("Jetzt Esc drücken oder Stopp wählen.", "Now press Esc or select Stop."))
+        self.check_button = self.stop_button
+        self.check_button.focus_set()

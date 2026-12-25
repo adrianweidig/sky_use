@@ -54,6 +54,26 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("[Start](guide.md)", self.read("docs/README.md"))
         self.assertIn("[Start](" + docs.REPO + "docs/guide.md)", self.read("docs/llms.txt"))
 
+    def test_agent_index_prioritizes_available_guides_with_direct_markdown_links(self):
+        self.file("docs/getting-started.md", "# Setup")
+        self.file("docs/sessions.md", "# Sharing a desktop")
+        self.file("docs/other.md", "# Another topic")
+        self.assertEqual(self.refresh(), [])
+        human = self.read("docs/README.md")
+        self.assertIn("](llms.txt)", human)
+        self.assertIn("[Setup](getting-started.md)", human)
+        machine = self.read("docs/llms.txt")
+        intro, sections = machine.split("## Start here\n", 1)
+        for option in ("access=observe", "control_busy", "preview=true", "verify_goal=true", "skyuse_stop"):
+            self.assertIn(option, intro)
+        start, rest = sections.split("## Pages\n", 1)
+        raw = "https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/"
+        for path in ("getting-started.md", "sessions.md"):
+            self.assertIn(raw + path, start)
+            self.assertNotIn(raw + path, rest)
+        self.assertNotIn("vision-marks.md", machine)
+        self.assertIn("[Another topic](" + raw + "other.md)", rest)
+
     def test_check_is_read_only_and_write_refreshes_new_guides_and_pages(self):
         self.assertEqual(self.refresh(), [])
         before = {name: self.read(name) for name in docs.OUTPUTS}

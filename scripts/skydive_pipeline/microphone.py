@@ -1,0 +1,132 @@
+"""Local PCM16 source for a single, explicitly requested microphone utterance."""
+from __future__ import annotations
+
+from array import array
+import asyncio
+from contextlib import aclosing
+import hashlib
+import json
+import os
+import re
+
+# Stable PortAudio error codes. Never classify translated device error text.
+_INVALID_CHANNEL_COUNT = -9998
+_INVALID_SAMPLE_RATE = -9997
+
+
+def valid_device_key(key):
+    return type(key) is str and re.fullmatch(r"[a-f0-9]{64}", key) is not None
+
+
+def input_key(info, host):
+    """Bind the unabridged PortAudio identity and capabilities, never the default flag."""
+    index, api, name = info["index"], info["hostapi"], info["name"]
+    inputs, outputs = info["max_input_channels"], info["max_output_channels"]
+    if (type(index) is not int or not 0 <= index <= 999999 or type(api) is not int or api < 0
+            or type(inputs) is not int or inputs < 1 or type(outputs) is not int or outputs < 0
+            or not isinstance(name, str) or not name.strip() or not isinstance(host, str) or not host.strip()):
+        raise ValueError("invalid input metadata")
+    values = [info[field] for field in ("default_samplerate", "default_low_input_latency",
+                                        "default_high_input_latency", "default_low_output_latency",
+                                        "default_high_output_latency")]
+    if any(type(n) not in (float, int) or n < 0 for n in values):
+        raise ValueError("invalid input metadata")
+    metadata = [index, api, host, name, inputs, outputs, *map(float, values)]
+    raw = json.dumps(metadata, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("ascii")).hexdigest()
+
+
+def mono(stereo):
+    samples = array("h")
+    samples.frombytes(stereo)
+    return array("h", ((l + r) // 2 for l, r in zip(samples[::2], samples[1::2]))).tobytes()
+
+
+async def _device_pcm(device, rate, key):
+    """Pin one input without changing the process-wide sounddevice defaults."""
+    import sounddevice as sd
+    from freefall.audio.sources import CHUNK_MS, resample
+
+    info = sd.query_devices(device, kind="input")
+    index = info["index"]
+    if index < 0 or device is not None and index != device:
+        raise RuntimeError("unavailable input")
+    if device is not None:
+        # PortAudio can reuse an index after a reconnect. Check every utterance,
+        # including the one following the wake response, before opening a stream.
+        try:
+            current = input_key(info, sd.query_hostapis(info["hostapi"])["name"])
+        except (KeyError, TypeError, ValueError, IndexError, OverflowError, sd.PortAudioError):
+            raise RuntimeError("unavailable input") from None
+        if current != key:
+            raise RuntimeError("unavailable input")
+    native = info["default_samplerate"]
+    if not 8000 <= native <= 96000 or native != int(native):
+        raise RuntimeError("unsupported input rate")
+    native = int(native)
+    settings = dict(device=index, samplerate=native, channels=1, dtype="int16")
+    try:
+        sd.check_input_settings(**settings)
+    except sd.PortAudioError as exc:
+        if exc.args[1:2] != (_INVALID_CHANNEL_COUNT,) or info["max_input_channels"] < 2:
+            raise
+        settings["channels"] = 2
+        sd.check_input_settings(**settings)
+
+    frames = native * CHUNK_MS // 1000
+    with sd.RawInputStream(**settings, blocksize=frames) as stream:
+        while True:
+            # Only read data PortAudio reports as immediately available.
+            # Keep cancellation responsive and discard any interrupted command.
+            async with asyncio.timeout(2.5):
+                while (available := stream.read_available) < frames:
+                    if not stream.active:
+                        raise RuntimeError("input stopped")
+                    await asyncio.sleep(.01)
+            if not stream.active or available > native * 2:
+                raise RuntimeError("input interrupted")
+            data, overflow = stream.read(frames)
+            if overflow or len(data) != 2 * frames * settings["channels"]:
+                raise RuntimeError("input interrupted")
+            pcm = mono(data) if settings["channels"] == 2 else bytes(data)
+            yield resample(pcm, native, rate)
+            if available >= 2 * frames:
+                await asyncio.sleep(0)  # let Stop interrupt a buffered backlog
+
+
+async def pcm16(rate):
+    """Use Freefall's normal source, or a pinned device at its native rate."""
+    from freefall.audio.sources import mic_chunks
+
+    selection = os.environ.get("SKYUSE_MIC_DEVICE")
+    key = os.environ.get("SKYUSE_MIC_DEVICE_KEY")
+    if selection is None and key is None:
+        delivered = False
+        try:
+            async with aclosing(mic_chunks(rate=rate)) as source:
+                async for chunk, _ in source:
+                    delivered = True
+                    yield chunk
+            return
+        except Exception as exc:
+            # A default input can reject 16 kHz mono. Retry only an opening
+            # format error, never a permission failure or an interrupted stream.
+            if delivered or exc.args[1:2] not in ((_INVALID_SAMPLE_RATE,), (_INVALID_CHANNEL_COUNT,)):
+                raise
+            import sounddevice as sd
+            if not isinstance(exc, sd.PortAudioError):
+                raise
+        device = None
+    elif selection and re.fullmatch(r"0|[1-9][0-9]{0,5}", selection) and valid_device_key(key):
+        device = int(selection)
+    else:
+        raise RuntimeError("invalid input selection")
+
+    try:
+        async with aclosing(_device_pcm(device, rate, key)) as source:
+            async for chunk in source:
+                yield chunk
+    except TimeoutError:
+        # A failed device stops the session. A complete window of silence
+        # reaches the outer utterance timeout instead and may rearm in Live.
+        raise RuntimeError("input stalled") from None

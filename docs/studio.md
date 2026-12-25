@@ -18,18 +18,19 @@ Studio starts in the system language when supported and otherwise uses English. 
 
 Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
 
-Use **Ctrl+1** through **Ctrl+6** to switch pages. On macOS use **Command** in place of Ctrl.
+In the current source build, use **Ctrl+1** through **Ctrl+7** to switch pages. On macOS use **Command** in place of Ctrl.
 
 | Page | What you can do |
 |---|---|
-| **Task** | Select **Window region**, **Freefall** or **Native client** where available. A **Dry run** plans without sending input. **Live** in this page enables input for one task. |
-| **Live** | Get ongoing guidance for a region, with independent choices for activation, speech, image analysis and input. |
-| **Learning** | Index installed apps on request, search locally and manage **Nicknames**. [What stays on the device](learning.md). |
-| **Memory** | Choose whether to keep local notes. Review saved entries and remove them when needed. |
-| **Connection** | Choose a planner, decider and speech recognizer for this session. Leave the planner blank for a direct command. Never enter an API key in a model name. |
-| **Tutorial** | Practice all six steps as often as you like with sample data. |
+| **1 · Task** | Select **Window region**, **Freefall** or **Native client** where available. A **Dry run** plans without sending input. **Live** on this page enables input for one task. |
+| **2 · Live** | [Choose a view](live.md), ask follow-up questions and decide whether SkyUse may listen or control apps. |
+| **3 · Listening mode** | [Wait for a wake phrase](live.md#listening-mode) in the background. The screen stays private while you wait. |
+| **4 · Learning** | Index installed apps on request, search locally and manage **Nicknames**. [What stays on the device](learning.md). |
+| **5 · Memory** | Choose whether to keep local notes. Review saved entries and remove them when needed. |
+| **6 · Connection** | Use [direct commands or local AI](#models), select speech recognition and choose a voice. |
+| **7 · Tutorial** | Practice all six steps as often as you like with sample data. |
 
-**Ctrl+Enter** starts the current task's review or submits a Live request. **Stop** ends Studio's own job. **Esc** works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
+**Ctrl+Enter** opens the current task's review, submits a Live request or opens the Listening mode confirmation. **Stop** ends Studio's own job. **Esc** works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
 
 **Success line** is a single line you expect in the selected region. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
 
@@ -37,14 +38,25 @@ Use **Ctrl+1** through **Ctrl+6** to switch pages. On macOS use **Command** in p
 
 Opening Studio does not activate a microphone, connect to a model or capture a window. A dry run may still read the selected pixels, change focus if requested and contact configured providers. A full-screen Freefall session has a different scope from a SkyUse crop. Read the disclosure for the selected mode.
 
+## Listening in the background
+
+Open the page directly with `skyuse studio --listen`. This opens Studio with the microphone off. To rehearse the sequence without audio or desktop access, finish the six tutorial steps and select **Practice listening mode**.
+
+![Listening mode in Studio with the microphone off, a configurable reply, duration and a separate control permission.](media/skyuse-listening.png)
+
+Listening mode starts off. Set up [local speech](live.md#voice-and-microphone) in **Connection**. Open **Listening mode → Voice and microphone**. Choose your input, wake phrase and reply. Save the settings, choose **10 minutes**, **1 hour** or **Until stopped**, then select **Switch on** and confirm.
+
+The movable bar stays visible while Studio is in the background. Try “Jarvis”, wait for “Ja, Sir.” and say “Open Notes”. By default only the latest draft appears in Studio. Select **Stop → Review in Live** to check it before you run anything. On Windows, [direct commands](live.md#listening-mode) need a separate full access grant. Use **Stop** on the bar or **Esc** in Studio at any time.
+
 ## Live guidance
 
-1. Choose **Live** in the sidebar and **Choose window**. The picker draws a diagram from window dimensions. Choose a region on Windows, macOS or X11.
-2. Try `Show "Save"`. Select **Bring to front** only if you want SkyUse to activate this window at the start and on new text requests. **Start Live** asks you to review the scope. The session captures the selected window locally and analyzes only your region for up to ten minutes.
-3. Use **Send** for another request in the same window. Guidance is the default. **Mouse and keyboard** authorizes guarded input for the initial task and follow-ups for this session. **Microphone** separately requires local speech support and an installed speech model. Start spoken requests with “SkyUse”.
-4. Choose **Stop** or press **Esc**. Voice input listens in short intervals while the target is in front. It pauses during recognition and while tasks run. You can also say “Stop” while it is listening. Live permissions reset when the session ends.
+1. Choose **Live → Choose view**. Select a region or an entire window. Windows also offers a single monitor or the entire desktop, including visible notifications.
+2. Try `Show "Save"` in a practice window. With **Mouse and keyboard** off, you control the app. **Bring to front** allows SkyUse to activate that window at startup and on new text requests.
+3. Choose **Start Live**, check what SkyUse can see and do, then confirm. Use **Send** for follow-ups. **Stop** or **Esc** ends the session and clears its permissions. A session lasts up to ten minutes.
 
-**Image analysis** is optional. Enter a proposed next step to let an active local SkyUse vision service assess images from the region during the session. Advice alone never triggers input or verifies success. Live uses local services only. The optional planner must use a supported loopback connection.
+**Voice and microphone** lets you [set a wake phrase and preview a reply](live.md#voice-and-microphone). To speak, set up local speech in **Connection**, then enable **Listen** before the session starts. Say “Stop” while SkyUse is listening.
+
+**Full access this session** allows [app switching, local folders and Outlook drafts](live.md#full-access-for-one-session). It requires a whole window or display and enables activation and input. **Check step** is for a fixed view without full access or a one-time connection. It shares images of the view with the selected local vision service. Its advice cannot authorize input or verify success.
 
 ### Check Live from a phone
 
@@ -79,7 +91,7 @@ With **Window region** and no window selected, an opening request such as `Open 
 
 ## Exact local instructions
 
-The basic installation can perform explicit commands without starting a model or installing the optional companion. Choose a window crop and leave the planner field empty. Type one quoted command per line or separate them with periods. The table shows four commands with English and German examples.
+The basic installation can perform explicit commands without starting a model or installing the optional companion. Select **Connection → Direct commands** and choose a window region. Type one quoted command per line or separate them with periods. The table shows four commands with English and German examples.
 
 | English | German | Meaning |
 |---|---|---|
@@ -118,17 +130,33 @@ If you use [learning mode](learning.md#address-a-visible-window-by-nickname), re
 
 Pilot uses the Freefall task loop and SkyUse's input guards. It restricts the planner to the selected crop. It forwards distinct native frames over an in-process connection at up to eight periodic updates per second by default. Choose `--fps 1` through `--fps 30` to change this. New checks immediately before input are separate. A model may sample fewer frames per turn. Repeated reads of one native frame do not count as new evidence.
 
-The planner can move, click, double-click, right-click, drag, scroll vertically, type a single line and press supported keys. Unavailable commands stop the window run. For full Freefall commands, Guide overlays, Live audio, app-specific Background or task lists, use the [compatible client](freefall-coverage.md). For an authorized multi-window workflow use the original `skyuse_*` tools. The input lease prevents two engines acting at once.
+The planner can move, click, double-click, right-click, drag, scroll vertically, type a single line and press supported keys. Unavailable commands stop the window run. For full Freefall commands, Guide overlays, Live audio, app-specific Background or task lists, use the [compatible client](freefall-coverage.md). For an authorized multi-window workflow use [Live with full access](live.md#full-access-for-one-session) or the `skyuse_*` tools. One client at a time can control input.
 
 ## Models
 
+**A protected local service on Windows.** Studio can recognize an already running `mistral-5-nano` chat server managed by ASUS-Qwen4 at the fixed WSL loopback address `http://127.0.0.1:8000/v1`. Discovery reads local metadata only for this sign-in. Choose **Test digits** to authorize a text and image test. Both must pass before you can use the planner for one launch. The worker checks the selected model and the Windows relay process at each request. It rejects redirects, ignores proxy settings and never saves the key in Studio. If the relay or model changes, check again. Use this only with a WSL environment you trust. A verified relay alone cannot authenticate software inside the guest.
+
+The planner and the optional decision service have separate roles. Direct commands and the listening page need no chat server. SkyUse starts and stops neither service.
+
+Open **Connection** to choose how SkyUse handles requests. **Direct commands** uses built-in rules and needs no model. For free-form guidance, choose **Set up Freefall** if needed, then follow these steps.
+
+1. Choose **Automatic setup** or **Choose AI**. **Find locally** on the Task and Live pages opens the same list. When you visit Connection, Studio checks local model lists, installed speech packs and, on Windows, running WSL distributions. Discovery sends no screen content and leaves your current choice intact.
+2. Select a planner from a service you trust. If you have just started the service, choose **Scan again**. **Check planner** sends four random digits as text and as a generated image. A server may load the model for this test.
+3. After two correct answers, choose **Use for Live** or **Use for task**. Review the view and permissions before starting. This choice lasts for one launch, including Live follow-ups. **Reset** returns to the previous connection.
+
+Under **Checks**, select **Built-in rules** to assess proposed AI steps locally without a decision model. For example, rules can flag wording about sending or deleting. They grant no permissions. A one-time planner uses these rules too. **Local decision model** is optional. Leave the rules selected if the model is disconnected.
+
+For a task without any model, choose **Direct commands** and type a supported command. **Speech and voice** lets you choose a recognizer by name. Choosing it starts no download. Use **Set up local speech** and **Get speech model** as needed. [Voice settings and a first spoken request](live.md#voice-and-microphone)
+
+Use **Advanced** for model identifiers from an existing Freefall configuration. Keep API keys out of these fields.
+
 ### Test a local server
 
-With the Freefall companion enabled, choose **Connection → Check local server**. Select Ollama, vLLM, LM Studio, oMLX or OpenAI-compatible. Enter your loopback API base, for example `http://127.0.0.1:8809/v1`. The dialog accepts a local prefix ending in `/v1`, handles IPv6 loopback and converts `localhost` to `127.0.0.1` before connecting. It does not import environment keys, proxy settings or existing model URLs.
+For manual setup with Freefall enabled, choose **Connection → Check server**. Select Ollama, vLLM, LM Studio, oMLX or OpenAI-compatible. Enter your loopback API base, for example `http://127.0.0.1:8809/v1`. The dialog accepts a local prefix ending in `/v1`, handles IPv6 loopback and converts `localhost` to `127.0.0.1` before connecting. It does not import environment keys, proxy settings or existing model URLs.
 
 1. Choose **List models** to request IDs. Select an entry or type a public model ID. Loading the list does not start a test.
 2. Choose **Test digits**. The server receives a short text prompt and a generated four-digit image. No screen content is sent. A server may load the requested model or forward requests according to its own policy. Use only a trusted local service that needs no API key.
-3. If both replies match, choose **Use for Live** or **Use for task** for one launch. This works without saving a profile. Choose the window and region, then review the exact model and address before starting. Window activation, microphone access and control each require a separate choice. A guide or dry run can still send the task and selected region to the planner.
+3. If both replies match, choose **Use for Live** or **Use for task**. This works without saving a profile. Review the model, address, selected view and permissions before starting. A guide or dry run can still send the task and selected view to the planner.
 
 The one-time choice keeps the existing connection intact. **Reset**, leaving the page or ending the job restores it, even after an error. Follow-ups within the same Live session use the same local planner. Checks use local rules. Studio disables the second image watcher and does not inherit API keys, proxies or fallback providers for this job. The digit test checks responses at the selected address. It cannot verify the server's identity or what it does with requests.
 

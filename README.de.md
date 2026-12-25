@@ -1,24 +1,46 @@
 # SkyUse
 
-[English](README.md) · [Handbuch](docs/handbook.de.md) · [Installation](docs/installation.md) · [Modelle](docs/models.md) · [Messwerte](docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich)
+**Wähle ein Fenster und gib SkyUse einen Auftrag.** SkyUse verfolgt das Fenster live auf deinem Rechner. Mit deiner Freigabe klickt es auf Schaltflächen, trägt Text ein und prüft, ob das gewünschte Ergebnis sichtbar ist. Nutze Studio eigenständig oder verbinde Codex, Claude Code oder Hermes über MCP. Mit **Esc** stoppst du die Sitzung.
 
-**Öffne Studio oder nutze SkyUse in Codex, Claude Code oder Hermes.** Wähle ein Fenster, beschreibe den Auftrag und nenne das sichtbare Ziel. SkyUse verfolgt das Fenster, bewegt die Maus, tippt und prüft das Ergebnis. Mit **Esc** stoppst du die Steuerung.
+[**SkyUse 4.1.2 herunterladen**](https://github.com/adrianweidig/sky_use/releases/download/v4.1.2/SkyUse-4.1.2.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [English](README.md)
 
-[![SkyUse im Live-Test mit einem neutralen Fenster](docs/media/skyuse-live.png)](https://adrianweidig.github.io/sky_use/?lang=de#film)
+[![32 Sekunden SkyUse Live ansehen. Im Testfenster tippt SkyUse „Launch day“, klickt auf „Save note“ und findet „Saved“.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
 
-[Live-Test · 32 s](https://adrianweidig.github.io/sky_use/?lang=de#film) · [Rundgang · 48 s](https://adrianweidig.github.io/sky_use/?lang=de&video=tutorial#film) · [Spieltest · 1:59](https://adrianweidig.github.io/sky_use/?lang=de&video=game#film)
+[**Live-Test · 32 s**](https://adrianweidig.github.io/sky_use/?lang=de#film) · [Rundgang · 48 s](https://adrianweidig.github.io/sky_use/?lang=de&video=tutorial#film) · [Spieltest · 1:59](https://adrianweidig.github.io/sky_use/?lang=de&video=game#film)
 
-## Loslegen
+## Dein erstes Ergebnis in Studio
 
-1. [Setup herunterladen](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SkyUse-4.1.1.pyz) und [Herkunft prüfen](docs/distribution.md).
-2. Mit Python 3.13 und Tk starten. Unter Windows lautet der Befehl `py -3.13 SkyUse-4.1.1.pyz`, unter macOS oder Linux `python3.13 SkyUse-4.1.1.pyz`.
-3. Clients auswählen, Studio öffnen und den [Rundgang](docs/studio.de.md) starten.
+Du brauchst **Python 3.13 mit Tk**. Prüfe vorab die [Systemvoraussetzungen](docs/platforms.md). Unter Wayland kannst du den Desktop nur beobachten. Starte das Setup im Downloadordner.
 
-| Aufgabe | Hilfe |
+| Windows | macOS und Linux |
 | --- | --- |
-| Programme finden | [Lernmodus](docs/learning.md) · [Lokaler Speicher](docs/memory.de.md) |
-| Einen Auftrag freigeben | [Ziele und Berechtigungen](docs/control.md#aufträge-selbstständig-ausführen) |
-| Mit mehreren Clients arbeiten | [Eine Steuerung, mehrere Beobachter](docs/sessions.md) · [Statusanzeige](docs/companion.md) |
-| Freefall-Funktionen nutzen | [Umfang](docs/freefall-coverage.md) · [Prüfprotokoll](https://adrianweidig.github.io/sky_use/freefall.html?lang=de) |
+| `py -3.13 SkyUse-4.1.2.pyz` | `python3.13 SkyUse-4.1.2.pyz` |
 
-[Whitepaper](paper/main.pdf) · [Parallelität und Reaktionszeit](paper/v41/concurrency.pdf) · [Sicherheitsprüfung](docs/security-review.md) · [Fehler vertraulich melden](SECURITY.md)
+1. Wähle **Installieren**. Das Setup lädt die benötigten Pakete herunter. Studio ist enthalten.
+2. Wähle **Studio öffnen**, drücke **F1** und klicke auf **Beispiel einsetzen → Prüfen**.
+3. Jetzt erscheint **Suchtreffer · Sky Notes**. Das [Tutorial](docs/studio.de.md#in-sechs-schritten-üben) verwendet Beispieldaten. Es braucht kein Modell und greift auf keine anderen Fenster zu.
+
+**Dein Agent ist schon verbunden?** Schreibe in einer neuen Sitzung „Rufe `skyuse_status` auf und nenne mir die installierte Version.“ Zum reinen Beobachten dient `access=observe`. Teile [Bildausschnitte](docs/vision-marks.md) nur mit vertrauenswürdigen Clients und Anbietern.
+
+| Was du vorhast | Passende Anleitung |
+| --- | --- |
+| Eine Schaltfläche finden oder einen Auftrag diktieren | [Live](docs/studio.de.md#live-begleitung) · [Lauschmodus im Quellstand](docs/live.de.md#lauschmodus) |
+| Zusatzfunktionen kennenlernen | [Freefall](docs/freefall-coverage.md) · [Prüfprotokoll](https://adrianweidig.github.io/sky_use/freefall.html?lang=de) |
+| Einen Auftrag freigeben oder parallel beobachten | [Berechtigungen](docs/control.md#aufträge-selbstständig-ausführen) · [Sitzungen](docs/sessions.md) · [Statusanzeige](docs/companion.md) |
+| Programme finden und Einstellungen merken | [Lernmodus](docs/learning.md) · [Lokaler Speicher](docs/memory.de.md) |
+| Einen Agenten oder ein Modell verbinden | [MCP-Clients](docs/mcp-clients.md) · [Modelle](docs/models.md) · [Kosten](docs/costs.md) |
+
+## Was die Tests zeigen
+
+Im [Live-Test](docs/live-evidence.md) speichert SkyUse eine Notiz in einem Testfenster auf einem isolierten Linux-ARM64-Desktop. Die lokale Texterkennung findet danach die Meldung **Saved**. [Ereignisdaten](paper/v41/live-trial.json) · [Den Versuch ohne Modell wiederholen](docs/live-evidence.md#reproduce-the-recording)
+
+| Versuch | Ergebnis und Grenzen |
+| --- | --- |
+| [Klick und Folgeabfrage unter Windows](paper/data/desktop.json) | Im Median **127,8 ms** mit SkyUse **3.2** und **271,5 ms** mit Computer Use. Die 14 Messpaare auf einem Rechner schließen die Denkzeit des Agenten aus. [Direktvergleich](docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich) |
+| [Parallelität und Reaktionszeit in 4.1](paper/v41/concurrency.pdf) | Von fünf Varianten auf einem ARM64-Rechner hatten Einzelanfragen die kürzeste Antwortzeit im Median (**144 ms**). Bei acht parallelen Anfragen lieferte das lokale Textmodell **16,42 Antworten/s**. [Daten und Auswertung](paper/v41/README.md) |
+
+Beide Studien lassen offen, wie lange ein vollständiger Auftrag mit der aktuellen Version dauert. [Whitepaper](paper/main.pdf) · [Forschungsdaten](paper/README.md) · [Testergebnisse](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
+
+SkyUse ist ein eigenständiges Projekt und enthält ausgewählte Teile von [Freefall](https://github.com/walidboulanouar/freefall) unter der [MIT-Lizenz](vendor/freefall/LICENSE).
+
+[Aktuelle Version](https://github.com/adrianweidig/sky_use/releases/latest) · [Updates](docs/updates.md) · [Sicherheitsprüfung](docs/security-review.md) · [Fehler vertraulich melden](SECURITY.md) · [Mitwirken](CONTRIBUTING.md)

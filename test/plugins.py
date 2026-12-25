@@ -129,7 +129,7 @@ try:
     c.discover()
     for client,label in [(h,"Hermes"),(c,"Codex")]:
         info=call(client,"status")
-        assert info.get("name")=="SkyUse" and info.get("version")=="4.1.2"
+        assert info.get("name")=="SkyUse" and info.get("version")=="4.2.0"
         assert info["model_management"]=="external" and "live_model_on_demand" not in info
         assert isinstance(info["models"]["decision"]["capabilities"],list)
         search=call(client,"apps",query="SkyUseNeutralDoesNotExist1976A")

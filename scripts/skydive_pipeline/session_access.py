@@ -10,6 +10,7 @@ UPDATE_EVENT = r"Local\SkyUse.Installing.v1"
 # Keep the existing 4.0 controller lock effective during a rolling upgrade.
 CONTROL_EVENT = r"Local\SkyDiveLocal.Stop.v1"
 OBSERVERS_EVENT = r"Local\SkyUse.Readers.Stop.v1"
+VOICE_EVENT = r"Local\SkyUse.Microphone.v1"
 READ_OPS = frozenset({"stats", "status", "inspect", "observe", "stop"})
 READ_ONLY = "Nur Lesen. Diese Sitzung erlaubt keine Eingaben, App-Starts oder Fokuswechsel."
 BUSY = "Steuerung belegt. Keine fremde Sitzung beenden."

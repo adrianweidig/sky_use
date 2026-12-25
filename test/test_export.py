@@ -10,7 +10,8 @@ class ExportBoundaries(unittest.TestCase):
     def test_device_state_does_not_ship(self):
         for name in (".env", ".env.local", "profiles/a.DB-journal", "skyuse.sqlite3-shm",
                      "old.sqlite3.bak", "skyuse.db-wal", "data/managed-install.json",
-                     "learning/apps.json", "decision.json", "plugins/../outside", "logs/usage.log"):
+                     "learning/apps.json", "decision.json", "plugins/../outside", "logs/usage.log",
+                     "SkyUse/live-voice.json", "tmp/.live-voice-child.tmp"):
             with self.subTest(name=name):
                 self.assertTrue(reject_path(name))
         self.assertFalse(reject_path("scripts/skydive_pipeline/memory_store.py"))

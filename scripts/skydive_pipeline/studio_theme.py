@@ -89,6 +89,71 @@ def mark(canvas, key, x, y, size, ink):
         line(3,12, 9,18, 21,5)
 
 
+def _check_style(checked, enabled, hover, focused):
+    if not enabled:
+        return (DIM, DIM, DARK, None) if checked else (FIELD, LINE, None, None)
+    ring = PINK if focused else None
+    if checked:
+        color = BRIGHT if hover else PINK
+        return color, color, DARK, ring
+    return FIELD, PINK if hover else DIM, None, ring
+
+
+def _check_image(edge, pad, background, style):
+    """Render at the final pixel grid. An opaque matte keeps Tk from clipping edge alpha."""
+    from PIL import Image, ImageDraw
+
+    fill, border, tick, ring = style
+    side, factor = edge + 2 * pad, 8
+    end = side * factor - 1
+    margin, scale = pad * factor, edge * factor / 16
+    image = Image.new("RGB", (end + 1, end + 1), background)
+    draw = ImageDraw.Draw(image)
+    radius, stroke = round(4.25 * scale), max(1, round(1.25 * scale))
+    if ring and pad:
+        draw.rounded_rectangle((0, 0, end, end), radius + margin, outline=ring, width=stroke)
+    draw.rounded_rectangle((margin, margin, end-margin, end-margin), radius,
+                           fill=fill, outline=border, width=stroke)
+    if tick:
+        points = [(margin + round(x*scale), margin + round(y*scale))
+                  for x, y in ((3.8, 8.0), (6.8, 10.9), (12.1, 5.2))]
+        pen = max(1, round(scale))
+        draw.line(points, fill=tick, width=2 * pen, joint="curve")
+        for x, y in points:
+            draw.ellipse((x-pen, y-pen, x+pen-1, y+pen-1), fill=tick)
+    return image.resize((side, side), Image.Resampling.BOX)
+
+
+def _draw_check(canvas, height, focused):
+    d = canvas.t.d
+    edge = d(16)
+    x, y = d(3), (height - edge) // 2
+    pad = max(0, min(x, y))
+    style = _check_style(canvas.active, canvas.enabled, canvas.hover, focused)
+    key = edge, pad, canvas["bg"], style
+    # Keep Tk images alive and confined to this theme's Tcl interpreter.
+    cache = canvas.t._check_icons
+    if key not in cache:
+        try:
+            from PIL import ImageTk
+            cache[key] = ImageTk.PhotoImage(_check_image(*key), master=canvas)
+        except ImportError:
+            cache[key] = None
+    if cache[key] is not None:
+        canvas.create_image(x-pad, y-pad, anchor="nw", image=cache[key])
+        return
+
+    # Without Pillow, use integer-aligned straight edges instead of Tk's
+    # aliased splines. The label and keyboard focus stay at the same positions.
+    fill, border, tick, ring = style
+    if ring and pad:
+        canvas.create_rectangle(x-pad, y-pad, x+edge+pad-1, y+edge+pad-1, outline=ring)
+    canvas.create_rectangle(x, y, x+edge-1, y+edge-1, fill=fill, outline=border)
+    if tick:
+        canvas.create_line(x+d(4), y+d(8), x+d(7), y+d(11), x+d(12), y+d(5),
+                           width=max(1, d(2)), capstyle="round", joinstyle="round", fill=tick)
+
+
 class Theme:
     def __init__(self, root):
         dpi = root.winfo_fpixels("1i") / 96
@@ -98,6 +163,7 @@ class Theme:
         self.family = next((f for f in ("Segoe UI", "SF Pro Text", "Inter", "DejaVu Sans") if f in fonts),
                            font.nametofont("TkDefaultFont").actual("family"))
         self.cache = {}
+        self._check_icons = {}
         root.configure(bg=BASE)
         style = ttk.Style(root)
         style.theme_use("clam")
@@ -189,34 +255,83 @@ class Button(tk.Canvas):
         self.t, self.command, self.text = theme, command, text
         self.kind, self.icon, self.aligned, self.active = kind, icon, aligned, active
         self.face = theme.f(size, kind not in ("link", "segment", "check"))
-        self.enabled, self.hover = True, False
+        self.enabled, self.hover, self._pressed = True, False, False
         d = theme.d
-        w = d(width) if width else self.face.measure(text)+d((20 if kind == "link" else 30)+(26 if icon else 0))
+        if kind == "check":
+            # Keep the existing label origin and allow for glyph overhang at every DPI.
+            label = d(28) + (d(26) if icon else 0)
+            w = max(d(width or 0), label + self.face.measure(text) + max(3, d(4)))
+        else:
+            w = d(width) if width else self.face.measure(text)+d((20 if kind == "link" else 30)+(26 if icon else 0))
         super().__init__(parent, width=w, height=d(height), takefocus=True, bd=0,
                          highlightthickness=0, bg=parent["bg"], cursor="hand2")
         self.bind("<Configure>", self.draw)
         self.bind("<FocusIn>", self.draw)
-        self.bind("<FocusOut>", self.draw)
+        self.bind("<FocusOut>", self._focus_out)
+        self.bind("<Unmap>", self._unmap)
         self.bind("<Enter>", lambda e: self._hover(True))
-        self.bind("<Leave>", lambda e: self._hover(False))
-        self.bind("<Button-1>", lambda e: self.focus_set() if self.enabled else None)
-        self.bind("<ButtonRelease-1>", lambda e: self.invoke() if self.hover else None)
-        for key in ("<Return>", "<space>"):
+        self.bind("<Leave>", self._leave)
+        # Cancel a held click, then let Esc reach Studio's stop handler.
+        self.bind("<Escape>", self._leave)
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._drag)
+        self.bind("<ButtonRelease-1>", self._release)
+        for key in ("<Return>", "<KP_Enter>", "<space>"):
             self.bind(key, lambda e: self.invoke())
 
     def invoke(self):
+        self._pressed = False
         if self.enabled:
             self.command()
         return "break"
 
     def set_enabled(self, value):
         self.enabled = bool(value)
+        if not self.enabled:
+            self.hover = self._pressed = False
         self.configure(takefocus=self.enabled, cursor="hand2" if self.enabled else "arrow")
         self.draw()
 
-    def _hover(self, value):
-        self.hover = value
+    def _inside(self, event):
+        return (event.widget is self and 0 <= event.x < self.winfo_width()
+                and 0 <= event.y < self.winfo_height())
+
+    def _press(self, event):
+        # A widget placed under the pointer may receive a click before Enter.
+        self._pressed = self.enabled and self._inside(event)
+        if self._pressed:
+            self.focus_set()
+            self._hover(True)
+        return "break"
+
+    def _drag(self, event):
+        if self._pressed and not self._inside(event):
+            self._leave(event)
+
+    def _leave(self, event):
+        self._pressed = False
+        self._hover(False)
+
+    def _release(self, event):
+        armed, self._pressed = self._pressed, False
+        if not self._inside(event):
+            self._hover(False)
+        elif armed and self.enabled:
+            return self.invoke()
+        return "break"
+
+    def _focus_out(self, event):
+        self._pressed = False
         self.draw()
+
+    def _unmap(self, event):
+        self.hover = self._pressed = False
+
+    def _hover(self, value):
+        value = self.enabled and value
+        if value != self.hover:
+            self.hover = value
+            self.draw()
 
     def draw(self, *_):
         d = self.t.d
@@ -241,16 +356,13 @@ class Button(tk.Canvas):
             bg, ink = CARD, DIM
         # Native Tk dialogs can own focus without a corresponding Python
         # widget. Compare Tcl paths so repainting never has to resolve one.
-        focused = str(self.tk.call("focus", "-displayof", self._w)) == self._w
-        rounded(self, 1, 1, w-2, h-2, d(11), bg, PINK if focused else "")
+        focused = self.enabled and str(self.tk.call("focus", "-displayof", self._w)) == self._w
+        if self.kind != "check":
+            rounded(self, 1, 1, w-2, h-2, d(11), bg, PINK if focused else "")
         width = self.face.measure(self.text) + (d(26) if self.icon else 0)
         left = d(15) if self.aligned else (w-width)/2
         if self.kind == "check":
-            edge = d(16)
-            rounded(self,d(3),h/2-edge/2,edge,edge,d(5), PINK if self.active else FIELD,
-                    PINK if self.active or self.hover else DIM)
-            if self.active:
-                mark(self,"check",d(3),h/2-edge/2,edge,DARK)
+            _draw_check(self, h, focused)
             left = d(28)
         if self.icon:
             mark(self, self.icon, left, h/2-d(9), d(18), ink)

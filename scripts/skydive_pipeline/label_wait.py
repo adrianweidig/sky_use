@@ -3,6 +3,7 @@ from time import perf_counter as clock
 from .anchors import normalized
 from .feedback import identity, inside, invalid_dimensions
 from .frames import RegionStream
+from .live_scope import permitted_size, whole_preview
 
 
 def validate_label(step, *, accessibility):
@@ -14,7 +15,7 @@ def validate_label(step, *, accessibility):
             or not isinstance(target, str) or not target.strip() or len(target) > 200
             or not target.isprintable()
             or type(box) is not list or len(box) != 4 or invalid_dimensions(box)
-            or box[2] * box[3] > 4_000_000
+            or box[2] * box[3] > 4_000_000 and not permitted_size(box)
             or type(timeout) is not int or not 1 <= timeout <= 5000):
         raise ValueError(f"wait_label erfordert target, region und optional via=ocr oder {accessibility}, timeout_ms 1–5000.")
 
@@ -38,12 +39,14 @@ class LabelGate:
         self.advance, self.stopped = advance, stopped
         if any(s.get("action") == "focus" for s in plan):
             raise ValueError("Fensterwechsel vor einem Plan mit wait_label separat ausführen.")
-        self.binding = identity(state())
+        initial = state()
+        self.binding = identity(initial)
         size = self.binding[2][2:]
         for item in plan:
             if item.get("action") == "wait_label":
                 box = item["region"]
-                if tuple(box[2:]) == size or not inside(box, (0, 0, *size)):
+                if ((tuple(box[2:]) == size and not whole_preview(initial, box))
+                        or not inside(box, (0, 0, *size))):
                     raise ValueError("wait_label benötigt einen Teilbereich des aktuellen Fensters.")
 
     def check(self):

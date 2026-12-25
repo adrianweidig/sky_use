@@ -1,13 +1,13 @@
-# SkyUse 4.1.1 on macOS
+# SkyUse 4.1.2 on macOS
 
 **Build verification.** The [compatibility workflow](../.github/workflows/compatibility.yml) targets `macos-26` on Apple silicon and `macos-26-intel` on Intel. [GitHub runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) identify the architectures. See [hosted results for each revision](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) for the architecture checks and test logs. Both the system and Python must report the expected architecture. The [CI check](../test/ci_compatibility.py) installs a fresh archive, builds `SkyUse.app` and runs Swift tests. Physical screen capture, permission prompts, typing and microphone use require separate device checks.
 
 ## Install the menu bar app
 
-Use macOS 14 or later with Python 3.13, Swift 6, Apple Command Line Tools and Rust/Cargo for the same architecture. See the [platform requirements](getting-started.md#platforms). Choose a published [SkyUse release](https://github.com/adrianweidig/sky_use/releases/latest) and [verify the archive](distribution.md#check-before-opening). For 4.1.1, run the following from the folder containing the verified installer.
+Use macOS 14 or later with Python 3.13, Swift 6, Apple Command Line Tools and Rust/Cargo for the same architecture. See the [platform requirements](getting-started.md#platforms). Choose a published [SkyUse release](https://github.com/adrianweidig/sky_use/releases/latest) and [verify the archive](distribution.md#check-before-opening). For 4.1.2, run the following from the folder containing the verified installer.
 
 ```sh
-python3.13 ./SkyUse-4.1.1.pyz install --with-freefall
+python3.13 ./SkyUse-4.1.2.pyz install --with-freefall
 skyuse="$HOME/Library/Application Support/SkyUse/skyuse"
 "$skyuse" app build
 "$skyuse" app status

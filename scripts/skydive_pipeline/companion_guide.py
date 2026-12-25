@@ -126,6 +126,25 @@ class Guide(Portal):
         self.mode = "guide"
         self.live = desktop.live
 
+    def begin(self, result):
+        if getattr(self.live, "screen", False) is not True:
+            return super().begin(result)
+        if self.options.live or not getattr(self.options, "whole_window", False):
+            raise Halt("permission_changed")
+        self.token = result["session"]
+        self.check()
+        state = self.live.validate(result["stream"])
+        self.identity = self.reference(state)
+
+    def check(self):
+        if getattr(self.live, "screen", False) is not True:
+            return super().check()
+        if self.failure or self.verified:
+            raise Halt(self.failure or "goal_already_reached")
+        if self.options.live or self.token != self.live.token or self.desktop.token != self.token:
+            raise Halt("permission_changed")
+        self.live.check()
+
     async def dispatch(self, item):
         from freefall.commands import Command, parse_line
         self.check()
@@ -169,7 +188,8 @@ class Guide(Portal):
 
         class GuideSession(Session):
             def brain(session, *args, **kwargs):
-                brain = super().brain(*args, **kwargs)
+                from .studio_bound_planner import build_brain
+                brain = build_brain(super().brain, session.cfg, *args, **kwargs)
                 brain.hints.append("Show one thing at a time in this shared window crop. Use point X Y, "
                                    "circle, arrow or highlight. Give a short say line in the user's language. "
                                    "There is no input channel.")

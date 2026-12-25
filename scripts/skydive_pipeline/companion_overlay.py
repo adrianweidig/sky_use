@@ -16,7 +16,14 @@ _LABELS = {
     "ready": ("Ready", "Bereit", "Listo", "Prêt", "Pronto", "就绪"),
     "idle": ("Watching", "Beobachtet", "Observando", "Observation", "Observando", "观察中"),
     "changed": ("View changed", "Ansicht geändert", "Vista cambiada", "Vue modifiée", "Tela alterada", "画面已变化"),
-    "listening": ("Say “SkyUse”", "Sag „SkyUse“", "Di «SkyUse»", "Dites « SkyUse »", "Diga “SkyUse”", "请说“SkyUse”"),
+    "listening": ("Say “{word}”", "Sag „{word}“", "Di «{word}»", "Dites « {word} »", "Diga “{word}”", "请说“{word}”"),
+    "transcribing": ("Transcribing", "Verstehe dich", "Transcribiendo", "Transcription", "Transcrevendo", "正在转写"),
+    "opening": ("Starting mic", "Mikro startet", "Iniciando micro", "Démarrage micro", "Iniciando micro", "开启麦克风"),
+    "warming": ("Loading speech", "Lade Sprache", "Cargando voz", "Chargement voix", "Carregando voz", "加载语音"),
+    "speech": ("Hearing you", "Ich höre dich", "Te escucho", "Je vous écoute", "Estou ouvindo", "正在聆听"),
+    "awake": ("Speak now", "Sprich jetzt", "Habla ahora", "Parlez maintenant", "Fale agora", "请讲话"),
+    "speaking": ("Speaking…", "Spricht …", "Hablando…", "Réponse vocale…", "Falando…", "正在说话…"),
+    "paused": ("Paused", "Pausiert", "En pausa", "En pause", "Em pausa", "已暂停"),
     "working": ("Checking…", "Prüft …", "Comprobando…", "Vérification…", "Verificando…", "检查中…"),
     "tracking": ("Tracking", "Folgt dem Ziel", "Siguiendo", "Suivi", "Acompanhando", "跟踪中"),
     "searching": ("Looking for label", "Sucht Text", "Buscando texto", "Recherche de texte", "Buscando texto", "查找文字"),
@@ -84,8 +91,8 @@ def _color(status):
 
 
 @lru_cache(maxsize=32)
-def badge(status, lang, drive, mic, dpi):
-    """Fixed strings only. Keep the consent state visible even during model turns."""
+def badge(status, lang, drive, mic, dpi, scope="LIVE", word="SkyUse"):
+    """Fixed messages and the user's chosen wake phrase only. Never display microphone input."""
     scale = max(3, math.ceil(dpi / 96 * 1.5))
     img = gradient((_W * scale, _H * scale), "#27314e", "#101526")
     d = ImageDraw.Draw(img)
@@ -99,6 +106,10 @@ def badge(status, lang, drive, mic, dpi):
         if x == 45:
             while size > 9 and d.textlength(text, font=font(round(size * scale))) > 123 * scale:
                 size -= .5
+            if d.textlength(text, font=font(round(size * scale))) > 123 * scale:
+                while text and d.textlength(text + "…", font=font(round(size * scale))) > 123 * scale:
+                    text = text[:-1]
+                text += "…"
         d.text((x * scale, y * scale), text, fill=color, anchor=anchor,
                font=font(round(size * scale)))
 
@@ -116,8 +127,8 @@ def badge(status, lang, drive, mic, dpi):
     else:
         img.alpha_composite(arrow(38 * scale, small=True), (-2 * scale, -2 * scale))
     index = _language(lang)
-    title(45, 16, "SKYUSE  ·  LIVE" + ("  ·  MIC" if mic else ""), 9, "#a9badc")
-    title(45, 33, _LABELS.get(status, _LABELS["idle"])[index], 11.6, "#f5f8ff")
+    title(45, 16, "SKYUSE  ·  " + scope + ("  ·  MIC" if mic else ""), 9, "#a9badc")
+    title(45, 33, _LABELS.get(status, _LABELS["idle"])[index].format(word=word), 11.6, "#f5f8ff")
     rect(174, 13, 228, 37, 12, fill="#121d35")
     title(201, 25, (_DRIVE if drive else _GUIDE)[index],
           10, tint, "mm")
@@ -201,7 +212,14 @@ class _Windows:
         ui.U.SetThreadDpiAwarenessContext(ui.P(-4))
         self.win = ui.Layer()
         try:
-            self.dpi = ui.geometry(target, self.win.hwnd)[-1]
+            if isinstance(target, tuple):
+                # All our own layers must stay outside the observed screen. An
+                # animated guide appearing in its own feed would invalidate it.
+                affinity = ui.api(ui.U, "SetWindowDisplayAffinity", ui.I, ui.P, ui.W.DWORD)
+                ui.checked(affinity(self.win.hwnd, 0x11))  # WDA_EXCLUDEFROMCAPTURE
+                self.dpi = ui.geometry(None, self.win.hwnd, point=target[:2])[-1]
+            else:
+                self.dpi = ui.geometry(target, self.win.hwnd)[-1]
         except BaseException:
             self.close()
             raise
@@ -245,16 +263,29 @@ class Overlay:
 
     def __init__(self, opts):
         self.opts = opts
-        self.cleanup = ExitStack()
+        screen = getattr(opts, "screen", None)
+        self.scope = ("DESKTOP" if screen.startswith("desktop-") else "MONITOR") if screen else "LIVE"
+        self.indicator_bounds = tuple(opts.indicator_bounds) if screen else None
+        self._open(None if screen else opts.window)
+
+    def _open(self, window):
         self.last = self.pin = None
         self.ink = self.card = self.outline = self.message = None
         with ExitStack() as stack:
-            target = self.target = int(opts.window.split(".")[0])
+            target = self.indicator_bounds if self.indicator_bounds is not None else int(window.partition(".")[0])
             self.status = _layer(target)
             stack.callback(self.status.close)
             self.mark = _layer(target)
             stack.callback(self.mark.close)
             self.cleanup = stack.pop_all()
+        self.window, self.target = window, target
+
+    def visible(self):
+        """A screen reader may pull another frame only while this badge remains visible."""
+        if self.last is None or self.indicator_bounds is None:
+            return False
+        handle, ui = self.status.win.hwnd, self.status.ui
+        return bool(handle and ui.visible(handle) and not ui.minimized(handle))
 
     def hide(self):
         if self.pin is not None:
@@ -269,11 +300,11 @@ class Overlay:
         self.last = self.pin = None
 
     def close(self):
-        self.message = None
+        self.window = self.message = self.outline = self.last = self.pin = None
         self.cleanup.close()
 
     def update(self, bounds, status, mic, point=None, shape=None, text=None):
-        """point is window-relative. Keep the badge away from the guide."""
+        """All guide points are relative to the selected source."""
         if sys.platform == "darwin":
             from objc import autorelease_pool
             with autorelease_pool():
@@ -281,18 +312,28 @@ class Overlay:
         self._paint(bounds, status, mic, point, shape, text)
 
     def _paint(self, bounds, status, mic, point, shape, text):
+        # A verified app switch changes the full window identity, even if a
+        # handle is reused. Each new layer measures DPI on the new target.
+        if self.indicator_bounds is None and self.window != self.opts.window:
+            self.close()
+            self._open(self.opts.window)
         self.status.pump()
         self.mark.pump()
         dpi = self.status.dpi
         z = 1 if sys.platform == "darwin" else dpi / 96
-        left, top, width, height = bounds
+        left, top = bounds[:2]
+        # A virtual desktop can have empty corners. Keep the badge and its
+        # caption on one real monitor, retaining source coordinates for marks.
+        bx, by, width, height = self.indicator_bounds or bounds
         dx, dy = round((_W + 12) * z), round((_H + 12) * z)
         x, y = max(0, width - dx), max(0, height - dy)
-        if point and point[0] >= x - (120 if text else 40) * z and point[1] >= y - (150 if text else 40) * z:
+        if (point and x - (120 if text else 40) * z <= point[0] + left - bx < width
+                and y - (150 if text else 40) * z <= point[1] + top - by < height):
             x, y = min(round(12 * z), x), min(round(56 * z), y)
-        key = (left + x, top + y, status, mic, dpi)
+        key = (bx + x, by + y, status, mic, dpi)
         if self.last != key:
-            _draw(self.status, left + x, top + y, badge(status, self.opts.lang, self.opts.apply, mic, dpi))
+            _draw(self.status, bx + x, by + y, badge(status, self.opts.lang, self.opts.apply, mic, dpi, self.scope,
+                                                    getattr(self.opts, "wake_word", "SkyUse")))
             self.last = key
         if self.outline != shape:
             if shape:
@@ -304,7 +345,7 @@ class Overlay:
             else:
                 self.ink.hide()
             self.outline = shape
-        card = (x, y, text) if text else None
+        card = (bx + x, by + y, text) if text else None
         if card != self.message:
             if card:
                 if self.card is None:
@@ -314,7 +355,7 @@ class Overlay:
                 cx = max(0, x - round(80 * z))
                 offset = (img.height // 2 if sys.platform == "darwin" else img.height) + round(8 * z)
                 cy = y - offset if y >= offset else y + round(58 * z)
-                _draw(self.card, left + cx, top + cy, img)
+                _draw(self.card, bx + cx, by + cy, img)
             else:
                 self.card.hide()
             self.message = card

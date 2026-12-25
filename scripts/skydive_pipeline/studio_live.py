@@ -19,53 +19,99 @@ def request_text(value: str) -> str:
     return value.strip()
 
 
+def is_screen(window):
+    return window.get("kind") in ("monitor", "desktop")
+
+
 def live_plan(*, platform, companion, window, size, region, text="", activate=False,
-              apply=False, mic=False, stt="", provider="", decider="local", watch=""):
+              apply=False, mic=False, stt="", provider="", decider="local", watch="",
+              voice=None, device=None, device_key="", device_name="", full_access=False, whole_window=False):
     """Build the exact scope shown in the confirmation. Never import Pilot grants."""
+    from . import live_scope
+    from .live_voice import Voice
+    from .studio_choices import check_name, speech_name
     if not spec.supports_pilot(platform):
         raise ValueError(tr("Live benötigt Windows, macOS oder X11.",
                             "Live requires Windows, macOS or X11."))
     token = window.get("window", "")
-    if not isinstance(token, str) or not re.fullmatch(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,19}", token):
-        raise ValueError(tr("Wähle zuerst ein Fenster und einen Ausschnitt.",
-                            "Choose a window and region first."))
-    x, y, w, h = spec.validate_region(region, size)
-    args = ["live", "--window", token, "--region", *map(str, region), "--share-window",
-            "--stdio", "--lang", language(), "--seconds", "600", "--fps", "8"]
+    screen = is_screen(window)
+    if not isinstance(token, str) or not (
+            (screen and platform == "win32" and live_scope.SCREEN.fullmatch(token)
+             and token.startswith(window["kind"] + "-"))
+            or (not screen and re.fullmatch(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,19}", token))):
+        raise ValueError(tr("Wähle zuerst ein Fenster oder einen Bildschirm.",
+                            "Choose a window or screen first."))
     text = request_text(text)
+    if full_access and (not (screen or whole_window) or watch):
+        raise ValueError(tr("Wähle für Vollzugriff eine ganze Fläche und schalte die Schrittprüfung aus.",
+                            "For full access, select a complete view and turn off step checks."))
+    if screen and (whole_window or not full_access and (apply or activate)):
+        raise ValueError(tr("Zur Steuerung auf dem Bildschirm brauchst du Vollzugriff für diese Sitzung.",
+                            "To control apps on a shared screen, enable full access for this session."))
+    try:
+        x, y, w, h = live_scope.region(region, size, whole=whole_window or screen)
+        if (screen or whole_window) and window.get("bounds") and tuple(window["bounds"][2:]) != (w, h):
+            raise ValueError("invalid_whole_source")
+    except (TypeError, ValueError):
+        raise ValueError(tr("Größe geändert. Bitte wähle den Bereich erneut.",
+                            "Size changed. Please select the area again.")) from None
+    if screen:
+        args = ["live", "--screen", token, "--share-screen"]
+    else:
+        args = ["live", "--window", token, "--share-window"]
+        args += ["--whole-window"] if whole_window else ["--region", *map(str, region)]
+    args += ["--stdio", "--lang", language(), "--seconds", "600", "--fps", "8"]
     if text:
         args += ["--text", spec.clean(text, tr("Auftrag", "Task"))]
     provider, decider = provider.strip(), decider.strip()
     if decider not in ("local", "skyuse"):
-        raise ValueError(tr("Für Live unter „Verbindung“ local oder skyuse wählen.",
-                            "For Live, select local or skyuse in Connection."))
+        raise ValueError(tr("Wähle unter „Verbindung“ die integrierten Regeln oder ein lokales Modell.",
+                            "Choose built-in rules or a local model in Connection."))
     args += ["--decider", decider]
     if provider:
         vendor, _, name = spec.model(provider, tr("Planer", "Planner")).partition(":")
         if (vendor not in ("ollama", "vllm", "lmstudio", "omlx", "openai-compatible")
                 or not name or name.startswith(":")):
-            raise ValueError(tr("Live nutzt nur lokale Planer. Prüfe „Verbindung“ oder lass das Feld leer.",
-                                "Live uses local planners only. Check Connection or leave the planner blank."))
+            raise ValueError(tr("Live nutzt nur lokale Modelle. Wähle eine lokale Verbindung oder Direktbefehle.",
+                                "Live uses local models only. Choose a local connection or direct commands."))
         if not companion.get("enabled"):
-            raise ValueError(tr("Für den Planer zuerst Freefall unter „Verbindung“ einrichten.",
-                                "Set up Freefall in Connection before using a planner."))
+            raise ValueError(tr("Richte zuerst Freefall unter „Verbindung“ ein.",
+                                "Set up Freefall in Connection first."))
         args += ["--provider", provider]
     name = " ".join(str(window.get("app") or "App").split())[:80]
-    notes = [
-        tr("SkyUse erfasst das Fenster „{name}“ lokal für bis zu 10 Minuten. "
-           "Nur der Ausschnitt {w} × {h} ab ({x}, {y}) wird ausgewertet.",
-           "SkyUse captures the “{name}” window locally for up to 10 minutes. "
-           "Only the {w} × {h} region at ({x}, {y}) is analyzed.")
-        .format(name=name, w=w, h=h, x=x, y=y),
-        tr("Planer", "Planner") + " · " + (provider or tr("Direktbefehle", "Direct commands"))
-        + "\n" + tr("Entscheidung", "Decision") + " · " + decider,
-    ]
+    if screen:
+        capture = tr("SkyUse sieht 10 Minuten lang alles auf „{name}“ ({w} × {h}), auch andere Fenster "
+                     "und Benachrichtigungen. Schließe vertrauliche Inhalte vor dem Start.",
+                     "For up to 10 minutes SkyUse sees everything on “{name}” ({w} × {h}), including other "
+                     "windows and notifications. Close private content before starting.").format(name=name, w=w, h=h)
+    elif whole_window:
+        capture = tr("SkyUse erfasst das ganze Fenster „{name}“ ({w} × {h}) lokal für bis zu 10 Minuten.",
+                     "SkyUse captures the entire “{name}” window ({w} × {h}) locally for up to 10 minutes."
+                     ).format(name=name, w=w, h=h)
+    else:
+        capture = tr("SkyUse erfasst das Fenster „{name}“ lokal für bis zu 10 Minuten. "
+                     "Nur der Ausschnitt {w} × {h} ab ({x}, {y}) wird ausgewertet.",
+                     "SkyUse captures the “{name}” window locally for up to 10 minutes. "
+                     "Only the {w} × {h} region at ({x}, {y}) is analyzed."
+                     ).format(name=name, w=w, h=h, x=x, y=y)
+    notes = [capture, (provider or tr("Direktbefehle", "Direct commands")) + "  ·  " + check_name(decider)]
+    if full_access:
+        activate = apply = True
+        args.append("--full-access")
+        notes.append(tr("Vollzugriff bis zum Stopp. SkyUse darf auf deine Aufträge hin Anwendungen starten, "
+                        "Fenster wechseln, lokale Ordner und Unterordner öffnen, die neuen Fenster sehen und "
+                        "darin Maus und Tastatur bedienen. Es gelten die Rechte deines Benutzerkontos. "
+                        "Outlook-Entwürfe können im Postfach gespeichert werden. Es wird keine E-Mail versendet.",
+                        "Full access until you stop. On your requests SkyUse may open apps, switch windows, open "
+                        "local folders and subfolders, see the new windows and control them with the mouse and keyboard. "
+                        "Your account permissions apply. Outlook drafts may be saved to the mailbox. No email will be sent."))
     if apply:
         args.append("--apply")
-        notes.append(tr("Maus und Tastatur sind für diesen und weitere Aufträge der Sitzung freigegeben. "
-                        "Die Bildsuche nutzt nur den Ausschnitt. Tasten gehen an das fokussierte Feld im gewählten Fenster.",
-                        "Mouse and keyboard input is enabled for this task and all follow-ups in this session. "
-                        "Image search uses only the region. Keys go to the focused field in the selected window."))
+        if not full_access:
+            notes.append(tr("Maus und Tastatur sind für diesen und weitere Aufträge der Sitzung freigegeben. "
+                            "Die Bildsuche nutzt nur den gewählten Bereich. Tasten gehen an das fokussierte Feld im gewählten Fenster.",
+                            "Mouse and keyboard input is enabled for this task and all follow-ups in this session. "
+                            "Image search uses only the chosen area. Keys go to the focused field in the selected window."))
     else:
         notes.append(tr("Nur Hinweise. Du steuerst Maus und Tastatur selbst.",
                         "Guidance only. You control the mouse and keyboard."))
@@ -73,19 +119,33 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
         args.append("--activate")
         if platform == "win32":
             args.append("--report-owner")
-        notes.append(tr("SkyUse darf das Fenster auch bei Folgeaufträgen in den Vordergrund holen.",
-                        "SkyUse may bring this window to the front, including for follow-ups."))
+        if not full_access:
+            notes.append(tr("SkyUse darf das Fenster auch bei Folgeaufträgen in den Vordergrund holen.",
+                            "SkyUse may bring this window to the front, including for follow-ups."))
     if mic:
         if not companion.get("enabled") or not companion.get("local_stt") or stt not in spec.BUNDLED_STT:
             raise ValueError(tr("Richte zuerst die lokale Spracherkennung und ein Modell unter „Verbindung“ ein.",
                                 "Set up local speech recognition and a model in Connection first."))
-        args += ["--mic", "--stt", stt]
-        notes.append(tr("SkyUse hört im Vordergrund in einzelnen Abschnitten zu. "
-                        "Bei lokaler Erkennung mit {stt} und während Aufgaben pausiert das Mikrofon. "
-                        "Beginne mit „SkyUse“. Zum Beenden jederzeit Esc oder beim Zuhören „Stopp“.",
-                        "SkyUse listens in short intervals while the target is in front. "
-                        "The microphone pauses during local recognition with {stt} and while tasks run. "
-                        "Start with “SkyUse”. Press Esc anytime or say “Stop” while listening.").format(stt=stt))
+        voice = voice or Voice()
+        if type(voice) is not Voice or device is not None and (type(device) is not int or not 0 <= device <= 999999):
+            raise ValueError(tr("Prüfe Mikrofon und Stimme.", "Check microphone and voice."))
+        args += ["--mic", "--stt", stt, *voice.args()]
+        if device is not None:
+            if not isinstance(device_key, str) or not re.fullmatch(r"[a-f0-9]{64}", device_key):
+                raise ValueError(tr("Wähle das Mikrofon erneut.", "Select the microphone again."))
+            args += ["--mic-device", str(device), "--mic-device-key", device_key]
+        elif device_key:
+            raise ValueError(tr("Wähle das Mikrofon erneut.", "Select the microphone again."))
+        note = tr("Das Mikrofon hört lokal mit {stt} zu. Sage „{word}“ und dann deinen Auftrag. "
+                  "Die Aufnahme pausiert bei Antworten und Aktionen. Esc oder „Stopp“ beendet die Sitzung.",
+                  "The microphone listens locally with {stt}. Say “{word}” and give your request. "
+                  "Recording pauses during replies and actions. Press Esc or say “Stop” to end the session."
+                  ).format(stt=speech_name(stt), word=voice.word)
+        if voice.mode != "off":
+            note += " " + tr("Du hörst „{answer}“.", "You will hear “{answer}”.").format(answer=voice.acknowledgment(language()))
+        selected = (" ".join(str(device_name).split())[:110] if device is not None else
+                    tr("Systemstandard", "System default"))
+        notes.append(note + "\n" + tr("Mikrofon", "Microphone") + "  ·  " + selected)
     else:
         notes.append(tr("Das Mikrofon bleibt aus.", "The microphone stays off."))
     if watch:
@@ -123,9 +183,83 @@ def status_text(status):
     }.get(status)
 
 
+def speech_status(payload, word):
+    stage = payload.get("mic_stage")
+    if stage == "speech":
+        return tr("Ich höre dich", "Hearing you")
+    if stage == "speaking":
+        return tr("SkyUse spricht", "SkyUse is speaking")
+    if stage in ("warming", "transcribing"):
+        return (tr("Sprachmodell lädt", "Loading speech model") if stage == "warming"
+                else tr("Verarbeite Sprache", "Transcribing speech"))
+    if payload.get("awaiting_command") is True:
+        return tr("Jetzt den Auftrag sagen", "Speak your command now")
+    if stage == "opening":
+        return tr("Starte Mikrofon", "Starting microphone")
+    if stage == "quiet":
+        return tr("Noch kein Sprachsignal", "No speech detected yet")
+    if stage == "listening":
+        return tr("Sag „{word}“", "Say “{word}”").format(word=word[:20] + ("…" if len(word) > 20 else ""))
+    return None
+
+
+def feedback(payload):
+    reasons = {
+        "full_access_required": tr("Für App-Wechsel zuerst Live stoppen und Vollzugriff wählen.",
+                                   "To switch apps, stop Live first and select full access."),
+        "input_unavailable": tr("Die Steuerung ist belegt. Andere Sitzungen laufen weiter.",
+                                "Control is busy. Other sessions are still running."),
+        "unsupported_request": tr("Nutze einen direkten Befehl oder übernimm den Auftrag in Live.",
+                                  "Use a direct command or review the request in Live."),
+        "target_not_in_foreground": tr("Das Fenster hat gewechselt. Prüfe das Ziel vor dem nächsten Befehl.",
+                                       "The active window changed. Check the target before the next command."),
+        "window_outside_screen": tr("Wähle einen Bildschirm, auf dem das ganze Zielfenster sichtbar ist.",
+                                    "Choose a display containing the entire target window."),
+        "choose_input_window": tr("Öffne zuerst ein Ziel oder sage, welche App du verwenden möchtest.",
+                                  "Open a target or say which app to use."),
+        "screen_guide_only": tr("Nutze „Zeige“ oder gib ein Fenster zur Steuerung frei.",
+                                "Use “Show” or select a window for control."),
+        "ambiguous_window": tr("Mehrere Fenster passen. Wähle das gewünschte Fenster aus.",
+                               "Several windows match. Select the one you want."),
+        "ambiguous_target": tr("Mehrere Apps passen. Verwende den genauen Namen.",
+                               "Several apps match. Use the exact name."),
+        "window_not_found": tr("Fenster nicht gefunden. Prüfe, ob es sichtbar ist.",
+                               "Window not found. Make sure it is visible."),
+        "app_not_found": tr("App nicht gefunden. Aktualisiere das App-Verzeichnis im Lernmodus.",
+                            "App not found. Refresh the app index in Learning."),
+        "outlook_unavailable": tr("Öffne Outlook oder nenne die gewünschte Outlook-Version.",
+                                  "Open Outlook or specify which Outlook version to use."),
+        "draft_verified": tr("Outlook-Entwurf geöffnet und geprüft. Nichts gesendet.",
+                             "Outlook draft opened and checked. Nothing sent."),
+        "draft_requested": tr("Entwurf angefordert. Prüfe ihn in Outlook. Nichts gesendet.",
+                              "Draft requested. Check it in Outlook. Nothing sent."),
+        "folder_unavailable": tr("Prüfe den lokalen Ordnerpfad und deine Zugriffsrechte.",
+                                 "Check the local folder path and your access rights."),
+        "folder_verified": tr("Ordner geöffnet und geprüft.", "Folder opened and checked."),
+        "folder_requested": tr("Öffnen angefordert. Prüfe den Ordner.", "Open requested. Check the folder."),
+        "window_focused": tr("Das gewählte Fenster ist jetzt aktiv.", "The requested window is now active."),
+        "app_requested": tr("Start angefordert. Prüfe das App-Fenster.", "Launch requested. Check the app window."),
+        "provide_a_planner_for_this_task": tr("Für diesen Auftrag unter „Verbindung“ eine KI auswählen.",
+                                              "For this request, choose AI in Connection."),
+        "command_expired": tr("Zeit abgelaufen. Wiederhole das Aktivierungswort.",
+                              "Time is up. Say the wake phrase again."),
+        "wake_missing": tr("Beginne mit dem Aktivierungswort.", "Start with your wake phrase."),
+        "speech_unavailable": tr("Stimme nicht verfügbar. Prüfe die Sprachausgabe.",
+                                 "Voice unavailable. Check speech output."),
+        "echo_ignored": tr("Echo verworfen. Wiederhole das Aktivierungswort.",
+                           "Echo ignored. Say the wake phrase again."),
+        "no_speech": tr("Noch nichts gehört. Prüfe das gewählte Mikrofon.",
+                        "No speech yet. Check the selected microphone."),
+    }
+    return reasons.get(str(payload.get("voice_notice"))) or reasons.get(str(payload.get("reason")))
+
+
 class Live:
     def __init__(self, studio):
+        from .live_voice import load
         self.s = studio
+        self.voice, self.device, self.voice_dialog = load(), None, None
+        self.full = tk.BooleanVar(studio.root)
         self.window, self.size, self.region = {}, (), ()
         self.activate, self.apply, self.mic = (tk.BooleanVar(studio.root) for _ in range(3))
         self.open_live = tk.BooleanVar(studio.root, value=studio.page == "live")
@@ -138,8 +272,11 @@ class Live:
         self.close_phone()
         if self.bar:
             self.bar.dismiss()
-        for flag in (self.activate, self.apply, self.mic, self.compact):
+        for flag in (self.activate, self.apply, self.mic, self.compact, self.full):
             flag.set(False)
+        self.device = None
+        self.device_key = self.device_name = ""
+        self.last_feedback = ""
         self.ready = self.pending = self.paused = self.listening = False
         self.sent_text = ""
         self.tail = ""
@@ -156,61 +293,78 @@ class Live:
                              "Live requires Windows, macOS or an X11 session."), 14, MUTED).pack(fill="x", pady=d(12))
             Button(card, t, tr("Zur Aufgabe", "Go to task"), lambda: s.go("task"), icon="arrow").pack(anchor="w")
             return
+        from . import studio_choices
         self.locked = []
-        card = s.card(177)
-        row = s.row(card, 38, 8)
-        t.label(row, tr("Freigaben", "Permissions"), 17, bold=True).pack(side="left")
-        choose = Button(row, t, tr("Fenster wählen", "Choose window"), self.choose, icon="window")
-        choose.pack(side="right")
-        self.locked.append(choose)
-        watch = Button(row, t, tr("Bildanalyse gewählt", "Image analysis selected") if self.watch else
-                       tr("Bildanalyse …", "Image analysis…"), self.assessment, kind="link", height=34)
-        watch.pack(side="right", padx=d(12))
-        if s.local_planner:
-            watch.set_enabled(False)
-        else:
-            self.locked.append(watch)
-        label = tr("Noch kein Bereich ausgewählt", "No region selected")
+        card = s.card(190, pad=15)
+        row = s.row(card, 38, 4)
+        t.label(row, tr("Bild und Steuerung", "View and control"), 17, bold=True).pack(side="left")
+        self.choose_button = Button(row, t, tr("Ansicht wählen", "Choose view"), self.choose, icon="window")
+        self.choose_button.pack(side="right")
+        self.locked.append(self.choose_button)
+        watch = Button(row, t, tr("Prüfung an", "Check on") if self.watch else
+                       tr("Schritt prüfen", "Check step"), self.assessment, kind="link", height=34)
+        watch.pack(side="right", padx=d(8))
+        self.locked.append(watch)
+        label = (tr("Wähle einen Ausschnitt, ein Fenster oder einen Bildschirm.",
+                    "Choose a region, window or display.") if s.platform == "win32" else
+                 tr("Wähle einen Ausschnitt oder ein ganzes Fenster.", "Choose a region or an entire window."))
         if self.window:
             x, y, w, h = self.region
-            label = f"{(self.window.get('app') or 'App')[:36]}   ·   {w} × {h}   ·   ({x}, {y})"
-        t.label(card, label, 14, BLUE if self.window else MUTED).pack(fill="x")
-        row = s.row(card, 43)
+            area = "" if is_screen(self.window) else tr("Ganzes Fenster", "Entire window") if self.whole else tr("Ausschnitt", "Region")
+            label = "   ·   ".join(filter(None, ((self.window.get("app") or "App")[:32], area, f"{w} × {h}")))
+        t.label(card, label, 13, BLUE if self.window else MUTED).pack(fill="x")
+        row = s.row(card, 35)
+        self.permissions = []
         for flag, title in ((self.activate, tr("Fenster aktivieren", "Bring to front")),
-                            (self.mic, tr("Mikrofon", "Microphone")),
-                            (self.apply, tr("Maus und Tastatur", "Mouse and keyboard"))):
+                            (self.apply, tr("Maus und Tastatur", "Mouse and keyboard")),
+                            (self.full, tr("Vollzugriff für diese Sitzung", "Full access this session"))):
             option = t.check(row, title, flag)
-            option.pack(side="left", padx=(0,d(23)))
+            option.command = lambda current=flag: self.permission(current)
+            option.pack(side="left", padx=(0,d(16)))
             self.locked.append(option)
-        t.label(card, tr("Ohne Freigaben siehst du nur Hinweise im gewählten Bereich. Laufzeit bis zu 10 Minuten.",
-                         "By default you only see hints in the selected region. Sessions last up to 10 minutes."),
-                13, MUTED).pack(fill="x")
-        card = s.card(195)
-        row = s.row(card, 31, 11)
-        t.label(row, tr("Auftrag und Folgefragen", "Requests and follow-ups"), 17, bold=True).pack(side="left")
-        example = Button(row, t, tr("Beispiel einsetzen", "Insert example"), self.example, kind="link", height=30)
+            self.permissions.append(option)
+        row = s.row(card, 36, 3)
+        self.voice_button = Button(row, t, tr("Stimme und Mikrofon", "Voice and microphone"),
+                                   self.voice_settings, kind="link", height=32)
+        self.voice_button.pack(side="right")
+        self.mic_button = t.check(row, tr("Zuhören", "Listen"), self.mic)
+        self.mic_button.command = self.toggle_mic
+        self.mic_button.pack(side="left", padx=(0,d(12)))
+        self.wake_label = t.label(row,"",13,BLUE)
+        self.wake_label.pack(side="left",fill="x", expand=True)
+        self.locked.extend([self.voice_button,self.mic_button])
+        self.scope_note = t.label(card,"",12,MUTED)
+        self.scope_note.pack(fill="x")
+        self.voice_changed()
+        self.scope_hint()
+        card = s.card(176,pad=15)
+        row = s.row(card, 31, 7)
+        t.label(row, tr("Auftrag und Folgefragen", "Requests and follow-ups"), 16, bold=True).pack(side="left")
+        example = Button(row, t, tr("Beispiel", "Example"), self.example, kind="link", height=30)
         example.pack(side="right")
         self.bar_toggle = t.check(row, tr("Schwebende Leiste", "Floating bar"), self.compact)
         self.bar_toggle.command = self.toggle_bar
-        self.bar_toggle.pack(side="right", padx=d(12))
+        self.bar_toggle.pack(side="right", padx=d(10))
         self.entry = t.entry(card, self.text)
-        self.entry.pack(fill="x", ipady=d(10))
+        self.entry.pack(fill="x", ipady=d(7))
         self.entry.bind("<Return>", self.submit)
-        t.label(card, tr("Optional. Beginne mit „SkyUse“. Esc beendet die Sitzung, beim Zuhören auch „Stopp“.",
-                         "Optional. Start with “SkyUse”. Press Esc anytime or say “Stop” while listening."),
-                13, MUTED).pack(fill="x", pady=(d(11), d(5)))
+        t.label(card, tr("Schreibe hier oder sprich nach dem Start. Esc beendet Live.",
+                         "Type here or speak after starting. Esc ends Live."),
+                13, MUTED).pack(fill="x", pady=(d(7), d(3)))
         row = s.row(card, 33)
         if s.local_planner:
             settings = s.planner_row(row)
         else:
-            provider = s.provider.get().strip() or tr("Direktbefehle", "Direct commands")
-            t.label(row, tr("Lokal", "Local") + "  ·  " + provider[:30] + "  ·  " + s.decider.get()[:16],
-                    13, BLUE).pack(side="left")
-            settings = Button(row, t, tr("Verbindung ändern", "Change connection"), lambda: s.go("settings"),
+            settings = Button(row, t, tr("Einrichten", "Set up"), lambda: s.go("settings"),
                               kind="link", height=30)
             settings.pack(side="right")
+            scan = Button(row, t, tr("Lokal suchen", "Find locally"), s.auto_setup,
+                          kind="link", height=30)
+            scan.pack(side="right")
+            self.locked.append(scan)
+            t.label(row, studio_choices.summary(s), 13, BLUE).pack(side="left",fill="x",expand=True)
         self.locked.append(settings)
-        card = s.card(133, bottom=0)
+        card = s.card(133, bottom=0, pad=15)
         row = s.row(card, 42, 6)
         self.action = Button(row, t, tr("Live starten", "Start Live"), self.submit,
                              kind="primary", icon="start", width=166, height=41, size=14)
@@ -300,19 +454,102 @@ class Live:
         else:
             self.s.note(tr("Startseite konnte nicht gespeichert werden.", "Could not save the startup page."), WARN)
 
+    @property
+    def whole(self):
+        return bool(self.size and not is_screen(self.window) and tuple(self.region) == (0,0,*self.size))
+
+    def voice_settings(self):
+        if not self.s.job:
+            from .studio_voice import open_dialog
+            open_dialog(self)
+
+    def toggle_mic(self):
+        self.mic.set(not self.mic.get())
+        self.voice_changed()
+        if self.mic.get() and not self.s.companion.get("local_stt"):
+            self.s.note(tr("Unter „Verbindung“ kannst du die lokale Sprache einrichten.",
+                           "Set up local speech in Connection."), WARN)
+
+    def voice_changed(self):
+        if self.s.page == "listen" and hasattr(self.s,"listener"):
+            self.s.listener.voice_changed()
+        if not hasattr(self,"wake_label") or not self.wake_label.winfo_exists():
+            return
+        word = self.voice.word
+        answer = self.voice.acknowledgment(language())
+        answer = answer if len(answer) <= 23 else answer[:22] + "…"
+        label = f"„{word}“" + (f"  →  {answer}" if self.voice.mode != "off" else "")
+        if self.mic.get() and not self.s.companion.get("local_stt"):
+            label = tr("Lokale Sprache einrichten", "Set up local speech")
+        self.wake_label.configure(text=label, fg=BLUE if self.mic.get() else MUTED)
+
+    def scope_hint(self):
+        if self.full.get():
+            note = tr("SkyUse darf Apps wechseln und lokale Ordner öffnen. Die Freigabe endet mit Live.",
+                      "SkyUse can switch apps and open local folders. Access ends with Live.")
+        elif is_screen(self.window):
+            note = tr("Nur Ansicht. Für Eingaben in Apps wähle Vollzugriff.",
+                      "View only. Enable full access to control apps.")
+        elif self.apply.get():
+            note = tr("Eingaben nur im gewählten Fenster. Esc beendet die Sitzung.",
+                      "Input stays in the selected window. Press Esc to stop.")
+        else:
+            note = tr("SkyUse zeigt Hinweise. Du steuerst Maus und Tastatur.",
+                      "SkyUse shows hints. You control the mouse and keyboard.")
+        self.scope_note.configure(text=note,fg=PINK if self.full.get() else MUTED)
+
+    def permission(self, flag):
+        if self.s.job:
+            return
+        on = not flag.get()
+        if flag is self.full:
+            if on and self.watch:
+                self.s.note(tr("Beende zuerst die Schrittprüfung.", "Turn off the step check first."),WARN)
+                return
+            if on and self.window and not (self.whole or is_screen(self.window)):
+                if not self.s.ask(tr("Auf das ganze Fenster erweitern?", "Expand to the entire window?"),
+                                  tr("Vollzugriff nutzt das ganze gewählte Fenster und erlaubt App-Wechsel.",
+                                     "Full access uses the entire selected window and allows switching apps.")):
+                    return
+                self.region = (0,0,*self.size)
+            self.activate.set(on)
+            self.apply.set(on)
+        elif is_screen(self.window):
+            if not self.full.get():
+                self.s.note(tr("Klicke für die Bildschirmsteuerung auf „Vollzugriff für diese Sitzung“.",
+                               "Choose Full access this session to control apps on a display."),WARN)
+                return
+            self.full.set(False)
+            self.apply.set(False)
+            self.activate.set(False)
+        elif not on:
+            self.full.set(False)
+        flag.set(on)
+        if flag is self.full:
+            self.s.render()
+        else:
+            self.scope_hint()
+
     def choose(self):
+        from .desktop_source import list_sources
         s = self.s
 
         def show(data):
-            if not data.get("windows"):
+            screens = list_sources() if s.platform == "win32" else []
+            choices = [*screens, *data.get("windows", ())]
+            if not choices:
                 s.note(tr("Keine sichtbaren Fenster gefunden.", "No visible windows found."), WARN)
                 return
-            Picker(s.root, s.t, data["windows"], self.window.get("window"), self.region, self.bind)
+            Picker(s.root, s.t, choices, self.window.get("window"), self.region, self.bind, allow_whole=True)
 
         s.run(["windows"], tr("Fenster ermitteln", "Finding windows"), show)
 
     def assessment(self):
-        if self.s.job or self.s.local_planner:
+        if self.s.local_planner or self.full.get():
+            self.s.note(tr("Die Schrittprüfung braucht eine feste Ansicht ohne Vollzugriff oder Einmalverbindung.",
+                           "Step checks require a fixed view without full access or a one-time connection."),WARN)
+            return
+        if self.s.job:
             return
         result = simpledialog.askstring(
             tr("Lokale Bildanalyse", "Local image analysis"),
@@ -329,8 +566,16 @@ class Live:
 
     def bind(self, window, size, region):
         if self.window:
-            self.reset()
+            self.apply.set(False)
+            self.activate.set(False)
+            self.full.set(False)
+            self.watch = ""
         self.window, self.size, self.region = window, size, region
+        if is_screen(window) and not self.full.get():
+            self.apply.set(False)
+            self.activate.set(False)
+        elif not (self.whole or is_screen(window)):
+            self.full.set(False)
         self.s.render()
 
     def example(self):
@@ -377,9 +622,23 @@ class Live:
                 self.text.set("")
                 s.note(tr("Auftrag übermittelt.", "Request sent."))
                 return "break"
+            from .live_scope import split_grant
+            grant, text = split_grant(request_text(self.text.get()))
+            if grant and not self.full.get():
+                self.permission(self.full)
+                if not self.full.get():
+                    return "break"
+            if not self.window:
+                self.choose()
+                return "break"
+            if self.mic.get() and not (s.enabled and s.companion.get("local_stt")):
+                s.auto_setup()
+                return "break"
             target = s.local_planner
             plan = live_plan(platform=s.platform, companion=s.companion, window=self.window,
-                             size=self.size, region=self.region, text=self.text.get(),
+                             size=self.size, region=self.region, text=text,
+                             whole_window=self.whole, full_access=self.full.get(), voice=self.voice, device=self.device,
+                             device_key=self.device_key, device_name=self.device_name,
                              activate=self.activate.get(), apply=self.apply.get(), mic=self.mic.get(),
                              stt=s.stt.get().strip(), provider=target.provider if target else s.provider.get(),
                              decider="local" if target else s.decider.get(), watch="" if target else self.watch)
@@ -436,7 +695,20 @@ class Live:
             self._phone_status(status,payload.get("requests"))
             self.action.set_enabled(self.ready and not self.pending and not self.s.job.stopping)
             color = WARN if status in ("error", "ambiguous", "unverified", "needs_input", "paused") else GREEN
+            if status in ("listening", "ready", "idle", "tracking", "searching", "found", "applied", "guided",
+                          "unverified", "needs_input", "ambiguous") and self.mic.get():
+                detail = speech_status(payload, self.voice.word)
+                if detail and (status in ("listening", "ready", "idle") or payload.get("awaiting_command")
+                               or payload.get("mic_stage") in ("speech", "speaking", "transcribing", "warming")):
+                    label, color = detail, BLUE if not self.listening else GREEN
             self.state.configure(text=label, fg=color)
+            message = feedback(payload)
+            if message and message != self.last_feedback:
+                self.s.note(message, WARN if color == WARN or payload.get("voice_notice") else BLUE)
+                self.last_feedback = message
+            elif status == "working":
+                self.last_feedback = ""
+                self.s.note(tr("Auftrag wird geprüft", "Checking the request"))
             def count(key):
                 value = payload.get(key)
                 return str(value) if type(value) is int and 0 <= value < 10**8 else "–"

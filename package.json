@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.1.2",
+  "version": "4.2.0",
   "description": "Work with local apps through a live window stream, a searchable application index and optional Freefall tools.",
   "private": true,
   "license": "UNLICENSED",
@@ -89,6 +89,7 @@
     "docs/data/freefall-import.json",
     "docs/data/freefall-coverage.json",
     "docs/media/*.png",
+    "docs/media/skyuse-workflow.svg",
     "docs/media/skyuse-poster.jpg",
     "docs/media/index.html",
     "docs/media/*.mp4",

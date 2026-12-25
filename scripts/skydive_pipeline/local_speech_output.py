@@ -1,0 +1,200 @@
+"""Short, plain-text Live replies through an installed system voice."""
+from __future__ import annotations
+
+import asyncio
+from contextlib import suppress
+import locale
+import re
+import shutil
+import subprocess
+import sys
+import threading
+from time import monotonic
+
+from .live_voice import Voice, safe_line
+
+_TIMEOUT = 25
+_PLAYING = threading.Lock()
+_ASYNC, _PURGE, _NOT_XML = 1, 2, 16
+
+
+def _windows(operation):
+    import pythoncom
+    from win32com.client import Dispatch
+
+    pythoncom.CoInitialize()
+    try:
+        # All COM objects, including tokens, stay in the creating apartment.
+        return operation(Dispatch("SAPI.SpVoice"), Dispatch)
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _tokens(speaker):
+    collection = speaker.GetVoices()
+    for i in range(collection.Count):
+        try:
+            token = collection.Item(i)
+            name = token.GetDescription()
+            code = int(token.GetAttribute("Language").split(";")[0], 16)
+            language = locale.windows_locale[code].partition("_")[0].lower()
+            if safe_line(name, 140):
+                yield dict(name=name, language=language), token
+        except Exception:
+            continue  # one broken voice registration cannot hide the others
+
+
+def _catalog():
+    if sys.platform == "darwin":
+        program, flags = "/usr/bin/say", ["-v", "?"]
+    elif sys.platform == "linux":
+        program = shutil.which("espeak-ng") or shutil.which("espeak")
+        flags = ["--voices"]
+    else:
+        return None, []
+    if not program:
+        return None, []
+    result = subprocess.run([program, *flags], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, timeout=3, check=True)
+    rows = []
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
+        if sys.platform == "darwin":
+            match = re.fullmatch(r"(.+?)\s+([a-zA-Z]{2,3}(?:[-_]\w+)+)(?:\s*#.*)?", line.strip())
+            if not match:
+                continue
+            name, language = match.groups()
+        else:
+            cols = line.split()
+            if len(cols) < 5 or not cols[0].isdigit():
+                continue
+            language, name = cols[1], cols[3]
+        language = re.split("[-_]", language)[0].lower()
+        if safe_line(name, 140) and re.fullmatch("[a-z]{2,3}", language):
+            rows.append(dict(name=name, language=language))
+    return program, rows
+
+
+def voices() -> list[dict]:
+    """Return display names and language codes without speaking or opening a mic."""
+    try:
+        if sys.platform == "win32":
+            return _windows(lambda speaker, _: [row for row, _ in _tokens(speaker)])
+        return _catalog()[1]
+    except Exception:
+        return []
+
+
+def _select(rows, voice, ui):
+    if voice.name:
+        matches = [i for i, row in enumerate(rows) if row["name"] == voice.name]
+        return matches[0] if len(matches) == 1 else None
+    return next((i for i, row in enumerate(rows) if row["language"] == voice.lang(ui)), None)
+
+
+def _allowed(text, voice):
+    return isinstance(voice, Voice) and voice.mode != "off" and safe_line(text, 240)
+
+
+def _sapi(text, voice, ui, cancelled, *, wav_path=None):
+    """SAPI speaks asynchronously. Only a private offline check can redirect it to WAV."""
+    def play(speaker, dispatch):
+        choices = list(_tokens(speaker))
+        pick = _select([row for row, _ in choices], voice, ui)
+        if pick is None or cancelled.is_set():
+            return False
+        speaker.Voice = choices[pick][1]
+        speaker.Rate, speaker.Volume = voice.rate, voice.volume
+        output = None
+        playing = False
+        try:
+            if wav_path is not None:
+                output = dispatch("SAPI.SpFileStream")
+                output.Open(str(wav_path), 3, False)  # SSFMCreateForWrite
+                speaker.AudioOutputStream = output
+            if cancelled.is_set():
+                return False
+            deadline = monotonic() + _TIMEOUT
+            playing = True
+            speaker.Speak(text, _ASYNC | _NOT_XML)
+            while not cancelled.is_set() and monotonic() < deadline:
+                if speaker.WaitUntilDone(40):
+                    playing = False
+                    return not cancelled.is_set()
+            return False
+        finally:
+            if playing:
+                with suppress(Exception):
+                    speaker.Speak("", _ASYNC | _PURGE | _NOT_XML)
+                    speaker.WaitUntilDone(200)
+            if output is not None:
+                output.Close()
+
+    try:
+        return _allowed(text, voice) and not cancelled.is_set() and _windows(play)
+    except Exception:
+        return False
+
+
+def _unix(text, voice, ui, cancelled):
+    program, rows = _catalog()
+    pick = _select(rows, voice, ui)
+    if pick is None or cancelled.is_set():
+        return False
+    name = rows[pick]["name"]
+    speed = str(175 + 15 * voice.rate)
+    if sys.platform == "darwin":
+        args = [program, "-v", name, "-r", speed]
+    else:
+        args = [program, "-v", name, "-s", speed, "-a", str(voice.volume), "--stdin"]
+    # Text goes through stdin, never through an argument parser or shell.
+    process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        with process.stdin as pipe:
+            pipe.write((text + "\n").encode("utf-8"))
+        deadline = monotonic() + _TIMEOUT
+        while process.poll() is None:
+            if cancelled.wait(.04) or monotonic() >= deadline:
+                return False
+        return process.returncode == 0 and not cancelled.is_set()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=.5)
+
+
+async def speak(text, voice, ui="de") -> bool:
+    """One local reply at a time. Never queue a stale answer behind a busy voice."""
+    if not _allowed(text, voice) or not _PLAYING.acquire(blocking=False):
+        return False
+    cancelled, done = threading.Event(), asyncio.Event()
+    loop = asyncio.get_running_loop()
+    success = False
+
+    def worker():
+        nonlocal success
+        try:
+            output = _sapi if sys.platform == "win32" else _unix
+            success = output(text, voice, ui, cancelled)
+        except Exception:
+            success = False
+        finally:
+            # A tardy driver keeps the lock until it really exits.
+            _PLAYING.release()
+            with suppress(RuntimeError):
+                loop.call_soon_threadsafe(done.set)
+
+    try:
+        threading.Thread(target=worker, daemon=True, name="SkyUse speech").start()
+    except RuntimeError:
+        _PLAYING.release()
+        return False
+    try:
+        await asyncio.wait_for(done.wait(), timeout=_TIMEOUT + 1)
+        return success
+    except TimeoutError:
+        return False
+    finally:
+        cancelled.set()
+        if not done.is_set():
+            with suppress(TimeoutError):
+                await asyncio.wait_for(done.wait(), timeout=.5)

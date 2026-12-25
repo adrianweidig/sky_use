@@ -33,6 +33,8 @@ update-policy.json
 update-result.json
 .update.lock
 .studio-shortcut.json
+live-voice.json
+.live-voice-*.tmp
 *.log
 scripts/stream.dll
 paper/*.aux

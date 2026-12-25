@@ -36,7 +36,7 @@ class LiveBar(tk.Toplevel):
             self.refresh()
             # A managed window keeps its taskbar entry, title and keyboard navigation.
             # Do not position it over the centre of the selected application.
-            width = min(d(564), root.winfo_screenwidth() - d(28))
+            width = min(d(618), root.winfo_screenwidth() - d(28))
             x = max(0, (root.winfo_screenwidth() - width) // 2)
             self.geometry(f"{width}x{d(94)}+{x}+{d(48)}")
             self.deiconify()

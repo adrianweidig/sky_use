@@ -16,7 +16,7 @@ import tomllib
 FLAGS = ["-I", "-B", "-X", "utf8"]
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 FREEFALL = ("run", "serve", "doctor", "local-model", "notes", "references", "routines", "models", "replay", "bench", "speech-model", "update")
-ACTIONS = ("status", "capabilities", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "dictate", "windows", "studio", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
+ACTIONS = ("status", "capabilities", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
 TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -260,7 +260,7 @@ def command(home, action, args):
         from skydive_pipeline import __version__
         print(f"SkyUse {__version__}")
         if action != "--version":
-            print("Commands: status, capabilities, studio, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, companion, pilot, live, dictate, local-model, references, routines, native, local-mcp, app, freefall.")
+            print("Commands: status, capabilities, studio, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, app, freefall.")
             print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
         return 0
     if action in ("status", "capabilities"):
@@ -310,7 +310,14 @@ def command(home, action, args):
     if action == "freefall":
         action, args = _freefall_route(args)
     cfg = ready(home)
-    if action in ("pilot", "live"):
+    if action == "planner-check":
+        if args or not cfg or sys.platform != "win32":
+            raise ValueError("Protected local check unavailable.")
+        return subprocess.call([python_path(home, cfg), *FLAGS, home / "scripts" / "skyuse_planner_check.py"])
+    if action == "voice":
+        python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
+        return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_voice.py", *args])
+    if action in ("pilot", "live", "listen"):
         python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
         mode = [] if cfg else ["--core-only"]
         cmd = [python, *FLAGS, home / "scripts" / f"skyuse_{action}.py", *mode, *args]
@@ -324,7 +331,7 @@ def command(home, action, args):
                 with child.stdin:
                     allow_focus(child,read_owner(child))
                     child.stdin.write(b"1")
-                if action == "live":
+                if action in ("live","listen"):
                     for line in child.stdout:
                         sys.stdout.buffer.write(line)
                         sys.stdout.buffer.flush()
@@ -362,7 +369,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "scripts"))
     # Studio interrupts the entire private group. Let the worker release held input
     # before subprocess.call can kill it during the launcher's KeyboardInterrupt.
-    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["live"], ["native"], ["freefall"], ["dictate"]):
+    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["live"], ["listen"], ["native"], ["freefall"], ["dictate"]):
         import signal
         signal.signal(signal.SIGINT, lambda *_: None)
     try:

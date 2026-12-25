@@ -6,7 +6,8 @@ class WindowSession(Session):
     """The desktop already owns the same process-wide Freefall input lease."""
 
     def brain(self, *args, **kwargs):
-        brain = super().brain(*args, **kwargs)
+        from skydive_pipeline.studio_bound_planner import build_brain
+        brain = build_brain(super().brain, self.cfg, *args, **kwargs)
         self.ws.planner = brain
         brain.hints.append("This is a live crop of one window. Use only visible targets. "
                            "After an action that replaces this view, end the turn and inspect the next image. "

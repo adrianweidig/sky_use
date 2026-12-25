@@ -28,7 +28,7 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="4.1.2"
+VERSION="4.2.0"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin")
 sys.path.insert(0,str(SOURCE/"scripts"))
@@ -324,7 +324,7 @@ def main():
         interpreter=target/"pipeline-venv"/companion.PY
         raise SystemExit(subprocess.call([interpreter,*FLAGS,script,*sys.argv[1:]]))
     parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse desktop tools.",
-        epilog="After installation: status, capabilities, studio, shortcut, learn, memory, windows, pilot, live, dictate, freefall <command>, references, native, local-mcp, app, companion status. Run freefall --help for the compatible CLI.")
+        epilog="After installation: status, capabilities, studio, shortcut, learn, memory, windows, pilot, live, listen, dictate, voice, freefall <command>, references, native, local-mcp, app, companion status. Run freefall --help for the compatible CLI.")
     parser.add_argument("--version",action="version",version="SkyUse "+VERSION)
     parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
     parser.add_argument("--client",choices=CLIENTS,action="append",default=[])

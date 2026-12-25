@@ -2,27 +2,78 @@
 from __future__ import annotations
 
 import argparse
-from array import array
 import asyncio
-from contextlib import aclosing
+from contextlib import aclosing, contextmanager
+from contextvars import ContextVar
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 import signal
 import sys
+from time import monotonic
 import tomllib
 import wave
 
+from skydive_pipeline.microphone import mono, pcm16
 from skydive_pipeline.studio_commands import BUNDLED_STT
 
 FILE_SECONDS = 30
 MIC_SECONDS = 20
+QUIET_SECONDS = 3
+WARM_SECONDS = 2
+RECOGNITION_SECONDS = 30
 MAX_BYTES = 12 * 1024 * 1024
+_mic_status = ContextVar("microphone_status", default=(None, None))
 
 
 class DictationError(Exception):
     """Only fixed error codes may cross the process boundary."""
+
+
+class MicrophoneSession:
+    """Keep the selected local recognizer across utterances, never audio or drafts."""
+
+    def __init__(self):
+        self._active = False
+        self._selection = self._recognizer = None
+        self.wait_start: int | None = None
+        self.standby = False
+        self._wait_until = None
+
+    def recognizer(self, stt):
+        from freefall.audio import local_speech
+
+        if self._selection is not None and self._selection != stt:
+            raise DictationError("dictation_model")
+        if self._recognizer is None:
+            language, words = speech_settings()
+            self._recognizer = local_speech.LocalTranscription(stt, language, custom_words=words)
+            self._selection = stt
+        return self._recognizer
+
+
+@contextmanager
+def microphone_status(callback, *, session=None):
+    """Report only fixed stages, on the listening task's event loop."""
+    if session is not None:
+        if session._active:
+            raise DictationError("dictation_microphone")
+        wait = session.wait_start
+        if wait is not None and (type(wait) is not int or not 3 <= wait <= 30):
+            raise DictationError("dictation_microphone")
+        # Include recognizer setup and device-opening time in the Live start window.
+        session._wait_until = monotonic() + (wait if wait is not None else MIC_SECONDS)
+        session._active = True
+    token = _mic_status.set((callback, session))
+    try:
+        yield
+    finally:
+        _mic_status.reset(token)
+        if session is not None:
+            session._active = False
+            session.wait_start = session._wait_until = None
+            session.standby = False
 
 
 def speech_settings():
@@ -75,9 +126,7 @@ def wav_input(file):
     except (OSError, EOFError, ValueError, wave.Error) as exc:
         raise DictationError("dictation_wav") from exc
     if channels == 2:
-        stereo = array("h")
-        stereo.frombytes(pcm)
-        pcm = array("h", ((l + r) // 2 for l, r in zip(stereo[::2], stereo[1::2]))).tobytes()
+        pcm = mono(pcm)
     return pcm, rate
 
 
@@ -121,26 +170,66 @@ class _DraftRecognition:
 
 
 async def microphone(*, draft=None):
-    from freefall.audio.sources import mic_chunks
     from freefall.audio.vad import EnergyVAD
 
     rate = 16000
-    vad = EnergyVAD(rate=rate, hangover_ms=850, max_utterance_s=MIC_SECONDS)
+    report, session = _mic_status.get()
+    live = session is not None
+    # In the visible listener, keep one input open across long silences. VAD
+    # retains only its short pre-roll. The device watchdog and Stop stay live.
+    waiting = live and session.standby is True and session.wait_start is None
+    wait = session.wait_start if live and session.wait_start is not None else MIC_SECONDS
+    deadline = session._wait_until if live else monotonic() + MIC_SECONDS
+    sample_limit = rate * wait
+    # VAD reports the same "end" for natural silence and its own forced cutoff.
+    # Keep that cutoff beyond our strict sample limit, including its pre-roll.
+    vad = EnergyVAD(rate=rate, hangover_ms=700 if waiting else 850,
+                    max_utterance_s=wait + MIC_SECONDS if live else MIC_SECONDS)
+    if report:
+        report("opening")
+    samples = 0
+    speaking = False
     try:
         # Stop on the first complete utterance and close before final recognition.
-        async with asyncio.timeout(MIC_SECONDS), aclosing(mic_chunks(rate=rate)) as source:
-            async for chunk, _ in source:
+        remaining = None if waiting else deadline - monotonic()
+        if remaining is not None and remaining <= 0:
+            raise TimeoutError
+        async with asyncio.timeout(remaining) as timer, aclosing(pcm16(rate)) as source:
+            async for chunk in source:
+                # Bound buffered PCM as well as wall time. A backlog must
+                # never turn a forced VAD cutoff into a complete request.
+                before = samples
+                samples += len(chunk) // 2
+                now = monotonic()
+                if (not waiting or speaking) and (samples >= sample_limit or now >= deadline):
+                    raise TimeoutError
                 events = vad.feed(chunk, emit_speech=False)
+                if not speaking:
+                    if report and not before and chunk:
+                        report("listening")
+                    if any(e.kind == "start" for e in events):
+                        speaking = True
+                        if live:
+                            # A late start still gets a full speech window. A one-shot
+                            # dictation always retains its original overall deadline.
+                            deadline = now + MIC_SECONDS
+                            sample_limit = samples + rate * MIC_SECONDS
+                            timer.reschedule(asyncio.get_running_loop().time() + MIC_SECONDS)
+                        if report:
+                            report("speech")
+                    elif report and before < QUIET_SECONDS * rate <= samples:
+                        report("quiet")
                 if draft is not None:
                     await draft.feed(chunk, events, vad)
                 for event in events:
                     if event.kind == "end":
                         return event.pcm, rate
     except TimeoutError:
-        pass
-    except Exception as exc:
-        raise DictationError("dictation_microphone") from exc
-    raise DictationError("dictation_timeout")
+        raise DictationError("dictation_timeout") from None
+    except Exception:
+        raise DictationError("dictation_microphone") from None
+    # EOF on a continuous microphone stream indicates device loss.
+    raise DictationError("dictation_microphone")
 
 
 async def transcribe(stt, file=None, *, on_partial=None):
@@ -149,8 +238,8 @@ async def transcribe(stt, file=None, *, on_partial=None):
 
     if stt not in BUNDLED_STT or not local_speech.is_local(stt) or local_speech.problem(stt):
         raise DictationError("dictation_model")
-    language, words = speech_settings()
-    recognizer = local_speech.LocalTranscription(stt, language, custom_words=words)
+    report, session = _mic_status.get() if file is None else (None, None)
+    recognizer = (session or MicrophoneSession()).recognizer(stt)
     draft = None
     if file is None and on_partial is not None:
         draft = _DraftRecognition(recognizer, on_partial)
@@ -164,7 +253,19 @@ async def transcribe(stt, file=None, *, on_partial=None):
         pcm, rate = wav_input(file)
     if not heard_speech(pcm, rate):
         raise DictationError("dictation_empty")
-    raw = await recognizer.transcribe(pcm, rate)
+    if report:
+        report("transcribing")
+        # The provider loads lazily on the first sentence. A slow model can
+        # also take this long to decode, so report progress without guessing.
+        loading = asyncio.get_running_loop().call_later(WARM_SECONDS, report, "warming")
+    try:
+        async with asyncio.timeout(RECOGNITION_SECONDS if file is None else None):
+            raw = await recognizer.transcribe(pcm, rate)
+    except Exception:
+        raise DictationError("dictation_failed") from None
+    finally:
+        if report:
+            loading.cancel()
     if draft is not None and draft.raw != raw:
         draft.discard()  # compare before punctuation, spacing or tag cleanup
     text = clean_transcript(raw)

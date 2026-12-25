@@ -358,8 +358,11 @@ class Desktop:
         result = dict(stream=state, timed_out=False, frame=frame.frame, change=round(diff,5),
                       event=dict(frame=frame.frame, change=round(diff,5)) if threshold else None)
         if opts.get("preview"):
-            require((state.get("foreground") or state.get("portal_selected")) and "region" in opts and region[2:] != self.dll.size
-                    and region[2]*region[3] <= 4_000_000, "Vorschau nur für einen engen Vordergrund-Ausschnitt.")
+            from skydive_pipeline.live_scope import whole_preview
+            require((state.get("foreground") or state.get("portal_selected")) and "region" in opts and
+                    ((tuple(region[2:]) != tuple(self.dll.size) and region[2]*region[3] <= 4_000_000)
+                     or whole_preview(state,region,marks=opts.get("marks"))),
+                    "Vorschau nur für einen engen Vordergrund-Ausschnitt.")
             crop = frame.crop(region)
             require(crop.size == region[2:], "Abweichender Bildausschnitt verworfen.")
             marked = opts.get("marks", False)

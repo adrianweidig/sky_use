@@ -7,13 +7,18 @@ import os
 from .studio_commands import Plan
 from .studio_i18n import tr
 from .studio_local_endpoint import Target
+from .protected_planner import CHAT, Checked, checked, require
 
 MARKER = "SKYUSE_STUDIO_LOCAL_PLAN"
 OPTION = "--studio-local-url"
 
 
 def _identity(action, target):
-    return json.dumps([action, target.provider, target.url], separators=(",", ":"), ensure_ascii=True)
+    record = [action, target.provider, target.url]
+    if isinstance(target, Checked):
+        require(target)
+        record.append(["local-wsl", target.binding])
+    return json.dumps(record, separators=(",", ":"), ensure_ascii=True)
 
 
 def with_target(plan: Plan, target: Target) -> Plan:
@@ -23,6 +28,13 @@ def with_target(plan: Plan, target: Target) -> Plan:
         "This launch only · {url}\nThe checked planner temporarily replaces the previous selection. "
         "Local rules only, no fallback. The server receives the task and window regions.",
     ).format(url=target.url)
+    if "--whole-window" in plan.args or "--screen" in plan.args:
+        notice = tr(
+            "Nur dieser Start · {url}\nDer geprüfte lokale Dienst erhält den Auftrag und das vollständige "
+            "Bild der freigegebenen Fläche. Die Prüfregeln bleiben lokal.",
+            "This launch only · {url}\nThe checked local service receives the task and the complete "
+            "image of the shared area. Checks stay local.",
+        ).format(url=target.url)
     return Plan((*plan.args, OPTION, target.url), plan.disclosure + "\n\n" + notice, plan.interactive)
 
 
@@ -37,6 +49,12 @@ def job_environment(args, target: Target):
     if any(item.partition("=")[0] in ("--allow-hosted", "--ground", "--watch", "--prepare-direct")
            for item in args):
         raise ValueError("Incompatible local session.")
+    env = local_environment()
+    env[MARKER] = _identity(args[0], target)
+    return env
+
+
+def local_environment():
     # Keep the actual user state directories for the shared input lease and
     # installed offline speech packs. Config loading is bypassed entirely.
     allowed = (
@@ -46,7 +64,6 @@ def job_environment(args, target: Target):
         "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "LANG", "LC_CTYPE", "LC_ALL",
     )
     env = {key: os.environ[key] for key in allowed if key in os.environ}
-    env[MARKER] = _identity(args[0], target)
     env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     return env
 
@@ -64,9 +81,42 @@ def request_target(options):
     server, _, model = options.provider.partition(":")
     target = Target(server, url, model)
     action = "live" if getattr(options, "studio_live", False) else "pilot"
-    if not model or os.environ.get(MARKER) != _identity(action, target):
+    marker = os.environ.get(MARKER, "")
+    if target == CHAT and marker != _identity(action, target):
+        if len(marker) > 512:
+            raise ValueError("Invalid local session.")
+        try:
+            tail = json.loads(marker)[3]
+        except (ValueError, KeyError, TypeError, IndexError, RecursionError):
+            raise ValueError("Invalid local session.") from None
+        if not isinstance(tail, list) or len(tail) != 2 or tail[0] != "local-wsl":
+            raise ValueError("Invalid local session.")
+        target = checked(target, tail[1])
+    if not model or marker != _identity(action, target):
         raise ValueError("Local session binding changed.")
     return target
+
+
+def build_brain(factory, cfg, *args, **kwargs):
+    """Keep anonymous and local-only instant commands on Freefall's normal path."""
+    target = getattr(cfg, "_skyuse_checked", None)
+    if not isinstance(target, Checked):
+        return factory(*args, **kwargs)
+    return _protected_brain(factory, cfg, target, *args, **kwargs)
+
+
+def _protected_brain(factory, cfg, target, provider=None, decider=None, planning=False,
+                     model=None, region_frame=None, selection=None):
+    from freefall.server.session import NoModel
+    from .protected_planner import adapter
+    if (provider not in (None, target.provider) or decider not in (None, "local")
+            or cfg.base_url(target.server) != target.url
+            or (model is not None and type(model) is not NoModel)):
+        raise ValueError("Local session binding changed.")
+    if model is None:
+        model = adapter(target)
+    return factory(provider, decider, planning=planning, model=model, region_frame=region_frame,
+                   selection=selection)
 
 
 def local_config(target: Target, *, live: bool):
@@ -75,9 +125,13 @@ def local_config(target: Target, *, live: bool):
     from freefall.safety.egress import screen_stays_local
 
     class PinnedConfig(Config):
+        _skyuse_checked = target if isinstance(target, Checked) else None
+
         def base_url_unchecked(self, vendor):
             if vendor != target.server:
                 return ""
+            if self._skyuse_checked is not None:
+                require(self._skyuse_checked)
             if (self.provider != target.provider or self.decider != "local"
                     or self.key_envs or self.fallback or self.allowed_providers or self.allowed_deciders
                     or self.base_urls != {target.server: target.url}

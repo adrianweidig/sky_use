@@ -67,6 +67,11 @@ class Runner:
             if interactive or local_home:
                 raise ValueError("Invalid isolated planner.")
             env = job_environment(args, local_planner)
+        elif args and args[0] == "planner-check":
+            if len(args) != 1 or local_home or interactive:
+                raise ValueError("Invalid model check.")
+            from .studio_bound_planner import local_environment
+            env = local_environment()
         elif args and args[0] == "local-model":
             from .studio_local_endpoint import probe_environment
             if not local_home or interactive:
@@ -80,9 +85,12 @@ class Runner:
         self.terminal = interactive and os.name == "nt"
         self.job = None
         self.tty = None
-        self.live = bool(args and args[0] == "live" and "--stdio" in args)
+        self.listening = bool(args and args[0] == "listen")
+        self.live = bool(args and args[0] in ("live","listen") and "--stdio" in args)
         self.allow_activation = self.live and "--activate" in args and "--report-owner" in args
         if self.live:
+            if "--full-access" in args:
+                env["SKYUSE_STUDIO_PID"] = str(os.getpid())
             if interactive:
                 raise ValueError("Live JSON and an interactive terminal cannot share input.")
             self.outbox = queue.SimpleQueue()
@@ -109,7 +117,7 @@ class Runner:
         if self.live:
             launch["stdin"] = subprocess.PIPE
         env.pop("SKYUSE_STUDIO_WRAPPER", None)
-        if args and args[0] in ("pilot", "native", "freefall", "dictate", "live"):
+        if args and args[0] in ("pilot", "native", "freefall", "dictate", "live","listen"):
             env["SKYUSE_STUDIO_WRAPPER"] = "1"
         env.update(FREEFALL_CONFIRMATIONS="true", FREEFALL_RISK_CHECK="mutating",
                    FREEFALL_POINTER="off", FREEFALL_STT="off", FREEFALL_GROUNDER="")
@@ -140,7 +148,7 @@ class Runner:
         threading.Thread(target=self._wait, daemon=True).start()
 
     def followup(self, text):
-        if not self.live or self.stopping or self.proc.poll() is not None:
+        if self.listening or not self.live or self.stopping or self.proc.poll() is not None:
             raise OSError("Live session closed.")
         if not isinstance(text, str) or not text.strip() or len(text) > 1024 or not text.isprintable():
             raise ValueError("Invalid live request.")

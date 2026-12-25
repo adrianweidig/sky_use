@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 FLAGS = ["-I", "-B", "-X", "utf8"]
+VENV_PYTHON = "Scripts/python.exe" if os.name == "nt" else "bin/python"
 FREEFALL = {"freefall_" + name for name in (
     "observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")}
 CORE = {"skyuse_" + name for name in (
@@ -113,11 +114,34 @@ def check_mac_index(home: Path, env: dict[str, str], bundle: Path):
 
 
 def companion_venv(home: Path) -> Path:
-    """Locate the POSIX environment that setup actually installed."""
+    """Locate the companion environment that setup actually installed."""
     meta = json.loads((home / "companion/current.json").read_bytes())
     venv = (home / "companion" / meta["venv"]).resolve(strict=True)
-    assert venv.parent == home / "companion" and (venv / "bin/python").is_file()
+    assert venv.parent == home / "companion" and (venv / VENV_PYTHON).is_file()
     return venv
+
+
+def check_headless(python: Path, companion: Path, run):
+    """Discover each selected file once, isolating platform stubs in separate interpreters."""
+    # Studio tests skip when Tk is unavailable. The sandbox omits the GUI fixture opt-in.
+    targets = ["session_access", "codex_migration", "update", "managed_update",
+               "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
+               "stdio_handoff", "compact_vision", "model_connection",
+               "desktop_actions", "desktop_commands", "desktop_source", "live_desktop", "pilot_whole",
+               "listen_worker", "live_voice", "local_discovery", "local_speech_output",
+               "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
+               "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",
+               "language_packs"]
+    if os.name == "nt":
+        targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
+    if sys.platform == "linux":
+        targets.append("portal")
+    # Use the installed Freefall dependencies for the synthetic speech and planner tests.
+    companion_targets = ["microphone_live", "protected_planner", "protected_provider"]
+    for interpreter, modules in ((python, targets), (companion, companion_targets)):
+        for target in modules:
+            run([interpreter, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
+                 "-p", f"test_{target}.py", "-v"], timeout=180, stream=True)
 
 
 def check_swift(work: Path, home: Path, run):
@@ -178,7 +202,7 @@ def main():
         work = Path(directory).resolve()
         home, env = sandbox(work)
         assert not home.exists() and home.is_relative_to(work)
-        python = home / "pipeline-venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        python = home / "pipeline-venv" / VENV_PYTHON
         launcher = home / ("skyuse.cmd" if os.name == "nt" else "skyuse")
 
         def run(argv, *, input=None, timeout=60, stream=False):
@@ -199,18 +223,8 @@ def main():
         assert features["name"] == "SkyUse" and set(names) == CORE | FREEFALL, sorted(names)
         assert len(names) == len(set(names)), "Each installed tool must occur exactly once"
         assert features["version"] == json.loads((ROOT / "package.json").read_bytes())["version"]
-        # These tests use private profiles, isolated kernel names and mocked HTTP.
-        # Run in separate interpreters so imported platform stubs cannot leak.
-        targets = ["session_access", "codex_migration", "update", "managed_update",
-                   "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
-                   "stdio_handoff", "compact_vision", "model_connection"]
-        if os.name == "nt":
-            targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
-        if sys.platform == "linux":
-            targets.append("portal")
-        for target in targets:
-            run([python, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
-                 "-p", f"test_{target}.py", "-v"], timeout=180, stream=True)
+        companion = companion_venv(home) / VENV_PYTHON
+        check_headless(python, companion, run)
         status = json.loads(run([launcher, "companion", "status"]))
         assert status["enabled"] and set(status["tools"]) == FREEFALL
         assert not any(status[key] for key in ("local_stt", "capture_started", "model_started"))
@@ -224,8 +238,7 @@ def main():
         assert json.loads(run([launcher, "learn", "remember", item, "Pencil"]))["remembered"]
         check_mcp(home, python, item, run)
         if sys.platform == "linux" and "--type-check" in sys.argv:
-            run([sys.executable, *FLAGS, ROOT / "tools/check_freefall_types.py",
-                 companion_venv(home) / "bin/python"], timeout=410, stream=True)
+            run([sys.executable, *FLAGS, ROOT / "tools/check_freefall_types.py", companion], timeout=410, stream=True)
         first = json.loads(run([launcher, "learn", "browse", "--limit", "1"]))
         assert first["more"] and first["matches"] == [
             {"id": item, "name": "Fixture Editor", "launchable": True}]

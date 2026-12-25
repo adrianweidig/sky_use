@@ -1,8 +1,8 @@
 # SkyUse documentation
 
-> Use SkyUse to inspect a selected window, carry out authorized desktop actions and check the result.
+> Choose a window, describe your task and check the visible result in Studio or with an MCP client.
 
-[Start here](getting-started.md) · [Connect an MCP client](mcp-clients.md) · [Check for updates](updates.md)
+[Start here](getting-started.md) · [Connect an MCP client](mcp-clients.md) · [Check for updates](updates.md) · [Agent guide and raw Markdown links](llms.txt)
 
 ## Pages
 
@@ -16,7 +16,7 @@
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
 - [Windows · SkyUse Studio launcher](windows-setup.md)
-- [SkyUse 4.1.1 on macOS](mac-release-issues.md)
+- [SkyUse 4.1.2 on macOS](mac-release-issues.md)
 
 ## Use SkyUse
 
@@ -67,6 +67,7 @@
 - [Planner and input changes](planner-issues.md)
 - [Voice and Live integration](voice-issues.md)
 - [Engineering evidence for the Freefall import](engineering-issues.md)
+- [SkyUse reliability checks](reliability-issues.md)
 - [Reproducing reports with incomplete evidence](reproduction-issues.md)
 
 ## Contribute
@@ -76,6 +77,7 @@
 
 ## German guides
 
+- [SkyUse · Handbuch und Messungen](handbook.de.md)
 - [Install SkyUse on Windows](installation.md)
 - [SkyUse Studio](studio.de.md)
 - [Memory on this device](memory.de.md)
@@ -86,8 +88,7 @@
 
 ## More guides
 
-- [SkyUse · Handbuch und Messungen](handbook.de.md)
-- [SkyUse reliability checks](reliability-issues.md)
+- [SkyUse Live auf Deutsch](live.de.md)
 
 ## Repository
 

@@ -48,6 +48,11 @@ class DecisionStream:
             self.result = None
             self.source = None
             self.state = "warming"
+            screen = getattr(type(self.dll), "is_screen", False) is True
+            if (screen != (stats.get("is_screen") is True) or screen and (
+                    self.remote or stats.get("read_only") is not True or stats.get("input") is not False
+                    or stats["window"] != self.initial or self.dll.source != self.initial)):
+                raise ValueError("Bildschirmbeobachtung benötigt eine lokale, schreibgeschützte Quelle.")
             if self.region is not None and stats["window"] != self.initial:
                 self.state = "outside_region"
                 return
@@ -59,7 +64,9 @@ class DecisionStream:
             factor = min(1.,768/max(roi[2],roi[3],1))
             size = tuple(max(4,round(v*factor)) for v in roi[2:])
             stream = RegionStream(self.dll,stats["generation"],roi,size)
-            self.source = (stream,int(stats["window"].split(".")[0]))
+            # Screen scopes have no HWND. Compare the opaque selection itself.
+            identity = self.initial if screen else int(stats["window"].split(".")[0])
+            self.source = (stream,identity)
 
     def switch(self, stats):
         self._attach(stats)

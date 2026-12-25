@@ -17,7 +17,7 @@ EMPTY_TEMPLATE = "134106d8aab28224a21339c038a4c6b2f0f56e1ad203bb6812630c32c66e99
 PRIVATE = frozenset({
     ".env", ".npmrc", "pip.ini", "apps.json", "decision.json", "install.json",
     "managed-install.json", "auth.json", "credentials.json", "engine.key",
-    "update-policy.json", "update-result.json", ".update.lock", ".studio-shortcut.json",
+    "update-policy.json", "update-result.json", ".update.lock", ".studio-shortcut.json", "live-voice.json",
 })
 STATE = re.compile(r"\.(?:sqlite3?|db)(?:$|[-.])", re.I)
 CONTENTS = (
@@ -34,7 +34,7 @@ def reject_path(path: str) -> bool:
     item = PurePosixPath(path)
     name = item.name.casefold()
     return (item.is_absolute() or ".." in item.parts or "\\" in path
-            or name in PRIVATE or name.startswith(".env.")
+            or name in PRIVATE or name.startswith((".env.", ".live-voice-"))
             or bool(STATE.search(name)) or "__pycache__" in item.parts
             or name.endswith((".key", ".pfx", ".p12", ".pyc", ".log", ".pem", ".wav")))
 

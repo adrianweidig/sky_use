@@ -186,7 +186,7 @@ def lock(home):
 
 def desktop_busy():
     from skydive_pipeline import session_access as access
-    return any(access.event_exists(name) for name in (access.CONTROL_EVENT,access.OBSERVERS_EVENT))
+    return any(access.event_exists(name) for name in (access.CONTROL_EVENT,access.OBSERVERS_EVENT,access.VOICE_EVENT))
 
 
 @contextmanager

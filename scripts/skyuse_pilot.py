@@ -1,4 +1,4 @@
-"""Connect the Freefall task loop to a single guarded SkyUse window crop."""
+"""Connect the Freefall task loop to one explicitly shared SkyUse window or region."""
 from __future__ import annotations
 
 import argparse
@@ -17,12 +17,13 @@ if __name__ == "__main__":
     # The core interpreter runs with -I and has no optional companion .pth.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from skydive_pipeline.studio_commands import validate_region
+from skydive_pipeline import live_scope
 from skydive_pipeline.local_commands import parse as local_commands
 
 PLATFORM = {"win32": "windows", "darwin": "macos", "linux": "linux"}.get(sys.platform)
 ALIASES = {"control": "ctrl", "return": "enter", "page_up": "pageup", "page_down": "pagedown",
            "option": "alt", "command": "cmd"}
+WINDOW = re.compile(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,19}")
 
 
 class Halt(Exception):
@@ -63,10 +64,18 @@ def parse_step(cmd, preview, label):
 
 
 def local_plan(options):
+    literal = getattr(options, "literal", None)
+    if literal is not None:
+        if not (options.studio_live and not options.provider and isinstance(literal, str)
+                and literal.isprintable() and 1 <= len(literal) <= 1024):
+            raise Halt("invalid_request")
+        return [dict(action="type", text=literal)]
     if options.provider:
         return None
     try:
-        return local_commands(options.text, options.region)
+        # Config checks command syntax before an explicit whole window has
+        # been looked up. Only the bound dimensions can be used for execution.
+        return local_commands(options.text, options.region or ())
     except ValueError as exc:
         raise Halt(str(exc)) from None
 
@@ -121,6 +130,7 @@ class Portal:
         self.planner = None
         self.last_applied = None
         self.focus_field = None
+        self.whole = False
 
     def _read_focus(self):
         from skydive_pipeline.companion_focus import read
@@ -155,9 +165,68 @@ class Portal:
             raise Halt("read_only_desktop")
         self.token = result["session"]
         self.lease = getattr(getattr(self.desktop, "session", self.desktop), "_input_owner", None)
-        bounds = result["stream"]["bounds"]
-        validate_region(self.options.region, bounds[2:])
-        self.identity = self.reference(result["stream"])
+        state = result["stream"]
+        identity = self.reference(state)
+        whole = getattr(self.options, "whole_window", False)
+        if type(whole) is not bool:
+            raise Halt("permission_changed")
+        if whole:
+            self._whole_consent(state)
+            if self.options.region is None:
+                self.options.region = [0, 0, *state["bounds"][2:]]
+        live_scope.region(self.options.region, state["bounds"][2:], whole=whole)
+        self.identity, self.whole = identity, whole
+
+    def _whole_consent(self, state):
+        # Live's trusted adapter has already checked its own window grant.
+        # A screen guide has a separate read-only begin() and no Pilot grant.
+        if getattr(self.options, "studio_live", False) is True:
+            host = getattr(self.desktop, "live", None)
+            opts = getattr(host, "opts", None)
+            granted = (getattr(host, "token", None) == self.token and not getattr(host, "screen", False)
+                       and getattr(opts, "whole_window", False) is True and opts.window == self.options.window
+                       and opts.region == self.options.region)
+        else:
+            granted = getattr(self.options, "share_window", False) is True
+        if (getattr(self.options, "whole_window", False) is not True
+                or not granted
+                or not WINDOW.fullmatch(state.get("window") or "") or state.get("is_screen")
+                or getattr(self.desktop, "is_screen", False) or state.get("error") or state.get("stopped")
+                or state.get("foreground") is not True or state.get("read_only") or state.get("requires_user_resume")
+                or state.get("generation") is None):
+            raise Halt("permission_changed")
+
+    @contextmanager
+    def _window_scope(self, allow=False):
+        if not self.whole:
+            yield
+            return
+        # Bind the temporary permission to the same window, generation and
+        # bounds that were accepted on start, never to a replacement stream.
+        live = getattr(self.desktop, "live", None) if getattr(self.options, "studio_live", False) else None
+        state = live.state() if live is not None else self.desktop.invoke("skyuse_status", session=self.token)
+        if self.reference(state) != self.identity:
+            raise Halt("target_changed")
+        self._whole_consent(state)
+        live_scope.region(self.options.region, state["bounds"][2:], whole=True)
+        self.check()
+        if allow:
+            with live_scope.permit_preview(state):
+                yield
+        else:
+            yield
+
+    def _verify_input(self, result):
+        if type(self.after_input) is not int:
+            raise Halt("missing_input_frame")
+        if self.whole:
+            # Native goal_region is intentionally crop-only. Check the exact
+            # line on a later frame without exporting or authorizing a preview.
+            if self.reference(result["stream"]) != self.identity:
+                raise Halt("target_changed")
+            self.check_label(self.after_input)
+        else:
+            self.confirmation(result, self.after_input)
 
     def confirmation(self, reply, after=None):
         if self.reference(reply["stream"]) != self.identity:
@@ -191,10 +260,13 @@ class Portal:
 
     def capture(self):
         self.check()
-        data = self.desktop.invoke("skyuse_observe", session=self.token, preview=True,
-                                   region=self.options.region, timeout_ms=150 if not self.count else 15)
+        with self._window_scope(allow=True):
+            data = self.desktop.invoke("skyuse_observe", session=self.token, preview=True,
+                                       region=self.options.region, timeout_ms=150 if not self.count else 15)
         if self.reference(data["stream"]) != self.identity:
             raise Halt("target_changed")
+        if self.whole:
+            self._whole_consent(data["stream"])
         if "preview" not in data:
             raise Halt("no_current_crop")
         view = data["preview"]
@@ -304,7 +376,7 @@ class Portal:
         verify = self.options.live and self.options.success_label
         self.uncertain = self.options.live
         result = self.desktop.invoke("skyuse_run", session=self.token, plan=[step], apply=self.options.live,
-                                     **({"goal_region": self.options.region} if verify else {}))
+                                     **({"goal_region": self.options.region} if verify and not self.whole else {}))
         steps = result.get("steps", [])
         if self.options.live and len(steps) == 1 and steps[0].get("applied") is True:
             self.applied += 1
@@ -324,9 +396,7 @@ class Portal:
         self.uncertain = False
         self.record(step)
         if verify:
-            if type(self.after_input) is not int:
-                raise Halt("missing_input_frame")
-            self.confirmation(result, self.after_input)
+            self._verify_input(result)
 
     def record(self, step):
         if step["action"] != "wait_label":
@@ -345,9 +415,10 @@ class Portal:
         self.check()
         live = self.options.live
         verify = live and self.options.success_label
-        self.uncertain = live
-        result = self.desktop.invoke("skyuse_run", session=self.token, plan=plan, apply=live,
-                                     **({"goal_region": self.options.region} if verify else {}))
+        with self._window_scope(allow=any(step["action"] == "wait_label" for step in plan)):
+            self.uncertain = live
+            result = self.desktop.invoke("skyuse_run", session=self.token, plan=plan, apply=live,
+                                         **({"goal_region": self.options.region} if verify and not self.whole else {}))
         rows = result.get("steps", [])
         if result.get("check_effect_before_retry") is False and not rows:
             self.uncertain = False
@@ -376,10 +447,8 @@ class Portal:
             raise Halt("action_unconfirmed_check_effect")
         self.uncertain = False
         if verify:
-            if type(self.after_input) is not int:
-                raise Halt("missing_input_frame")
-            self.confirmation(result,self.after_input)
-            if not self.verified and not self.check_label(self.after_input):
+            self._verify_input(result)
+            if not self.verified and (self.whole or not self.check_label(self.after_input)):
                 return self.receipt("unverified","goal_not_observed")
         return self.receipt("completed")
 
@@ -436,6 +505,7 @@ class Portal:
     async def run(self, cfg, app):
         self.started = time.monotonic()
         try:
+            missing_region = self.options.region is None
             plan = local_plan(self.options)
             if plan:
                 self.route = "local"
@@ -455,6 +525,8 @@ class Portal:
             if label and self.check_label():
                 return self.receipt("completed")
             if plan:
+                if missing_region:
+                    plan = local_plan(self.options)
                 return self.direct(plan)
             await s.create(dict(platform=PLATFORM, capture="app", target_app=app, displays=[{"id": 1}],
                                 mode=self.mode, modes=["dry-run", "drive"], drive_consent=self.options.live,
@@ -487,28 +559,33 @@ class Portal:
 
 
 def arguments(argv=None):
-    p = argparse.ArgumentParser(prog="skyuse pilot",
-        description="Use a continuous crop of one SkyUse window. Dry-run unless --live is set.")
+    p = argparse.ArgumentParser(prog="skyuse pilot", allow_abbrev=False,
+        description="Use one shared SkyUse window or region. Dry-run unless --live is set.")
     p.add_argument("--core-only", action="store_true", help=argparse.SUPPRESS)
     target = p.add_mutually_exclusive_group(required=True)
     target.add_argument("--window", help="Window ID from skyuse windows.")
     target.add_argument("--app", help="Exact learned name or nickname with a single visible window. Never launches.")
     target.add_argument("--app-id", help="Exact learn find ID with a single visible window. Never launches.")
-    p.add_argument("--region", type=int, nargs=4, required=True, metavar=("X", "Y", "WIDTH", "HEIGHT"))
+    area = p.add_mutually_exclusive_group(required=True)
+    area.add_argument("--region", type=int, nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"))
+    area.add_argument("--whole-window", action="store_true", help="Use the entire selected window with --share-window.")
+    p.add_argument("--share-window", action="store_true", help="Share this window for this task only.")
     p.add_argument("--text", required=True, help='Local example: Click "Name". Wait for "Ready". Type "Ada". '
                    'Also supports German commands, Freefall instant commands or a goal with --provider.')
-    p.add_argument("--success-label", help="Stop on one exact visible line in this crop. No repeated input.")
+    p.add_argument("--success-label", help="Stop on one exact visible line in the selected area. No repeated input.")
     p.add_argument("--provider", help="An explicit Freefall planner, e.g. ollama:model. Omit for direct commands.")
     p.add_argument("--studio-local-url", help=argparse.SUPPRESS)
     p.add_argument("--decider", default="local", help="local (offline), skyuse (configured local service), or Freefall spec.")
     p.add_argument("--live", action="store_true", help="Allow the guarded controller to send inputs to this window.")
     p.add_argument("--activate", action="store_true", help="Bring the selected window to the front, even in dry-run.")
-    p.add_argument("--allow-hosted", action="store_true", help="Allow this request and crop to reach external providers.")
+    p.add_argument("--allow-hosted", action="store_true", help="Allow this request and the selected area to reach external providers.")
     p.add_argument("--fps", type=int, default=8, help="Maximum periodic crop updates per second, 1 to 30. Default 8.")
     opts = p.parse_args(argv)
     if not 1 <= opts.fps <= 30 or not opts.text.strip() or len(opts.text) > 1024:
         p.error("Choose 1–30 fps and a non-empty task up to 1024 characters.")
-    if opts.window is not None and not re.fullmatch(r"[1-9]\d{0,19}\.[1-9]\d{0,19}", opts.window):
+    if opts.whole_window and not opts.share_window:
+        p.error("Choose --share-window to use the entire selected window.")
+    if opts.window is not None and not WINDOW.fullmatch(opts.window):
         p.error("Choose a window from skyuse windows.")
     if opts.app_id is not None and not re.fullmatch(r"[a-f0-9]{16}", opts.app_id):
         p.error("Use an exact application ID from skyuse learn find.")
@@ -541,6 +618,12 @@ def select_window(opts, desktop):
         opts.window = target["window"]
     if not target or not target["app"]:
         raise Halt("select_a_visible_window")
+    if getattr(opts, "whole_window", False):
+        if (not WINDOW.fullmatch(opts.window or "") or target.get("is_screen")
+                or getattr(opts, "share_window", False) is not True):
+            raise Halt("permission_changed")
+        size = target["bounds"][2:]
+        opts.region = list(live_scope.region([0, 0, *size], size, whole=True))
     return target
 
 
@@ -557,7 +640,8 @@ def main(argv=None):
         from skyuse import Desktop
         with Desktop() as d:
             target = select_window(opts, d)
-            validate_region(opts.region, target["bounds"][2:])
+            if not opts.whole_window:
+                live_scope.region(opts.region, target["bounds"][2:])
             portal = Portal(d, opts)
             result = asyncio.run(portal.run(cfg, target["app"]))
     except (KeyboardInterrupt, asyncio.CancelledError):

@@ -890,7 +890,9 @@ def preview(region, *, marks=False):
     before=native("stats")
     x,y,w,h=region
     ew,eh=before["bounds"][2:]
-    ensure(min(w,h)>=8 and w*h<=4_000_000 and x+w<=ew and y+h<=eh and (w,h)!=(ew,eh),
+    from skydive_pipeline.live_scope import whole_preview
+    ensure((min(w,h)>=8 and w*h<=4_000_000 and x+w<=ew and y+h<=eh and (w,h)!=(ew,eh))
+           or whole_preview(before,region,marks=marks),
            "Vorschau erfordert einen begrenzten, gültigen Fensterausschnitt.")
     ensure(before["foreground"] and not dll.sky_watch(0),"Vorschau nur im aktiven Zielfenster.")
     notice("observe",.45)

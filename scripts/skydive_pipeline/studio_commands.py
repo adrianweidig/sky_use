@@ -149,8 +149,11 @@ class Task:
     private: str = ""
     allow_hosted: bool = False
     pipewire: bool = False
+    whole_window: bool = False
 
     def plan(self, *, enabled, platform=sys.platform):
+        if type(self.whole_window) is not bool or self.whole_window and self.engine != PILOT:
+            raise ValueError(tr("Wähle ein Fenster aus."))
         if not enabled and (self.engine != PILOT or self.provider.strip()):
             raise ValueError(tr("Richte zuerst den Assistenten unter „Verbindung“ ein."))
         if self.engine not in (PILOT, FREEFALL, NATIVE) or self.source not in (TEXT, MIC, WAV):
@@ -174,11 +177,19 @@ class Task:
                 raise ValueError(tr("Bitte zuerst ein Fenster und einen Ausschnitt auswählen."))
             if len(text)>1024:
                 raise ValueError(tr("Für einen Fensterausschnitt sind höchstens 1024 Zeichen möglich."))
-            x, y, w, h = validate_region(self.region, self.size)
+            if self.whole_window:
+                from . import live_scope
+                try:
+                    region = live_scope.region(self.region or (0, 0, *self.size), self.size, whole=True)
+                except (TypeError, ValueError):
+                    raise ValueError(tr("Die Auswahl wurde geändert. Wähle das gewünschte Fenster erneut.")) from None
+            else:
+                region = validate_region(self.region, self.size)
+            x, y, w, h = region
             if not provider:
                 from .local_commands import parse
                 try:
-                    direct = parse(text, self.region)
+                    direct = parse(text, region)
                 except ValueError as exc:
                     if str(exc) == "missing_local_condition":
                         raise ValueError(tr("Nutze zwischen Eingaben ein Zwischenziel wie Warte auf „Titel“.")) from None
@@ -188,14 +199,21 @@ class Task:
                 if direct:
                     decider = "local"
                     notes.append(tr("Lokale Befehle mit festen Zielbeschriftungen. Es wird kein Modelldienst kontaktiert."))
-            args = ["pilot", "--window", self.window, "--region", *map(str, self.region), "--text", text]
-            notes.append(tr("Nur {0} · Ausschnitt {1} × {2} ab ({3}, {4}).", "Only {0} · region {1} × {2} at ({3}, {4}).").format(self.app,w,h,x,y))
+            args = ["pilot", "--window", self.window]
+            if self.whole_window:
+                args.extend(["--whole-window", "--share-window"])
+                notes.append(f"{self.app or self.window} · " + tr("Ganzes Fenster", "Entire window") + f" · {w} × {h}")
+            else:
+                args.extend(["--region", *map(str, region)])
+                notes.append(tr("Nur {0} · Ausschnitt {1} × {2} ab ({3}, {4}).", "Only {0} · region {1} × {2} at ({3}, {4}).").format(self.app,w,h,x,y))
+            args.extend(["--text", text])
             label = clean(self.success_label, tr("Erfolgszeile"), allow_empty=True)
             if label:
                 if len(label)>120 or not label.isprintable():
                     raise ValueError(tr("Gib eine sichtbare Erfolgszeile mit höchstens 120 Zeichen ein."))
                 args.extend(["--success-label", label])
-                notes.append(tr("Exakte Erfolgszeile im Ausschnitt  ·  {}", "Exact success line in the region  ·  {}").format(label))
+                notes.append(tr("Erfolgszeile") + "  ·  " + label if self.whole_window else
+                             tr("Exakte Erfolgszeile im Ausschnitt  ·  {}", "Exact success line in the region  ·  {}").format(label))
             if self.mode == LIVE:
                 args.append("--live")
             if self.activate:
@@ -205,7 +223,11 @@ class Task:
                 args.extend(["--provider", provider])
             if self.allow_hosted and (provider or decider not in ("local", "skyuse")):
                 args.append("--allow-hosted")
-                notes.append(tr("Auch externe Dienste sind für diesen Ausschnitt freigegeben."))
+                if self.whole_window:
+                    notes.append(tr("Externe Dienste dürfen das ganze Fenster erhalten.",
+                                    "External services may receive the entire window."))
+                else:
+                    notes.append(tr("Auch externe Dienste sind für diesen Ausschnitt freigegeben."))
         elif self.engine == FREEFALL:
             if platform not in ("win32", "darwin"):
                 raise ValueError(tr("Nutze unter Linux den nativen Client oder den Fensterausschnitt unter X11."))

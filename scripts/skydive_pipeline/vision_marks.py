@@ -20,7 +20,9 @@ def validate_preview(opts):
     if not preview:
         return
     region = opts.get("region")
-    if (not inside(region, None) or min(region[2:]) < 8 or region[2] * region[3] > 4_000_000
+    from .live_scope import permitted_size
+    if (not inside(region, None) or min(region[2:]) < 8
+            or (region[2] * region[3] > 4_000_000 and not permitted_size(region, marks=marks))
             or {"assess", "assessments", "facts"}.intersection(opts)
             or any(opts.get(k) for k in ("verify_goal", "include_targets", "match", "ocr"))):
         raise ValueError("Vorschau separat mit expliziter region bis vier Millionen Pixel abrufen.")

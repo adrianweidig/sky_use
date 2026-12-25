@@ -150,6 +150,56 @@ class PracticeTests(unittest.TestCase):
     def tearDown(self):
         self.assertFalse(self.errors, self.errors)
 
+    def test_open_listening_from_shortcut_does_not_restore_grants(self):
+        fresh = studio.tk.Toplevel(self.root)
+        self.addCleanup(fresh.destroy)
+        s = studio.Studio(fresh, runner=self.runner, auto_status=False, open_live=True, open_listen=True)
+        self.root.update()
+        self.assertEqual(s.page, "listen")
+        self.assertFalse(any(flag.get() for flag in (s.live.mic, s.live.apply, s.listener.full)))
+        self.assertIsNone(s.listener.bar)
+        self.runner.assert_not_called()
+
+    def test_task_grant_goes_to_review_without_start_or_mic(self):
+        app = self.app
+        app.bind_window(WINDOW, (960,600), REGION)
+        app.editor.insert("1.0", "Du hast Vollzugriff, öffne Outlook")
+        app.ask = Mock(return_value=True)
+        app.start()
+        self.root.update()
+        self.assertEqual(app.page, "live")
+        self.assertTrue(app.live.full.get() and app.live.activate.get() and app.live.apply.get())
+        self.assertEqual(app.live.text.get(), "öffne Outlook")
+        self.assertEqual(app.live.region, (0,0,960,600))
+        self.assertFalse(app.live.mic.get())
+        app.ask.return_value = False
+        app.live.submit()
+        self.assertIn("Vollzugriff", app.ask.call_args.args[1])
+        self.runner.assert_not_called()
+        app.go("task")
+        self.assertFalse(app.live.full.get())
+        self.assertEqual(app.editor.get("1.0","end-1c"), "Du hast Vollzugriff, öffne Outlook")
+
+    def test_picking_desktop_from_task_requires_live_review(self):
+        app = self.app
+        app.editor.insert("1.0", 'Zeige „Speichern“')
+        app.live.text.set("Vorhandener Text")
+        app.ask = Mock(return_value=False)
+        app.open_live_button.invoke()
+        self.assertEqual(app.page, "task")
+        self.assertEqual(app.live.text.get(), "Vorhandener Text")
+        screen = dict(window="desktop-1234567890abcdef", app="Desktop", kind="desktop",
+                      bounds=[0,0,3840,2160])
+        app.ask.return_value = True
+        app.bind_window(screen, (3840,2160), (0,0,3840,2160))
+        self.root.update()
+        self.assertEqual(app.page, "live")
+        self.assertEqual(app.live.window, screen)
+        self.assertEqual(app.live.text.get(), 'Zeige „Speichern“')
+        self.assertFalse(any(x.get() for x in (app.live.mic, app.live.apply, app.live.full)))
+        self.assertFalse(app.target)
+        self.runner.assert_not_called()
+
     def test_live_button_repaints_while_native_confirmation_owns_focus(self):
         self.app.go("live")
         call = self.root.tk.call

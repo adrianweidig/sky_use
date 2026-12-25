@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,9 @@ if __name__ == "__main__":
 
 from skyuse_pilot import Halt, select_window
 from skydive_pipeline.companion_live import Live, prepare, printable
-from skydive_pipeline.studio_commands import BUNDLED_STT, model, supports_pilot, validate_region
+from skydive_pipeline.studio_commands import BUNDLED_STT, model, supports_pilot
+from skydive_pipeline import live_scope, live_voice
+from skydive_pipeline.voice_guard import microphone_lease, VoiceBusy
 
 
 class Parser(argparse.ArgumentParser):
@@ -29,9 +32,15 @@ def arguments(argv=None):
                epilog="Esc, Ctrl+C or a stdio stop ends the session. No model is started.")
     p.add_argument("--core-only", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--report-owner", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("--window", required=True, help="One visible ID from skyuse windows.")
-    p.add_argument("--region", type=int, nargs=4, required=True, metavar=("X", "Y", "WIDTH", "HEIGHT"))
-    p.add_argument("--share-window", action="store_true", required=True,
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--window", help="One visible ID from skyuse windows.")
+    source.add_argument("--screen", help="One monitor or desktop ID from skyuse windows --screens.")
+    p.add_argument("--share-screen", action="store_true", help="Observe that entire display locally for this session.")
+    p.add_argument("--whole-window", action="store_true", help="Use the complete selected application window.")
+    p.add_argument("--full-access", action="store_true",
+                   help="Enable requests across apps, windows and user folders for this session. Requires --apply and --activate.")
+    p.add_argument("--region", type=int, nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"))
+    p.add_argument("--share-window", action="store_true",
                    help="Allow local capture of this window. Only the crop is analysed here.")
     p.add_argument("--activate", action="store_true",
                    help="Allow activating this window at start and on explicit new text requests.")
@@ -45,7 +54,8 @@ def arguments(argv=None):
     p.add_argument("--stdio", action="store_true",
                    help='Read one UTF-8 JSON request per line, e.g. {"op":"ask","text":"…"}, status or stop.')
     p.add_argument("--mic", action="store_true",
-                   help='Enable local commands beginning with “SkyUse”. Requires --stt. Say “Stop” to end.')
+                   help='Enable local commands with your wake word. Requires --stt. Say “Stop” to end.')
+    live_voice.add_arguments(p)
     p.add_argument("--stt", choices=BUNDLED_STT, help="Already installed local speech model.")
     p.add_argument("--prepare-direct", action="store_true",
                    help="Opt in to the local direct planner for spoken Show and Click. "
@@ -62,12 +72,33 @@ def arguments(argv=None):
     from skydive_pipeline.studio_i18n import LANGUAGES
     p.add_argument("--lang", choices=tuple(LANGUAGES), default="en", help="Language of the live guide.")
     opts = p.parse_args(argv)
+    owner = os.environ.get("SKYUSE_STUDIO_PID", "")
+    opts.studio_pid = int(owner) if re.fullmatch(r"[1-9][0-9]{0,9}", owner) else None
     if opts.prepare_direct and (not opts.mic or opts.core_only or opts.provider or opts.watch
                                 or opts.ground or opts.decider != "local"):
         p.error("invalid_local_preparation")
-    if (not re.fullmatch(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,19}", opts.window)
-            or opts.mic != bool(opts.stt) or not 1 <= opts.fps <= 30 or not 1 <= opts.seconds <= 3600):
+    if opts.full_access and (not opts.apply or not opts.activate or opts.success_label or opts.ground or
+                             opts.watch or opts.prepare_direct or not (opts.screen or opts.whole_window)):
+        p.error("invalid_scope")
+    if opts.screen:
+        if (not live_scope.SCREEN.fullmatch(opts.screen) or not opts.share_screen or opts.share_window
+                or opts.whole_window or opts.region or opts.success_label or opts.prepare_direct
+                or ((opts.apply or opts.activate) and not opts.full_access)):
+            p.error("invalid_screen")
+    elif (not re.fullmatch(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,19}", opts.window or "")
+            or opts.share_screen or not opts.share_window or opts.whole_window == bool(opts.region)):
+        p.error("invalid_window")
+    if (opts.mic != bool(opts.stt) or not 1 <= opts.fps <= 30 or not 1 <= opts.seconds <= 3600
+            or (not opts.mic and (opts.mic_device is not None or opts.speak != "off"))):
         p.error("invalid_options")
+    try:
+        live_voice.Voice.from_options(opts)
+        if ((opts.mic_device is None) != (opts.mic_device_key is None)
+                or opts.mic_device is not None and (not 0 <= opts.mic_device <= 999999
+                        or not re.fullmatch(r"[a-f0-9]{64}", opts.mic_device_key or ""))):
+            p.error("invalid_device")
+    except ValueError:
+        p.error("invalid_voice")
     for text, limit in ((opts.text, 1024), (opts.success_label, 120), (opts.watch, 250), (opts.ground, 250)):
         if text is not None and not printable(text, limit):
             p.error("invalid_text")
@@ -101,15 +132,30 @@ def main(argv=None):
     try:
         if not supports_pilot(sys.platform):
             raise Halt("read_only_desktop")
+        live_voice.configure(opts)
         config, watch = prepare(opts)
-        from skyuse import Desktop
-        with Desktop() as desktop:
-            target = select_window(opts, desktop)
-            validate_region(opts.region, target["bounds"][2:])
+        if opts.screen:
+            from skydive_pipeline.desktop_source import DesktopSource
+            source = DesktopSource(opts.screen, share_screen=opts.share_screen, fps=opts.fps)
+        else:
+            from skyuse import Desktop
+            source = Desktop()
+        with (microphone_lease() if opts.mic else nullcontext()), source as desktop:
+            if opts.screen:
+                target = desktop.target
+                opts.window = target["window"]
+                opts.indicator_bounds = target["indicator_bounds"]
+            else:
+                target = select_window(opts, desktop)
+            if opts.screen or opts.whole_window:
+                opts.region = [0, 0, *target["bounds"][2:]]
+            live_scope.region(opts.region, target["bounds"][2:], whole=bool(opts.screen or opts.whole_window))
             live = Live(desktop, opts, target, emit, config=config, watch=watch)
             result = asyncio.run(live.run())
     except (KeyboardInterrupt, asyncio.CancelledError):
         reason = "interrupted"
+    except VoiceBusy:
+        reason = "microphone_busy"
     except Halt as e:
         reason = str(e)
     except Exception as e:
