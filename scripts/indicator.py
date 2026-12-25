@@ -114,6 +114,15 @@ def standby_owner():
     return _present(_NAMES+"ready")
 
 
+def standby_helper():
+    """A requested standalone helper may be waiting for an MCP renderer."""
+    return _present(_NAMES+"helper")
+
+
+def reserve_standby_helper():
+    return _unique(_NAMES+"helper")
+
+
 def geometry(target,sensor=None,point=None):
     monitor=checked(monitorAt(W.POINT(*point),2) if point is not None else monitorOf(target,2 if target else 1))
     info=Monitor(C.sizeof(Monitor))
@@ -401,10 +410,11 @@ def standby(enabled):
 
 
 class _Standby(threading.Thread):
-    def __init__(self,*,takeover=True):
+    def __init__(self,*,takeover=True,retry=2):
         super().__init__(name="SkyUse standby",daemon=True)
         self.closed=threading.Event()
         self.takeover=takeover
+        self.retry=retry
 
     def run(self):
         handle=None
@@ -416,7 +426,7 @@ class _Standby(threading.Thread):
                 handle=_unique(_NAMES+"ready")
                 if handle:break
                 if not self.takeover:return
-                self.closed.wait(2)
+                self.closed.wait(self.retry)
             if self.closed.is_set():return
             checked(U.SetThreadDpiAwarenessContext(P(-4)))
             layers.append(Layer())

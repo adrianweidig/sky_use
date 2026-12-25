@@ -19,10 +19,10 @@ Use `skyuse_start` with `access="observe"` for reading or `access="control"` for
 | Windows command | Effect |
 | --- | --- |
 | `skyuse indicator on` | Enable standby for running and future MCP hosts on this Windows account. |
-| `skyuse indicator show` | Request the badge immediately, even without an MCP host. Starts a hidden helper only if needed. The saved preference stays unchanged. |
-| `skyuse indicator status` | Report the saved preference as `enabled` and current badge ownership as `owner`. Ownership includes a badge temporarily hidden during active work. |
+| `skyuse indicator show` | Keep the badge available until sign-out or `off`, even after the last client exits. Repeated calls share a single helper. The saved preference stays unchanged. |
+| `skyuse indicator status` | Check `enabled` for the preference, `owner` for an active renderer and `standalone` for a helper that survives client shutdown. Active work can temporarily hide the ready badge. |
 | `skyuse indicator off` | Disable standby and dismiss a temporary badge. Active work and its safety indicators continue. |
 
-Standby starts disabled. Hosts check `%LOCALAPPDATA%\SkyUse\indicator.json` every 350 ms. No scheduled task or startup entry is created. Enabled hosts share one symbol on the primary display. If the owner exits, another enabled host can take over within its next two-second check. A standalone helper exits on `off` or sign-out.
+Standby starts disabled. Hosts check `%LOCALAPPDATA%\SkyUse\indicator.json` every 350 ms. No scheduled task or startup entry is created. Enabled hosts share one symbol on the primary display. If the owner exits, another enabled host can take over within its next two-second check. A helper requested with `show` checks for the free display slot every 150 ms. The timer controls polling, so actual handoff time depends on the system. Neither command starts screen capture or reserves the mouse.
 
 [Rendering tests](../test/test_indicator_activity.py) use simulated displays and isolated Windows kernel names. [CLI tests](../test/test_indicator_cli.py) use temporary profiles and an inert child process. No test needs a user desktop.

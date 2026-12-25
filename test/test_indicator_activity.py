@@ -250,6 +250,19 @@ class WindowsLayers(unittest.TestCase):
         self.assertEqual(self.layers[0].paint.call_count, 1)
         self.assertFalse(self.names)
 
+    def test_explicit_helper_slot_is_independent_of_active_renderer(self):
+        ui = self.ui
+        self.assertFalse(ui.standby_helper())
+        badge = ui._unique(ui._NAMES + "ready")
+        helper = ui.reserve_standby_helper()
+        self.assertTrue(ui.standby_helper())
+        self.assertIsNone(ui.reserve_standby_helper())
+        ui.closeSlot(badge)
+        self.assertFalse(ui.standby_owner())
+        self.assertTrue(ui.standby_helper())
+        ui.closeSlot(helper)
+        self.assertFalse(ui.standby_helper())
+
     def test_competing_show_process_exits_without_a_window_or_retry(self):
         ui = self.ui
         self.assertFalse(ui.standby_owner())

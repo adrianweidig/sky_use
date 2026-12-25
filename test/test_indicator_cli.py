@@ -27,7 +27,8 @@ class IndicatorCommands(unittest.TestCase):
         self.enterContext(patch.object(sys, "platform", "win32"))
         self.enterContext(patch.object(cli, "POLL", .02))
         self.owned = threading.Event()
-        self.ui = SimpleNamespace(standby_owner=self.owned.is_set, standby=Mock())
+        self.helper = threading.Event()
+        self.ui = SimpleNamespace(standby_owner=self.owned.is_set, standby_helper=self.helper.is_set, standby=Mock())
         self.enterContext(patch.dict(sys.modules, indicator=self.ui))
 
     def command(self, *args, expected=0):
@@ -39,7 +40,7 @@ class IndicatorCommands(unittest.TestCase):
         return json.loads(out.getvalue()) if not result else None
 
     def test_explicit_and_idempotent_per_profile(self):
-        self.assertEqual(self.command("status"), {"enabled": False, "owner": False})
+        self.assertEqual(self.command("status"), {"enabled": False, "owner": False, "standalone": False})
         self.assertFalse(self.profile.exists())
         with patch.object(subprocess, "Popen", side_effect=AssertionError):
             for command, expected in (("on", True), ("off", False)):
@@ -153,6 +154,33 @@ class IndicatorCommands(unittest.TestCase):
             self.assertEqual(self.command("show"), {"enabled": False, "owner": True})
         self.assertFalse(self.profile.exists())
 
+    def test_explicit_show_survives_the_last_connected_client(self):
+        self.command("on")
+        self.owned.set()  # a connected host already owns the display slot
+        def claim(revision, ready):
+            self.assertFalse(ready())
+            self.helper.set()
+            self.assertTrue(ready())
+        with patch.object(cli, "_show", side_effect=claim) as start:
+            self.command("show")
+            self.command("show")
+            self.owned.clear()
+            status = self.command("status")
+            self.assertTrue(status["standalone"])
+            self.assertFalse(status["owner"])
+            start.assert_called_once()
+
+    def test_competing_explicit_helpers_do_not_allocate_another_renderer(self):
+        self.ui.reserve_standby_helper = Mock(return_value=None)
+        self.ui.closeSlot = Mock()
+        with patch.object(cli, "_display") as display:
+            self.assertEqual(cli._worker("unused"), 0)
+            display.assert_not_called()
+        self.ui.reserve_standby_helper.return_value = 31
+        with patch.object(cli, "_display", side_effect=OSError), self.assertRaises(OSError):
+            cli._worker("unused")
+        self.ui.closeSlot.assert_called_once_with(31)
+
     def test_temporary_child_lifetime_without_real_desktop_or_other_processes(self):
         # The child installs only a synthetic marker in place of the renderer
         # before running the production CLI, even on a Windows machine.
@@ -163,8 +191,8 @@ import runpy, sys, threading
 from pathlib import Path
 from types import SimpleNamespace
 class Fake(threading.Thread):
-    def __init__(self, *, takeover):
-        assert not takeover
+    def __init__(self, *, retry):
+        assert 0 < retry < 1
         super().__init__(daemon=True)
         self.closed = threading.Event()
 
@@ -174,10 +202,11 @@ class Fake(threading.Thread):
             self.closed.wait(8)
         marker.unlink()
         self.closed.set()
-sys.modules["indicator"] = SimpleNamespace(_Standby=Fake)
+sys.modules["indicator"] = SimpleNamespace(_Standby=Fake, reserve_standby_helper=lambda: 1, closeSlot=lambda h: None)
 runpy.run_path(""" + repr(str(SCRIPTS / "skyuse_indicator.py")) + """, run_name="__main__")
 """, encoding="utf-8")
         self.ui.standby_owner = marker.is_file
+        self.ui.standby_helper = marker.is_file
         children = []
         popen = subprocess.Popen
 
@@ -199,7 +228,7 @@ runpy.run_path(""" + repr(str(SCRIPTS / "skyuse_indicator.py")) + """, run_name=
                 self.assertEqual(len(children), 1)
                 self.command("off")
                 self.assertEqual(children[0].wait(timeout=3), 0)
-                self.assertEqual(self.command("status"), {"enabled": False, "owner": False})
+                self.assertEqual(self.command("status"), {"enabled": False, "owner": False, "standalone": False})
             finally:
                 for child in children:
                     if child.poll() is None:

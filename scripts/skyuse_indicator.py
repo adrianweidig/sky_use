@@ -95,11 +95,25 @@ def watch():
 
 
 def _worker(revision):
+    from indicator import reserve_standby_helper, closeSlot
+
+    # Keep one explicitly requested helper through client disconnects. Its
+    # lifetime must not depend on which MCP process currently draws the badge.
+    slot = reserve_standby_helper()
+    if not slot:
+        return 0
+    try:
+        return _display(revision)
+    finally:
+        closeSlot(slot)
+
+
+def _display(revision):
     from indicator import _Standby
 
-    # A racing MCP host or second "show" wins the same name. The loser
-    # immediately exits instead of lingering as another standby process.
-    worker = _Standby(takeover=False)
+    # The display slot is still exclusive. Take over promptly if its current
+    # owner goes away, without examining other clients or capturing a window.
+    worker = _Standby(retry=.15)
     try:
         while not worker.closed.is_set():
             enabled, current = _read()
@@ -146,22 +160,25 @@ def cli(args):
         print("The ready badge requires Windows.", file=sys.stderr)
         return 2
     try:
-        from indicator import standby_owner
+        from indicator import standby_owner, standby_helper
 
         enabled, revision = _read()
         command = args[0]
         if command in ("on", "off"):
             desired = command == "on"
-            if enabled != desired or revision in ("invalid", "unset") or (not desired and standby_owner()):
+            if enabled != desired or revision in ("invalid", "unset") or (not desired and (standby_owner() or standby_helper())):
                 _save(desired)
             if not desired:
                 # Let a subsequent "show" distinguish the old, exiting owner.
                 deadline = time.monotonic() + 1
-                while standby_owner() and time.monotonic() < deadline:
+                while (standby_owner() or standby_helper()) and time.monotonic() < deadline:
                     time.sleep(.025)
-        elif command == "show" and not standby_owner():
-            _show(revision, standby_owner)
-        print(json.dumps({"enabled": _read()[0], "owner": standby_owner()}))
+        elif command == "show" and not standby_helper() and (enabled or not standby_owner()):
+            _show(revision, lambda: standby_helper() and standby_owner())
+        state = {"enabled": _read()[0], "owner": standby_owner()}
+        if command == "status":
+            state["standalone"] = standby_helper()
+        print(json.dumps(state))
         return 0
     except (ImportError, OSError, RuntimeError, subprocess.TimeoutExpired):
         print("Cannot confirm the Windows ready badge. Check the user profile and SkyUse installation.", file=sys.stderr)
