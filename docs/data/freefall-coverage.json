@@ -839,7 +839,7 @@
       "feature": "Custom speech vocabulary",
       "criterion": "Saved custom words improve transcription of names, products, and jargon.",
       "status": "partial",
-      "note": "Studio saves a local personal dictionary and restores exact spellings. After listening stops, the user can review and apply individual suggestions to a draft. Suggestions never run commands. Local Whisper hints and spelling tests do not establish an accuracy gain for names or jargon.",
+      "note": "Studio saves a local personal dictionary and restores exact spellings. After listening stops, the user can review and apply individual suggestions to a draft. Suggestions never run commands. Local Whisper hints and spelling tests do not establish an accuracy gain for names or jargon. In 15 German synthetic prompts the five saved technical spellings appeared in 14 transcripts before and after the spelling pass. Spelling preferences could not restore a misheard SQLite.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/vocab.py",
@@ -847,13 +847,18 @@
         "scripts/skyuse_dictate.py",
         "scripts/skydive_pipeline/voice_words.py",
         "scripts/skydive_pipeline/voice_suggestions.py",
-        "scripts/skydive_pipeline/studio_words.py"
+        "scripts/skydive_pipeline/studio_words.py",
+        "paper/v42/README.md",
+        "paper/v42/commands.json",
+        "paper/v42/command-results.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_voice_cases.py",
         "test/test_dictation.py",
         "test/test_voice_words.py",
-        "test/test_studio_words.py"
+        "test/test_studio_words.py",
+        "paper/v42/commands.py",
+        "paper/v42/commands.ps1"
       ]
     },
     {
@@ -7099,14 +7104,19 @@
       "feature": "Slow speech recognition",
       "criterion": "Speech input processing is extremely slow and disrupts usability.",
       "status": "partial",
-      "note": "Opt-in replay separates post-release transcription wait from planner time to first token. The original host delay remains unmeasured.",
+      "note": "Opt-in replay separates post-release transcription wait from planner time to first token. The original host delay remains unmeasured. In a separate paced German Parakeet V3 replay the first request took a median 976 ms after speech when the model loaded in parallel, versus 2,502 ms with loading on demand. Only three synthetic voices were tested.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/server/session.py",
-        "vendor/freefall/src/freefall/cli.py"
+        "vendor/freefall/src/freefall/cli.py",
+        "paper/v42/README.md",
+        "paper/v42/commands.json",
+        "paper/v42/command-results.json"
       ],
       "tests": [
-        "vendor/freefall/tests/test_skyuse_speech_feedback.py"
+        "vendor/freefall/tests/test_skyuse_speech_feedback.py",
+        "paper/v42/commands.py",
+        "paper/v42/commands.ps1"
       ]
     },
     {
@@ -7445,7 +7455,7 @@
       "feature": "Voice task reliability",
       "criterion": "Voice-driven tasks must respond promptly and perform requested actions accurately.",
       "status": "partial",
-      "note": "One Windows ARM64 trial took 167 ms from transcription start to working state and another 1,079 ms to report one action. A separate 36-call replay classified 11 of 12 inline wake prefixes as tasks. It did not score command text or execute tasks. Warm timings exclude real-time audio capture and waiting for silence. Physical input and general task accuracy remain unverified. A separate timed replay measured 181 ms from the end of a synthetic name to the scheduled reply signal with a real, silent Windows output. A later calendar request became a draft. The microphone and room were excluded.",
+      "note": "One Windows ARM64 trial took 167 ms from transcription start to working state and another 1,079 ms to report one action. A separate 36-call replay classified 11 of 12 inline wake prefixes as tasks. It did not score command text or execute tasks. Warm timings exclude real-time audio capture and waiting for silence. Physical input and general task accuracy remain unverified. A separate timed replay measured 181 ms from the end of a synthetic name to the scheduled reply signal with a real, silent Windows output. A later calendar request became a draft. The microphone and room were excluded. A separate post-greeting replay classified 36 of 36 commands and 3 of 3 stops. Only 23 commands matched every reference word, ignoring case and punctuation. This trial ran no desktop actions.",
       "files": [
         "docs/reproduction-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py",
@@ -7461,7 +7471,9 @@
         "scripts/skydive_pipeline/studio_meter.py",
         "paper/v42/keyword-spotting.md",
         "paper/v42/shared-turn.json",
-        "paper/v42/output-results.json"
+        "paper/v42/output-results.json",
+        "paper/v42/commands.json",
+        "paper/v42/command-results.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_focus_replay.py",
@@ -7476,7 +7488,9 @@
         "paper/v42/wake.ps1",
         "paper/v42/wake.py",
         "paper/v42/output.py",
-        "test/test_personal_listen.py"
+        "test/test_personal_listen.py",
+        "paper/v42/commands.py",
+        "paper/v42/commands.ps1"
       ]
     },
     {

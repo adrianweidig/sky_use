@@ -41,6 +41,29 @@ With the alternate spelling “Javis” explicitly enabled, Parakeet recognized 
 
 Two further listening checks used Parakeet with that alternate and Canary without one. In each, the input closed before a simulated acknowledgement. The next utterance became a draft matching “Guten Morgen” after case and punctuation normalization. The following speech was ignored. The harness dispatched no commands. These checks are recorded under `follow_up` and excluded from all 36 baseline trials.
 
+## After the greeting
+
+[Exact prompts](commands.json) · [Timing and transcripts](command-results.json) · [Synthetic input](commands.ps1) · [Local replay](commands.py)
+
+**How long until the command is ready?** We isolated the next spoken turn after a successful wake. Each of three German system voices read the same 12 commands and a stop request. SkyUse's ordinary command path waits for 850 ms of quiet. This lets a speaker pause within a longer sentence. The wake detector has a shorter pause because it listens for a short phrase.
+
+| Step | Trials | Median from end of speech | Range |
+| --- | ---: | ---: | ---: |
+| First command, loading after speech | 3 | 2,502 ms | 2,468 to 2,558 ms |
+| First command, loading during speech as in Quick wake | 3 | 976 ms | 970 to 1,012 ms |
+| Following commands with a ready model | 33 | 1,060 ms | 982 to 1,146 ms |
+| Spoken stop after the commands | 3 | 918 ms | 841 to 934 ms |
+
+The two first-command conditions both used “Öffne bitte den Kalender.” in a new Python process for each voice. In the first condition the recognizer loaded on demand, then remained active for the other prompts. A second process per voice replayed only the first command and started the same background load that Quick wake requests after playing its reply. Operating-system file caches could remain warm. This is a small comparison on one machine.
+
+**Recognition and accuracy.** The baseline classified all 36 requests as tasks and all three stop requests as stops. Of the 36 requests, 23 matched every reference word after case folding and splitting on punctuation and whitespace. The score counts “10” in place of “zehn” as a difference. All three extra first-command trials reproduced the expected words. The longest command reached its final voiced block after 8.15 seconds of input. The test stops at interpretation and makes no claim about task completion.
+
+**Why check the draft?** All three voices yielded “leer” or “Leer” for the name “Lea”. One rendered “SQLite” as “Esculight”. The intended spelling of each of the five technical terms occurred in 14 of 15 relevant transcripts both before and after the spelling pass. The five spelling preferences in the replay cover product names and technical terms. SkyUse applies them only to matching transcript words. They cannot reconstruct a different spoken name.
+
+We sent synthesized German 16 kHz PCM at the speed of a microphone in 30 ms packets. Each phrase had 360 ms of leading silence. The reference end is the end of the last 10 ms block louder than -45 dBFS RMS. The measured interval ends after local Parakeet V3 transcription, spelling restoration and intent parsing. A comparison callback also cleaned the same transcript without the five preferred spellings. There was no playback, real microphone, wake decision, planning, desktop input or screen observation in this experiment.
+
+**Reproduce on Windows.** Use the speech environment with Parakeet V3 installed. Run `./paper/v42/commands.ps1 -Python python -Voice "Microsoft Stefan"` and repeat for “Microsoft Hedda Desktop” and “Microsoft Katja”. Add `-PreloadFirst` to each invocation to run only the first command with overlapping model loading. The scripts use the fixed [synthetic phrases](commands.json). No audio files are written.
+
 ## Replay the baseline on Windows
 
 Use a SkyUse Python environment with [local speech support](../../docs/getting-started.md), the four verified models already installed and the named Microsoft System.Speech voices available. Run this from the repository root in PowerShell. Each invocation starts a new Python process and prints one JSON object. If a voice or model is missing, that invocation fails.

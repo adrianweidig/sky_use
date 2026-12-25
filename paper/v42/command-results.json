@@ -1,0 +1,593 @@
+{
+  "host": "Windows ARM64",
+  "input": "Synthetic German speech, paced 30 ms packets",
+  "sample_rate": 16000,
+  "hardware_input": false,
+  "model": "parakeet:v3",
+  "baseline": [
+    {
+      "voice": "Microsoft Stefan",
+      "model": "parakeet:v3",
+      "spellings": [
+        "Outlook",
+        "GitHub",
+        "PowerPoint",
+        "SQLite",
+        "JavaScript"
+      ],
+      "rows": [
+        {
+          "intent": "task",
+          "raw": "Öffne bitte den Kalender.",
+          "interpreted": "Öffne bitte den Kalender.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 1500,
+          "close_ms": 874.16,
+          "stt_ms": 1683.29,
+          "ready_ms": 2557.79
+        },
+        {
+          "intent": "task",
+          "raw": "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+          "interpreted": "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4000,
+          "close_ms": 861.89,
+          "stt_ms": 149.68,
+          "ready_ms": 1011.88
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne Outlook und schreibe einen Entwurf mit dem Betreff Einladung zum Sommerfest.",
+          "interpreted": "Öffne Outlook und schreibe einen Entwurf mit dem Betreff Einladung zum Sommerfest.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4810,
+          "close_ms": 863.53,
+          "stt_ms": 176.34,
+          "ready_ms": 1040.04
+        },
+        {
+          "intent": "task",
+          "raw": "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+          "interpreted": "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5310,
+          "close_ms": 886.0,
+          "stt_ms": 179.56,
+          "ready_ms": 1065.82
+        },
+        {
+          "intent": "task",
+          "raw": "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+          "interpreted": "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5550,
+          "close_ms": 881.81,
+          "stt_ms": 188.0,
+          "ready_ms": 1069.96
+        },
+        {
+          "intent": "task",
+          "raw": "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um 10 Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+          "interpreted": "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um 10 Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 8150,
+          "close_ms": 886.63,
+          "stt_ms": 259.24,
+          "ready_ms": 1146.15
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+          "interpreted": "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5220,
+          "close_ms": 873.31,
+          "stt_ms": 176.35,
+          "ready_ms": 1049.95
+        },
+        {
+          "intent": "task",
+          "raw": "Ließ mir den letzten Absatz im geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+          "interpreted": "Ließ mir den letzten Absatz im geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 6230,
+          "close_ms": 891.66,
+          "stt_ms": 201.17,
+          "ready_ms": 1093.11
+        },
+        {
+          "intent": "task",
+          "raw": "Erklä mir, wie ich eine SQLite-Datenbank in einem neuen Projekt verwenden kann.",
+          "interpreted": "Erklä mir, wie ich eine SQLite-Datenbank in einem neuen Projekt verwenden kann.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5630,
+          "close_ms": 892.7,
+          "stt_ms": 178.51,
+          "ready_ms": 1072.07
+        },
+        {
+          "intent": "task",
+          "raw": "Suche in den Unterlagen die Einladung für leer und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+          "interpreted": "Suche in den Unterlagen die Einladung für leer und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+          "same_words": false,
+          "spelling_before": false,
+          "spelling_after": false,
+          "last_speech_ms": 7330,
+          "close_ms": 864.81,
+          "stt_ms": 234.23,
+          "ready_ms": 1099.24
+        },
+        {
+          "intent": "task",
+          "raw": "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+          "interpreted": "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5330,
+          "close_ms": 884.59,
+          "stt_ms": 174.52,
+          "ready_ms": 1059.6
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne den nächsten Ordner und warte.",
+          "interpreted": "Öffne den nächsten Ordner und warte.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 2150,
+          "close_ms": 884.92,
+          "stt_ms": 101.0,
+          "ready_ms": 986.24
+        },
+        {
+          "intent": "stop",
+          "raw": "Stop.",
+          "interpreted": "",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 530,
+          "close_ms": 853.81,
+          "stt_ms": 64.11,
+          "ready_ms": 918.14
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "model": "parakeet:v3",
+      "spellings": [
+        "Outlook",
+        "GitHub",
+        "PowerPoint",
+        "SQLite",
+        "JavaScript"
+      ],
+      "rows": [
+        {
+          "intent": "task",
+          "raw": "Öffne bitte den Kalender.",
+          "interpreted": "Öffne bitte den Kalender.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 1420,
+          "close_ms": 903.13,
+          "stt_ms": 1564.92,
+          "ready_ms": 2468.22
+        },
+        {
+          "intent": "task",
+          "raw": "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+          "interpreted": "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 3950,
+          "close_ms": 882.37,
+          "stt_ms": 157.73,
+          "ready_ms": 1040.25
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne Outlook und schreibe einen Entwurf mit dem Betreff Einladung zum Sommerfest.",
+          "interpreted": "Öffne Outlook und schreibe einen Entwurf mit dem Betreff Einladung zum Sommerfest.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4370,
+          "close_ms": 889.82,
+          "stt_ms": 153.04,
+          "ready_ms": 1043.01
+        },
+        {
+          "intent": "task",
+          "raw": "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+          "interpreted": "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4970,
+          "close_ms": 889.6,
+          "stt_ms": 166.6,
+          "ready_ms": 1056.51
+        },
+        {
+          "intent": "task",
+          "raw": "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+          "interpreted": "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5330,
+          "close_ms": 884.78,
+          "stt_ms": 175.18,
+          "ready_ms": 1060.23
+        },
+        {
+          "intent": "task",
+          "raw": "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um 10 Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+          "interpreted": "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um 10 Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 7580,
+          "close_ms": 891.27,
+          "stt_ms": 244.5,
+          "ready_ms": 1135.99
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+          "interpreted": "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4930,
+          "close_ms": 874.45,
+          "stt_ms": 164.31,
+          "ready_ms": 1039.16
+        },
+        {
+          "intent": "task",
+          "raw": "Ließ mir den letzten Absatz geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+          "interpreted": "Ließ mir den letzten Absatz geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 6060,
+          "close_ms": 882.43,
+          "stt_ms": 202.57,
+          "ready_ms": 1085.42
+        },
+        {
+          "intent": "task",
+          "raw": "Erklä mir, wie ich eine SQLite-Datenbank in einem neuen Projekt verwenden kann.",
+          "interpreted": "Erklä mir, wie ich eine SQLite-Datenbank in einem neuen Projekt verwenden kann.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5360,
+          "close_ms": 895.84,
+          "stt_ms": 204.0,
+          "ready_ms": 1100.24
+        },
+        {
+          "intent": "task",
+          "raw": "Suche in den Unterlagen die Einladung für Leer und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+          "interpreted": "Suche in den Unterlagen die Einladung für Leer und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+          "same_words": false,
+          "spelling_before": false,
+          "spelling_after": false,
+          "last_speech_ms": 6920,
+          "close_ms": 890.56,
+          "stt_ms": 207.06,
+          "ready_ms": 1097.79
+        },
+        {
+          "intent": "task",
+          "raw": "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+          "interpreted": "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4960,
+          "close_ms": 865.56,
+          "stt_ms": 161.25,
+          "ready_ms": 1027.38
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne den nächsten Ordner und warte.",
+          "interpreted": "Öffne den nächsten Ordner und warte.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 2100,
+          "close_ms": 877.93,
+          "stt_ms": 104.1,
+          "ready_ms": 982.42
+        },
+        {
+          "intent": "stop",
+          "raw": "Stop.",
+          "interpreted": "",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 360,
+          "close_ms": 871.76,
+          "stt_ms": 62.34,
+          "ready_ms": 934.3
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "model": "parakeet:v3",
+      "spellings": [
+        "Outlook",
+        "GitHub",
+        "PowerPoint",
+        "SQLite",
+        "JavaScript"
+      ],
+      "rows": [
+        {
+          "intent": "task",
+          "raw": "Öffne bitte den Kalender.",
+          "interpreted": "Öffne bitte den Kalender.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 1420,
+          "close_ms": 862.19,
+          "stt_ms": 1639.2,
+          "ready_ms": 2501.76
+        },
+        {
+          "intent": "task",
+          "raw": "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+          "interpreted": "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 3840,
+          "close_ms": 872.69,
+          "stt_ms": 163.06,
+          "ready_ms": 1035.93
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne Outlook und schreibe einen Entwurf mit dem Betreffeinladung zum Sommerfest.",
+          "interpreted": "Öffne Outlook und schreibe einen Entwurf mit dem Betreffeinladung zum Sommerfest.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4490,
+          "close_ms": 884.69,
+          "stt_ms": 165.55,
+          "ready_ms": 1050.41
+        },
+        {
+          "intent": "task",
+          "raw": "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+          "interpreted": "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4960,
+          "close_ms": 894.39,
+          "stt_ms": 183.76,
+          "ready_ms": 1078.55
+        },
+        {
+          "intent": "task",
+          "raw": "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+          "interpreted": "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5340,
+          "close_ms": 871.09,
+          "stt_ms": 177.59,
+          "ready_ms": 1049.0
+        },
+        {
+          "intent": "task",
+          "raw": "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um 10 Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+          "interpreted": "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um 10 Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 7450,
+          "close_ms": 863.5,
+          "stt_ms": 256.89,
+          "ready_ms": 1120.56
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+          "interpreted": "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 4930,
+          "close_ms": 862.01,
+          "stt_ms": 170.17,
+          "ready_ms": 1032.34
+        },
+        {
+          "intent": "task",
+          "raw": "Ließ mir den letzten Absatz geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+          "interpreted": "Ließ mir den letzten Absatz geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5910,
+          "close_ms": 882.54,
+          "stt_ms": 219.33,
+          "ready_ms": 1102.42
+        },
+        {
+          "intent": "task",
+          "raw": "Erklä mir, wie ich eine Esculight-Datenbank in einem neuen Projekt verwenden kann.",
+          "interpreted": "Erklä mir, wie ich eine Esculight-Datenbank in einem neuen Projekt verwenden kann.",
+          "same_words": false,
+          "spelling_before": false,
+          "spelling_after": false,
+          "last_speech_ms": 5300,
+          "close_ms": 889.81,
+          "stt_ms": 177.92,
+          "ready_ms": 1068.25
+        },
+        {
+          "intent": "task",
+          "raw": "Suche in den Unterlagen die Einladung für leer und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+          "interpreted": "Suche in den Unterlagen die Einladung für leer und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+          "same_words": false,
+          "spelling_before": false,
+          "spelling_after": false,
+          "last_speech_ms": 6870,
+          "close_ms": 882.62,
+          "stt_ms": 242.06,
+          "ready_ms": 1124.84
+        },
+        {
+          "intent": "task",
+          "raw": "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+          "interpreted": "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 5070,
+          "close_ms": 879.28,
+          "stt_ms": 167.38,
+          "ready_ms": 1046.97
+        },
+        {
+          "intent": "task",
+          "raw": "Öffne den nächsten Ordner und warte.",
+          "interpreted": "Öffne den nächsten Ordner und warte.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 2010,
+          "close_ms": 876.81,
+          "stt_ms": 108.52,
+          "ready_ms": 985.49
+        },
+        {
+          "intent": "stop",
+          "raw": "Stop.",
+          "interpreted": "",
+          "same_words": false,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 420,
+          "close_ms": 783.8,
+          "stt_ms": 57.47,
+          "ready_ms": 841.43
+        }
+      ]
+    }
+  ],
+  "preload_first": [
+    {
+      "voice": "Microsoft Stefan",
+      "model": "parakeet:v3",
+      "spellings": [
+        "Outlook",
+        "GitHub",
+        "PowerPoint",
+        "SQLite",
+        "JavaScript"
+      ],
+      "rows": [
+        {
+          "intent": "task",
+          "raw": "Öffne bitte den Kalender.",
+          "interpreted": "Öffne bitte den Kalender.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 1500,
+          "close_ms": 870.88,
+          "stt_ms": 99.09,
+          "ready_ms": 970.14
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "model": "parakeet:v3",
+      "spellings": [
+        "Outlook",
+        "GitHub",
+        "PowerPoint",
+        "SQLite",
+        "JavaScript"
+      ],
+      "rows": [
+        {
+          "intent": "task",
+          "raw": "Öffne bitte den Kalender.",
+          "interpreted": "Öffne bitte den Kalender.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 1420,
+          "close_ms": 903.73,
+          "stt_ms": 107.8,
+          "ready_ms": 1011.69
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "model": "parakeet:v3",
+      "spellings": [
+        "Outlook",
+        "GitHub",
+        "PowerPoint",
+        "SQLite",
+        "JavaScript"
+      ],
+      "rows": [
+        {
+          "intent": "task",
+          "raw": "Öffne bitte den Kalender.",
+          "interpreted": "Öffne bitte den Kalender.",
+          "same_words": true,
+          "spelling_before": true,
+          "spelling_after": true,
+          "last_speech_ms": 1420,
+          "close_ms": 873.78,
+          "stt_ms": 102.01,
+          "ready_ms": 976.1
+        }
+      ]
+    }
+  ]
+}

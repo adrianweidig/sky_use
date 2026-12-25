@@ -54,7 +54,7 @@ Use **Listening mode → Teach phrase** if you prefer to say a short name, hear 
 
 A check mark beside **Quick wake** means Listening mode and Live will use the sound pattern for that phrase. Clear **Use in this Studio session** to return to standard recognition. The matching pattern is available again when Studio reopens. **Delete pattern** removes it from this device. Saving a new phrase disables the previous pattern until you return to its original name or teach a new one. Training is separate from saving your voice settings.
 
-Try **Voice and language → Preview** to hear how punctuation affects pauses. A [shorter reply](../paper/v42/keyword-spotting.md#three-names-in-three-voices) lets you begin the command sooner.
+Try **Voice and language → Preview** to hear how punctuation affects pauses. A [shorter reply](../paper/v42/keyword-spotting.md#three-names-in-three-voices) lets you begin the command sooner. SkyUse starts loading the recognizer while you speak. In a [German command replay](../paper/v42/README.md#after-the-greeting) a ready model returned text a median 1.06 seconds after speech ended. Check names and numbers in the draft.
 
 On Windows, Quick wake can take a moment to start. When voice replies are on, SkyUse keeps a compatible shared output ready with silence while it waits. This can use more power. Wait for the listening indicator before speaking. Turn spoken replies off for a visual cue only.
 

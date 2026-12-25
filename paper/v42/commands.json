@@ -1,0 +1,54 @@
+[
+  [
+    "Öffne bitte den Kalender.",
+    "Kalender"
+  ],
+  [
+    "Zeige mir die Bilder vom letzten Sommer und sortiere sie nach Datum.",
+    "Sommer"
+  ],
+  [
+    "Öffne Outlook und schreibe einen Entwurf mit dem Betreff Einladung zum Sommerfest.",
+    "Outlook"
+  ],
+  [
+    "Suche im Ordner Dokumente nach dem Bericht für September und zeige mir die erste Seite.",
+    "September"
+  ],
+  [
+    "Suche auf GitHub nach dem aktuellen Handbuch und zeige mir das Kapitel zur Installation.",
+    "GitHub"
+  ],
+  [
+    "Schreibe in die Notiz, dass die nächste Besprechung am Donnerstag um zehn Uhr beginnt und wir die Zahlen vorher gemeinsam prüfen.",
+    "Donnerstag"
+  ],
+  [
+    "Öffne PowerPoint und erstelle eine leere Präsentation mit dem Titel Reiseplanung.",
+    "PowerPoint"
+  ],
+  [
+    "Lies mir den letzten Absatz im geöffneten Fenster vor und warte anschließend auf meine nächste Frage.",
+    "Fenster"
+  ],
+  [
+    "Erkläre mir, wie ich eine SQLite Datenbank in einem neuen Projekt verwenden kann.",
+    "SQLite"
+  ],
+  [
+    "Suche in den Unterlagen die Einladung für Lea und achte besonders auf das Datum, den Ort und die genaue Uhrzeit.",
+    "Lea"
+  ],
+  [
+    "Zeige mir den Unterschied zwischen JavaScript und Python an einem einfachen Beispiel.",
+    "JavaScript"
+  ],
+  [
+    "Öffne den nächsten Ordner und warte.",
+    "Ordner"
+  ],
+  [
+    "Stopp.",
+    ""
+  ]
+]
