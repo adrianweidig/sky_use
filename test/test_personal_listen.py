@@ -18,6 +18,7 @@ from skydive_pipeline import live_control, live_listener, local_speech_output, v
 
 MODEL = "whisper:turbo"
 WORD, CUE = "Orbit", "Bereit."
+NEURAL_VOICE = "Supertonic 3 F1"
 GRANT = ["--activate", "--full-access", "--apply"]
 
 
@@ -105,10 +106,13 @@ class PersonalListen(unittest.TestCase):
             return "Öffne TestSentinel"
         return value
 
-    def listen(self, streams, commands, reason, *, personal=True, mode="ack", access=False, error=False):
+    def listen(self, streams, commands, reason, *, personal=True, mode="ack", access=False, error=False,
+               voice_name=""):
         self.streams, self.commands = iter(streams), iter(commands)
         args = ["--mic", "--stt", MODEL, "--lang", "de", "--wake-word", WORD,
                 "--acknowledgement", CUE, "--speak", mode]
+        if voice_name:
+            args += ["--voice-name", voice_name]
         code = cli.main([*args, *(["--personal-wake"] if personal else []), *(GRANT if access else [])])
         final = self.events[-1]
         self.assertEqual(final["reason"], reason)
@@ -200,6 +204,40 @@ class PersonalListen(unittest.TestCase):
         self.assertEqual(self.listen([(b"hit",)], ["Stopp!"], "voice_stop"), 0)
         self.play.assert_not_awaited()
         self.speak.assert_awaited_once_with(CUE, self.worker.speech.voice, "de")
+
+    def test_missing_neural_cue_fails_before_listening_without_system_fallback(self):
+        self.prepare.return_value = None
+        self.assertEqual(self.listen([], [], "speech_unavailable", voice_name=NEURAL_VOICE,
+                                     access=True, error=True), 0)
+        self.prepare.assert_awaited_once_with(CUE, self.worker.speech.voice, "de")
+        self.assertEqual(self.worker.speech.voice.name, NEURAL_VOICE)
+        self.assertIn("warming", [e["mic_stage"] for e in self.events])
+        self.assertFalse(any(e["mic"] or e["awaiting_command"] for e in self.events))
+        self.assertEqual(self.trace, [])
+        self.play.assert_not_awaited()
+        self.speak.assert_not_awaited()
+        self.preload.assert_not_called()
+        self.read.assert_not_awaited()
+        self.foreground.assert_not_called()
+
+    def test_neural_cue_warms_before_opening_and_plays_once_before_command(self):
+        def prepare(text, voice, ui):
+            self.trace.append(self.worker.speech.stage)
+            return self.handle
+
+        self.prepare.side_effect = prepare
+        task = "Schreibe TestSentinel"
+        self.assertEqual(self.listen([(b"hit",), (b"disconnect",)], [task], "input_closed",
+                                     voice_name=NEURAL_VOICE), 1)
+        self.assertEqual(self.trace, ["warming", "open", "hit", "close", "play", "preload", "stt", "open", "close"])
+        stages = [e["mic_stage"] for e in self.events]
+        start = stages.index("warming")
+        self.assertEqual(stages[start:start + 4], ["warming", "opening", "listening", "speaking"])
+        self.assertEqual([e["draft"] for e in self.events if "draft" in e], [task])
+        self.prepare.assert_awaited_once_with(CUE, self.worker.speech.voice, "de")
+        self.play.assert_awaited_once_with(self.handle)
+        self.speak.assert_not_awaited()
+        self.read.assert_awaited_once_with(MODEL)
 
     def test_off_skips_cue_but_preserves_the_acoustic_gate(self):
         self.assertEqual(self.listen([(b"miss", b"hit"), (b"disconnect",)], ["TestSentinel"],

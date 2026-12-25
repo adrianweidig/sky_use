@@ -35,9 +35,11 @@ Richte die lokale Erkennung unter **Verbindung → Sprache und Stimme** ein. Wä
 
 Studio meldet Stille, Übersteuerung oder ein belegtes Gerät. Der Test speichert und versendet keine Aufnahme und führt keine Befehle aus. Ein Ausschlag zeigt, dass Ton ankommt. Die Einstellung **Pegel** prüft ausschließlich die Lautstärke. [Beispiel mit simuliertem Signal](media/skyuse-input-test.png) · [Messverfahren](voice-issues.md#microphone-level-check)
 
-Lege **Aktivierungswort** und **Antwort auf das Aktivierungswort** fest. Unter **Was SkyUse vorliest** wählst du **Nur die Antwort**, **Antwort und Ergebnisse** oder **Aus**. Wähle eine Stimme und stelle Tempo, Lautstärke und Wartezeit ein. **Vorhören** spielt die Antwort ab, ohne das Mikrofon zu öffnen. Wähle **Speichern**.
+Lege **Aktivierungswort** und **Antwort auf das Aktivierungswort** fest. Unter **Was SkyUse vorliest** wählst du **Nur die Antwort**, **Antwort und Ergebnisse** oder **Aus**.
 
-**Sprache deiner Aufträge** und **Sprache der Antwort** sind unabhängig. Canary berücksichtigt eine Vorgabe für Deutsch, Englisch, Französisch oder Spanisch. Parakeet und Whisper erkennen die Sprache selbst. Auf dem Mac regelst du die Lautstärke über das System.
+SkyUse verwendet standardmäßig eine Systemstimme. Für [zehn optionale KI-Stimmen](voices.de.md) öffnest du **KI-Stimmen …** und liest die Lizenz unter **OpenRAIL-M**. Wenn du zustimmst, setze das Häkchen und wähle **Einrichten**. Wähle unter **Installierte Stimme** ein Profil. Stelle Tempo, Lautstärke und Wartezeit ein. Bei eingeschalteter Sprachausgabe spielt **Vorhören** deine Antwort ab, ohne das Mikrofon zu öffnen. Wähle **Speichern**.
+
+**Sprache deiner Aufträge** und **Sprache der Antwort** sind unabhängig. Canary berücksichtigt eine Vorgabe für Deutsch, Englisch, Französisch oder Spanisch. Parakeet und Whisper erkennen die Sprache selbst. Bei Systemstimmen auf dem Mac regelst du die Lautstärke über das System.
 
 Für Live wählst du eine Ansicht, aktivierst **Zuhören** und bestätigst **Live starten**. Bei der normalen Erkennung kannst du Aktivierungswort und Auftrag zusammen sagen. Beim [Schnellstart](#schnellstart) wartest du auf die Antwort. Danach hast du normalerweise zwölf Sekunden, um mit dem Auftrag zu beginnen. Sage vor jedem neuen Auftrag wieder das Aktivierungswort. Bei der abschließenden Erkennung, bei Antworten und bei Aktionen pausiert das Mikrofon. Mit **Esc** beendest du die Sitzung. Der Schnellstart erkennt gesprochenes **„Stopp“** erst nach der Aktivierung.
 

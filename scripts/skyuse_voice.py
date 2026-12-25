@@ -108,6 +108,10 @@ def main(args=None):
     p.add_argument("--stdio", action="store_true", help=argparse.SUPPRESS)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--list", action="store_true", help="Show local voice and input device metadata. No recording.")
+    mode.add_argument("--install-voices", action="store_true",
+                      help="Install ten optional AI-generated voices locally. Up to 401 MB from Hugging Face.")
+    p.add_argument("--accept-openrail", action="store_true",
+                   help="Accept the Supertonic 3 OpenRAIL-M terms. See docs/voices.md before setup.")
     mode.add_argument("--preview", action="store_true", help="Play the selected acknowledgement locally.")
     mode.add_argument("--test-input", action="store_true",
                       help="Measure the microphone level locally for up to five seconds. No transcription or playback.")
@@ -124,6 +128,23 @@ def main(args=None):
     p.add_argument("--lang", default="en", choices=tuple(LANGUAGES))
     add_arguments(p, preview=True)
     options = p.parse_args(args)
+    if options.install_voices != options.accept_openrail:
+        p.error("Review docs/voices.md first. Voice setup requires --install-voices and --accept-openrail.")
+    if options.install_voices:
+        if sorted(sys.argv[1:] if args is None else args) != ["--accept-openrail", "--install-voices"]:
+            p.error("Run voice setup separately from all speech and microphone options.")
+        from skydive_pipeline import neural_pack
+        ok, reason = False, "unavailable"
+        try:
+            ok = neural_pack.install(accept_openrail=options.accept_openrail)
+        except neural_pack.MissingRuntime:
+            reason = "runtime"
+        except neural_pack.CacheConflict:
+            reason = "conflict"
+        except Exception:
+            pass
+        print(json.dumps({"ok": ok, "reason": "installed" if ok else reason}))
+        return 0 if ok else 1
     if options.suggest_spelling and not (options.stdio and options.test_wake):
         p.error("Spelling previews require an interactive Studio wake test.")
     if options.test_wake != bool(options.stt):

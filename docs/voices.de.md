@@ -1,0 +1,57 @@
+# Eine Stimme für SkyUse auswählen
+
+[English](voices.md) · [Live und Lauschmodus](live.de.md#aktivierungswort-und-antwort-einstellen)
+
+SkyUse verwendet standardmäßig eine **Systemstimme**. Für einen natürlicheren Klang kannst du die zehn KI-Stimmen von **Supertonic 3** ausprobieren. Die Auswahl ändert nur die Sprachausgabe. Deine Spracherkennung und dein Aktivierungswort bleiben gleich.
+
+## Eine Stimme in Studio ausprobieren
+
+1. Öffne **Live → Stimme und Mikrofon** oder **Lauschmodus → Stimme und Sprache**. Falls **Speichern und einrichten** erscheint, richte darüber die lokale Sprachunterstützung ein. Öffne anschließend den Dialog erneut.
+2. Gib eine kurze **Antwort auf das Aktivierungswort** ein. Wähle **Nur die Antwort** oder **Antwort und Ergebnisse** und stelle die **Sprache der Antwort** ein.
+3. Für die optionalen Stimmen klicke neben **Installierte Stimme** auf **KI-Stimmen …**. Lies die Bedingungen unter **OpenRAIL-M ↗**. Wenn du einverstanden bist, setze das Häkchen bei „Ich stimme der OpenRAIL-M-Lizenz zu.“ und wähle **Einrichten**. Deine bisherige Stimme bleibt ausgewählt.
+4. Wähle unter **Installierte Stimme** eine Systemstimme oder ein Profil wie **Mira · KI-generierte Stimme**. Stelle **Sprechtempo** und **Lautstärke** ein. **Vorhören** spielt deine Antwort ab. Das Mikrofon bleibt aus.
+5. Vergleiche mehrere Stimmen mit demselben Satz. Mit **Speichern** übernimmst du die Auswahl für beide Modi. Wenn du zurückwechseln möchtest, wähle eine Systemstimme und speichere erneut.
+
+Im Lauschmodus erzeugt SkyUse die KI-Antwort nur beim [Schnellstart](live.de.md#schnellstart) mit eingelerntem Wort vorab, sodass der Start länger dauern kann und die Antwort dann für jede Aktivierung bereitliegt.
+
+## Profile und Voraussetzungen für Supertonic 3
+
+Du brauchst die [optionale Freefall-Erweiterung](installation.md#studio-und-lauschmodus-einrichten) mit ONNX Runtime. Der Prozessor deines Rechners erzeugt die Sprache lokal. SkyUse lädt den Antworttext dafür nicht hoch.
+
+Die Profile unterstützen in SkyUse Antworten auf Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch und Portugiesisch. Für Chinesisch wählst du eine installierte Systemstimme.
+
+| F-Profile | M-Profile |
+| --- | --- |
+| F1 · Alva | M1 · Mats |
+| F2 · Juna | M2 · Finn |
+| F3 · Livia | M3 · Theo |
+| F4 · Nele | M4 · Elias |
+| F5 · Mira | M5 · Noah |
+
+Die Namen in Studio bezeichnen feste Stimmprofile. Sie ahmen keine bestimmte Person nach.
+
+**Lies vor der Installation die [OpenRAIL-M-Lizenz](https://huggingface.co/supertone-oss-archive/supertonic-3/blob/aafc6e32416a594460b32413efc49d7fe4ce6d46/LICENSE).** Wenn andere zuhören, kennzeichne die Sprachausgabe deutlich als KI-generiert. Für eine Vorführung eignet sich der Hinweis „Diese Stimme wurde mit KI erzeugt.“ [Supertone hat das Projekt archiviert](https://github.com/supertone-oss-archive/supertonic#readme) und bietet keine weiteren Updates, Sicherheitskorrekturen oder Unterstützung an.
+
+SkyUse prüft 17 Dateien aus dem [Archiv auf Hugging Face](https://huggingface.co/supertone-oss-archive/supertonic-3/tree/aafc6e32416a594460b32413efc49d7fe4ce6d46) im Unterordner `voices` deines SkyUse-Datenordners. Der vollständige Download umfasst rund 401 MB (401.291.751 Byte). Nach deiner Zustimmung kann die Einrichtung vorhandene Dateien erneut prüfen und verwenden.
+
+## Befehle im Terminal
+
+Bei unerwarteten Stimmdateien lässt die Einrichtung die Dateien unverändert. Prüfe den Unterordner `voices/supertonic-3-3cadd1ee6394` im SkyUse-Datenordner. Wenn du ihn zuordnen kannst und die Stimmen neu laden möchtest, schließe SkyUse, verschiebe diesen Ordner an einen anderen Ort und starte die Einrichtung erneut. Fehlt die lokale Sprachfunktion, richte diese zuerst ein.
+
+Mit `skyuse voice --list` siehst du die verfügbaren Stimmen. Die Liste, die Statusabfrage und die Diagnose installieren nichts. Wenn du die Lizenz akzeptierst, kannst du die Stimmen auch im Terminal einrichten.
+
+```sh
+skyuse voice --install-voices --accept-openrail
+```
+
+Im Terminal verwendest du die Profilkennung. Dieses Beispiel spielt eine kurze Antwort mit der Stimme F5 ab.
+
+```sh
+skyuse voice --preview --voice-name "Supertonic 3 F5" --voice-language de --acknowledgement "Ich höre zu."
+```
+
+## Wann die Stimme antwortet
+
+Auf einem Windows-Rechner mit ARM64-Prozessor dauerte die erste Erzeugung einer Antwort einschließlich Modellstart 2,14 Sekunden. Über die zehn KI-Profile lag der Median für „Ja, Sir.“ bei 306 ms Rechenzeit und 666 ms Sprechdauer. SkyUse erzeugte pro Profil vier deutsche Sätze mit dem voreingestellten Tempo. Nach dem ersten Satz war das Modell bereits geladen.
+
+In einem einzelnen Test mit Mira und einem künstlich gesprochenen Aktivierungswort dauerte die Vorbereitung mit Ausgabegerät 2,53 Sekunden. Danach war der erste Ton 155 ms nach Wortende eingeplant. Der echte Ausgang erhielt nur Stille. Wie schnell du die Antwort tatsächlich hörst, hängt auch von deiner Stimme und deinem Audiogerät ab. [Technische Details](voices.md#what-the-delay-means)

@@ -9,7 +9,7 @@ import queue
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 try:
@@ -28,6 +28,9 @@ FIRST, SECOND = (0, "a" * 64), (5, "b" * 64)
 LIST = {"voices": [{"name": "Test One", "language": "en"}, {"name": "Test Two", "language": "fr"}],
         "inputs": [{"index": 0, "key": FIRST[1], "name": "Input", "host": "USB", "default": True},
                    {"index": 5, "key": SECOND[1], "name": "Input", "host": "Test", "default": False}]}
+AI = "Supertonic 3 F5"
+WITH_PACK = dict(LIST, voices=[*LIST["voices"], {"name": AI, "language": "mul"}])
+INSTALL = ["voice", "--install-voices", "--accept-openrail"]
 
 
 def _job():
@@ -67,6 +70,199 @@ class VoiceDialogTests(unittest.TestCase):
         self.job.events.put(("done", code))
         self.d.poll()
         self.assertNotIn("private diagnostic", str(self.d.status.configure.call_args))
+
+    def pack_dialog(self):
+        dialog = self.d.pack_dialog = ui.pack.VoicePack.__new__(ui.pack.VoicePack)
+        dialog.owner, dialog.installed = self.d, False
+        dialog.accepted, dialog.check, dialog.setup, dialog.cancel, dialog.note = (Mock() for _ in range(5))
+        dialog.accepted.get.return_value = True
+        dialog.top = Mock()
+        dialog.top.winfo_viewable.return_value = True
+        dialog.top.destroy.side_effect = lambda: dialog._destroyed(SimpleNamespace(widget=dialog.top))
+        self.d.winfo_viewable, self.d.grab_set, self.d.pack_button = Mock(return_value=True), Mock(), Mock()
+        return dialog
+
+    def test_voice_aliases_and_complete_translations_keep_stable_ids(self):
+        self.assertEqual(set(ui.pack._LANGUAGES), set(studio_i18n.LANGUAGES))
+        for key, values in ui.pack._LABELS.items():
+            self.assertEqual(len(values), len(studio_i18n.LANGUAGES), key)
+            self.assertTrue(all(value.strip() for value in values), key)
+        for code in studio_i18n.LANGUAGES:
+            with self.subTest(code=code):
+                studio_i18n.set_language(code)
+                names, _ = ui._catalog(WITH_PACK)
+                self.assertEqual(names[AI], "Mira · " + ui.pack.label("voice"))
+                self.assertNotIn("mul", names[AI])
+                self.assertNotIn(AI, self.d._names({}, AI)[AI])
+                self.assertIn("401", ui.pack.label("download"))
+                self.assertIn("Hugging Face", ui.pack.label("download"))
+                self.assertIn("OpenRAIL-M", ui.pack.label("accept"))
+        studio_i18n.set_language("de")
+        self.assertEqual(ui.pack.display_name(AI), "Mira · KI-generierte Stimme")
+        self.assertEqual(ui.pack.display_name("Test Two"), "Test Two")
+        ambiguous = dict(WITH_PACK, voices=[*WITH_PACK["voices"], {"name": AI, "language": "de"}])
+        self.assertNotIn(AI, ui._catalog(ambiguous)[0])
+        self.assertNotIn(AI, ui._catalog(dict(LIST, voices=[{"name": AI, "language": "en"}]))[0])
+
+    def test_preview_identifies_the_actual_voice_and_saves_only_on_request(self):
+        self.d.name.get.return_value = AI
+        self.d.output.get.return_value = "nl"
+        self.d._selection_note()
+        self.assertIn("Mira · AI-generated voice", self.d.status.configure.call_args.kwargs["text"])
+        self.d.start(preview=True)
+        self.assertIn("--voice-name=" + AI, self.studio.runner.call_args.args[0])
+        self.assertIn("Mira · AI-generated voice", self.d.status.configure.call_args.kwargs["text"])
+        self.d.name.get.return_value = "Test Two"
+        self.d._selection_note()
+        self.finish({"ok": True})
+        self.assertIn("Mira · AI-generated voice", self.d.status.configure.call_args.kwargs["text"])
+        self.save.assert_not_called()
+        self.d.name.get.return_value = AI
+        self.d.output.get.return_value = "pl"
+        self.d.save()
+        self.save.assert_called_once_with(replace(VOICE, name=AI, language="pl"))
+
+    def test_unsupported_output_and_missing_voice_require_a_manual_choice(self):
+        self.d.name.get.return_value = AI
+        for ui_lang, output in (("en", "zh"), ("zh", "auto")):
+            studio_i18n.set_language(ui_lang)
+            self.d.output.get.return_value = output
+            self.d._selection_note()
+            self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label("unsupported"))
+            self.d.start(preview=True)
+            self.d.save()
+        self.d.output.get.return_value = "it"
+        self.d.voices = {}
+        self.d.start(preview=True)
+        self.d.save()
+        self.d.name.replace.assert_not_called()
+        self.studio.runner.assert_not_called()
+        self.save.assert_not_called()
+        self.d.name.get.return_value = ""
+        self.d.output.get.return_value = "zh"
+        self.d.save()
+        self.save.assert_called_once_with(replace(VOICE, name="", language="zh"))
+
+    def test_opening_voice_pack_and_license_never_installs_or_plays(self):
+        self.d.output.get.return_value = "zh"
+        with patch.object(ui.pack, "VoicePack") as form:
+            self.studio.companion["local_stt"] = False
+            self.d.open_pack()
+            form.assert_not_called()
+            self.studio.companion["local_stt"] = True
+            self.d.open_pack()
+            form.assert_called_once_with(self.d, False, False)
+            self.d.pack_dialog = None
+            self.d.voices = ui._catalog(WITH_PACK)[0]
+            self.d.open_pack()
+            form.assert_called_with(self.d, True, False)
+        with patch.object(ui.pack.webbrowser, "open_new_tab") as browser:
+            ui.pack._license()
+            browser.assert_called_once_with(ui.neural_catalog.LICENSE_URL)
+        self.studio.runner.assert_not_called()
+        self.play.assert_not_awaited()
+
+    def test_setup_checkbox_owns_its_trace_only_while_open(self):
+        # A Tcl variable is enough to check trace lifetime without creating a Tk window.
+        accepted = tk.BooleanVar(tk.Tcl(), False)
+        owner = SimpleNamespace(t=Mock(), d=int)
+        with patch.object(ui.pack.tk, "Toplevel") as top, patch.object(ui.pack.tk, "Frame"), \
+                patch.object(ui.pack.tk, "BooleanVar", return_value=accepted), patch.object(ui.pack, "Button"), \
+                patch.object(ui.pack, "center"):
+            top.return_value.winfo_reqwidth.return_value = 420
+            dialog = ui.pack.VoicePack(owner, installed=False, supported=True)
+            dialog.setup.set_enabled.assert_called_with(False)
+            accepted.set(True)
+            dialog.setup.set_enabled.assert_called_with(True)
+            accepted.set(False)
+            dialog.setup.set_enabled.assert_called_with(False)
+            self.assertEqual(len(accepted.trace_info()), 1)
+            event, cleanup = dialog.check.bind.call_args.args
+            self.assertEqual(event, "<Destroy>")
+            cleanup(None)
+            self.assertEqual(accepted.trace_info(), [])
+
+    def test_explicit_setup_refreshes_once_and_keeps_both_draft_selections(self):
+        dialog = self.pack_dialog()
+        dialog.accepted.get.return_value = False
+        dialog.begin()
+        self.d.start(preview=True)
+        self.d.open_meter()
+        self.d.save()
+        self.studio.runner.assert_not_called()
+        dialog.accepted.get.return_value = True
+        dialog.installed = True
+        dialog.begin()
+        self.studio.runner.assert_not_called()
+        dialog.installed = False
+        refresh = _job()
+        self.studio.runner.side_effect = [self.job, refresh]
+        with patch.object(ui, "monotonic", return_value=123):
+            dialog.begin()
+        self.assertEqual(self.d.deadline, 723)
+        self.d.name.get.return_value = "Test Two"
+        dialog.begin()
+        self.studio.runner.assert_called_once_with(INSTALL)
+        self.finish({"ok": True, "reason": "installed"})
+        self.assertIsNone(self.d.pack_dialog)
+        self.job.stop.assert_not_called()
+        self.job = refresh
+        self.finish(WITH_PACK)
+        self.assertEqual(self.studio.runner.call_args_list, [call(INSTALL), call(["voice", "--list"])])
+        names, selected = self.d.name.replace.call_args.args
+        self.assertIn(AI, names)
+        self.assertEqual(selected, "Test Two")
+        self.assertEqual(self.d.device.replace.call_args.args[1], FIRST)
+        self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label("installed"))
+        self.save.assert_not_called()
+        self.play.assert_not_awaited()
+        self.live.voice_changed.assert_not_called()
+
+    def test_failed_setup_never_refreshes_and_hides_diagnostics(self):
+        for data, code in (({"ok": False, "reason": "unavailable"}, 1),
+                           ({"ok": True, "reason": "other"}, 0), ("private detail", 0)):
+            self.pack_dialog().begin()
+            self.finish(data, code)
+            self.assertIsNone(self.d.job)
+            self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label("failed"))
+        self.studio.runner.side_effect = OSError("private path")
+        self.pack_dialog().begin()
+        self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label("failed"))
+        self.assertEqual(self.studio.runner.call_args_list, [call(INSTALL)] * 4)
+        self.d.name.replace.assert_not_called()
+
+    def test_setup_failure_only_surfaces_known_categories(self):
+        for reason in ("runtime", "conflict", "private diagnostic", ["conflict"], "installed"):
+            self.pack_dialog().begin()
+            self.finish({"ok": True, "reason": reason}, 1)
+            label = reason if reason in ("runtime", "conflict") else "failed"
+            self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label(label))
+        self.d.name.replace.assert_not_called()
+
+    def test_setup_stop_timeout_and_shutdown_discard_late_success(self):
+        for how in ("stop", "timeout", "shutdown"):
+            self.job = self.studio.runner.return_value = _job()
+            dialog = self.pack_dialog()
+            dialog.begin()
+            if how == "stop":
+                dialog.close()
+                dialog.close()
+                self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label("stopped"))
+                self.d.after_cancel.assert_called_once_with("scheduled")
+                self.d.grab_set.assert_called_once()
+            elif how == "timeout":
+                self.d.deadline = 0
+                self.d.poll()
+                self.assertEqual(self.d.status.configure.call_args.kwargs["text"], ui.pack.label("failed"))
+            else:
+                self.studio.close = Mock()
+                self.d.close(shutdown=True)
+                self.studio.close.assert_called_once()
+            self.job.stop.assert_called_once()
+            self.finish({"ok": True, "reason": "installed"})
+            self.assertIsNone(self.d.job)
+        self.assertEqual(self.studio.runner.call_args_list, [call(INSTALL)] * 3)
+        self.save.assert_not_called()
 
     def test_open_only_lists_metadata_and_does_not_replace_an_existing_dialog(self):
         ui.open_dialog(self.live)
@@ -343,6 +539,62 @@ class VoiceDialogTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "linux" and os.environ.get("SKYUSE_STUDIO_TEST_DISPLAY") == "1",
                      "Requires the isolated Studio Xvfb display")
 class IsolatedVoiceWindow(unittest.TestCase):
+    def test_voice_pack_consent_keyboard_and_small_dialog_in_all_languages(self):
+        self.addCleanup(studio_i18n.set_language, studio_i18n.language())
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.geometry("735x610+0+0")
+        root.update()
+        save = self.enterContext(patch.object(live_voice, "save"))
+        browser = self.enterContext(patch.object(ui.pack, "_license"))
+        theme = Theme(root)
+        for code in studio_i18n.LANGUAGES:
+            with self.subTest(code=code):
+                studio_i18n.set_language(code)
+                s = SimpleNamespace(root=root, t=theme, d=theme.d, platform="linux", job=None, closing=False,
+                                    runner=Mock(side_effect=lambda args: _job()), companion={"enabled": True, "local_stt": True},
+                                    stt=tk.StringVar(root, "parakeet:v3"))
+                live = SimpleNamespace(s=s, voice=replace(VOICE, language="auto"), device=None, voice_changed=Mock())
+                ui.open_dialog(live)
+                d = live.voice_dialog
+                d.after_cancel(d.timer)
+                d.job.events.put(("out", json.dumps(LIST)))
+                d.job.events.put(("done", 0))
+                d.poll()
+                root.update()
+                self.assertTrue(d.pack_button.winfo_viewable())
+                self.assertGreaterEqual(d.pack_button.winfo_width(), d.pack_button.winfo_reqwidth())
+                d.pack_button.focus_force()
+                root.update()
+                d.pack_button.event_generate("<Return>")
+                root.update()
+                popup = d.pack_dialog
+                self.assertIs(popup.top.grab_current(), popup.top)
+                self.assertLessEqual(popup.top.winfo_width(), theme.d(490))
+                self.assertLessEqual(popup.top.winfo_height(), theme.d(440))
+                self.assertFalse(popup.setup.enabled)
+                self.assertFalse(popup.accepted.get())
+                popup.check.focus_force()
+                root.update()
+                popup.check.event_generate("<space>")
+                root.update()
+                self.assertTrue(popup.setup.enabled)
+                s.runner.assert_called_once_with(["voice", "--list"])
+                popup.setup.invoke()
+                root.update()
+                self.assertEqual(s.runner.call_args.args[0], INSTALL)
+                worker = d.job
+                popup.cancel.event_generate("<Escape>")
+                root.update()
+                worker.stop.assert_called_once()
+                self.assertIsNone(d.pack_dialog)
+                self.assertIs(d.grab_current(), d)
+                self.assertEqual(d._read(), live.voice)
+                d.close()
+                root.update()
+        browser.assert_not_called()
+        save.assert_not_called()
+
     def test_scaled_controls_mouse_preview_and_keyboard_save(self):
         self.addCleanup(studio_i18n.set_language, studio_i18n.language())
         root = tk.Tk()

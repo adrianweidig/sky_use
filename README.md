@@ -26,7 +26,7 @@ Use **Python 3.13 with Tk** and check the [platform requirements](docs/getting-s
 
 | What you want to do | Where to start |
 | --- | --- |
-| Find a button or dictate a request | [Live](docs/live.md) · [Listening mode](docs/live.md#listening-mode) · [Teach a wake phrase](docs/live.md#quick-wake) |
+| Find a button or dictate a request | [Live](docs/live.md) · [Listening mode](docs/live.md#listening-mode) · [Teach a wake phrase](docs/live.md#quick-wake) · [AI voices](docs/voices.md) |
 | Explore optional tools | [Freefall](docs/freefall-coverage.md) · [Coverage](https://adrianweidig.github.io/sky_use/freefall.html) |
 | Let one client act while others watch | [Sessions](docs/sessions.md) · [Companion](docs/companion.md) · [Other MCP clients](docs/mcp-clients.md) |
 | Find apps and remember preferences | [Learning](docs/learning.md) · [SQLite and Hindsight](docs/memory.md) |

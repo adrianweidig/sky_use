@@ -37,9 +37,11 @@ Open **Live → Voice and microphone** or **Listening mode → Voice and languag
 
 Studio flags silence, clipping or a busy device. It saves and sends no audio and runs no commands. A signal confirms that sound reaches the input. The **Input level** check does not transcribe speech. [Example with a simulated signal](media/skyuse-input-test.png) · [Test details](voice-issues.md#microphone-level-check)
 
-Set **Wake phrase** and **Reply to the wake phrase**. Under **What SkyUse reads aloud**, choose **Reply only**, **Reply and results** or **Off**. Pick a voice, adjust speed, volume and the wait after the reply, then choose **Preview** to hear the reply without opening the microphone. Choose **Save**.
+Set **Wake phrase** and **Reply to the wake phrase**. Under **What SkyUse reads aloud**, choose **Reply only**, **Reply and results** or **Off**.
 
-**Language of your requests** and **Reply language** are independent. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. On macOS, use the system volume control.
+SkyUse uses a system voice by default. For [ten optional AI voices](voices.md), select **AI voices…**, read **OpenRAIL-M** and, if you agree, tick the box and choose **Set up**. Under **Installed voice**, choose a preset. Adjust speed, volume and the wait after the reply. With spoken replies on, choose **Preview** to hear your reply without opening the microphone, then **Save**.
+
+**Language of your requests** and **Reply language** are independent. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. For system voices on macOS, use the system volume control.
 
 To use speech in Live, choose a view, enable **Listen**, select **Start Live** and confirm. With standard recognition, say the wake phrase and request together or pause for the reply. With [Quick wake](#quick-wake), wait for the cue. By default, you have 12 seconds to start your request after the reply. Use the wake phrase again for each new request. The microphone pauses during final recognition, spoken replies and actions. Press **Esc** to stop. In Quick wake, spoken **“Stop”** works only after activation.
 

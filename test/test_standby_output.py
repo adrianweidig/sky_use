@@ -86,7 +86,8 @@ class Standby(unittest.IsolatedAsyncioTestCase):
         return value
 
     async def test_only_the_matched_reply_plays_once_on_the_same_stream(self):
-        async with speech.ready_reply(self.reply) as handle:
+        reply = speech_cache.Reply(self.reply.pcm, 44100)
+        async with speech.ready_reply(reply) as handle:
             self.assertTrue(await speech.listen_with_reply(handle, self.match, True))
             self.assertFalse(await speech.play_reply(self.reply))
             self.allowed = True
@@ -94,6 +95,7 @@ class Standby(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await speech.play_reply(handle))
         self.stream.assert_called_once()
         self.assertEqual(self.stream.call_args.kwargs["device"], 3)
+        self.assertEqual(self.stream.call_args.kwargs["samplerate"], 44100)
         self.assertEqual(b"".join(frame for frame in self.frames if any(frame)), self.reply.pcm.ljust(768, b"\0"))
         self.sink.close.assert_called_once()
 

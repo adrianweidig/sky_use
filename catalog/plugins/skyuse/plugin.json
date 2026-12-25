@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "skyuse",
-  "version": "4.2.1",
+  "version": "4.3.0",
   "description": "SkyUse für lokale Windows-Steuerung mit Livebild, Maus, Tastatur und Sitzungsziel.",
   "author": {
     "name": "Lokale ASUS-Integration"

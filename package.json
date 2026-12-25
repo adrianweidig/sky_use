@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.2.1",
+  "version": "4.3.0",
   "description": "Work with local apps through a live window stream, a searchable application index and optional Freefall tools.",
   "private": true,
   "license": "UNLICENSED",

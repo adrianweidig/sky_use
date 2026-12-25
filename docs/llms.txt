@@ -19,6 +19,8 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 - [Try the Studio tutorial and use direct commands without a model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/studio.md)
 - [Use the installer, tutorial and listening mode in Italian](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/studio.it.md)
 - [Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live.md)
+- [Preview system voices or opt in to ten on-device AI voices and verify the download](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/voices.md)
+- [Choose a local synthetic voice in the German interface and keep speech separate from microphone access](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/voices.de.md)
 - [Configure a wake phrase and spoken feedback in German, with or without a shared screen](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live.de.md)
 - [Teach a local wake phrase and interpret activation latency and false positives](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/keyword-spotting.md)
 - [Compare personal enrollment with pretrained keyword detectors on human voices](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/spoken-keywords.md)

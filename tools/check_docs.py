@@ -30,7 +30,7 @@ GROUPS = {
     "Install and update": "getting-started distribution updates windows-setup mac-release-issues",
     "Use SkyUse": "studio studio.it control learning sessions memory guide-references vision-marks browser",
     "Connect clients and models": "mcp-clients local-mcp provider-issues account-issues decision-issues",
-    "Voice and companion": "live phone-link companion freefall-coverage",
+    "Voice and companion": "live live.de voices voices.de phone-link companion freefall-coverage",
     "Privacy and safety": "security-review client-privacy-issues",
     "Measurements and costs": "costs live-evidence validation-v4 benchmark-issues",
     "Platform and issue notes": "windows-issues mac-issues linux-issues linux-dbus native-issues "
@@ -69,6 +69,8 @@ AGENT_GUIDES = {
     "docs/studio.md": "Try the Studio tutorial and use direct commands without a model",
     "docs/studio.it.md": "Use the installer, tutorial and listening mode in Italian",
     "docs/live.md": "Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control",
+    "docs/voices.md": "Preview system voices or opt in to ten on-device AI voices and verify the download",
+    "docs/voices.de.md": "Choose a local synthetic voice in the German interface and keep speech separate from microphone access",
     "docs/live.de.md": "Configure a wake phrase and spoken feedback in German, with or without a shared screen",
     "paper/v42/keyword-spotting.md": "Teach a local wake phrase and interpret activation latency and false positives",
     "paper/v42/spoken-keywords.md": "Compare personal enrollment with pretrained keyword detectors on human voices",

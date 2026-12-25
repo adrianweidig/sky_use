@@ -2,6 +2,14 @@
 
 **25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
 
+## Optional speech output in 4.3.0
+
+[AI voices](voices.md) require a separate installation and agreement to the model terms. Checking the voice list, launching Studio and speaking never fetch a model. Setup contacts Hugging Face, which can see the download request and client IP. The [installer](../scripts/skydive_pipeline/neural_pack.py) pins the archive revision, size and digest of each file, checks local paths and strips authentication and cookies at each HTTPS hop. It accepts only the configured Hugging Face domains. Keep unexpected files for inspection.
+
+The [renderer](../scripts/skydive_pipeline/neural_speech.py) passes verified bytes to the local CPU runtime. The fixed voice pack is archived upstream. Checksums guard against changes to the chosen files. They cannot establish that the original model and its runtime are free of defects. Keep the system voice if this trade-off is unsuitable. Spoken feedback may be heard by people nearby.
+
+[Offline tests](../test/test_neural_voice.py) exercise invalid files, missing dependencies, network boundaries, interrupted synthesis and a silent output double. [Studio tests](../test/test_studio_voice.py) cover consent and cancellation. These checks do not certify every driver or device.
+
 ## Personal voice controls in 4.2.1
 
 The [optional wake check](live.md#quick-wake) is a convenience feature. Anyone nearby, a recording or a similar sound could trigger it. Full access still requires a separate grant. Use draft mode on shared devices. The spoken stop command works only after activation in Quick wake. The visible stop control and Esc work during standby.

@@ -62,3 +62,31 @@ Ein weiteres getestetes Entscheidungsmodell ist [NVIDIA Nemotron 3.5 Decision 8B
 - [python-xlib](https://pypi.org/project/python-xlib/) ist als LGPL-2.1-or-later ausgewiesen. [PyObjC](https://pypi.org/project/pyobjc-core/) verwendet die MIT-Lizenz. pip installiert die jeweils benötigten Pakete.
 - [Tesseract](https://github.com/tesseract-ocr/tesseract), [AT-SPI](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/), PipeWire und [GStreamer](https://gstreamer.freedesktop.org/documentation/app/appsink.html) sind Funktionen der jeweiligen lokalen Umgebung. Der Installer liefert sie nicht mit. Die optionale Aufzeichnung nutzt ein separat installiertes FFmpeg.
 - Der [Frameworkvergleich](docs/handbook.de.md#weitere-werkzeuge-für-desktopsteuerung) verweist auf unabhängige Projekte. Ihre Implementierungen wurden nicht in SkyUse kopiert. Die Demo zeigt eine externe, lokal vorhandene Anwendung. Der Quellcode dieser Anwendung ist kein Teil von SkyUse.
+
+## Supertonic 3
+
+SkyUse implements the [Supertone ONNX interface](https://github.com/supertone-oss-archive/supertonic/blob/main/py/helper.py). The [reference software](https://github.com/supertone-oss-archive/supertonic/blob/main/LICENSE) carries the notice below. The model weights and presets are a [separate opt-in download](docs/voices.md) subject to [OpenRAIL-M](https://huggingface.co/supertone-oss-archive/supertonic-3/blob/aafc6e32416a594460b32413efc49d7fe4ce6d46/LICENSE). Identify speech generated with these presets as AI-generated.
+
+```text
+MIT License
+
+Copyright (c) 2025 Supertone Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

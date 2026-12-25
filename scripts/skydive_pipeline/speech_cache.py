@@ -11,12 +11,14 @@ from time import monotonic
 from .audio_route import device_thread
 
 _FORMAT = 22  # SAPI SAFT22kHz16BitMono
-_RATE = 22050
+_SAPI_RATE = 22050
 
 
 @dataclass(frozen=True, slots=True, repr=False)
 class Reply:
+    """Uncompressed mono PCM16 at the source's sample rate."""
     pcm: bytes
+    rate: int = _SAPI_RATE
 
 
 def available() -> bool:
@@ -44,7 +46,7 @@ def capture(stream, timeout: int) -> Reply | None:
     if stream.Format.Type != _FORMAT:
         return None
     data = memoryview(stream.GetData())
-    if not 0 < data.nbytes <= 2 * _RATE * timeout or data.nbytes % 2:
+    if not 0 < data.nbytes <= 2 * _SAPI_RATE * timeout or data.nbytes % 2:
         return None
     samples = data.cast("B").cast("h")
     # Keep 10 ms before the first signal. Tolerate near-zero dither at startup.
@@ -54,24 +56,28 @@ def capture(stream, timeout: int) -> Reply | None:
     # SAPI can append more than half a second of zeros. The mic stays closed
     # through playback. Keep every nonzero sample and 10 ms of trailing silence.
     end = next(i + 1 for i in range(len(samples) - 1, onset - 1, -1) if samples[i])
-    pad = _RATE // 100
+    pad = _SAPI_RATE // 100
     return Reply(samples[max(0, onset - pad):end + pad].tobytes())
 
 
 @device_thread()
 def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None) -> bool | None:
     """Return None only if no shared standby route matched before any device open."""
-    if cancelled.is_set():
+    if cancelled.is_set() or type(reply) is not Reply:
+        return False
+    pcm, rate = reply.pcm, reply.rate
+    if (type(rate) is not int or rate not in (_SAPI_RATE, 44100) or type(pcm) is not bytes
+            or not 0 < len(pcm) <= 2 * rate * timeout or len(pcm) % 2 or not any(pcm)):
         return False
     import sounddevice as sd
     from .audio_route import output_options
 
-    options = output_options(sd, _RATE)
+    options = output_options(sd, rate)
     if standby is not None and not options:
         return None
     finished = threading.Event()
-    pcm, position = reply.pcm, 0
-    duration = min(timeout, len(pcm) / (2 * _RATE) + 2)
+    position = 0
+    duration = min(timeout, len(pcm) / (2 * rate) + 2)
     deadline = monotonic() + duration if standby is None else None
 
     def write(out, frames, _time, status):
@@ -90,7 +96,7 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
         if position == len(pcm):
             raise sd.CallbackStop
 
-    stream = sd.RawOutputStream(samplerate=_RATE, channels=1, dtype="int16", latency="low",
+    stream = sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16", latency="low",
                                 prime_output_buffers_using_stream_callback=True,
                                 callback=write, finished_callback=finished.set, **options)
     try:

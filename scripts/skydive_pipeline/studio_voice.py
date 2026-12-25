@@ -8,7 +8,7 @@ from time import monotonic
 import tkinter as tk
 from tkinter import ttk
 
-from . import live_voice
+from . import live_voice, neural_catalog, studio_voice_pack as pack
 from .microphone import valid_device_key
 from .studio_commands import BUNDLED_STT
 from .studio_i18n import LANGUAGES, language, tr
@@ -52,7 +52,8 @@ def _catalog(data):
               if isinstance(item, dict) and live_voice.safe_line(item.get("name"), 140)
               and live_voice.safe_line(item.get("language"), 3)]
     counts = Counter(name for name, _ in voices)
-    names = {name: f"{name} ({_LANGS.get(code, code)})" for name, code in voices if counts[name] == 1}
+    names = {name: pack.display_name(name) if code == "mul" else f"{name} ({_LANGS.get(code, code)})"
+             for name, code in voices if counts[name] == 1 and (code == "mul" or not neural_catalog.alias(name))}
     inputs = [item for item in data["inputs"][:128] if isinstance(item, dict)
               and type(item.get("index")) is int and 0 <= item["index"] <= 999999
               and live_voice.safe_line(item.get("name"), 110) and live_voice.safe_line(item.get("host"), 36)]
@@ -162,7 +163,8 @@ class _Choice:
 
 
 class _Dialog(tk.Toplevel):
-    meter = test_input = None
+    meter = test_input = pack_dialog = pack_button = None
+    voices = None
 
     def __init__(self, live):
         self.live, self.s = live, live.s
@@ -278,8 +280,15 @@ class _Dialog(tk.Toplevel):
         self.output = _Choice(speak, t, {"auto": tr("Wie Studio", "Match Studio"), **choices}, voice.language)
         self.output.box.bind("<<ComboboxSelected>>", self._default)
         self._default()
-        self._label(speak, tr("Installierte Stimme", "Installed voice"))
+        row = tk.Frame(speak, bg=CARD)
+        row.pack(fill="x", pady=(d(2), d(1)))
+        t.label(row, tr("Installierte Stimme", "Installed voice"), 13, MUTED).pack(side="left")
+        if self._ready():
+            self.pack_button = Button(row, t, pack.label("open"), self.open_pack, kind="link", height=24)
+            self.pack_button.pack(side="right")
         self.name = _Choice(speak, t, self._names(None, voice.name), voice.name, detail=True)
+        for choice in (self.name, self.output):
+            choice.box.bind("<<ComboboxSelected>>", self._selection_note, add="+")
         self.rate = self._slider(speak, tr("Sprechtempo", "Speaking speed"), voice.rate, -6, 6)
         self.volume = self._slider(speak, tr("Lautstärke", "Volume"), voice.volume, 1, 100, " %")
 
@@ -317,13 +326,38 @@ class _Dialog(tk.Toplevel):
     def _names(names, selected):
         options = {"": tr("Passend zur Sprache", "Match language"), **(names or {})}
         if selected not in options:
-            options[selected] = (selected if names is None else
-                                 tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=selected))
+            title = pack.display_name(selected)
+            options[selected] = (title if names is None else
+                                 tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=title))
         return options
 
     def _default(self, *_):
         text = live_voice.Voice(language=self.output.get()).acknowledgment(language())
         self.default.configure(text=tr("Leer lassen für „{}“", "Leave blank for “{}”").format(text))
+
+    def _voice_problem(self, name, lang):
+        if neural_catalog.alias(name):
+            if not neural_catalog.supported(lang):
+                return pack.label("unsupported")
+            if self.voices is not None and name not in self.voices:
+                return tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=pack.display_name(name))
+        return ""
+
+    def _selection_note(self, *_):
+        if self.job or not self._ready():
+            return
+        lang = live_voice.Voice(language=self.output.get()).lang(language())
+        name = self.name.get()
+        problem = self._voice_problem(name, lang)
+        if problem:
+            self.status.configure(fg=WARN, text=problem)
+        else:
+            text = tr("„Vorhören“ spielt die Antwort lokal ab.", "Preview plays the reply on this device.")
+            self.status.configure(fg=MUTED, text=self._with_voice(name, text))
+
+    @staticmethod
+    def _with_voice(name, text):
+        return f"{pack.display_name(name)} · {text}" if neural_catalog.alias(name) else text
 
     def _read(self):
         word, answer = self.word.get().strip(), self.answer.get().strip()
@@ -334,16 +368,22 @@ class _Dialog(tk.Toplevel):
             self.entry.focus_set()
             return None
         try:
-            return live_voice.Voice(word=word, alternate=self.alternate.get(), answer=answer,
+            voice = live_voice.Voice(word=word, alternate=self.alternate.get(), answer=answer,
                                      hear=self.hear.get(), language=self.output.get(),
-                                    name=self.name.get(), rate=self.rate.get(), volume=self.volume.get(),
-                                    wait=self.wait.get(), mode=self.mode.get())
+                                     name=self.name.get(), rate=self.rate.get(), volume=self.volume.get(),
+                                     wait=self.wait.get(), mode=self.mode.get())
         except (ValueError, tk.TclError):
             self.status.configure(fg=WARN, text=tr("Prüfe die Auswahl. Die Antwort darf bis zu 100 Zeichen "
                                                    "Klartext in einer Zeile enthalten.",
                                                    "Check the settings. Use up to 100 plain text characters "
                                                    "on one line for the reply."))
             return None
+        problem = self._voice_problem(voice.name, voice.lang(language()))
+        if problem and voice.mode != "off":
+            self.status.configure(fg=WARN, text=problem)
+            self.name.box.focus_set()
+            return None
+        return voice
 
     def _active(self):
         return not self.closed and self.live.voice_dialog is self and not self.s.job and not self.s.closing
@@ -358,8 +398,15 @@ class _Dialog(tk.Toplevel):
             if self.closed:
                 self.s.install(local=True)
 
+    def open_pack(self):
+        if self.job or self.meter or self.pack_dialog or not self._active() or not self._ready():
+            return
+        installed = any(neural_catalog.alias(name) for name in self.voices or {})
+        lang = live_voice.Voice(language=self.output.get()).lang(language())
+        self.pack_dialog = pack.VoicePack(self, installed, neural_catalog.supported(lang))
+
     def open_meter(self):
-        if self.job or self.meter or not self._active() or not self._ready():
+        if self.job or self.meter or self.pack_dialog or not self._active() or not self._ready():
             return
         from .studio_meter import Meter
         try:
@@ -372,8 +419,8 @@ class _Dialog(tk.Toplevel):
                 "This microphone is no longer available. Choose another device or the system default microphone."))
             self.device.box.focus_set()
 
-    def start(self, *, preview=False):
-        if self.job or self.meter or not self._active():
+    def start(self, *, preview=False, installed=False):
+        if self.job or self.meter or self.pack_dialog or not self._active():
             return
         if not self._ready():
             self.preview.set_enabled(False)
@@ -393,7 +440,16 @@ class _Dialog(tk.Toplevel):
                                                        "Turn on spoken feedback to preview the reply."))
                 return
             args = ["voice", "--preview", "--lang", language(), *voice.args()]
-        self.playing = preview
+        self._run(args, preview_name=voice.name if preview else None, installed=installed)
+
+    def _controls(self, enabled):
+        for button in (self.preview, self.refresh, self.test_input, self.pack_button):
+            if button:
+                button.set_enabled(enabled)
+
+    def _run(self, args, *, preview_name=None, installed=False):
+        self.preview_name = preview_name
+        self.just_installed = installed
         self.buffer = ""
         try:
             # Studio's runner owns a private command and reads both pipes off the Tk thread.
@@ -401,13 +457,17 @@ class _Dialog(tk.Toplevel):
         except (OSError, ValueError, RuntimeError):
             self._finish(None)
             return
-        self.deadline = monotonic() + (32 if preview else 12)
-        self.preview.set_enabled(False)
-        self.refresh.set_enabled(False)
-        if self.test_input:
-            self.test_input.set_enabled(False)
-        self.status.configure(fg=BLUE, text=tr("Antwort wird vorgelesen …", "Playing the reply…") if preview
-                              else tr("Suche lokale Stimmen und Mikrofone …", "Finding local voices and microphones…"))
+        self._controls(False)
+        if self.pack_dialog:
+            self.deadline = monotonic() + 600
+        elif preview_name is not None:
+            self.deadline = monotonic() + 32
+            text = tr("Antwort wird vorgelesen …", "Playing the reply…")
+            self.status.configure(fg=BLUE, text=self._with_voice(preview_name, text))
+        else:
+            self.deadline = monotonic() + 12
+            self.status.configure(fg=BLUE, text=tr("Suche lokale Stimmen und Mikrofone …",
+                                                   "Finding local voices and microphones…"))
         self.timer = self.after(40, self.poll)
 
     def poll(self):
@@ -424,7 +484,11 @@ class _Dialog(tk.Toplevel):
                 break
             if kind == "done":
                 try:
-                    data = json.loads(self.buffer) if chunk == 0 else None
+                    if chunk == 1 and self.pack_dialog:
+                        reason = json.loads(self.buffer).get("reason") if self.buffer.lstrip().startswith("{") else None
+                        data = {"ok": False, "reason": reason} if reason in ("runtime", "conflict") else None
+                    else:
+                        data = json.loads(self.buffer) if chunk == 0 else None
                 except (ValueError, RecursionError):
                     data = None
                 self._finish(data if isinstance(data, dict) else None)
@@ -442,18 +506,24 @@ class _Dialog(tk.Toplevel):
     def _finish(self, data):
         self.job = None
         self.buffer = ""
-        self.preview.set_enabled(True)
-        self.refresh.set_enabled(True)
-        if self.test_input:
-            self.test_input.set_enabled(True)
-        if self.playing:
-            if data and data.get("ok") is True:
-                self.status.configure(fg=GREEN, text=tr("Antwort abgespielt.", "Reply played."))
+        self._controls(True)
+        if self.pack_dialog:
+            self.pack_dialog.close()
+            if data and data.get("ok") is True and data.get("reason") == "installed":
+                self.start(installed=True)
             else:
-                self.status.configure(fg=WARN, text=tr("Wähle eine installierte Stimme oder füge im System "
-                                                       "eine Stimme für die Sprache hinzu.",
-                                                       "Choose an installed voice or add one for this language "
-                                                       "in system settings."))
+                reason = data.get("reason") if data else None
+                self.status.configure(fg=WARN, text=pack.label(
+                    reason if reason in ("runtime", "conflict") else "failed"))
+            return
+        if self.preview_name is not None:
+            if data and data.get("ok") is True:
+                text = tr("Antwort abgespielt.", "Reply played.")
+                self.status.configure(fg=GREEN, text=self._with_voice(self.preview_name, text))
+            else:
+                text = tr("Wähle eine installierte Stimme oder füge im System eine Stimme für die Sprache hinzu.",
+                          "Choose an installed voice or add one for this language in system settings.")
+                self.status.configure(fg=WARN, text=self._with_voice(self.preview_name, text))
             return
         failed = False
         try:
@@ -466,21 +536,27 @@ class _Dialog(tk.Toplevel):
         if device == (self.live.device, getattr(self.live, "device_key", "")):
             previous = previous or getattr(self.live, "device_name", "")
         self.devices = inputs
+        self.voices = names
         self.name.replace(self._names(names, name), name)
         self.device.replace(self._inputs(inputs, device, previous), device)
-        if failed:
+        lang = live_voice.Voice(language=self.output.get()).lang(language())
+        if neural_catalog.alias(name) and not neural_catalog.supported(lang):
+            self.status.configure(fg=WARN, text=pack.label("unsupported"))
+        elif failed or (self.just_installed and not any(neural_catalog.alias(key) for key in names)):
             self.status.configure(fg=WARN, text=tr("Geräteliste nicht verfügbar. Du kannst speichern und später neu suchen.",
                                                    "Device list unavailable. You can save now and refresh later."))
+        elif self.just_installed:
+            self.status.configure(fg=GREEN, text=pack.label("installed"))
+            self.name.box.focus_set()
         elif not names or not inputs or (name and name not in names) or (device is not None and device not in inputs):
             self.status.configure(fg=WARN, text=tr("Prüfe Stimmen und Mikrofone in den Systemeinstellungen "
                                                    "und wähle „Neu suchen“.",
                                                    "Check voices and microphones in system settings, then choose Refresh."))
         else:
-            self.status.configure(fg=MUTED, text=tr("„Vorhören“ spielt die Antwort lokal ab.",
-                                                    "Preview plays the reply on this device."))
+            self._selection_note()
 
     def save(self, *_):
-        if not self.meter and self._active() and (voice := self._read()):
+        if not self.meter and not self.pack_dialog and self._active() and (voice := self._read()):
             try:
                 selected = self.device.get()
                 if selected is not None and selected not in self.devices:
@@ -507,16 +583,20 @@ class _Dialog(tk.Toplevel):
         if event.widget is self:
             self._cleanup()
 
-    def _cleanup(self):
-        if self.closed:
-            return
-        self.closed = True
+    def _cancel_job(self):
         if self.timer is not None:
             self.after_cancel(self.timer)
             self.timer = None
         if self.job:
             self.job.stop()
             self.job = None
+        self.buffer = ""
+
+    def _cleanup(self):
+        if self.closed:
+            return
+        self.closed = True
+        self._cancel_job()
         if getattr(self.live, "voice_dialog", None) is self:
             self.live.voice_dialog = None
 

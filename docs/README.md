@@ -41,6 +41,9 @@
 ## Voice and companion
 
 - [SkyUse Live](live.md)
+- [SkyUse Live auf Deutsch](live.de.md)
+- [Choose a voice for SkyUse](voices.md)
+- [Eine Stimme für SkyUse auswählen](voices.de.md)
 - [Phone status during Live](phone-link.md)
 - [SkyUse Companion on Windows](companion.md)
 - [Freefall inside SkyUse](freefall-coverage.md)
@@ -86,10 +89,6 @@
 - [Windows, macOS and Linux](platforms.md)
 - [Choose a level of parallelism](performance.md)
 - [Record a SkyUse session](video.md)
-
-## More guides
-
-- [SkyUse Live auf Deutsch](live.de.md)
 
 ## Repository
 

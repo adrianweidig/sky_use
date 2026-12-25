@@ -175,7 +175,15 @@ class Speech:
                 raise Halt("wake_profile_unavailable") from None
             reply = None
             if self.voice.mode != "off":
+                from .neural_catalog import alias
+                synthetic = bool(alias(self.voice.name))
+                if synthetic:
+                    self.progress("warming")
                 reply = await prepare_reply(answer, self.voice, opts.lang)
+                if reply is None and synthetic:
+                    raise Halt("speech_unavailable")
+                if synthetic:
+                    self.progress("opening")
             self.detector, self.reply = detector, reply
         live.check()
         try:

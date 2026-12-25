@@ -265,8 +265,9 @@ def main():
         run([companion, *FLAGS, "-m", "pip", "install", "--no-deps", "--only-binary=:all:", numpy],
             timeout=180, stream=True)
         run([companion, *FLAGS, "-c", "import numpy"])
-        run([companion, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
-             "-p", "test_wake_pattern.py", "-v"], stream=True)
+        for module in ("wake_pattern", "neural_voice"):
+            run([companion, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
+                 "-p", f"test_{module}.py", "-v"], stream=True)
         if sys.platform == "darwin":
             run([launcher, "app", "build"], timeout=1100, stream=True)
             result = json.loads(run([launcher, "app", "status"]))

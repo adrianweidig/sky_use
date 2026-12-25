@@ -1,4 +1,4 @@
-"""Short, plain-text Live replies through an installed system voice."""
+"""Short Live replies using a system voice or an explicitly enabled offline preset."""
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +11,7 @@ import sys
 import threading
 from time import monotonic
 
-from . import speech_cache, standby_output
+from . import neural_catalog, neural_pack, speech_cache, standby_output
 from .standby_output import listen_with_reply
 from .live_voice import Voice, safe_line
 
@@ -80,10 +80,12 @@ def voices() -> list[dict]:
     """Return display names and language codes without speaking or opening a mic."""
     try:
         if sys.platform == "win32":
-            return _windows(lambda speaker, _: [row for row, _ in _tokens(speaker)])
-        return _catalog()[1]
+            rows = _windows(lambda speaker, _: [row for row, _ in _tokens(speaker)])
+        else:
+            rows = _catalog()[1]
     except Exception:
-        return []
+        rows = []
+    return [r for r in rows if not neural_catalog.alias(r["name"])] + neural_pack.choices()
 
 
 def _select(rows, voice, ui):
@@ -170,11 +172,23 @@ def _unix(text, voice, ui, cancelled):
             process.wait(timeout=.5)
 
 
+class _SpeechStop(threading.Event):
+    """Signal the worker and any running inference owned by this request."""
+    run_options = None
+
+    def set(self):
+        super().set()
+        options = self.run_options
+        if options is not None:
+            with suppress(Exception):
+                options.terminate = True
+
+
 async def _exclusive(operation, *, standby=False):
     """Never queue a stale answer behind a busy voice."""
     if not _PLAYING.acquire(blocking=False):
         return False
-    cancelled, done = threading.Event(), asyncio.Event()
+    cancelled, done = _SpeechStop(), asyncio.Event()
     loop = asyncio.get_running_loop()
     success = False
 
@@ -211,15 +225,24 @@ async def speak(text, voice, ui="de") -> bool:
     """Speak a single local reply."""
     if not _allowed(text, voice):
         return False
+    if neural_catalog.alias(voice.name):
+        from . import neural_speech
+        return await _exclusive(lambda stop: neural_speech.speak(text, voice, ui, stop, _TIMEOUT))
     output = _sapi if sys.platform == "win32" else _unix
     return await _exclusive(lambda cancelled: output(text, voice, ui, cancelled))
 
 
 async def prepare_reply(text, voice, ui="de") -> speech_cache.Reply | None:
-    """Silently prepare a session-owned Windows reply, or leave normal speech available."""
-    if sys.platform != "win32" or not _allowed(text, voice):
+    """Prepare a session-owned reply before the first microphone packet."""
+    if not _allowed(text, voice):
         return None
-    result = await _exclusive(lambda cancelled: _sapi(text, voice, ui, cancelled, prepare=True))
+    if neural_catalog.alias(voice.name):
+        from . import neural_speech
+        result = await _exclusive(lambda stop: neural_speech.render(text, voice, ui, stop))
+    elif sys.platform == "win32":
+        result = await _exclusive(lambda cancelled: _sapi(text, voice, ui, cancelled, prepare=True))
+    else:
+        return None
     return result if type(result) is speech_cache.Reply else None
 
 
@@ -232,6 +255,6 @@ async def play_reply(handle) -> bool:
     """Play one prepared reply. A failed or interrupted playback is never replayed."""
     if type(handle) is standby_output._Ready:
         return await handle.play()
-    if sys.platform != "win32" or type(handle) is not speech_cache.Reply:
+    if type(handle) is not speech_cache.Reply:
         return False
     return await _exclusive(lambda cancelled: speech_cache.play(handle, cancelled, _TIMEOUT))
