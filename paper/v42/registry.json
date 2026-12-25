@@ -27,7 +27,7 @@
   },
   "verification": {
     "date_utc": "2026-12-25",
-    "method": "A separate check compared file sizes and SHA-256 digests with the pinned values. Existing files were read locally. New installations followed redirects and verified each file.",
+    "method": "Four clean installations followed redirects and verified every file against the pinned size and SHA-256. The separate earlier check of installed Parakeet files overlaps these totals.",
     "totals": {
       "existing": {
         "models": 1,
@@ -35,9 +35,9 @@
         "bytes": 670480073
       },
       "download": {
-        "models": 3,
-        "files": 14,
-        "bytes": 1918451694
+        "models": 4,
+        "files": 18,
+        "bytes": 2588931767
       },
       "verified": {
         "models": 4,
@@ -83,6 +83,14 @@
         }
       ],
       "verification": {
+        "method": "download",
+        "verified": true,
+        "count": 4,
+        "bytes": 670480073,
+        "elapsed_s": 23.7,
+        "http_200": 4
+      },
+      "existing_check": {
         "method": "existing",
         "verified": true,
         "count": 4,

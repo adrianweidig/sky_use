@@ -4125,7 +4125,7 @@
       "feature": "Speech model downloads",
       "criterion": "Speech model downloads succeed using available revisions.",
       "status": "tested",
-      "note": "Current Canary Flash, Whisper Small and Whisper Turbo revisions downloaded and passed size and SHA-256 checks on Windows ARM64. The four installed Parakeet V3 files passed local checks. The retired Parakeet revision returned HTTP 404. The original Parakeet download was not repeated.",
+      "note": "A fresh Parakeet V3 installation verified 670,480,073 bytes across four files. The current revision served every file. The retired 0.3.0 revision still returned HTTP 404.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/local_speech.py",
@@ -4135,7 +4135,8 @@
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {
@@ -4938,15 +4939,19 @@
       "area": "install",
       "feature": "Speech model installation",
       "criterion": "Installation succeeds for every supported speech model.",
-      "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "status": "tested",
+      "note": "Fresh downloads installed all four advertised local recognizers on Windows ARM64. The installer verified all 18 pinned files by size and SHA-256. A separate replay ran each recognizer.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/registry.json",
+        "paper/v42/results.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {
@@ -4993,7 +4998,7 @@
       "feature": "Speech model downloads",
       "criterion": "Pinned speech models download successfully without revision errors.",
       "status": "tested",
-      "note": "Fresh downloads of the current Canary Flash and both Whisper pins verified all 14 files. The current Parakeet pin listed the four expected sizes and both weight digests. Its installed files passed local verification. The retired Parakeet and Canary revisions returned HTTP 404 and remain unsupported.",
+      "note": "The current Parakeet V3 and Canary Flash revisions supplied eight files in clean installations. Every file passed its pinned size and SHA-256 checks. The retired 0.3.0 revisions returned HTTP 404.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/local_speech.py",
@@ -5003,7 +5008,8 @@
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {
@@ -5363,8 +5369,8 @@
       "area": "voice",
       "feature": "Speech model availability",
       "criterion": "All advertised local speech models download successfully.",
-      "status": "partial",
-      "note": "All four current revisions listed the 18 expected file sizes. Canary Flash and both Whisper models installed from fresh downloads. The existing Parakeet V3 files passed SHA-256 checks. A clean Parakeet download is still unverified. All four models ran locally. The retired 0.3.0 Parakeet and Canary pins returned HTTP 404.",
+      "status": "tested",
+      "note": "Clean installations on Windows ARM64 fetched and verified all four advertised models. The 18 files totaled 2,588,931,767 bytes. Retired model revisions remain unavailable.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/local_speech.py",
@@ -5374,7 +5380,8 @@
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {
@@ -5667,14 +5674,18 @@
       "feature": "Local model downloads",
       "criterion": "Selected local speech models download successfully without missing revisions.",
       "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "note": "The common downloader fetched all four files for the current Parakeet V3 revision on Windows ARM64. The retired pin returned HTTP 404. The macOS application download and storage path still need a native trial.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/registry.json",
+        "paper/v42/results.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {
@@ -6810,7 +6821,7 @@
       "feature": "Speech model installation",
       "criterion": "Speech model installation succeeds when the download connection works.",
       "status": "tested",
-      "note": "On Windows ARM64 the installer followed redirects and verified 14 downloaded files for Canary Flash, Whisper Small and Whisper Turbo. It checked the four existing Parakeet files locally. The reported Parakeet connection error lacks a revision and HTTP status, so its cause remains unknown.",
+      "note": "An empty Windows ARM64 model directory received all four Parakeet V3 files in 23.7 seconds including verification. The original connection error lacks a revision and HTTP status. Its cause remains unknown.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/local_speech.py",
@@ -6820,7 +6831,8 @@
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {
@@ -7606,8 +7618,8 @@
       "area": "voice",
       "feature": "Speech model downloads",
       "criterion": "Default speech models download successfully from available revisions.",
-      "status": "partial",
-      "note": "The default Parakeet V3 revision listed all four expected sizes. The existing files passed SHA-256 checks and recognition ran. No fresh default-model download was measured. Canary Flash and both Whisper models installed from fresh downloads. The retired Parakeet and Canary configuration paths returned HTTP 404.",
+      "status": "tested",
+      "note": "The default Parakeet V3 and Canary Flash revisions installed in empty locations on Windows ARM64. Fresh downloads verified the complete eight files. The two older revision metadata requests returned HTTP 404.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/local_speech.py",
@@ -7617,7 +7629,8 @@
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
-        "vendor/freefall/tests/test_skyuse_voice_cases.py"
+        "vendor/freefall/tests/test_skyuse_voice_cases.py",
+        "paper/v42/fresh.py"
       ]
     },
     {

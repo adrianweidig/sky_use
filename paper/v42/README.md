@@ -65,11 +65,13 @@ The [bundled registry](../../vendor/freefall/src/freefall/audio/local_speech.py)
 
 | Source revision | Files | Bytes verified | Method |
 | --- | ---: | ---: | --- |
-| [Parakeet V3](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/676e7dfc730a954fba4463b3c03611ab513fa273) | 4 | 670,480,073 | Checked existing local files |
+| [Parakeet V3](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/676e7dfc730a954fba4463b3c03611ab513fa273) | 4 | 670,480,073 | Downloaded and verified, also checked installed files |
 | [Canary 180M Flash](https://huggingface.co/istupakov/canary-180m-flash-onnx/tree/a5a8427ca53ed2a2f3e7ef61b7bb5fe9c77b50cb) | 4 | 582,469,825 | Downloaded and verified |
 | [Whisper Small](https://huggingface.co/onnx-community/whisper-small/tree/36050c46d777d46dc4b5f43f6d90574fc38f8732) | 5 | 250,150,420 | Downloaded and verified |
 | [Whisper Large V3 Turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo/tree/360ebcde2559d60bb474678be3c1de9ef347d01a) | 5 | 1,085,831,449 | Downloaded and verified |
 
-An initial metadata check found all 18 expected file sizes and eight matching Git LFS digests. The primary file requests returned redirects. A separate byte check verified the sizes and SHA-256 digests of all 18 files, totaling **2,588,931,767 bytes**. The three fresh installations accounted for 14 files and 1,918,451,694 bytes.
+An initial metadata check found all 18 expected file sizes and eight matching Git LFS digests. The primary file requests returned redirects. A separate byte check verified the sizes and SHA-256 digests of all 18 files, totaling **2,588,931,767 bytes**. Clean installations on Windows ARM64 fetched all 18 files. The earlier check of the four installed Parakeet files overlaps this total. We used the installed copy for the speech replay. A separate installation into an empty location received four HTTP 200 responses for Parakeet and finished in 23.7 seconds including file verification. That single duration depends on the network.
+
+To repeat one clean installation, run `python -I -B paper/v42/fresh.py --download parakeet:v3` in the SkyUse speech environment. Replace the model ID to check a different row. The [opt-in check](fresh.py) downloads the selected weights from Hugging Face without credentials, follows only HTTPS redirects within the provider, disables reuse of other installed copies, checks the resulting files and discards its temporary directory. Allow space for the model. Running the installer check alone does not open a microphone or load the weights for inference.
 
 The [registry snapshot](registry.json) separates these checks from older revisions discussed in [Freefall #2059](https://github.com/walidboulanouar/freefall/issues/2059) and [#2696](https://github.com/walidboulanouar/freefall/issues/2696). Both retired revision metadata requests returned HTTP 404. Neither Parakeet fallback individually matched all four pinned sizes. Those observations cannot establish the cause of an individual installation failure.
