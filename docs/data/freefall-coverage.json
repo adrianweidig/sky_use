@@ -366,8 +366,8 @@
       "area": "mac",
       "feature": "On-device screen OCR",
       "criterion": "Poor accessibility trees fall back to on-device text recognition.",
-      "status": "tested",
-      "note": "Windows local OCR needs a complete empty UIA tree and one window. A synthetic bitmap exercised WinRT. Ambiguous or changed targets cannot post.",
+      "status": "partial",
+      "note": "Windows offers opt-in OCR for one private window with a complete, empty UIA tree. A synthetic bitmap exercised WinRT. Sparse trees, Drive presses and macOS OCR remain outside this check.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/win/ocr.rs",
@@ -808,8 +808,8 @@
       "area": "voice",
       "feature": "Custom speech vocabulary",
       "criterion": "Saved custom words improve transcription of names, products, and jargon.",
-      "status": "tested",
-      "note": "Trusted exact vocabulary restores local spelling. Only a verified loopback Whisper service can receive the prompt.",
+      "status": "partial",
+      "note": "A saved local vocabulary supplies Whisper hints and restores case on exact matches. Similar names stay distinct. The fixtures do not measure recognition accuracy or implement fuzzy correction.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/vocab.py",
@@ -910,8 +910,8 @@
       "area": "provider",
       "feature": "Spend tracking and caps",
       "criterion": "Popover and history show costs; daily caps pause spending pending approval.",
-      "status": "tested",
-      "note": "The usage ledger separates known costs from unpriced requests. A daily budget applies to priced tasks at admission, not to the provider bill. The terminal reports estimated spend when available and distinguishes missing prices.",
+      "status": "partial",
+      "note": "The ledger reports task and daily estimates and flags unpriced usage. The tested cap blocks new priced tasks once reached. Popover and History costs and approval before an over-budget turn remain unverified.",
       "files": [
         "docs/native-issues.md",
         "docs/planner-issues.md",
@@ -929,8 +929,8 @@
       "area": "tools",
       "feature": "Redacted diagnostics bundle",
       "criterion": "Bundles contain requested diagnostics without credentials or typed text.",
-      "status": "tested",
-      "note": "Doctor can export a bounded local support bundle. Scrubbed logs are opt-in. Existing files are preserved.",
+      "status": "partial",
+      "note": "The CLI tests verify ZIP contents and exclusion of planted keys and typed text. The macOS app offers a separate text report. Saving the same ZIP from the app remains unverified.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/diagnostics.py"
@@ -1399,13 +1399,15 @@
       "feature": "Normalize click command spacing",
       "criterion": "Tabs and nonbreaking spaces must parse identically to ordinary spaces.",
       "status": "tested",
-      "note": "Strict argument boundaries reject multiple commands on one line. Documented whitespace and quotation forms remain supported.",
+      "note": "Instant parser fixtures preserve right-click and double-click modifiers across tabs, nonbreaking spaces and mixed whitespace. See test_instant.py, test_grammar_matches.",
       "files": [
         "docs/planner-issues.md",
-        "vendor/freefall/src/freefall/commands.py"
+        "vendor/freefall/src/freefall/commands.py",
+        "vendor/freefall/src/freefall/instant.py"
       ],
       "tests": [
-        "vendor/freefall/tests/test_commands.py"
+        "vendor/freefall/tests/test_commands.py",
+        "vendor/freefall/tests/test_instant.py"
       ]
     },
     {
@@ -1499,16 +1501,19 @@
       "feature": "Live monitor bounds",
       "criterion": "Capture must use current display bounds after rearrangement.",
       "status": "tested",
-      "note": "Windows invalidates stale DPI or monitor geometry. X11 checks active monitor rectangles against the root before movement.",
+      "note": "The Windows client refreshes display geometry. The Rust session test moves a simulated monitor and verifies the next capture uses the new bounds. If enumeration fails, the Windows client keeps the previous layout.",
       "files": [
         "docs/input-issues.md",
         "scripts/stream.cpp",
         "scripts/input_logic.h",
-        "scripts/desktop_x11.py"
+        "scripts/desktop_x11.py",
+        "vendor/freefall/clients/windows/src/win/capture.rs",
+        "vendor/freefall/clients/windows/src/winlist.rs"
       ],
       "tests": [
         "test/input_policy.cpp",
-        "test/test_input_issues.py"
+        "test/test_input_issues.py",
+        "vendor/freefall/clients/core/tests/session_fake.rs"
       ]
     },
     {
@@ -1565,7 +1570,7 @@
       "feature": "Safe interrupted routine resume",
       "criterion": "Retry is explicit; acknowledged steps never repeat, unknown outcomes await review.",
       "status": "tested",
-      "note": "Resuming an interrupted routine requires a new owner request, matching target and unchanged routine. Unknown effects require inspection. The next step requires a fresh capture.",
+      "note": "An explicit resume in the same private session checks the routine, target and mode. It skips acknowledged steps, requires a fresh frame after input and refuses uncertain outcomes.",
       "files": [
         "docs/linux-issues.md",
         "docs/planner-issues.md",
@@ -2166,13 +2171,16 @@
       "feature": "Session consent requires verification",
       "criterion": "Consent and confirmations require verified session credentials before use.",
       "status": "tested",
-      "note": "A rejected operation keeps the specific reason in the task response, including missing Drive consent.",
+      "note": "A session launched by the app checks proof of ownership before accepting a client. Tests cover refusal of unverified clients and attempts to enable Drive or turn off confirmations. A manually started local server limits changes to stricter settings.",
       "files": [
         "docs/planner-issues.md",
-        "vendor/freefall/src/freefall/server/session.py"
+        "vendor/freefall/src/freefall/server/session.py",
+        "vendor/freefall/src/freefall/server/__init__.py"
       ],
       "tests": [
-        "vendor/freefall/tests/test_server.py"
+        "vendor/freefall/tests/test_server.py",
+        "vendor/freefall/tests/test_owner_token.py",
+        "vendor/freefall/tests/test_skyuse_owner_pipe.py"
       ]
     },
     {
@@ -2234,7 +2242,7 @@
     {
       "id": 974,
       "area": "linux",
-      "feature": "Shutdown waits on requests",
+      "feature": "Shutdown during active requests",
       "criterion": "Shutdown closes promptly without waiting for active control requests.",
       "status": "tested",
       "note": "Cancelling the server closed a blocked observer and cleared all control tasks on Linux ARM64 with Python 3.13.",
@@ -2515,7 +2523,7 @@
       "feature": "Bangla instant commands",
       "criterion": "Bangla and Roman Bangla phrases trigger listed shortcuts.",
       "status": "tested",
-      "note": "Instant commands cover additional scripts, regional forms and quotation marks. Text input still needs a quoted argument.",
+      "note": "Offline tests match Bangla and Roman Bangla browser shortcuts, scrolling and clicks. Ambiguous phrases stay with the planner.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/instant.py"
@@ -2596,7 +2604,7 @@
       "feature": "Curly quote recognition",
       "criterion": "Matching curly pairs type instantly; mismatched pairs do not.",
       "status": "tested",
-      "note": "Instant commands cover additional scripts, regional forms and quotation marks. Text input still needs a quoted argument.",
+      "note": "The instant parser accepts matching curly quotation marks around text and routes mismatched delimiters to the planner.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/instant.py"
@@ -2607,7 +2615,8 @@
         "vendor/freefall/tests/test_instant_hindi.py",
         "vendor/freefall/tests/test_instant_pt_br.py",
         "vendor/freefall/tests/test_instant_urdu.py",
-        "vendor/freefall/tests/test_instant_shortcuts.py"
+        "vendor/freefall/tests/test_instant_shortcuts.py",
+        "vendor/freefall/tests/test_instant.py"
       ]
     },
     {
@@ -2756,7 +2765,7 @@
       "feature": "Portuguese instant commands",
       "criterion": "Portuguese phrases trigger exact offline commands.",
       "status": "tested",
-      "note": "Instant commands cover additional scripts, regional forms and quotation marks. Text input still needs a quoted argument.",
+      "note": "Brazilian Portuguese parser tests verify scrolling, page counts, shortcuts and ambiguous requests offline.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/instant.py"
@@ -2812,9 +2821,9 @@
       "id": 1159,
       "area": "tools",
       "feature": "Persistent task status",
-      "criterion": "Restarted sessions must preserve each task's accurate status.",
+      "criterion": "A restarted planner must never report an unrelated task as completion of the previous task.",
       "status": "tested",
-      "note": "Task IDs remain distinct as a local bridge reconnects. Separate processes use random safe-integer ranges, without promising global uniqueness.",
+      "note": "The reconnect and restart fixtures reject cross-task status substitution. IDs use process-specific random ranges within the safe integer limit. Prior task history is not restored.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/server/__init__.py",
@@ -2829,9 +2838,9 @@
       "id": 1164,
       "area": "input",
       "feature": "MCP input handoff",
-      "criterion": "Task state must stay pending while awaiting user input.",
+      "criterion": "The caller must be able to distinguish requests for input from completed work.",
       "status": "tested",
-      "note": "MCP reports needs_input, completed or stopped separately from task state, with a specific reason when a planner ran.",
+      "note": "The MCP outcome distinguishes needs_input, completed and stopped. The outcome is separate from task state. Queued and running tasks have no final outcome.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/server/session.py"
@@ -3219,7 +3228,7 @@
       "area": "install",
       "feature": "Local model deployment",
       "criterion": "Decision model runs locally without external cloud requests.",
-      "status": "tested",
+      "status": "partial",
       "note": "The SingVL decision adapter sends ordered images and typed questions to a numeric loopback System One endpoint. The separately hosted checkpoint was not loaded.",
       "files": [
         "docs/provider-issues.md",
@@ -3907,8 +3916,8 @@
       "area": "input",
       "feature": "Single Page Up delivery",
       "criterion": "One Page Up reaches focused app and moves page once.",
-      "status": "tested",
-      "note": "Page keys and scrolling must cause an observable change before the planner reports a successful movement.",
+      "status": "partial",
+      "note": "Simulated frames verify that an ineffective Page Up prompts feedback and blocks a same-turn success report. Single key delivery and scrolling in a shared Chrome window on macOS remain unverified.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/brain/loop.py"
@@ -4205,9 +4214,9 @@
       "id": 1763,
       "area": "input",
       "feature": "Multiple command parsing",
-      "criterion": "Every command on one line executes, never dropped or typed literally.",
+      "criterion": "Reject a second command on the same line and explain that each command requires a separate line.",
       "status": "tested",
-      "note": "Strict argument boundaries reject multiple commands on one line. Documented whitespace and quotation forms remain supported.",
+      "note": "The report asks for rejection of a second command on the same line. Parser tests check the one-command-per-line error, including after quoted text, and keep documented single-command forms valid.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/commands.py"
@@ -4245,7 +4254,7 @@
       "feature": "Typed quote preservation",
       "criterion": "Typed text preserves curly apostrophes and quotation marks.",
       "status": "partial",
-      "note": "Pasted smart quotes are accepted. Ambiguous Windows path escapes are rejected before input. The parser and history retain literal characters in typed text until redaction.",
+      "note": "Python and Swift parser fixtures preserve curly apostrophes and quotation marks inside typed text. Swift history fixtures check spelling before redaction. Delivery into a real text field was not verified.",
       "files": [
         "docs/mac-issues.md",
         "docs/planner-issues.md",
@@ -4383,8 +4392,8 @@
       "area": "planner",
       "feature": "Planner judgment fallback",
       "criterion": "Second model runs only when deterministic planner judgment is insufficient.",
-      "status": "tested",
-      "note": "A single planner with deterministic local decision rules is the default. A second model must be configured explicitly.",
+      "status": "partial",
+      "note": "The default uses local rules without a second model, even when a provider key exists. An explicitly configured decider can also handle routine step checks. Use only on ambiguous steps is not enforced.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/config.py",
@@ -4420,13 +4429,14 @@
       "feature": "Detect quoted service targets",
       "criterion": "Quoted service commands must trigger the safety prompt.",
       "status": "review",
-      "note": "Windows Defender restrictions are implemented in the safety gate. No additional policy-change scenario was executed.",
+      "note": "An offline Windows policy fixture in test_safety_tasks_capture.py checks confirmation for several Defender changes. The linked general Windows policy tests do not establish coverage of every service reference in this report.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/src/freefall/safety/gate.py"
       ],
       "tests": [
-        "vendor/freefall/tests/test_windows_policy.py"
+        "vendor/freefall/tests/test_windows_policy.py",
+        "vendor/freefall/tests/test_safety_tasks_capture.py"
       ]
     },
     {
@@ -4620,8 +4630,8 @@
       "area": "linux",
       "feature": "Wayland frame streaming",
       "criterion": "Wayland displays continuously stream frames after portal selection.",
-      "status": "tested",
-      "note": "DMA-BUF reads honor the mapped offset and checked fd ranges. The test verifies bounds with an isolated descriptor.",
+      "status": "partial",
+      "note": "Synthetic PipeWire tests verify the one-byte size marker, offsets and descriptor bounds for linear DMA-BUF frames. Continuous capture after selecting a real Niri portal source remains unverified.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/clients/linux/src/pw.rs"
@@ -4744,8 +4754,8 @@
       "area": "windows",
       "feature": "Windows 11 app",
       "criterion": "A Windows 11 app installs and opens successfully.",
-      "status": "tested",
-      "note": "Studio and its optional Live bar provide a GUI for Windows. Synthetic tests exercise the shared session and stop controls.",
+      "status": "partial",
+      "note": "The Windows Studio installer, Live bar and session controls are covered by separate checks. The fixtures do not establish an end-to-end installation and launch on a clean Windows 11 machine.",
       "files": [
         "docs/windows-issues.md",
         "scripts/skydive_pipeline/studio_live_bar.py",
@@ -4904,8 +4914,8 @@
       "area": "tools",
       "feature": "Standalone local automation",
       "criterion": "A single local mode captures, acts, and confirms without clients.",
-      "status": "tested",
-      "note": "One private MCP process starts on first observation and ends on timeout, stop or peer loss. A synthetic peer exercised repeated batches.",
+      "status": "partial",
+      "note": "A private MCP process starts on first observation and ends on timeout, stop or peer loss. A synthetic peer exercised batches. Hardware capture, action and approval in a single standalone run remain unverified.",
       "files": [
         "docs/windows-issues.md",
         "scripts/skyuse_local_mcp.py",
@@ -4973,9 +4983,9 @@
       "id": 1982,
       "area": "linux",
       "feature": "Instant command compatibility",
-      "criterion": "Linux background instant commands reach clients without refusal.",
+      "criterion": "In Linux Background mode, route incompatible shortcut requests to the planner before the client can refuse them.",
       "status": "tested",
-      "note": "In Linux Background mode, shortcuts that the client cannot post are routed to the planner for accessible controls.",
+      "note": "A simulated Linux client receives the planner result for typing in Background mode. Supported open requests still use the shortcut path.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/server/session.py"
@@ -5382,15 +5392,16 @@
       "id": 2113,
       "area": "linux",
       "feature": "Background command hints",
-      "criterion": "Background hints must only request supported commands.",
+      "criterion": "In Linux Background mode, suggest element IDs and give the planner another turn after a refused pointer command.",
       "status": "tested",
-      "note": "The Linux Background prompt requests control IDs. A refused pointer command can replan with element-only feedback.",
+      "note": "The fixture checks the Linux prompt, a refused click and element-only feedback on the next turn. The planner then finishes without sending a real keystroke.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/src/freefall/server/session.py",
         "vendor/freefall/src/freefall/server/dispatch.py",
         "vendor/freefall/src/freefall/brain/loop.py",
-        "vendor/freefall/src/freefall/commands.py"
+        "vendor/freefall/src/freefall/commands.py",
+        "vendor/freefall/src/freefall/brain/prompt.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_background_recovery.py"
@@ -5400,9 +5411,9 @@
       "id": 2114,
       "area": "install",
       "feature": "Root package build",
-      "criterion": "Root builds must not fail on non-path matches.",
+      "criterion": "With HOME=/root, allow the AT-SPI object path ending in /root and still detect build-machine paths.",
       "status": "tested",
-      "note": "AppImage path checks distinguish actual build-root leaks from legitimate AT-SPI paths ending in root.",
+      "note": "The staged AppImage build checks the AT-SPI path, standalone and embedded home paths, and checkout paths. The fixture replaces the compiler and packaging tools.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/clients/linux/packaging/build-appimage.sh"
@@ -5588,9 +5599,9 @@
       "id": 2178,
       "area": "windows",
       "feature": "Real-screen typing failures",
-      "criterion": "Typing completes successfully on real screens across task durations.",
-      "status": "tested",
-      "note": "A dry-run takeover reports the input category and cancels outstanding commands.",
+      "criterion": "Explain the interruption of a Windows dry-run typing step while keeping the preview free of input.",
+      "status": "partial",
+      "note": "A simulated mouse click cancels the queued typing preview and identifies the interruption without echoing text. The original desktop event is unknown. A dry run does not type into Notepad.",
       "files": [
         "docs/native-issues.md",
         "vendor/freefall/clients/core/src/session.rs"
@@ -6248,9 +6259,9 @@
       "id": 2350,
       "area": "ui",
       "feature": "Stopped state recovery",
-      "criterion": "Stopped sessions offer an explicit on-screen way to resume.",
+      "criterion": "After two Esc presses, show how to start a new request and keep the session stopped until the user acts.",
       "status": "review",
-      "note": "After Stop the companion announces how to submit a fresh request and avoids repeating the notice.",
+      "note": "The Swift overlay says “Stopped. Talk or type a new request.” The fixture checks that a pause acknowledgement keeps the hint without repeating the announcement. The macOS run is pending.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/ClientSession.swift",
@@ -6569,9 +6580,9 @@
       "id": 2419,
       "area": "tools",
       "feature": "Test store cleanup",
-      "criterion": "Cross-session tests close all stores without warnings.",
+      "criterion": "Close both in-memory stores in the cross-session counter test and preserve the ID assertions after disk reopen.",
       "status": "tested",
-      "note": "The local and shared ID counters use closed in-memory stores. Reopening the disk store keeps ID allocation intact.",
+      "note": "The focused test passed with warnings treated as errors on Linux ARM64. It closes the local and shared stores and checks that the reopened disk store continues counting.",
       "files": [
         "docs/reliability-issues.md",
         "vendor/freefall/src/freefall/tasks/__init__.py"
@@ -6618,13 +6629,15 @@
       "id": 2487,
       "area": "windows",
       "feature": "Task startup failure",
-      "criterion": "Windows tasks start successfully instead of failing immediately.",
+      "criterion": "For a Gemini provider without a model ID, report the configuration error before task creation and exit without waiting for a task.",
       "status": "tested",
-      "note": "The runner reports bad_config and missing_model immediately. A provider with no required model no longer waits for a nonexistent task.",
+      "note": "The server explains the missing model at startup and returns bad_config on a typed request. The in-memory Windows runner handles both bad_config and missing_model without timing out.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/core/src/runner.rs",
-        "vendor/freefall/src/freefall/server/__init__.py"
+        "vendor/freefall/src/freefall/server/__init__.py",
+        "vendor/freefall/src/freefall/providers/__init__.py",
+        "vendor/freefall/src/freefall/cli.py"
       ],
       "tests": [
         "vendor/freefall/clients/core/src/runner.rs",
@@ -6703,9 +6716,9 @@
       "id": 2513,
       "area": "voice",
       "feature": "Suppress silent audio forwarding",
-      "criterion": "Silent audio buffers must never reach the speech backend.",
+      "criterion": "Suppress long idle gaps on supported Live routes without clipping speech or the silence needed to detect a turn ending.",
       "status": "tested",
-      "note": "Known turn detectors retain pre-roll and a real silence tail before suppressing idle packets. Unknown or duplex routes remain continuous.",
+      "note": "Packet fixtures verify 200 ms of pre-roll, at least 500 ms after speech, and one end marker on the Gemini stub. Full-duplex streams and routes with unknown thresholds stay continuous.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/live/audio_gate.py",
@@ -6778,12 +6791,13 @@
       "id": 2527,
       "area": "provider",
       "feature": "Gemini retry token budget",
-      "criterion": "Retries and later turns must consistently recalculate output token limits.",
+      "criterion": "After dropping thinkingConfig on an HTTP 400 retry, recalculate the output limit from the original visible budget exactly once.",
       "status": "tested",
-      "note": "A failed Gemini stream retry retains its configured output budget.",
+      "note": "Offline Gemini and Gemini Computer Use fixtures compare the retry with the next turn. The limit grows for zero or minimal thinking and stays unchanged when low thinking already had room.",
       "files": [
         "docs/planner-issues.md",
-        "vendor/freefall/src/freefall/providers/gemini.py"
+        "vendor/freefall/src/freefall/providers/gemini.py",
+        "vendor/freefall/src/freefall/providers/gemini_computer_use.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_providers.py",
@@ -6794,9 +6808,9 @@
       "id": 2528,
       "area": "tools",
       "feature": "Pool test cleanup failure",
-      "criterion": "Both requests pass, but test cleanup exits unsuccessfully.",
+      "criterion": "Keep the first client open during the second loop's lookup, verify distinct clients and close both on their own loops without warnings.",
       "status": "tested",
-      "note": "Two loopback requests verify distinct clients on separate event loops. Both clients close on their owning loop under strict warnings.",
+      "note": "Both loopback requests succeeded on Linux ARM64 with warnings treated as errors. The test explicitly closes the displaced client before its event loop exits.",
       "files": [
         "docs/reliability-issues.md",
         "vendor/freefall/src/freefall/providers/_http.py"
