@@ -52,9 +52,9 @@
     "tests/fixtures/voice/silence.wav"
   ],
   "base_sha256": "ec08bb76b605041286b9f88a7724757c7c8c78fe72cd909f81dc666afae2c45f",
-  "snapshot_sha256": "16d099e6487a1c6f461ac8c7275846f683ee8dc4cfc91490c10b38d1d7988c4a",
-  "patch_sha256": "7371aebaf1ce89575ad96bfbba9b7fb790046b4c5abb6f9550ce20660f995169",
-  "runtime_sha256": "5e0c4a49b963e38c89d06e77e61853b24474f86be1e04eff8b2f0c52b7dbab45",
+  "snapshot_sha256": "1e6f27ab4dfcf8dbe68bb88eaf6230b9014dbc8121f208d0be6540f3d983a8c9",
+  "patch_sha256": "420dfe7a0a253ba7104b9e5b50f8d8abaf121e5cea4e0b7df510e948a9265afd",
+  "runtime_sha256": "00ac76d5318db3d63703987efb9284405a3d03fe8766f501f95cdd810bcd654c",
   "patched": [
     "LICENSE-Dexter",
     "Makefile",
@@ -234,6 +234,9 @@
     "app/Tests/FreefallCoreTests/SystemShortcutsTests.swift",
     "app/scripts/brain_ctl.py",
     "clients/Cargo.lock",
+    "clients/brain/gate/src/deny.rs",
+    "clients/brain/gate/src/pypatterns.rs",
+    "clients/brain/gate/src/rules.rs",
     "clients/brain/lines/src/commands.rs",
     "clients/brain/lines/src/draw.rs",
     "clients/brain/lines/src/elements.rs",
