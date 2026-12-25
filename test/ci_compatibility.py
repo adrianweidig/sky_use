@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -221,6 +222,11 @@ def main():
         run([sys.executable, *FLAGS, archive, "--verify"], stream=True)
         run([sys.executable, *FLAGS, archive, "install", "--with-freefall"], timeout=900, stream=True)
         assert python.is_file() and launcher.is_file()
+        # A link can resolve in the source tree while its illustration is missing
+        # from the single-file installer. Check the actual installed guides.
+        for guide in (home / "docs").glob("*.md"):
+            for name in re.findall(r"\(media/(skyuse-[a-z0-9-]+\.png)\)", guide.read_text("utf-8")):
+                assert (guide.parent / "media" / name).is_file(), (guide.name, name)
         features = json.loads(run([launcher, "capabilities", "--json"]))
         names = [entry["name"] for entry in features["tools"]]
         assert features["name"] == "SkyUse" and set(names) == CORE | FREEFALL, sorted(names)

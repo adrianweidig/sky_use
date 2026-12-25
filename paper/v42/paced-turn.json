@@ -1,0 +1,63 @@
+{
+  "source": "software_replay",
+  "synthetic": true,
+  "model": "parakeet:v3",
+  "frames": 0,
+  "applied": 0,
+  "turns": 1,
+  "heard": "Öffne bitte den Kalender.",
+  "events": {
+    "input_0": 0.002,
+    "closed_1": 3309.135,
+    "reply_2": 3310.953,
+    "played_3": 4750.868,
+    "load_4": 4876.984,
+    "input_5": 4885.471,
+    "closed_6": 7711.435,
+    "draft_7": 7801.249
+  },
+  "segments": [
+    {
+      "start": 560.0,
+      "end": 3180.0,
+      "label": "both names"
+    },
+    {
+      "start": 3357.104,
+      "end": 4609.479,
+      "label": "reply"
+    },
+    {
+      "start": 5435.479,
+      "end": 6835.479,
+      "label": "command"
+    }
+  ],
+  "end_to_reply_ms": 177.1,
+  "detections": [
+    {
+      "at": 1238.275,
+      "hit": false,
+      "cost_ms": 2.38
+    },
+    {
+      "at": 3309.119,
+      "hit": true,
+      "cost_ms": 2.35
+    }
+  ],
+  "enrollment": 10,
+  "voice_in": "Microsoft Stefan",
+  "voice_out": "Microsoft Hedda Desktop",
+  "volume_in": 84,
+  "input_rate_hz": 48000,
+  "reply_rate_hz": 22050,
+  "time_unit": "ms",
+  "prompts": [
+    "Janis.",
+    "Jarvis.",
+    "Öffne bitte den Kalender."
+  ],
+  "reply": "Ja, Sir.",
+  "source_commit": "28d363221b76aaa72bc4f18a23c330b64da4921b"
+}

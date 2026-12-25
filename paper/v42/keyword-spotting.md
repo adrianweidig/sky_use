@@ -40,6 +40,12 @@ Percentiles use the nearest rank. The total is computed per trial before aggrega
 
 **Two command trials.** We exercised enrollment and the listening CLI with simulated 48 kHz mono input, a real in-memory system voice, dry output and local recognizers. After “Hallo”, “Janis” and “Jarvis”, each process closed standby input, passed a single reply to the output callback and only then started loading the command recognizer. The next utterance yielded one draft in each case, “Guten Morgen!” from Parakeet V3 and “Guten Morgen.” from Canary Flash. The harness stopped the listener after the draft. The last two records under `turns` show zero captured frames and zero actions. These accelerated replays do not test spoken stop or real acoustic echo.
 
+### Paced replay
+
+A [separate single turn](paced-turn.json) used the final silence trimming and a clocked input stream. We supplied ten synthetic examples, then “Janis”, “Jarvis” and a calendar request in Microsoft Stefan's voice. An input double exposed 48 kHz mono samples at the recorded pace. The output double waited for each block of prepared 22.05 kHz reply samples to elapse. Both doubles replaced PortAudio streams. No physical device opened. The detector ignored the first name and matched the second. Its reply signal started **177.1 ms** after the reference end of “Jarvis”. That one observation is outside the 90 trials above.
+
+The first input closed at 3.309 s. The callback began playback at 3.311 s. Parakeet V3 started loading at 4.877 s, after playback, and command input opened at 4.885 s. The synthetic user began speaking at 5.435 s. The last voiced block ended at 6.835 s. The listener emitted the exact draft “Öffne bitte den Kalender.” at 7.801 s. It captured zero screen frames and sent no input. This exercise used the real local recognizer and a simulated audio clock. It does not establish how quickly a physical device can reopen or how well a microphone and speakers work in the same room.
+
 ## Six human speakers
 
 [Replay code](digits.py) · [Data by digit](digit-results.json) · [Original Free Spoken Digit Dataset](https://github.com/Jakobovski/free-spoken-digit-dataset/tree/26eb9aaf76e81b692f806f9140c2d2777410d7a1)
