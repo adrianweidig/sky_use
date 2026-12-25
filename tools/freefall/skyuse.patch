@@ -2743,14 +2743,14 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
  
      var filtered: [TaskRecord] {
          Self.filter(state.tasks, matching: query)
-@@ -35,26 +58,60 @@
+@@ -35,26 +58,52 @@
          return visible.first { $0.id == selection } ?? visible.first { $0.state != "active" } ?? visible.first
      }
  
 -    var body: some View {
 -        NavigationSplitView {
 +    #if DEBUG
-+    var sidebarFrame: ((String, CGRect) -> Void)?
++    var sidebarProbe: ((String) -> AnyView)?
 +    #endif
 +
 +    /// A real inset leaves room for the selection background on macOS 15.
@@ -2762,9 +2762,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
 +                .accessibilityLabel(state.uiLabel("Search tasks"))
 +                .padding(.horizontal, 4)
 +                #if DEBUG
-+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("history-content")) }) {
-+                    sidebarFrame?("search", $0)
-+                }
++                .background { sidebarProbe?("search") }
 +                #endif
              List(selection: $selection) {
                  ForEach(groups, id: \.0) { g in
@@ -2784,9 +2782,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
 -            }
 +            .listStyle(.sidebar)
 +            #if DEBUG
-+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("history-content")) }) {
-+                sidebarFrame?("list", $0)
-+            }
++            .background { sidebarProbe?("list") }
 +            #endif
 +        }
 +        .padding(8)
@@ -2809,14 +2805,10 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
 -        .frame(width: 780, height: 520)
 +        .toolbar { RoutineMenu(state: state) }
 +        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
-+        #if DEBUG
-+        // Measure the split columns relative to the content, excluding the title bar.
-+        .coordinateSpace(name: "history-content")
-+        #endif
          .onAppear {
              if selection == nil { selection = Self.detailTask(from: state.tasks, matching: query, selection: nil)?.id }
          }
-@@ -82,28 +139,54 @@
+@@ -82,28 +131,54 @@
                  VStack(alignment: .leading, spacing: 4) {
                      Text(t.title).font(T.title).foregroundStyle(P.ink)
                      Text(meta(t, waited: waited)).font(T.caption).foregroundStyle(P.ink2)
@@ -2875,7 +2867,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
                          NSPasteboard.general.clearContents()
                          NSPasteboard.general.setString(log, forType: .string)
                      }.buttonStyle(SecondaryButton())
-@@ -113,6 +196,40 @@
+@@ -113,6 +188,40 @@
              .frame(maxWidth: .infinity, alignment: .leading)
          }
          .background(P.surface)
@@ -2916,7 +2908,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
      }
  
      func meta(_ t: TaskRecord, waited: Double) -> String {
-@@ -137,47 +254,113 @@
+@@ -137,47 +246,113 @@
              }
              HStack(spacing: 4) {
                  Hatch().frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2))
@@ -17165,7 +17157,7 @@ diff --git a/app/Tests/FreefallAppTests/FirstModelAppTests.swift b/app/Tests/Fre
 diff --git a/app/Tests/FreefallAppTests/HistoryViewTests.swift b/app/Tests/FreefallAppTests/HistoryViewTests.swift
 --- a/app/Tests/FreefallAppTests/HistoryViewTests.swift
 +++ b/app/Tests/FreefallAppTests/HistoryViewTests.swift
-@@ -1,6 +1,54 @@
+@@ -1,6 +1,74 @@
 +import AppKit
  import Foundation
 +import SwiftUI
@@ -17173,6 +17165,15 @@ diff --git a/app/Tests/FreefallAppTests/HistoryViewTests.swift b/app/Tests/Freef
  @testable import FreefallApp
 +
 +#if DEBUG
++/// HSplitView can put its children in a different SwiftUI hosting hierarchy.
++/// AppKit can convert a real layout view into content coordinates across it.
++private struct HistoryProbe: NSViewRepresentable {
++    let report: (NSView) -> Void
++
++    func makeNSView(context: Context) -> NSView { NSView(frame: .zero) }
++    func updateNSView(_ view: NSView, context: Context) { report(view) }
++}
++
 +@MainActor @Test func historyKeepsSearchAndListInsideTheWindow() async throws {
 +    _ = NSApplication.shared
 +    let state = onboardingState()
@@ -17185,20 +17186,31 @@ diff --git a/app/Tests/FreefallAppTests/HistoryViewTests.swift b/app/Tests/Freef
 +    #expect(!window.styleMask.contains(.fullSizeContentView))
 +    #expect(window.styleMask.contains(.resizable))
 +    for size in [HistoryView.defaultSize, HistoryView.minimumSize] {
-+        var frames: [String: CGRect] = [:]
++        var probes: [String: NSView] = [:]
 +        var history = HistoryView(state: state)
-+        history.sidebarFrame = { frames[$0] = $1 }
++        history.sidebarProbe = { name in
++            AnyView(HistoryProbe { probes[name] = $0 })
++        }
 +        let host = NSHostingView(rootView: history)
 +        window.contentView = host
 +        window.setContentSize(size)
 +        host.layoutSubtreeIfNeeded()
 +        await Task.yield()
-+        let search = try #require(frames["search"])
-+        let list = try #require(frames["list"])
++        host.layoutSubtreeIfNeeded()
++        let field = try #require(probes["search"])
++        let tasks = try #require(probes["list"])
++        try #require(field.isDescendant(of: host) && tasks.isDescendant(of: host))
++        let search = field.convert(field.bounds, to: host)
++        let list = tasks.convert(tasks.bounds, to: host)
 +        #expect(search.minX >= 7 && list.minX >= 7)
 +        #expect(search.width > 100 && search.height > 0 && list.height > 100)
-+        #expect(search.maxY <= list.minY)
-+        let content = CGRect(origin: .zero, size: host.bounds.size)
++        if host.isFlipped {
++            #expect(search.maxY <= list.minY)
++        } else {
++            #expect(list.maxY <= search.minY)
++        }
++        let content = host.bounds
++        #expect(content.size == size)
 +        #expect(content.contains(search), "Search \(search) must be inside \(content)")
 +        #expect(content.contains(list), "List \(list) must be inside \(content)")
 +    }

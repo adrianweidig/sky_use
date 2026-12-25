@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import atexit
 import base64
+from collections import deque
 from contextlib import contextmanager, nullcontext
+from hashlib import sha256
 import os
 from pathlib import Path
 import secrets
@@ -598,7 +600,14 @@ class Sessions:
     def __init__(self):
         self.discovery = Desktop()
         self.sessions = {}
+        self._closed = deque(maxlen=32)
         self.lock = threading.RLock()
+
+    def _retire(self, token):
+        self.sessions.pop(token).close()
+        # A safety stop can close the stream before the client asks to release
+        # it. Retain only a small, process-local set of receipts for cleanup.
+        self._closed.append(sha256(token.encode()).digest())
 
     def invoke(self, name, args):
         with self.lock:
@@ -607,8 +616,7 @@ class Sessions:
                     # Preserve the last reason for the next scoped call, then
                     # discard the expired stream on that call or a new start.
                     if name=="skyuse_start":
-                        self.sessions.pop(token)
-                        session.close()
+                        self._retire(token)
             if name=="skyuse_start":
                 desktop=Desktop()
                 try:
@@ -627,6 +635,9 @@ class Sessions:
                                  own_controller=any(s.access=="control" for s in living))
                 return value
             token=args["session"]
+            if (name == "skyuse_stop" and len(args) == 1 and isinstance(token, str)
+                    and token not in self.sessions and sha256(token.encode()).digest() in self._closed):
+                return dict(stopped=True, already_ended=True, code="already_stopped", input_state="stopped")
             require(token in self.sessions,"Unbekannte Sitzung.")
             desktop=self.sessions[token]
         try:
@@ -635,14 +646,14 @@ class Sessions:
             if not desktop.token or (desktop.dll and desktop.dll.closed.is_set()):
                 with self.lock:
                     if self.sessions.get(token) is desktop:
-                        self.sessions.pop(token)
-                        desktop.close()
+                        self._retire(token)
 
     def close(self):
         with self.lock:
             for session in self.sessions.values():
                 session.close()
             self.sessions.clear()
+            self._closed.clear()
             self.discovery.close()
 
 

@@ -259,6 +259,18 @@ class Guard:
         if op == "type":
             units = self.io.text_units(step["text"])
             target = self.field("type")
+            if units is None:
+                # Only X11 may report an unmapped character before the first key.
+                def guard():
+                    self.field("type", target)
+                    self.check()
+                    require(self.armed, "Tastatursteuerung beendet.")
+
+                with self.lock:
+                    self.check()
+                    require(self.armed, "Tastatursteuerung beendet.")
+                    self.io.insert_text(self.target, target, step["text"], guard)
+                return
             for unit in units:
                 self.field("type", target)
                 with self.lock:

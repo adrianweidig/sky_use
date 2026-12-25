@@ -4273,19 +4273,25 @@
       "area": "input",
       "feature": "Typed quote preservation",
       "criterion": "Typed text preserves curly apostrophes and quotation marks.",
-      "status": "partial",
-      "note": "Python and Swift parser fixtures preserve curly apostrophes and quotation marks inside typed text. Swift history fixtures check spelling before redaction. Delivery into a real text field was not verified.",
+      "status": "tested",
+      "note": "Python and Swift command fixtures preserve curly quotes. In a separate X11 test on Linux ARM64 the GTK entry received the precise text, including an apostrophe, curly quotes and an emoji. The next character landed at the new caret. This does not test a macOS application.",
       "files": [
         "docs/mac-issues.md",
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/commands.py",
         "vendor/freefall/app/Sources/FreefallCore/Commands.swift",
-        "vendor/freefall/app/Sources/FreefallApp/AppState.swift"
+        "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
+        "docs/input-issues.md",
+        "scripts/desktop_atspi.py",
+        "scripts/desktop_x11.py",
+        "scripts/portable_input.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_commands.py",
         "vendor/freefall/app/Tests/FreefallCoreTests/ParserTests.swift",
-        "vendor/freefall/app/Tests/FreefallAppTests/TaskBookTests.swift"
+        "vendor/freefall/app/Tests/FreefallAppTests/TaskBookTests.swift",
+        "test/test_input_issues.py",
+        "test/test_x11_live.py"
       ]
     },
     {

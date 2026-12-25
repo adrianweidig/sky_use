@@ -142,6 +142,26 @@ def exercise():
             token=begin["session"]
             assert begin["stream"]["foreground"]
             print("selected",begin["stream"]["backend"],begin["stream"]["bounds"],flush=True)
+            if "--unicode-only" in sys.argv:
+                text = "It’s „gut“ – Grüße 東京 🌍"
+                run(dict(action="type", text="AB"), dict(action="key", key="left", wait_ms=80))
+                run(dict(action="type", text=text, wait_ms=80))
+                run(dict(action="type", text="!"))
+                wanted = "typed-A" + text + "!B"
+                until = time.monotonic() + 1
+                while wanted not in events() and time.monotonic() < until:
+                    time.sleep(.02)
+                assert [e for e in events() if e.startswith("typed-")][-1:] == [wanted], events()
+                run(dict(action="key", key="ctrl+a", wait_ms=80))
+                run(dict(action="type", text="Ä"), expect="Auswahl")
+                assert [e for e in events() if e.startswith("typed-")][-1:] == [wanted]
+                run(dict(action="key", key="tab", wait_ms=80),
+                    dict(action="key", key="tab", wait_ms=80))
+                blocked = run(dict(action="type", text="präzise"), expect="Tastaturziel")
+                assert blocked["input_state"] == "stopped" and "unexpected" not in events(), events()
+                assert call("stop")["already_ended"]
+                print("Verified Unicode, caret, adjacent text, selection and password refusal")
+                return
             if "--label-only" in sys.argv:
                 # Check the panel's own events, not just the input adapter's
                 # success response. The caption changes 180 ms after the click.

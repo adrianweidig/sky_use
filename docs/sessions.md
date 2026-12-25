@@ -33,6 +33,8 @@ Codex has permission to edit an untitled practice window. Hermes has permission 
 3. Hermes uses `skyuse_observe` with its own session token and `verify_goal=true` to check the label when the chosen window supports it. A moving activity indicator shows a running session. Check the actual result separately.
 4. Each client ends its own session with `skyuse_stop`. Pressing **Esc** is the shared emergency stop. Respect a manual takeover and obtain a new instruction before resuming.
 
+A late `skyuse_stop` can return `already_ended=true` after a safety stop. This confirms cleanup only. It never gives permission to resume or proves that the last action succeeded. The Linux and macOS transport remembers the last 32 closed session IDs as digests in process memory. A late stop cannot affect a new controller. Unknown IDs still fail.
+
 On Windows, stopping a session also interrupts a blocked connection, read or write. If a client leaves a reply unread, SkyUse closes that session after five seconds. The timer starts once the reply is ready. It places no time limit on model inference or the task itself. An interrupted reply can mean the action already happened. Check the visible result before retrying.
 
 ### Privacy

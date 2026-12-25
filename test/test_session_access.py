@@ -113,6 +113,20 @@ class ParallelDesktop(unittest.TestCase):
     def call(self,op,s,**args):
         return self.pool.invoke("skyuse_"+op,dict(session=s["session"],**args))
 
+    def test_late_cleanup_of_a_stopped_stream_cannot_stop_a_new_controller(self):
+        first = self.start("control")
+        self.pool.sessions[first["session"]].dll.close("Esc")
+        current = self.start("control")
+        self.assertEqual(self.call("stop", first), dict(stopped=True, already_ended=True,
+                                                         code="already_stopped", input_state="stopped"))
+        with self.assertRaisesRegex(ValueError, "Unbekannte Sitzung"):
+            self.call("stop", {"session": "never-issued"})
+        with self.assertRaisesRegex(ValueError, "Unbekannte Sitzung"):
+            self.call("status", first)
+        self.assertEqual(self.call("status", current)["access"], "control")
+        self.assertTrue(self.call("stop", current)["stopped"])
+        self.assertTrue(self.call("stop", current)["already_ended"])
+
     def test_one_host_two_readers_one_controller_and_fresh_handoff(self):
         owner=self.start("control")
         reader=self.start("observe")

@@ -84,6 +84,12 @@ class Accessibility:
                 if node.get_process_id() != window.pid or not node.path:
                     raise RuntimeError("Tastaturziel nicht prüfbar. Eingabe angehalten.")
                 kind = "private" if private else "edit" if editable else "control"
+                if focus == "insert":
+                    if (kind != "edit" or role not in (api.Role.ENTRY, api.Role.TEXT)
+                            or not flags.contains(api.StateType.EDITABLE)
+                            or not flags.contains(api.StateType.SINGLE_LINE)):
+                        raise RuntimeError("Unicode benötigt ein sichtbares einzeiliges Eingabefeld.")
+                    return (window.pid, node.path), node
                 if focus == "edit_bounds":
                     if (kind != "edit" or not flags.contains(api.StateType.EDITABLE)
                             or role not in (api.Role.ENTRY, api.Role.TEXT) or not node.get_component_iface()):
@@ -108,3 +114,32 @@ class Accessibility:
         if focus:
             raise RuntimeError("Tastaturziel nicht prüfbar. Eingabe angehalten.")
         return rows
+
+    def insert_text(self, window, field, text, guard):
+        """Insert one unmappable string. Never delete a selection or retry a write."""
+        try:
+            identity, node = self.read(window, "insert")
+            if field != identity:
+                raise RuntimeError
+            readable = node.get_text_iface()
+            editable = node.get_editable_text_iface()
+            if not readable or not editable:
+                raise RuntimeError
+            length = readable.get_character_count()
+            offset = readable.get_caret_offset()
+            selected = readable.get_n_selections()
+        except Exception:
+            raise RuntimeError("Kein eindeutig fokussiertes einzeiliges Unicode-Eingabefeld.") from None
+        if not 0 <= offset <= length or selected != 0:
+            raise ValueError("Einfügeposition unklar oder Auswahl aktiv.")
+        guard()
+        # AT-SPI positions count characters. The insertion length counts UTF-8 bytes.
+        try:
+            if (editable.insert_text(offset, text, len(text.encode("utf-8")))
+                    and readable.get_character_count() == length + len(text)
+                    and readable.get_caret_offset() == offset + len(text)):
+                return
+        except Exception:
+            # Even a timeout can follow a successful write. No second input path.
+            pass
+        raise RuntimeError("Unicode-Eingabe unbestätigt. Inhalt vor erneutem Versuch prüfen.")

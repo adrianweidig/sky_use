@@ -59,7 +59,7 @@ struct HistoryView: View {
     }
 
     #if DEBUG
-    var sidebarFrame: ((String, CGRect) -> Void)?
+    var sidebarProbe: ((String) -> AnyView)?
     #endif
 
     /// A real inset leaves room for the selection background on macOS 15.
@@ -71,9 +71,7 @@ struct HistoryView: View {
                 .accessibilityLabel(state.uiLabel("Search tasks"))
                 .padding(.horizontal, 4)
                 #if DEBUG
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("history-content")) }) {
-                    sidebarFrame?("search", $0)
-                }
+                .background { sidebarProbe?("search") }
                 #endif
             List(selection: $selection) {
                 ForEach(groups, id: \.0) { g in
@@ -84,9 +82,7 @@ struct HistoryView: View {
             }
             .listStyle(.sidebar)
             #if DEBUG
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("history-content")) }) {
-                sidebarFrame?("list", $0)
-            }
+            .background { sidebarProbe?("list") }
             #endif
         }
         .padding(8)
@@ -108,10 +104,6 @@ struct HistoryView: View {
         .tint(P.canopy)
         .toolbar { RoutineMenu(state: state) }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
-        #if DEBUG
-        // Measure the split columns relative to the content, excluding the title bar.
-        .coordinateSpace(name: "history-content")
-        #endif
         .onAppear {
             if selection == nil { selection = Self.detailTask(from: state.tasks, matching: query, selection: nil)?.id }
         }

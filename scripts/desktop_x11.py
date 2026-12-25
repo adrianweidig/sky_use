@@ -286,7 +286,8 @@ class Driver:
             sym = ord(char) if ord(char) < 256 else 0x01000000 + ord(char)
             unit = next(((k, pos) for k, pos in self.d.keysym_to_keycodes(sym) if pos < 2), None)
             if not unit:
-                raise ValueError("Zeichen im aktuellen X11-Tastaturlayout nicht direkt eingebbar.")
+                # No event has been sent yet. Keep the entire string together.
+                return None
             result.append(unit)
         return result
 
@@ -309,6 +310,10 @@ class Driver:
             from desktop_atspi import Accessibility
             self.a11y = Accessibility()
         return self.a11y.read(target, focus)
+
+    def insert_text(self, target, field, text, guard):
+        # The field check has already established the accessibility connection.
+        self.a11y.insert_text(target, field, text, guard)
 
     @display_call
     def close(self):

@@ -5,6 +5,15 @@ import Testing
 @testable import FreefallApp
 
 #if DEBUG
+/// HSplitView can put its children in a different SwiftUI hosting hierarchy.
+/// AppKit can convert a real layout view into content coordinates across it.
+private struct HistoryProbe: NSViewRepresentable {
+    let report: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView { NSView(frame: .zero) }
+    func updateNSView(_ view: NSView, context: Context) { report(view) }
+}
+
 @MainActor @Test func historyKeepsSearchAndListInsideTheWindow() async throws {
     _ = NSApplication.shared
     let state = onboardingState()
@@ -17,20 +26,31 @@ import Testing
     #expect(!window.styleMask.contains(.fullSizeContentView))
     #expect(window.styleMask.contains(.resizable))
     for size in [HistoryView.defaultSize, HistoryView.minimumSize] {
-        var frames: [String: CGRect] = [:]
+        var probes: [String: NSView] = [:]
         var history = HistoryView(state: state)
-        history.sidebarFrame = { frames[$0] = $1 }
+        history.sidebarProbe = { name in
+            AnyView(HistoryProbe { probes[name] = $0 })
+        }
         let host = NSHostingView(rootView: history)
         window.contentView = host
         window.setContentSize(size)
         host.layoutSubtreeIfNeeded()
         await Task.yield()
-        let search = try #require(frames["search"])
-        let list = try #require(frames["list"])
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(probes["search"])
+        let tasks = try #require(probes["list"])
+        try #require(field.isDescendant(of: host) && tasks.isDescendant(of: host))
+        let search = field.convert(field.bounds, to: host)
+        let list = tasks.convert(tasks.bounds, to: host)
         #expect(search.minX >= 7 && list.minX >= 7)
         #expect(search.width > 100 && search.height > 0 && list.height > 100)
-        #expect(search.maxY <= list.minY)
-        let content = CGRect(origin: .zero, size: host.bounds.size)
+        if host.isFlipped {
+            #expect(search.maxY <= list.minY)
+        } else {
+            #expect(list.maxY <= search.minY)
+        }
+        let content = host.bounds
+        #expect(content.size == size)
         #expect(content.contains(search), "Search \(search) must be inside \(content)")
         #expect(content.contains(list), "List \(list) must be inside \(content)")
     }

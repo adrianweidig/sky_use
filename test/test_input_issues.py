@@ -148,6 +148,22 @@ class PortableGuard(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"Tastaturziel"):
                 self.guard.field("navigate")
 
+    def test_unmapped_text_rechecks_focus_before_insertion(self):
+        self.io.text_units.return_value = None
+        self.io.access.side_effect = [("edit", "entry"), ("edit", "new")]
+        inserted = Mock()
+
+        def direct(window, field, text, guard):
+            guard()
+            inserted(text)
+
+        self.io.insert_text.side_effect = direct
+        with self.assertRaisesRegex(RuntimeError, "Eingabefeld"):
+            with self.guard.arm():
+                self.guard.keyboard(dict(action="type", text="abc🌍"))
+        inserted.assert_not_called()
+        self.io.type_unit.assert_not_called()
+
     def test_unarmed_motion_and_occluded_scroll_never_deliver_input(self):
         with self.assertRaisesRegex(ValueError,"Maussteuerung"):
             self.guard.move((460,40))
@@ -170,6 +186,37 @@ class LinuxAccessibility(unittest.TestCase):
     def setUp(self):
         self.window=Window(77,42,"Sample","Window",(55,27,501,641))
         self.coord=Record(SCREEN=0,WINDOW=1)
+
+    def test_direct_text_preserves_neighbours_and_uses_utf8_length(self):
+        reader = desktop_atspi.Accessibility.__new__(desktop_atspi.Accessibility)
+        node = Mock()
+        node.get_editable_text_iface.return_value = node.get_text_iface.return_value = node
+        reader.read = Mock(return_value=((42, "/entry"), node))
+        value = "“🌍“"
+        node.get_character_count.side_effect = [5, 5 + len(value)]
+        node.get_caret_offset.side_effect = [2, 2 + len(value)]
+        node.get_n_selections.return_value = 0
+        guard = Mock()
+        reader.insert_text(self.window, (42, "/entry"), value, guard)
+        guard.assert_called_once_with()
+        node.insert_text.assert_called_once_with(2, value, len(value.encode("utf-8")))
+        node.get_text.assert_not_called()
+        node.set_text_contents.assert_not_called()
+        node.delete_text.assert_not_called()
+
+    def test_unconfirmed_text_is_not_replayed_or_included_in_the_error(self):
+        for outcome in (TimeoutError("fixture-🌍"), False, True):
+            reader = desktop_atspi.Accessibility.__new__(desktop_atspi.Accessibility)
+            node = Mock()
+            node.get_editable_text_iface.return_value = node.get_text_iface.return_value = node
+            reader.read = Mock(return_value=((42, "/entry"), node))
+            node.get_character_count.return_value = node.get_caret_offset.return_value = 3
+            node.get_n_selections.return_value = 0
+            node.insert_text.side_effect = [outcome]
+            with self.assertRaisesRegex(RuntimeError, "unbestätigt") as error:
+                reader.insert_text(self.window, (42, "/entry"), "fixture-🌍", Mock())
+            self.assertNotIn("fixture", str(error.exception))
+            node.insert_text.assert_called_once()
 
     @staticmethod
     def box(x,y,w,h):
@@ -231,6 +278,14 @@ class LinuxDriver(unittest.TestCase):
         self.driver.root=Mock()
         self.driver._emit=Mock()
         self.driver.sent={}
+
+    def test_unmapped_character_switches_before_the_first_key(self):
+        self.driver.d = Mock()
+        self.driver.root.query_pointer.return_value.mask = 0
+        self.driver.d.keysym_to_keycodes.side_effect = [[(41, 0)], [(42, 1)], [(41, 0)], []]
+        self.assertEqual(self.driver.text_units("aB"), [(41, 0), (42, 1)])
+        self.assertIsNone(self.driver.text_units("a🌍"))
+        self.driver._emit.assert_not_called()
 
     def test_fresh_monitor_geometry_rejects_gaps_and_removed_screens(self):
         root=self.driver.root
