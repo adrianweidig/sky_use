@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         # Standard hosted images for Apple silicon and Intel.
-        os: [macos-15, macos-26-intel, windows-latest, ubuntu-latest]
+        os: [macos-26, macos-26-intel, windows-latest, ubuntu-latest]
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,6 +30,19 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+
+      - name: Check macOS processor architecture
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          case "${{ matrix.os }}" in
+            macos-26) expected=arm64 ;;
+            macos-26-intel) expected=x86_64 ;;
+            *) exit 1 ;;
+          esac
+          test "$(uname -m)" = "$expected"
+          test "$(python -I -c 'import platform; print(platform.machine())')" = "$expected"
+          swift --version
 
       - name: Verify the public export, documentation, price table and Freefall evidence
         if: matrix.os == 'ubuntu-latest'

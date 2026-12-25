@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "adrianweidig/sky_use"
 WORKFLOW = ".github/workflows/compatibility.yml"
-OS = ("macos-15", "macos-26-intel", "ubuntu-latest", "windows-latest")
+OS = ("macos-26", "macos-26-intel", "ubuntu-latest", "windows-latest")
 CHECKS = frozenset(["Python 3.13 on " + name for name in OS] + ["Attest the tested SkyUse archive"])
 
 

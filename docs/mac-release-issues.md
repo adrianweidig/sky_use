@@ -1,6 +1,6 @@
 # SkyUse 4.1.0 on macOS
 
-**Build status at review.** The [compatibility workflow](../.github/workflows/compatibility.yml) targets `macos-15` on Apple silicon and `macos-26-intel` on Intel. [GitHub runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) identify the architectures. A passing 4.1.0 Mac run is still pending. The [CI check](../test/ci_compatibility.py) installs a fresh archive, builds `SkyUse.app` and runs Swift tests. Physical screen capture, permission prompts, typing and microphone use require separate device checks.
+**Build verification.** The [compatibility workflow](../.github/workflows/compatibility.yml) targets `macos-26` on Apple silicon and `macos-26-intel` on Intel. [GitHub runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) identify the architectures. See [hosted results for each revision](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) for the architecture checks and test logs. Both the system and Python must report the expected architecture. The [CI check](../test/ci_compatibility.py) installs a fresh archive, builds `SkyUse.app` and runs Swift tests. Physical screen capture, permission prompts, typing and microphone use require separate device checks.
 
 ## Install the menu bar app
 

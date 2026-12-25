@@ -87,8 +87,8 @@
       "area": "mac",
       "feature": "Parallel animation and dispatch",
       "criterion": "Dispatch valid approved actions without waiting for animation completion.",
-      "status": "review",
-      "note": "Approved actions may run during companion animation. Queued actions can still be cancelled.",
+      "status": "tested",
+      "note": "A dry-run click must report completion before the planned landing time. No physical input is posted. Swift fixture clickRunsWhileTheCompanionIsStillFlying passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/ClientSession.swift",
@@ -255,8 +255,8 @@
       "area": "mac",
       "feature": "Task failure diagnostics",
       "criterion": "Distinct task failures must expose specific, logged reasons.",
-      "status": "review",
-      "note": "The UI names known failures and avoids echoing raw error payloads.",
+      "status": "partial",
+      "note": "History step formatting maps permission, target and mode errors to distinct reasons while omitting raw details. Server logs require separate evidence. Swift fixture attemptedStepsDescribeTheOutcomeWithoutLeakingErrors passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
@@ -289,8 +289,8 @@
       "area": "mac",
       "feature": "Idle menu bar status",
       "criterion": "Idle state must show Ready without recording indicator.",
-      "status": "review",
-      "note": "The idle icon reflects the actual microphone state.",
+      "status": "tested",
+      "note": "A resting connection with a closed microphone must use the inactive idle icon even if the latest label says listening. Swift fixture connectedRestingLabelWithClosedMicShowsIdleTemplate passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/main.swift",
@@ -1176,8 +1176,8 @@
       "area": "mac",
       "feature": "Prevent reply rendering crash",
       "criterion": "Submitting text does not crash reply bubble rendering.",
-      "status": "review",
-      "note": "The reply bubble handles a frame preceding the reply timestamp.",
+      "status": "tested",
+      "note": "The offscreen hosting view lays out a reply at a timestamp earlier than its start. The check isolates that rendering sequence. Swift fixture speechBubbleRendersAFrameBeforeTheReplyStarted passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/UI/BuddyViews.swift"
@@ -1828,8 +1828,8 @@
       "area": "mac",
       "feature": "Single-app capture continuity",
       "criterion": "Capture must update after window moves displays.",
-      "status": "review",
-      "note": "A private target moving between displays needs a fresh capture mapping.",
+      "status": "tested",
+      "note": "A simulated move to the second display must retarget capture and suppress frames from the old display while the filter changes. Swift fixture movingTheWindowRetargetsTheFilterAndNoOldDisplayFrameIsSent passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Capture.swift",
@@ -1878,8 +1878,8 @@
       "area": "mac",
       "feature": "Popover layout bounds",
       "criterion": "Command field and footer must remain visible onscreen.",
-      "status": "review",
-      "note": "The command box grows and scrolls inside the available display bounds.",
+      "status": "tested",
+      "note": "An offscreen popover must respect a supplied display height, keep its last step reachable by scrolling and return to idle size. Swift fixture commandBoxGrowsToFitThenScrollsWithinTheScreenAndShrinks passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/PopoverView.swift",
@@ -1944,8 +1944,8 @@
       "area": "mac",
       "feature": "Idle menu-bar icon",
       "criterion": "Optional idle setting hides label and preserves tooltip.",
-      "status": "review",
-      "note": "Idle icon-only mode is an opt-in. Work and microphone activity restore the title.",
+      "status": "partial",
+      "note": "A saved icon-only preference must hide the idle title after reloading app state. The live tooltip needs a separate check. Swift fixture iconOnlyWhenIdleIsOptInAndPersists passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/MenuBar.swift",
@@ -2328,8 +2328,8 @@
       "area": "mac",
       "feature": "Command box clipped",
       "criterion": "Command input remains visible below the macOS menu bar.",
-      "status": "review",
-      "note": "Command panel placement uses menu-bar, notch and pointer-display geometry.",
+      "status": "tested",
+      "note": "Placement fixtures check the command panel against the visible frame, notch and menu bar on a simulated laptop display. Swift fixture onANotchedLaptopTheBoxStaysClearOfTheNotchAndMenuBar passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/CommandBox.swift",
@@ -2996,8 +2996,8 @@
       "area": "mac",
       "feature": "Focused-field capture checks",
       "criterion": "Whole-screen capture works despite failed system focus checks.",
-      "status": "review",
-      "note": "Fallback focus checks require a verified foreground window and stop on ambiguous web focus.",
+      "status": "partial",
+      "note": "A failed system focus read must fall back to the verified foreground app and distinguish secure from ordinary fields. The fixture checks focus classification. Swift fixture theFrontAppIsAskedWhenTheSystemWideReadCannotComplete passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/SecureFieldMask.swift"
@@ -3293,8 +3293,8 @@
       "area": "mac",
       "feature": "static frame heartbeat stalls",
       "criterion": "Stationary visible windows emit timely frame heartbeats.",
-      "status": "review",
-      "note": "A quiet stream still provides periodic frame evidence.",
+      "status": "tested",
+      "note": "A quiet capture fixture must produce a newly timestamped picture and suppress a second snapshot until the next heartbeat. Swift fixture aSilentStreamGetsAFreshPictureAsAHeartbeat passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Capture.swift"
@@ -4131,8 +4131,8 @@
       "area": "mac",
       "feature": "Connecting request queue",
       "criterion": "Every submitted request executes once without clearing pending input.",
-      "status": "review",
-      "note": "Startup leaves a second request in the draft and prevents queued text crossing a mode switch.",
+      "status": "partial",
+      "note": "A pending request must leave a second draft intact during connection and must not cross a mode change. End-to-end delivery counts require separate evidence. Swift fixture pendingRequestCannotMoveToANewMode passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift"
@@ -4278,8 +4278,8 @@
       "area": "mac",
       "feature": "Talk shortcut persistence",
       "criterion": "Shortcut changes persist correctly across application relaunches.",
-      "status": "review",
-      "note": "The app stores a conflict-free push-to-talk shortcut and recovers a missing settings record.",
+      "status": "tested",
+      "note": "An isolated settings store checks that a conflicting shortcut migrates once and a later deliberate change survives another load. Swift fixture aSavedControlSpaceMovesOnceAndSaysSo passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/Companion.swift",
@@ -4650,8 +4650,8 @@
       "area": "mac",
       "feature": "macOS request stability",
       "criterion": "Requests complete without freezing, stale tasks, or replayed answers.",
-      "status": "review",
-      "note": "Own-process accessibility probes respect a bounded main-thread handoff. A timeout withholds the image.",
+      "status": "partial",
+      "note": "History reconciliation must stop stale requests while preserving active and queued work in the current session. A complete interaction under load remains unverified. Swift fixture interruptedRequestsFromAnEarlierSessionStopWithoutTouchingTheActiveOne passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/SecureFieldMask.swift",
@@ -4659,8 +4659,8 @@
         "vendor/freefall/app/Sources/FreefallClient/UI/DrawLayer.swift"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallClientTests/SecureFieldMaskTests.swift",
         "vendor/freefall/app/Tests/FreefallAppTests/TaskBookTests.swift",
+        "vendor/freefall/app/Tests/FreefallClientTests/SecureFieldMaskTests.swift",
         "vendor/freefall/app/Tests/FreefallClientTests/DrawClientTests.swift"
       ]
     },
@@ -5102,8 +5102,8 @@
       "area": "mac",
       "feature": "Truncation-aware frame reuse",
       "criterion": "Changed element counts cannot reuse stale unchanged frame flags.",
-      "status": "review",
-      "note": "A truncation-only change receives a fresh table ID in Swift and Rust.",
+      "status": "tested",
+      "note": "A change in truncation alone must produce a new accessibility table ID and clear the unchanged flag even when the retained elements match. Swift fixture changingOnlyTruncationPublishesANewTable passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "docs/native-issues.md",
@@ -5432,8 +5432,8 @@
       "area": "mac",
       "feature": "CLI sign-in detection",
       "criterion": "Sign-in must use a working authenticated installation.",
-      "status": "review",
-      "note": "Trusted Codex candidates are checked off the main thread. A broken CLI is distinguished from a missing one.",
+      "status": "partial",
+      "note": "Stub executables report signed-in, signed-out and missing states. Only the authenticated candidate should be offered. No real account is accessed. Swift fixture signedInSignedOutAndMissing passed on Intel macOS.",
       "files": [
         "docs/account-issues.md",
         "docs/mac-issues.md",
@@ -6267,8 +6267,8 @@
       "area": "ui",
       "feature": "Stopped state recovery",
       "criterion": "After two Esc presses, show how to start a new request and keep the session stopped until the user acts.",
-      "status": "review",
-      "note": "The Swift overlay says “Stopped. Talk or type a new request.” The fixture checks that a pause acknowledgement keeps the hint without repeating the announcement. The macOS run is pending.",
+      "status": "tested",
+      "note": "The Swift fixtures for a double Escape, a local stop and an already paused session pass on Intel macOS. They verify the restart hint and suppress duplicate announcements.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/ClientSession.swift",
@@ -6283,8 +6283,8 @@
       "area": "mac",
       "feature": "Capture resumes after unlock",
       "criterion": "Fresh frames resume automatically after system locking and unlocking.",
-      "status": "review",
-      "note": "A system interruption permits a bounded restart. User stop still ends sharing.",
+      "status": "partial",
+      "note": "Synthetic lock and unlock notifications check restart scheduling after a capture failure. Fresh frames after a physical unlock still need verification. Swift fixture unlockingRestartsACaptureThatFailedWhileLocked passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Capture.swift",
@@ -6656,8 +6656,8 @@
       "area": "mac",
       "feature": "Settings action crash",
       "criterion": "Background settings requests must complete or report errors without crashing.",
-      "status": "review",
-      "note": "Own-process background input and element actions are refused.",
+      "status": "partial",
+      "note": "A request targeting the same process must return an explicit refusal without posting background input or invoking element fallback. The Settings UI is outside this fixture. Swift fixture noOwnInputThroughBackgroundOrElementFallback passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Executor.swift"
@@ -6690,8 +6690,8 @@
       "area": "mac",
       "feature": "Screen reader accessibility",
       "criterion": "Accessibility controls must be prioritized, with spoken steps and confirmations.",
-      "status": "review",
-      "note": "Confirmation controls and permission labels are accessible. Manual VoiceOver validation remains open.",
+      "status": "partial",
+      "note": "The confirmation prompt must name the action and explain cancellation, pause and timeout. VoiceOver navigation and speech require a device check. Swift fixture voiceOverNamesTheActionAndSaysTheTimeoutCancels passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/UI/BuddyViews.swift",
@@ -6954,9 +6954,9 @@
       "id": 2576,
       "area": "voice",
       "feature": "Voice render test hang",
-      "criterion": "Speech audio arrives, but render completion never finishes within timeout.",
-      "status": "review",
-      "note": "The speech rendering test accepts completion or an empty buffer and bounds its wait.",
+      "criterion": "Speech rendering must finish on a completion signal or empty buffer and end within the timeout when neither arrives.",
+      "status": "tested",
+      "note": "The Intel macOS run passed both aRenderEndsHoweverTheSynthesizerReportsIt and onDeviceVoiceRendersTheReply. It covered completion, empty buffers, cancellation, timeout and rendered audio. The report's exact macOS 27.3 environment remains unverified.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Speech.swift"
@@ -6970,8 +6970,8 @@
       "area": "mac",
       "feature": "Permission label test",
       "criterion": "Tests follow the current permission label.",
-      "status": "review",
-      "note": "Onboarding accessibility checks yield the main actor during rendering.",
+      "status": "tested",
+      "note": "On Intel macOS, both the onboarding screen labels and the control permission hint passed using the current system name. The reported macOS 27.3 version and a physical VoiceOver session still need a separate check.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/OnboardingView.swift",
@@ -7308,8 +7308,8 @@
       "area": "mac",
       "feature": "UI update crashes",
       "criterion": "UI updates must not abort with layout-related crashes.",
-      "status": "review",
-      "note": "Display overlays avoid their own input and use screen-local panel placement.",
+      "status": "partial",
+      "note": "An offscreen overlay host must keep its dimensions when the safe-area inset changes. The reported live layout crash needs a device check. Swift fixture aFullDisplayLayerDoesNotResizeItsPanelForSafeAreaChanges passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/UI/Overlay.swift",
@@ -7325,8 +7325,8 @@
       "area": "mac",
       "feature": "Background scrolling",
       "criterion": "Background scroll events must visibly move content in supported applications.",
-      "status": "review",
-      "note": "Background scrolling prefers writable accessibility controls and avoids re-sending partial input.",
+      "status": "partial",
+      "note": "A simulated writable vertical scrollbar must receive exactly one expected position update when the horizontal axis is unavailable. Visible movement in a real app remains unverified. Swift fixture twoAxisPartialSuccessDoesNotTriggerFullFallback passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/BackgroundScroll.swift",
@@ -7532,8 +7532,8 @@
       "area": "mac",
       "feature": "Region erase frees slots",
       "criterion": "Region erase releases kept-drawing slots so new drawings succeed.",
-      "status": "review",
-      "note": "Region erase releases only removed drawing items. Anonymous counts remain isolated between runs.",
+      "status": "partial",
+      "note": "A region erase must emit dismissal events for removed retained drawings only and leave outside drawings intact. Subsequent server-side capacity needs separate evidence. Swift fixture regionEraseReportsOnlyExplicitlyKeptDrawingsThatItRemoved passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/UI/DrawOverlay.swift"
@@ -7931,8 +7931,8 @@
       "area": "mac",
       "feature": "Model provider settings",
       "criterion": "Settings must allow selecting the implemented computer-use provider and model.",
-      "status": "review",
-      "note": "Gemini Computer Use is explicitly selectable and never chosen as the automatic default.",
+      "status": "tested",
+      "note": "The Gemini Computer Use selection must resolve both default and custom model identifiers and stay out of automatic selection. No provider request is made. Swift fixture providerSpecUsesModelOrDefault passed on Intel macOS.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/BrainLaunch.swift",
