@@ -37,7 +37,7 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 - [SkyUse downloads](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/distribution.md)
 - [Check for SkyUse updates](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/updates.md)
 - [Windows · SkyUse Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
-- [SkyUse 4.2.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [SkyUse 4.2.1 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
 
 ## Use SkyUse
 

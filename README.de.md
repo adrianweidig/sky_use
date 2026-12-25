@@ -4,7 +4,7 @@
 
 **Wähle ein Fenster und gib SkyUse einen Auftrag.** SkyUse verfolgt das Fenster live auf deinem Rechner. Mit deiner Freigabe klickt es auf Schaltflächen, trägt Text ein und prüft, ob das gewünschte Ergebnis sichtbar ist. Nutze Studio eigenständig oder verbinde Codex, Claude Code oder Hermes über MCP. Mit **Esc** stoppst du die Sitzung.
 
-[**SkyUse 4.2.0 herunterladen**](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [English](README.md)
+[**SkyUse 4.2.1 herunterladen**](https://github.com/adrianweidig/sky_use/releases/download/v4.2.1/SkyUse-4.2.1.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [English](README.md)
 
 [![32 Sekunden SkyUse Live ansehen. Im Testfenster tippt SkyUse „Launch day“, klickt auf „Save note“ und findet „Saved“.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
 
@@ -16,7 +16,7 @@ Du brauchst **Python 3.13 mit Tk**. Prüfe vorab die [Systemvoraussetzungen](doc
 
 | Windows | macOS und Linux |
 | --- | --- |
-| `py -3.13 SkyUse-4.2.0.pyz` | `python3.13 SkyUse-4.2.0.pyz` |
+| `py -3.13 SkyUse-4.2.1.pyz` | `python3.13 SkyUse-4.2.1.pyz` |
 
 1. Wähle **Installieren**. Das Setup lädt die benötigten Pakete herunter. Studio ist enthalten.
 2. Wähle **Studio öffnen**, drücke **F1** und klicke auf **Beispiel einsetzen → Prüfen**.
