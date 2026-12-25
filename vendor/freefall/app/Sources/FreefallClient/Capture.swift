@@ -4,6 +4,7 @@ import CoreMedia
 import Foundation
 import FreefallCore
 import ImageIO
+import os
 @preconcurrency import ScreenCaptureKit
 import UniformTypeIdentifiers
 
@@ -116,6 +117,37 @@ public struct NeverTouchFilterTracker: Equatable, Sendable {
 
     public mutating func markApplied(apps: [(pid: pid_t, bundleID: String?)]) {
         appliedPIDs = Self.matchingPIDs(apps: apps, ids: neverTouch)
+    }
+}
+
+/// The sample queue requests a filter refresh and a ScreenCaptureKit task
+/// finishes it. Only this small state crosses the queue boundary. A failed
+/// refresh remains eligible for retry, and no lock spans an await.
+final class ProtectedFilterUpdates: Sendable {
+    typealias Apps = [(pid: pid_t, bundleID: String?)]
+    private struct State: Sendable {
+        var tracker: NeverTouchFilterTracker
+        var inFlight = false
+    }
+    private let state: OSAllocatedUnfairLock<State>
+
+    init(_ tracker: NeverTouchFilterTracker) {
+        state = OSAllocatedUnfairLock(initialState: State(tracker: tracker))
+    }
+
+    func begin(_ apps: Apps) -> Bool {
+        state.withLock {
+            guard !$0.inFlight, $0.tracker.needsRefresh(apps: apps) else { return false }
+            $0.inFlight = true
+            return true
+        }
+    }
+
+    func finish(applied: Apps?) {
+        state.withLock {
+            if let applied { $0.tracker.markApplied(apps: applied) }
+            $0.inFlight = false
+        }
     }
 }
 
@@ -258,7 +290,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                                         neverTouch: options.neverTouchBundleIDs)
             if !options.neverTouchBundleIDs.isEmpty {
                 protectedDisplay = scDisplay
-                protectedApps = NeverTouchFilterTracker(neverTouch: options.neverTouchBundleIDs, apps: Self.neverTouchRunningApps())
+                protectedApps = ProtectedFilterUpdates(
+                    NeverTouchFilterTracker(neverTouch: options.neverTouchBundleIDs, apps: Self.neverTouchRunningApps()))
             }
             followDrawLayer(scDisplay)
         case .refuse:
@@ -587,29 +620,29 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
 
     var drawObserver: NSObjectProtocol?
     private var protectedDisplay: SCDisplay?
-    private var protectedApps: NeverTouchFilterTracker?
-    private var refreshingProtectedApps = false
+    private var protectedApps: ProtectedFilterUpdates?
     private var lastAppCheck: Double = -1
 
     /// Refresh the native exclusion when a protected app or helper launches.
     /// Per-frame masking remains in effect while the new filter is pending.
     func refreshProtectedAppsIfDue() {
-        guard let d = protectedDisplay, let tracker = protectedApps, let s = stream,
-              !refreshingProtectedApps, !stopped, clock.now() - lastAppCheck >= 0.5 else { return }
+        guard let d = protectedDisplay, let updates = protectedApps, let s = stream,
+              !stopped, clock.now() - lastAppCheck >= 0.5 else { return }
         lastAppCheck = clock.now()
         let apps = Self.neverTouchRunningApps()
-        guard tracker.needsRefresh(apps: apps) else { return }
-        refreshingProtectedApps = true
+        guard updates.begin(apps) else { return }
         Task { [weak self] in
+            var applied = false
+            defer { updates.finish(applied: applied ? apps : nil) }
             guard let self else { return }
-            defer { self.queue.async { self.refreshingProtectedApps = false } }
             guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
                   !self.stopped, self.stream === s else { return }
             let filter = Self.displayFilter(d, content: content, includeOwn: self.options.includeOwnWindows,
                                             me: getpid(), neverTouch: self.options.neverTouchBundleIDs)
             do { try await s.updateContentFilter(filter) } catch { return }
+            guard !self.stopped, self.stream === s else { return }
             self.setSnapshotFilter(filter)
-            self.queue.async { self.protectedApps?.markApplied(apps: apps) }
+            applied = true
         }
     }
 

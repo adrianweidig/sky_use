@@ -694,6 +694,10 @@ import Testing
             let poster = RecordingPoster()
             let ex = Executor(mode: .drive, targetApp: "FixtureApp", poster: poster)
             ex.pillWait = 0.05
+            var elapsedMicros: UInt64 = 0
+            ex.pillUptime = { Double(elapsedMicros) / 1_000_000 }
+            ex.pillSleep = { elapsedMicros += UInt64($0) }
+            ex.pointerLocation = { (150, 150) }
             var asked = 0
             let app = StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)
             let pill = StackedWindow(x: 140, y: 140, w: 100, h: 26, isTarget: false, owner: "Freefall")
@@ -702,7 +706,8 @@ import Testing
                 return yields && asked > 2 ? [app] : [pill, app]
             }
             let out = ex.execute(.click(x: 150, y: 150, button: .left, count: 1), mapping: m)
-            #expect(out.ok == yields && poster.log.isEmpty == !yields)
+            #expect(elapsedMicros == (yields ? 20_000 : 50_000))
+            #expect(out.ok == yields && poster.log.isEmpty == !yields, "yields=\(yields) checks=\(asked) result=\(String(describing: out.error))")
             #expect(OwnWindows.pillYields)
         }
     }

@@ -395,6 +395,23 @@ diff --git a/app/Resources/Freefall-Info.plist b/app/Resources/Freefall-Info.pli
  	<key>LSApplicationCategoryType</key>
  	<string>public.app-category.productivity</string>
  	<key>LSMinimumSystemVersion</key>
+diff --git a/app/Sources/FixtureApp/main.swift b/app/Sources/FixtureApp/main.swift
+--- a/app/Sources/FixtureApp/main.swift
++++ b/app/Sources/FixtureApp/main.swift
+@@ -270,8 +270,11 @@
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return 1 }
+     rep.size = size
+-    NSAppearance.current = appearance
+-    view.cacheDisplay(in: view.bounds, to: rep)
++    if let appearance {
++        appearance.performAsCurrentDrawingAppearance { view.cacheDisplay(in: view.bounds, to: rep) }
++    } else {
++        view.cacheDisplay(in: view.bounds, to: rep)
++    }
+     guard let png = rep.representation(using: .png, properties: [:]) else { return 1 }
+     var frames: [String: [Double]] = [:]
+     func walk(_ v: NSView) {
 diff --git a/app/Sources/FreefallApp/AppState+Report.swift b/app/Sources/FreefallApp/AppState+Report.swift
 --- a/app/Sources/FreefallApp/AppState+Report.swift
 +++ b/app/Sources/FreefallApp/AppState+Report.swift
@@ -7183,7 +7200,15 @@ diff --git a/app/Sources/FreefallClient/BrainProcess.swift b/app/Sources/Freefal
 diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClient/Capture.swift
 --- a/app/Sources/FreefallClient/Capture.swift
 +++ b/app/Sources/FreefallClient/Capture.swift
-@@ -25,12 +25,16 @@
+@@ -4,6 +4,7 @@
+ import Foundation
+ import FreefallCore
+ import ImageIO
++import os
+ @preconcurrency import ScreenCaptureKit
+ import UniformTypeIdentifiers
+ 
+@@ -25,12 +26,16 @@
      /// When ScreenCaptureKit captured the pixels (session clock, at most `ts`);
      /// nil when unknown, e.g. the gray placeholder frame.
      public var captured: Double?
@@ -7201,7 +7226,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      }
  }
  
-@@ -51,6 +55,9 @@
+@@ -51,6 +56,9 @@
      /// The app input is aimed at (name, bundle id or pid). In `app` mode
      /// only its windows are captured, at their screen positions.
      public var targetApp: String?
@@ -7211,7 +7236,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      /// Private mode with a target app: mask, crop and bind to its process.
      public var guardsFrames: Bool { mode.guardsFrames(targetApp: targetApp) }
      /// How long a just-launched target app gets to appear on screen.
-@@ -60,8 +67,56 @@
+@@ -60,8 +68,87 @@
      /// Fewer pixels to encode and upload, fewer image tokens, and larger
      /// targets for the model to point at. The window mask still applies.
      public var cropToTarget = true
@@ -7266,10 +7291,41 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
 +    public mutating func markApplied(apps: [(pid: pid_t, bundleID: String?)]) {
 +        appliedPIDs = Self.matchingPIDs(apps: apps, ids: neverTouch)
 +    }
++}
++
++/// The sample queue requests a filter refresh and a ScreenCaptureKit task
++/// finishes it. Only this small state crosses the queue boundary. A failed
++/// refresh remains eligible for retry, and no lock spans an await.
++final class ProtectedFilterUpdates: Sendable {
++    typealias Apps = [(pid: pid_t, bundleID: String?)]
++    private struct State: Sendable {
++        var tracker: NeverTouchFilterTracker
++        var inFlight = false
++    }
++    private let state: OSAllocatedUnfairLock<State>
++
++    init(_ tracker: NeverTouchFilterTracker) {
++        state = OSAllocatedUnfairLock(initialState: State(tracker: tracker))
++    }
++
++    func begin(_ apps: Apps) -> Bool {
++        state.withLock {
++            guard !$0.inFlight, $0.tracker.needsRefresh(apps: apps) else { return false }
++            $0.inFlight = true
++            return true
++        }
++    }
++
++    func finish(applied: Apps?) {
++        state.withLock {
++            if let applied { $0.tracker.markApplied(apps: applied) }
++            $0.inFlight = false
++        }
++    }
  }
  
  /// Continuous ScreenCaptureKit capture of one display, change-gated by
-@@ -80,6 +135,11 @@
+@@ -80,6 +167,11 @@
      /// never sent to the brain.
      public var onLog: ((String) -> Void)?
      var stream: SCStream?
@@ -7281,7 +7337,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      let queue = DispatchQueue(label: "freefall.capture")
      var gate = FrameGate()
      var seq: UInt32 = 0
-@@ -98,6 +158,15 @@
+@@ -98,6 +190,15 @@
      }
  
      public static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
@@ -7297,7 +7353,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
  
      /// The running process for `targetApp`: a pid, or the same lookup the
      /// executor uses (bundle id, then name), so capture and input agree on
-@@ -129,15 +198,24 @@
+@@ -129,15 +230,24 @@
              let deadline = Date().addingTimeInterval(options.targetWait)
              while true {
                  running = Self.targetProcess(target)
@@ -7324,7 +7380,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
              let why = options.targetApp.map { "target app '\($0)' has no capturable window; not capturing anything else" }
                  ?? "Private mode needs an app to share; not capturing anything"
              throw NSError(domain: "Freefall", code: 2, userInfo: [NSLocalizedDescriptionKey: why])
-@@ -145,12 +223,14 @@
+@@ -145,12 +255,14 @@
          // With a target app, capture the display that holds its first
          // on-screen window (it may live on a secondary display).
          var displayID = options.displayID
@@ -7341,7 +7397,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
              throw NSError(domain: "Freefall", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display to capture"])
          }
          fullDisplay = Displays.geometry(for: scDisplay.displayID)
-@@ -162,6 +242,7 @@
+@@ -162,6 +274,7 @@
              // Bind to this process instance (pid + start time) for the whole
              // capture; a later owner of the same pid is never captured.
              guard let app = targetApp, let id = ProcessIdentity.of(app.processID) else { throw Self.stoppedError }
@@ -7349,7 +7405,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
              filter = Self.appFilter(scDisplay, app: app)
              bound = id
              // Crop only here, to the process matched and bound above.
-@@ -173,7 +254,12 @@
+@@ -173,7 +286,13 @@
          case .display:
              // Whole display: only in screen mode, never in Private mode.
              guard options.mode == .screen else { throw Self.stoppedError }
@@ -7358,12 +7414,13 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
 +                                        neverTouch: options.neverTouchBundleIDs)
 +            if !options.neverTouchBundleIDs.isEmpty {
 +                protectedDisplay = scDisplay
-+                protectedApps = NeverTouchFilterTracker(neverTouch: options.neverTouchBundleIDs, apps: Self.neverTouchRunningApps())
++                protectedApps = ProtectedFilterUpdates(
++                    NeverTouchFilterTracker(neverTouch: options.neverTouchBundleIDs, apps: Self.neverTouchRunningApps()))
 +            }
              followDrawLayer(scDisplay)
          case .refuse:
              throw Self.stoppedError  // handled above; never capture on refuse
-@@ -194,6 +280,14 @@
+@@ -194,6 +313,14 @@
      /// emitted afterwards.
      private let stopLock = NSLock()
      private var _stopped = false
@@ -7378,7 +7435,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      var stopped: Bool {
          stopLock.lock(); defer { stopLock.unlock() }
          return _stopped
-@@ -348,7 +442,7 @@
+@@ -348,7 +475,7 @@
      func refreshRegionIfDue() {
          guard let id = bound, !regionPending, clock.now() - lastRegionCheck >= 1 else { return }
          lastRegionCheck = clock.now()
@@ -7387,7 +7444,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          guard let pid = targetPID, let s = stream else { return }
          if let onLog {
              // Diagnostics: every change in the process's windows (any layer,
-@@ -405,7 +499,10 @@
+@@ -405,7 +532,10 @@
      }
  
      /// Capture-queue state for region switches (see refreshRegionIfDue).
@@ -7399,7 +7456,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      var regionSince: UInt64 = 0
  
      /// The geometry `pb` was captured with, or nil when the frame may belong
-@@ -418,10 +515,65 @@
+@@ -418,10 +548,65 @@
          return display
      }
  
@@ -7466,40 +7523,40 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          let choice = OwnWindowFilter.choose(includeOwn: includeOwn, drawVisible: layer.visible, drawWindows: layer.ids)
          switch choice {
          case .excludeApp(let except):
-@@ -434,6 +586,32 @@
+@@ -434,6 +619,32 @@
      }
  
      var drawObserver: NSObjectProtocol?
 +    private var protectedDisplay: SCDisplay?
-+    private var protectedApps: NeverTouchFilterTracker?
-+    private var refreshingProtectedApps = false
++    private var protectedApps: ProtectedFilterUpdates?
 +    private var lastAppCheck: Double = -1
 +
 +    /// Refresh the native exclusion when a protected app or helper launches.
 +    /// Per-frame masking remains in effect while the new filter is pending.
 +    func refreshProtectedAppsIfDue() {
-+        guard let d = protectedDisplay, let tracker = protectedApps, let s = stream,
-+              !refreshingProtectedApps, !stopped, clock.now() - lastAppCheck >= 0.5 else { return }
++        guard let d = protectedDisplay, let updates = protectedApps, let s = stream,
++              !stopped, clock.now() - lastAppCheck >= 0.5 else { return }
 +        lastAppCheck = clock.now()
 +        let apps = Self.neverTouchRunningApps()
-+        guard tracker.needsRefresh(apps: apps) else { return }
-+        refreshingProtectedApps = true
++        guard updates.begin(apps) else { return }
 +        Task { [weak self] in
++            var applied = false
++            defer { updates.finish(applied: applied ? apps : nil) }
 +            guard let self else { return }
-+            defer { self.queue.async { self.refreshingProtectedApps = false } }
 +            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
 +                  !self.stopped, self.stream === s else { return }
 +            let filter = Self.displayFilter(d, content: content, includeOwn: self.options.includeOwnWindows,
 +                                            me: getpid(), neverTouch: self.options.neverTouchBundleIDs)
 +            do { try await s.updateContentFilter(filter) } catch { return }
++            guard !self.stopped, self.stream === s else { return }
 +            self.setSnapshotFilter(filter)
-+            self.queue.async { self.protectedApps?.markApplied(apps: apps) }
++            applied = true
 +        }
 +    }
  
      /// The drawing panels were rebuilt or the user hid or showed them to the
      /// model: rebuild the filter of a running full-display capture.
-@@ -447,8 +625,9 @@
+@@ -447,8 +658,9 @@
                  guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
                  else { return }
                  let me = ProcessInfo.processInfo.processIdentifier
@@ -7511,7 +7568,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
                  self.setSnapshotFilter(filter)  // quiet-stream snapshots see the same windows
              }
          }
-@@ -460,9 +639,19 @@
+@@ -460,9 +672,19 @@
          _stopped = true
          stopLock.unlock()
          stopWatchdog()
@@ -7532,7 +7589,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      }
  
      /// The target process instance this capture is bound to (nil without a target app).
-@@ -493,11 +682,43 @@
+@@ -493,11 +715,43 @@
          "Freefall needs Accessibility access to hide password fields, so no screen is sent until it is allowed in System Settings > Privacy & Security > \(page)."
      }
  
@@ -7578,7 +7635,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      }
  
      /// The list read for the previous frame: it was current before this
-@@ -508,7 +729,7 @@
+@@ -508,7 +762,7 @@
      /// now, after it arrived: a vault that opened or closed in between is
      /// blacked out either way.
      func hiddenWindows() -> [CGRect] {
@@ -7587,7 +7644,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          let now = passwordManagerWindows()
          defer { lastPasswordManagerWindows = now }
          return lastPasswordManagerWindows + now
-@@ -547,6 +768,9 @@
+@@ -547,6 +801,9 @@
      /// then the watchdog must not take the dead stream's silence for a quiet
      /// screen and send pictures of its old display.
      func streamStopped(_ error: Error) {
@@ -7597,7 +7654,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          stopWatchdog()
          onError?("capture stopped: \(error.localizedDescription)")
          onStop?(error)
-@@ -554,21 +778,24 @@
+@@ -554,21 +811,24 @@
  
      public func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
          guard type == .screen else { return }
@@ -7626,7 +7683,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
      var lastCallback: Double = -1
      var snapshotPending = false
      var watchdog: DispatchSourceTimer?
-@@ -589,9 +816,28 @@
+@@ -589,9 +849,28 @@
      /// frame: same geometry check, Private-mode binding and password mask.
      /// New pixels, never an old frame with a new time. Runs on the capture queue.
      func quietTick() {
@@ -7656,7 +7713,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          snapshotPending = true
          let generation = filterGeneration
          snapshot(configuration(for: display)) { [weak self] pb in
-@@ -600,7 +846,7 @@
+@@ -600,7 +879,7 @@
                  self.snapshotPending = false
                  // A stream callback since speaks for the screen itself; a
                  // filter change since (display move) makes the picture stale.
@@ -7665,7 +7722,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
                  // The pixels were taken after `asked`: that is the earliest they can date from.
                  self.process(pb, status: nil, displayTime: nil, captured: asked)
              }
-@@ -611,7 +857,7 @@
+@@ -611,7 +890,7 @@
          queue.async { [self] in
              snapshotFilter = filter
              lastCallback = clock.now()
@@ -7674,7 +7731,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          }
      }
  
-@@ -644,12 +890,15 @@
+@@ -644,12 +923,15 @@
      /// One picture from the stream or a quiet-stream snapshot. `status` nil:
      /// a complete frame.
      func process(_ pb: CVPixelBuffer, status: SCFrameStatus?, displayTime: UInt64?, captured: Double?) {
@@ -7690,7 +7747,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
              heartbeatIfDue(pb, area: area, captured: captured)
              return
          }
-@@ -661,6 +910,8 @@
+@@ -661,6 +943,8 @@
          }
          CVPixelBufferUnlockBaseAddress(pb, .readOnly)
          guard let grid else { return }
@@ -7699,7 +7756,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          let changed = gate.feed(grid, width: w, height: h)
          if changed != nil || clock.now() - lastSent >= options.heartbeat {
              // An empty rect marks a heartbeat: same picture, nothing to re-check.
-@@ -675,6 +926,7 @@
+@@ -675,6 +959,7 @@
  
      func emit(_ pb: CVPixelBuffer, width: Int, height: Int, changed: [Int]?, area: DisplayGeometry, captured: Double? = nil) {
          guard !stopped else { return }
@@ -7707,7 +7764,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
          let jpeg: Data?
          var windows: Int?
          if options.guardsFrames {
-@@ -692,7 +944,7 @@
+@@ -692,7 +977,7 @@
              // The process may have exited while encoding: drop the frame.
              guard boundAlive(id) else { return }
          } else {
@@ -7716,7 +7773,7 @@ diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClie
              let image = Self.redacted(CIImage(cvPixelBuffer: pb), fields: fields + hiddenWindows(), width: width, height: height,
                                        area: area)
              jpeg = Self.jpeg(image, quality: options.jpegQuality, context: ci)
-@@ -786,3 +1038,234 @@
+@@ -786,3 +1071,234 @@
          return CGImageDestinationFinalize(dest) ? data as Data : nil
      }
  }
@@ -10104,7 +10161,17 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      struct TargetLeftFront: Error {}
-@@ -239,9 +299,12 @@
+@@ -233,15 +293,22 @@
+     public var frontmostWait: Double = 0.5
+     /// How long a click waits for Freefall's own status pill to let it through.
+     var pillWait: Double = 0.15
++    // Measure the short yield interval on a monotonic clock. Tests can advance
++    // it without sleeping or querying the WindowServer for a real cursor.
++    var pillUptime: () -> Double = { ProcessInfo.processInfo.systemUptime }
++    var pillSleep: (useconds_t) -> Void = { usleep($0) }
+     /// How long `axType` polls `AXValue` after an AX write returns success, so
+     /// asynchronous AX trees (Chromium/Electron `contenteditable`) settle before
+     /// falling back to key events (which would otherwise insert a duplicate copy).
      public var axTypeSettleTimeout: Double = 0.2
      var axTypeSleep: (useconds_t) -> Void = { usleep($0) }
  
@@ -10118,7 +10185,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          // Dry-run and Guide never get a poster that can reach the OS.
          self.poster = poster ?? (mode == .dryRun || mode == .guide ? RecordingPoster() : CGEventPoster())
          self.clock = clock
-@@ -262,9 +325,10 @@
+@@ -262,9 +329,10 @@
  
      public func targetPID(at point: CGPoint?) -> pid_t? {
          if let name = targetApp {
@@ -10132,7 +10199,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          if let path = launchingPath {
              // A Background `open` of an app still launching: its keys wait for
              // it, and never go to the app used before or the one in front.
-@@ -274,8 +338,107 @@
+@@ -274,8 +342,107 @@
              return pid
          }
          if let last = lastPID { return last }
@@ -10241,7 +10308,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      // MARK: - Execute
-@@ -286,11 +449,26 @@
+@@ -286,11 +453,26 @@
  
      /// `confirmed`: the user said yes to this line (`WireCommand.confirmed`).
      /// Without it, typing into a password field is refused (`secure_field`).
@@ -10269,7 +10336,21 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          // Guide never acts: refused before planning, so nothing is posted or held.
          if mode == .guide && !cmd.isGuideSafe {
              return ExecOutcome(ok: false, error: Self.guideRefusal, via: "none")
-@@ -411,7 +589,8 @@
+@@ -349,10 +531,10 @@
+                     return ExecOutcome(ok: false, error: "no_target_app", via: "none", planned: planned, cursor: cursor)
+                 }
+                 // Freefall's own pill is over the point: it yields within a frame or two.
+-                let deadline = Date().addingTimeInterval(pillWait)
++                let deadline = pillUptime() + pillWait
+                 while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Freefall",
+-                      Date() < deadline {
+-                    usleep(10_000)
++                      pillUptime() < deadline {
++                    pillSleep(10_000)
+                     stack = windowStack() ?? []
+                 }
+                 if let off = CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation()) {
+@@ -411,7 +593,8 @@
                  : keysTo != nil && planned.allSatisfy({ Self.isKey($0) || $0.kind == .sleep }) ? "pid-events" : "hid-events"
              return ExecOutcome(ok: true, via: via, postedAt: t, planned: planned, cursor: cursor)
          case .background:
@@ -10279,7 +10360,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          }
      }
  
-@@ -421,8 +600,27 @@
+@@ -421,8 +604,27 @@
      /// (Private Drive: the shared app's pid).
      func postAll(_ evs: [OSEvent], to target: PostTarget, keysTo: PostTarget? = nil, beforeKey: (() -> Bool)? = nil) throws {
          do {
@@ -10307,7 +10388,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                  // Lock, log out and Force Quit chords reach loginwindow even when
                  // posted to one process: never, in any acting mode, however the
                  // keys were held. Nor system shortcuts where keys stay in the
-@@ -433,6 +631,11 @@
+@@ -433,6 +635,11 @@
                  if e.kind == .unicode, shortcutModifierHeld || e.flags & Self.shortcutFlags != 0 {
                      throw RefusedKeys(message: Self.modifiedTypeRefused)
                  }
@@ -10319,7 +10400,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                  try poster.post(e, to: Self.isKey(e) ? keysTo ?? target : target)
                  if e.kind != .sleep { postedCount += 1 }
                  let at = e.x.flatMap { x in e.y.map { CGPoint(x: x, y: $0) } }
-@@ -457,7 +660,20 @@
+@@ -457,7 +664,20 @@
          }
      }
  
@@ -10341,7 +10422,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none", planned: planned, cursor: cursor) }
  
          switch cmd {
-@@ -468,6 +684,7 @@
+@@ -468,6 +688,7 @@
              return ExecOutcome(ok: true, via: "noop", postedAt: clock.now(), planned: planned)
          case .inspect:
              guard let p = cursor, let pid = targetPID(at: p) else { return fail("no_target_app") }
@@ -10349,7 +10430,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              let node = AXNode.application(pid: pid).element(at: p)
              return ExecOutcome(ok: true, via: "ax-read", postedAt: clock.now(), observed: node?.summary ?? [:], planned: planned, cursor: cursor)
          default:
-@@ -475,22 +692,27 @@
+@@ -475,22 +696,27 @@
          }
  
          guard let pid = targetPID(at: cursor) else { return fail("no_target_app") }
@@ -10378,7 +10459,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              }
          case .type(let text):
              if let out = axType(text, app: app, planned: planned) { return out }
-@@ -505,9 +727,45 @@
+@@ -505,9 +731,45 @@
                  }
              }
          case .press(let keys) where keys.count == 1:
@@ -10425,7 +10506,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          }
  
          // Fallback: events to the process; the real pointer stays put.
-@@ -520,27 +778,63 @@
+@@ -520,27 +782,63 @@
              return fail("\(error)")
          }
          var observed: [String: String] = ["pid": String(pid)]
@@ -10498,7 +10579,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              }
              node = n.parent
          }
-@@ -608,7 +902,11 @@
+@@ -608,7 +906,11 @@
              return ExecOutcome(ok: false, error: "stale_target", via: "none")
          }
          let range = NSRange(location: 0, length: value.utf16.count)
@@ -10511,7 +10592,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              return ExecOutcome(ok: false, error: "selection_unverified", via: "none")
          }
          selectedAll = SelectedAll(pid: pid, field: field, matchesFocus: matchesFocus, range: range, valueHash: value.hashValue)
-@@ -627,7 +925,10 @@
+@@ -627,7 +929,10 @@
          let t = clock.now()
          let expected = Self.normalizeAXText(text)
          guard let attribute = [kAXSelectedTextAttribute, kAXValueAttribute].first(where: field.isSettable),
@@ -10523,7 +10604,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              // An ambiguous write must never be retried as an append.
              return ExecOutcome(ok: false, error: "replacement_unverified", via: "none")
          }
-@@ -671,20 +972,32 @@
+@@ -671,20 +976,32 @@
          waitForAXValue(field) { Self.didAXInsert(text, before: before, after: $0, requireCountIncrease: requireCountIncrease) }
      }
  
@@ -10559,7 +10640,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          return axType(text, field: AXTextField(node), planned: planned)
      }
  
-@@ -721,18 +1034,45 @@
+@@ -721,18 +1038,45 @@
      }
  
      /// Return confirms and Escape cancels the focused element when it supports it.
@@ -10608,7 +10689,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      // MARK: - open "name"
-@@ -747,8 +1087,15 @@
+@@ -747,8 +1091,15 @@
          }
          if let t = OpenTarget.resolve(name, home: fm.homeDirectoryForCurrentUser.path, isFolder: isFolder,
                                        list: { (try? fm.contentsOfDirectory(atPath: $0)) ?? [] }) {
@@ -10624,7 +10705,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          if !name.hasPrefix("/"), !name.hasPrefix("~"), let url = Apps.find(name)?.bundleURL { return .app(path: url.path) }
          return ApplicationNames.installed(name)
      }
-@@ -811,8 +1158,10 @@
+@@ -811,8 +1162,10 @@
      /// reports only the opened app's display name for verification.
      func open(_ name: String) -> ExecOutcome {
          func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
@@ -10637,7 +10718,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let target: OpenTarget
          do {
              if let url = try OpenTarget.linkURL(name) {
-@@ -822,6 +1171,9 @@
+@@ -822,6 +1175,9 @@
                          return fail("off_target_app")
                      }
                      browser = app
@@ -10647,7 +10728,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                  }
                  target = .link(url: url, browser: browser)
              } else {
-@@ -833,6 +1185,11 @@
+@@ -833,6 +1189,11 @@
          } catch {
              return fail("open_invalid_url")
          }
@@ -10659,7 +10740,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let kind: String
          switch target {
          case .link(let url, _):
-@@ -863,24 +1220,97 @@
+@@ -863,24 +1224,97 @@
                  // running can be missing from it here. Keys then went to the
                  // app in front ("open calculator and add 2 and 2" typed into
                  // Finder, public benchmark). Its keys wait for it instead.
@@ -10765,7 +10846,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      // MARK: - copy X Y W H
-@@ -914,12 +1344,25 @@
+@@ -914,12 +1348,25 @@
      /// The running process for an app bundle path. Replaceable in tests.
      public var runningPID: (String) -> pid_t? = { path in
          let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -10792,7 +10873,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      /// How long a key line waits for that app to appear. Replaceable in tests.
      public var launchWait: TimeInterval = 2.0
  
-@@ -927,8 +1370,8 @@
+@@ -927,8 +1374,8 @@
      func waitRunning(_ path: String) -> pid_t? {
          let deadline = Date().addingTimeInterval(launchWait)
          while true {
@@ -10803,7 +10884,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              usleep(50_000)
          }
      }
-@@ -954,9 +1397,13 @@
+@@ -954,9 +1401,13 @@
          func fail(_ why: String, _ detail: String? = nil) -> ExecOutcome {
              ExecOutcome(ok: false, error: why, via: "none", observed: detail.map { ["detail": $0] } ?? [:])
          }
@@ -10818,7 +10899,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let now = ElementReader.snapshot(node)
          if let why = ElementCheck.changed(expected, now) { return fail("stale_target", why) }
          guard let now else { return fail("stale_target", "element gone") }
-@@ -976,11 +1423,18 @@
+@@ -976,11 +1427,18 @@
              return fail("target_changed")
          }
          lastPID = pid
@@ -10838,7 +10919,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              lastFocused = node
              return true
          }
-@@ -1000,14 +1454,20 @@
+@@ -1000,14 +1458,20 @@
          case .pressElement:
              if node.isText {
                  if focus() { return ExecOutcome(ok: true, via: "ax-focus", postedAt: t, observed: node.summary, cursor: center) }
@@ -10861,7 +10942,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              if !confirmed, Self.mayBeSecure(node) { return Self.secureFieldRefusal }
              if let selection {
                  var out = replaceSelection(selection, text: text, pid: pid, requested: node, planned: [])
-@@ -1015,7 +1475,7 @@
+@@ -1015,7 +1479,7 @@
                  return out
              }
              var out = typeIntoElement(text, pid: pid, mapping: mapping, focus: focus, axOnly: axOnly,
@@ -10870,7 +10951,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                                        clickCenter: { atCenter(.click(x: 0, y: 0, button: .left, count: 1)) })
              if out.ok { out.cursor = center }
              return out
-@@ -1054,8 +1514,10 @@
+@@ -1054,8 +1518,10 @@
      public lazy var typesIntoSecureField: () -> Bool = { [unowned self] in self.focusIsSecure() }
  
      func focusIsSecure() -> Bool {
@@ -10883,7 +10964,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let lastSecure = pid.map { p in lastFocused.map { $0.pid == p && $0.isSecure } ?? false } ?? false
          return Self.secureOrUnread(pid: pid, lastSecure: lastSecure, read: { p in
              SecureFieldMask.enableManualAccessibility(pid: p)  // Electron apps list their fields only then
-@@ -1114,10 +1576,15 @@
+@@ -1114,10 +1580,15 @@
      /// `axOnly`: no click at the centre; a field that refuses AX focus, or a
      /// drive-mode target that is not frontmost, refuses with `ax_focus_failed`.
      static let axFocusFailed = ExecOutcome(ok: false, error: "ax_focus_failed", via: "none",
@@ -10900,7 +10981,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          var clicked = false
          if !focus() {
              if axOnly { return Self.axFocusFailed }
-@@ -1125,6 +1592,7 @@
+@@ -1125,6 +1596,7 @@
              guard c.ok else { return c }
              clicked = true
          }
@@ -10908,7 +10989,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          if let out = axInsert() { return out }
          if mode == .drive && frontmostPID() != pid {
              if !clicked {
-@@ -1137,6 +1605,7 @@
+@@ -1137,6 +1609,7 @@
                                     observed: ["detail": "target app is not frontmost; keys would reach another app"])
              }
          }
@@ -16663,7 +16744,7 @@ new file mode 100644
 diff --git a/app/Tests/FreefallAppTests/CompanionRecoveryTests.swift b/app/Tests/FreefallAppTests/CompanionRecoveryTests.swift
 --- a/app/Tests/FreefallAppTests/CompanionRecoveryTests.swift
 +++ b/app/Tests/FreefallAppTests/CompanionRecoveryTests.swift
-@@ -74,13 +74,86 @@
+@@ -74,13 +74,87 @@
          #expect(state.answerIsProblem && state.answer?.contains("connected to the brain again") == true)
      }
  
@@ -16734,7 +16815,8 @@ diff --git a/app/Tests/FreefallAppTests/CompanionRecoveryTests.swift b/app/Tests
 +        #expect(state.companion.askRegion == nil)
 +        var registrations = 0
 +        state.shortcutsChanged = { registrations += 1 }
-+        state.companion.askRegion = try #require(Shortcut("option+cmd+a"))
++        let regionShortcut: Shortcut = try #require(Shortcut("option+cmd+a"))
++        state.companion.askRegion = regionShortcut
 +        state.companion.askRegion = nil
 +        #expect(registrations == 2)
 +        let old = session(state)
@@ -18506,6 +18588,18 @@ diff --git a/app/Tests/FreefallClientTests/BackgroundSelectAllTests.swift b/app/
      @Test func stopAndInterveningCommandsDiscardTheSelection() {
          let ex = executor(), input = Field()
          _ = ex.selectAll(field: input.field(), pid: 42, planned: []) { _ in true }
+diff --git a/app/Tests/FreefallClientTests/BrainProcessTests.swift b/app/Tests/FreefallClientTests/BrainProcessTests.swift
+--- a/app/Tests/FreefallClientTests/BrainProcessTests.swift
++++ b/app/Tests/FreefallClientTests/BrainProcessTests.swift
+@@ -257,7 +257,7 @@
+         let pid = try #require(b.process?.processIdentifier)
+         // The brain found the key in its environment and says so by name.
+         let log = b.logTail()
+-        #expect(log.contains("uses OPENROUTER_API_KEY, from Freefall.app (Keychain)"), "log: \(log)")
++        #expect(log.contains("uses OPENROUTER_API_KEY, from SkyUse.app (Keychain)"), "log: \(log)")
+         // Never in the log, never in ps-visible arguments.
+         #expect(!log.contains(Self.syntheticKey))
+         let argv = arguments(of: pid)
 diff --git a/app/Tests/FreefallClientTests/BrainShutdownTests.swift b/app/Tests/FreefallClientTests/BrainShutdownTests.swift
 new file mode 100644
 --- /dev/null
@@ -19115,10 +19209,32 @@ diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/Freefal
      }
  
      @Test func wholeScreenDriveKeepsTypingIntoWhateverIsInFront() {
-@@ -1117,6 +1129,25 @@
+@@ -682,6 +694,10 @@
+             let poster = RecordingPoster()
+             let ex = Executor(mode: .drive, targetApp: "FixtureApp", poster: poster)
+             ex.pillWait = 0.05
++            var elapsedMicros: UInt64 = 0
++            ex.pillUptime = { Double(elapsedMicros) / 1_000_000 }
++            ex.pillSleep = { elapsedMicros += UInt64($0) }
++            ex.pointerLocation = { (150, 150) }
+             var asked = 0
+             let app = StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)
+             let pill = StackedWindow(x: 140, y: 140, w: 100, h: 26, isTarget: false, owner: "Freefall")
+@@ -690,7 +706,8 @@
+                 return yields && asked > 2 ? [app] : [pill, app]
+             }
+             let out = ex.execute(.click(x: 150, y: 150, button: .left, count: 1), mapping: m)
+-            #expect(out.ok == yields && poster.log.isEmpty == !yields)
++            #expect(elapsedMicros == (yields ? 20_000 : 50_000))
++            #expect(out.ok == yields && poster.log.isEmpty == !yields, "yields=\(yields) checks=\(asked) result=\(String(describing: out.error))")
+             #expect(OwnWindows.pillYields)
+         }
+     }
+@@ -1116,6 +1133,25 @@
+     }
  
      // MARK: Overlay math
- 
++
 +    @Test func statusPillIsExposedOnlyOnItsOwnDisplayWhileActive() {
 +        let screens = [0, -800, 800].map { x in
 +            let frame = CGRect(x: CGFloat(x), y: 0, width: 800, height: 600)
@@ -19137,11 +19253,10 @@ diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/Freefal
 +        #expect(!exposed(100, idle: true))
 +        #expect(!exposed(100, label: ""))
 +    }
-+
+ 
      @Test func flightArcsUpAndLandsOnTarget() {
          let s = CGPoint(x: 100, y: 500), t = CGPoint(x: 700, y: 500)
-         let f = Flight.plan(from: s, to: t, at: 0)
-@@ -1370,6 +1401,43 @@
+@@ -1370,6 +1406,43 @@
          #expect(noopSets == 2)
      }
  
@@ -19523,6 +19638,19 @@ new file mode 100644
 +        #expect(!streams.complete(d))
 +    }
 +}
+diff --git a/app/Tests/FreefallClientTests/DisplayMoveTests.swift b/app/Tests/FreefallClientTests/DisplayMoveTests.swift
+--- a/app/Tests/FreefallClientTests/DisplayMoveTests.swift
++++ b/app/Tests/FreefallClientTests/DisplayMoveTests.swift
+@@ -32,7 +32,8 @@
+         options.targetApp = String(getpid())
+         options.cropToTarget = false
+         let c = ScreenCapturer(options: options, clock: SessionClock()) { box.frames.append($0) }
+-        c.bound = try #require(ProcessIdentity.of(getpid()))
++        let process: ProcessIdentity = try #require(ProcessIdentity.of(getpid()))
++        c.bound = process
+         c.display = Self.first
+         c.fullDisplay = Self.first
+         c.secureFields = { _ in .mask([]) }
 diff --git a/app/Tests/FreefallClientTests/DrawClientTests.swift b/app/Tests/FreefallClientTests/DrawClientTests.swift
 --- a/app/Tests/FreefallClientTests/DrawClientTests.swift
 +++ b/app/Tests/FreefallClientTests/DrawClientTests.swift
@@ -19892,6 +20020,18 @@ diff --git a/app/Tests/FreefallClientTests/InstantClientTests.swift b/app/Tests/
      /// Public benchmark: "open calculator and add 2 and 2" typed into Finder.
      /// In Background, `open` launched Calculator without bringing it forward,
      /// and NSWorkspace's running list (updated on the main run loop) did not
+diff --git a/app/Tests/FreefallClientTests/KeysEndToEndTests.swift b/app/Tests/FreefallClientTests/KeysEndToEndTests.swift
+--- a/app/Tests/FreefallClientTests/KeysEndToEndTests.swift
++++ b/app/Tests/FreefallClientTests/KeysEndToEndTests.swift
+@@ -103,7 +103,7 @@
+         let real = BrainProcessTests().ensure(b, port: port, spec: spec,
+                                               keys: { KeychainStore.keys(for: BrainLaunch.brainKeyAccounts(provider: "OpenRouter", liveProvider: live)) })
+         #expect(real == .started && b.spec == spec, "log: \(b.logTail())")
+-        #expect(b.logTail().contains("uses OPENROUTER_API_KEY, from Freefall.app (Keychain)"), "log: \(b.logTail())")
++        #expect(b.logTail().contains("uses OPENROUTER_API_KEY, from SkyUse.app (Keychain)"), "log: \(b.logTail())")
+         let realOut = try dryRun(port: port, text: "Find the blue Search button and say what it does. Dry run: change nothing.", jpeg: jpeg)
+         #expect(realOut.contains("'state': 'done'"), "real client: \(realOut.suffix(2000))")
+         #expect(realOut.contains("say ") || realOut.contains("computer.commands"), "the model answered: \(realOut.suffix(2000))")
 diff --git a/app/Tests/FreefallClientTests/MenuClientTests.swift b/app/Tests/FreefallClientTests/MenuClientTests.swift
 new file mode 100644
 --- /dev/null
@@ -20249,7 +20389,7 @@ diff --git a/app/Tests/FreefallClientTests/NeverTouchTests.swift b/app/Tests/Fre
 new file mode 100644
 --- /dev/null
 +++ b/app/Tests/FreefallClientTests/NeverTouchTests.swift
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,133 @@
 +import CoreGraphics
 +import Foundation
 +import Testing
@@ -20313,6 +20453,22 @@ new file mode 100644
 +        #expect(tracker.needsRefresh(apps: changed))
 +        tracker.markApplied(apps: changed)
 +        #expect(!tracker.needsRefresh(apps: changed))
++    }
++
++    @Test func protectedRefreshRetriesFailureAndCommitsOnlyTheAppliedSnapshot() {
++        let updates = ProtectedFilterUpdates(NeverTouchFilterTracker(neverTouch: [secret], apps: []))
++        let first: ProtectedFilterUpdates.Apps = [(41, "com.apple.passwords")]
++        let relaunched: ProtectedFilterUpdates.Apps = [(42, "com.apple.passwords")]
++        #expect(!updates.begin([]))
++        #expect(updates.begin(first))
++        #expect(!updates.begin(relaunched))
++        updates.finish(applied: nil)
++        #expect(updates.begin(first))
++        updates.finish(applied: first)
++        #expect(!updates.begin(first))
++        #expect(updates.begin(relaunched))
++        updates.finish(applied: relaunched)
++        #expect(!updates.begin(relaunched))
 +    }
 +
 +    @Test func clicksOnNeverTouchWindowsAreRefusedInEveryMode() {

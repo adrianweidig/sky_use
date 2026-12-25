@@ -63,6 +63,22 @@ import Testing
         #expect(!tracker.needsRefresh(apps: changed))
     }
 
+    @Test func protectedRefreshRetriesFailureAndCommitsOnlyTheAppliedSnapshot() {
+        let updates = ProtectedFilterUpdates(NeverTouchFilterTracker(neverTouch: [secret], apps: []))
+        let first: ProtectedFilterUpdates.Apps = [(41, "com.apple.passwords")]
+        let relaunched: ProtectedFilterUpdates.Apps = [(42, "com.apple.passwords")]
+        #expect(!updates.begin([]))
+        #expect(updates.begin(first))
+        #expect(!updates.begin(relaunched))
+        updates.finish(applied: nil)
+        #expect(updates.begin(first))
+        updates.finish(applied: first)
+        #expect(!updates.begin(first))
+        #expect(updates.begin(relaunched))
+        updates.finish(applied: relaunched)
+        #expect(!updates.begin(relaunched))
+    }
+
     @Test func clicksOnNeverTouchWindowsAreRefusedInEveryMode() {
         let stack = [StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: false,
                                    owner: "Passwords", bundleID: "com.apple.Passwords")]

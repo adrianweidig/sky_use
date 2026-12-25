@@ -139,7 +139,8 @@ struct CompanionRecoveryTests {
         #expect(state.companion.askRegion == nil)
         var registrations = 0
         state.shortcutsChanged = { registrations += 1 }
-        state.companion.askRegion = try #require(Shortcut("option+cmd+a"))
+        let regionShortcut: Shortcut = try #require(Shortcut("option+cmd+a"))
+        state.companion.askRegion = regionShortcut
         state.companion.askRegion = nil
         #expect(registrations == 2)
         let old = session(state)

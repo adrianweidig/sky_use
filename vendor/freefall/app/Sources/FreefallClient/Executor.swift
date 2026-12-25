@@ -293,6 +293,10 @@ public final class Executor {
     public var frontmostWait: Double = 0.5
     /// How long a click waits for Freefall's own status pill to let it through.
     var pillWait: Double = 0.15
+    // Measure the short yield interval on a monotonic clock. Tests can advance
+    // it without sleeping or querying the WindowServer for a real cursor.
+    var pillUptime: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    var pillSleep: (useconds_t) -> Void = { usleep($0) }
     /// How long `axType` polls `AXValue` after an AX write returns success, so
     /// asynchronous AX trees (Chromium/Electron `contenteditable`) settle before
     /// falling back to key events (which would otherwise insert a duplicate copy).
@@ -527,10 +531,10 @@ public final class Executor {
                     return ExecOutcome(ok: false, error: "no_target_app", via: "none", planned: planned, cursor: cursor)
                 }
                 // Freefall's own pill is over the point: it yields within a frame or two.
-                let deadline = Date().addingTimeInterval(pillWait)
+                let deadline = pillUptime() + pillWait
                 while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Freefall",
-                      Date() < deadline {
-                    usleep(10_000)
+                      pillUptime() < deadline {
+                    pillSleep(10_000)
                     stack = windowStack() ?? []
                 }
                 if let off = CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation()) {
