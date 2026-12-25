@@ -33,6 +33,8 @@ Codex has permission to edit an untitled practice window. Hermes has permission 
 3. Hermes uses `skyuse_observe` with its own session token and `verify_goal=true` to check the label when the chosen window supports it. A moving activity indicator shows a running session. Check the actual result separately.
 4. Each client ends its own session with `skyuse_stop`. Pressing **Esc** is the shared emergency stop. Respect a manual takeover and obtain a new instruction before resuming.
 
+On Windows, stopping a session also interrupts a blocked connection, read or write. If a client leaves a reply unread, SkyUse closes that session after five seconds. The timer starts once the reply is ready. It places no time limit on model inference or the task itself. An interrupted reply can mean the action already happened. Check the visible result before retrying.
+
 ### Privacy
 
 Observation still exposes window information to the calling client. Use `skyuse_inspect` for named controls, or request a small image explicitly with `skyuse_observe`, `preview=true` and a window-relative `region` of `[x,y,width,height]`. The Windows preview requires an allowed foreground region. Keep personal information out of previews. Do not share session tokens in logs or chat. External model access has its own scope.

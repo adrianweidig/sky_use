@@ -198,7 +198,7 @@ def main():
         targets = ["session_access", "codex_migration", "update", "managed_update",
                    "memory", "studio_launcher_migration", "docs_check", "export", "release_check"]
         if os.name == "nt":
-            targets.extend(["indicator_cli", "indicator_activity"])
+            targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown"])
         for target in targets:
             run([python, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
                  "-p", f"test_{target}.py", "-v"], timeout=180, stream=True)

@@ -7,6 +7,7 @@ import ctypes as C
 from ctypes import wintypes as W
 import json
 import os
+import queue
 import re
 import secrets
 import subprocess
@@ -18,6 +19,7 @@ from continuous import NativeEncoder
 from skydive_pipeline import ownership, session_access, session_end
 
 MAX = 60000
+PIPE_REPLY_SECONDS = 5.0
 MAX_PREVIEW = 2*1024*1024
 STOP = session_access.CONTROL_EVENT
 # The control event is part of the 4.0 wire contract. Readers share only
@@ -233,40 +235,62 @@ class Session:
         # Restricted to this machine. Only the starter receives the random pipe identifier.
         handle=K.CreateNamedPipeW(pipe_name(token),0x80003,0x0e,1,MAX,MAX,750,None)
         ensure(handle!=C.c_void_p(-1).value,"Lokaler Sitzungskanal kann nicht geöffnet werden.")
+        requests=queue.SimpleQueue()
+        responses=queue.SimpleQueue()
+        writing=threading.Event()
+        shutdown=threading.Event()
+        listening=threading.Event()
+
+        def transport():
+            # This thread only touches this pipe. Cancelling its I/O must never
+            # cancel a capture, model call or file operation on the main thread.
+            try:
+                listening.wait()
+                buf=C.create_string_buffer(MAX)
+                n=W.DWORD()
+                while not shutdown.is_set():
+                    if not K.ConnectNamedPipe(handle,None) and C.get_last_error()!=535:return
+                    if not K.ReadFile(handle,buf,MAX,C.byref(n),None):return
+                    requests.put(buf.raw[:n.value])
+                    response=responses.get()
+                    if response is None or shutdown.is_set():return
+                    out,last=response
+                    if not K.WriteFile(handle,out,len(out),C.byref(n),None) or n.value!=len(out):return
+                    if not K.FlushFileBuffers(handle):return
+                    K.DisconnectNamedPipe(handle)
+                    writing.clear()
+                    if last:return
+            finally:
+                K.CloseHandle(handle)
+                requests.put(None)
+
+        channel=threading.Thread(target=transport,daemon=True)
         try:
+            channel.start()
+        except BaseException:
+            K.CloseHandle(handle)
+            raise
+        # The worker waits until its thread handle is pinned. A native thread
+        # ID alone can be reused after a disconnect.
+        tid=K.OpenThread(1,False,channel.native_id)
+        try:
+            ensure(tid,"Lokaler Sitzungskanal kann nicht überwacht werden.")
+            listening.set()
             emit(session_access.report(dict(session=token,stream=stream,idle_seconds=self.idle),self.access))
             sys.stdout.close()
+            closing=False
+            deadline=0
             while not self.stopped.is_set():
-                ready=threading.Event()
-                message=[]
-                def receive():
-                    if K.ConnectNamedPipe(handle,None) or C.get_last_error()==535:
-                        buf=C.create_string_buffer(MAX)
-                        n=W.DWORD()
-                        if K.ReadFile(handle,buf,MAX,C.byref(n),None):
-                            message.append(buf.raw[:n.value])
-                    ready.set()
-                reader=threading.Thread(target=receive,daemon=True)
-                reader.start()
-                try:
-                    while not ready.wait(.06):
-                        if self.stopped.is_set():return
-                        native("stats")
-                finally:
-                    # A blocked ConnectNamedPipe/ReadFile must be cancelled before
-                    # closing its handle on Esc, timeout, lock or loss of the window.
-                    if not ready.is_set() and reader.native_id:
-                        tid=K.OpenThread(1,False,reader.native_id)
-                        if tid:
-                            try:
-                                for _ in range(5):
-                                    K.CancelSynchronousIo(tid)
-                                    if ready.wait(.04):break
-                            finally:K.CloseHandle(tid)
-                if not message or self.stopped.is_set():break
+                try:message=requests.get(timeout=.06)
+                except queue.Empty:
+                    # Bound even the final ACK after the capture watchdog exited.
+                    if writing.is_set() and time.monotonic()>=deadline:break
+                    if not closing and not self.stopped.is_set():native("stats")
+                    continue
+                if message is None or self.stopped.is_set() or closing:break
                 self.busy=True
                 try:
-                    req=json.loads(message[0])
+                    req=json.loads(message)
                     closing=req["op"]=="stop"
                     # The caller may close its target as soon as stop is acknowledged.
                     if closing:self.close()
@@ -278,13 +302,20 @@ class Session:
                 finally:
                     self.until=time.monotonic()+self.idle
                     self.busy=False
-                sent=W.DWORD()
-                if not K.WriteFile(handle,out,len(out),C.byref(sent),None):break
-                K.FlushFileBuffers(handle)
-                K.DisconnectNamedPipe(handle)
-                if closing:break
+                deadline=time.monotonic()+PIPE_REPLY_SECONDS
+                writing.set()
+                responses.put((out,closing))
         finally:
-            K.CloseHandle(handle)
+            shutdown.set()
+            listening.set()
+            responses.put(None)
+            if tid:
+                try:
+                    for _ in range(5):
+                        if not channel.is_alive():break
+                        K.CancelSynchronousIo(tid)
+                        channel.join(.04)
+                finally:K.CloseHandle(tid)
 
 
 def desktop_access():
