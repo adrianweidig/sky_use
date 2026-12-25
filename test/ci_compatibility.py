@@ -196,7 +196,8 @@ def main():
         # These tests use private profiles, isolated kernel names and mocked HTTP.
         # Run in separate interpreters so imported platform stubs cannot leak.
         targets = ["session_access", "codex_migration", "update", "managed_update",
-                   "memory", "studio_launcher_migration", "docs_check", "export", "release_check"]
+                   "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
+                   "stdio_handoff"]
         if os.name == "nt":
             targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown"])
         for target in targets:

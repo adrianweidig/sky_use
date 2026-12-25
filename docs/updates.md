@@ -42,9 +42,11 @@ A real MCP tool call or a Studio launch can trigger a hidden worker. Merely list
 | Result | What to do |
 | --- | --- |
 | `deferred` or `busy` | Leave the active session alone. A later request can retry. |
-| `installed` | Already connected clients can keep their previous Python process. Reopen them when their work is complete. |
-| `restart` | Reopen the old client. A different worker already changed the on-disk version. |
+| `installed` | A managed SkyUse 4.1 stdio connection switches to the installed code at the next request. Reconnect older clients or refresh a client that caches tool names and schemas. |
+| `restart` | Another updater already replaced the files. Check `skyuse_status` on the next request. Reconnect if the client still reports an old version. |
 | `error` | Inspect the local error code. Missing provenance, digest or tools stops the automatic installation. Retain the verified installation and check [manual downloads](distribution.md). |
+
+When the installation receipt changes, the stdio host checks the installed entry point against it. One replacement worker handles subsequent calls. The client connection stays open and the original worker never replays requests. An interrupted reply can mean that the action succeeded. Check its effect before retrying. This mechanism covers the managed Codex and Hermes transports. It does not update an open Studio window or restart the app hosting the plugin.
 
 The worker uses a temporary folder, downloads the named stable ZIP with the GitHub CLI, checks its size and SHA-256 digest, and verifies a build attestation against the official repository, workflow, main branch and archive commit. Archive entries must remain inside a single extraction root. Three internal version declarations must agree. The installer then acquires exclusive access, rechecks whether the user disabled updates and preserves the managed profile. A later installation failure can require running the installer again. Keep any application containing unsaved work open until its task finishes.
 

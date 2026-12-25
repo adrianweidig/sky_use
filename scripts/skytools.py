@@ -573,18 +573,35 @@ def main():
 
 
 def serve_stdio():
+    connection=None
+    if sys.platform=="win32" and __name__=="__main__":
+        from skyuse_stdio import connect
+        connection=connect(ROOT.parent)
+    try:
+        _serve_messages(connection)
+    finally:
+        if connection is not None:connection.close()
+
+
+def _serve_messages(connection):
     for raw in sys.stdin.buffer:
         objid=None
         msg=None
+        wire=None
         try:
             msg=json.loads(raw)
             if "id" not in msg:continue
             objid=msg["id"]
-            body={"result":reply(msg)}
+            if connection is not None:wire=connection.forward(raw,objid)
+            if wire is None:body={"result":reply(msg)}
         except KeyError:
             body={"error":{"code":-32601,"message":"Method not found"}}
         except Exception:
             body={"error":{"code":-32600,"message":"Invalid request"}}
+        if wire is not None:
+            sys.stdout.buffer.write(wire)
+            sys.stdout.buffer.flush()
+            continue
         out={"jsonrpc":"2.0","id":objid,**body}
         sys.stdout.buffer.write(json.dumps(out,ensure_ascii=False).encode()+b"\n")
         sys.stdout.buffer.flush()
