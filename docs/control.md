@@ -38,6 +38,8 @@ SkyUse fasst mehrere Windows-Einträge mit derselben normalisierten Beschriftung
 
 Das Feld `wait_ms` verzögert den Beginn des jeweiligen Schritts. Für eine Reaktion nach einem Klick folgt ein eigener Schritt mit `action="wait_change"`, einem engen Ausschnitt und passender `threshold`. Eine Änderung ersetzt keine inhaltliche Erfolgskontrolle.
 
+Mit `native_only=true` unter Windows läuft die Fensteraufnahme ohne den zusätzlichen Bildencoder. `after_frame` wartet auf ein neues Bild. `verify_goal` prüft die Beschriftung, und eine ausdrücklich angeforderte Vorschau bleibt möglich. Für eine Änderungsschwelle oder `wait_change` ist der Encoder erforderlich. SkyUse lehnt solche Pläne in diesem Modus vor der ersten Eingabe ab.
+
 ### Einmalige Vorschau für den Client
 
 Ohne Zusatzoptionen liefert `skydive_observe` Informationen zum Bildstrom. Eine ausdrücklich freigegebene visuelle Prüfung etwa eines Symbols ist mit folgendem separaten Aufruf möglich. Ersetze die Kennung und den Beispielbereich durch den tatsächlich benötigten Ausschnitt.

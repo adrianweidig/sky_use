@@ -387,8 +387,14 @@ def _launch(kind, target):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
 
 
-def open_app(item, apply=False):
-    return _open_app(item, apply)
+def open_app(item, apply=False, wait_window_ms=None):
+    if wait_window_ms is None:
+        return _open_app(item, apply)
+    if apply is not True or type(wait_window_ms) is not int or not 1 <= wait_window_ms <= 5000:
+        raise ValueError("Use --wait-window-ms 1 to 5000 with --apply on an explicit launch.")
+    from skyuse_windows import after_launch
+    from skytools import invoke
+    return after_launch(_open_app(item, True), item, wait_window_ms, invoke)
 
 
 def session_launch(request, task, check):
@@ -471,6 +477,7 @@ def cli(args):
     launch = sub.add_parser("open")
     launch.add_argument("item")
     launch.add_argument("--apply", action="store_true", help="Launch the selected application.")
+    launch.add_argument("--wait-window-ms", type=int, help="Look for matching visible windows after launch (1 to 5000 ms).")
     sub.add_parser("clear").add_argument("--confirm", action="store_true")
     params = vars(p.parse_args(args))
     action = params.pop("action") or "status"

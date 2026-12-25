@@ -13,7 +13,7 @@ jobs:
   portable:
     name: Python 3.13 on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -31,9 +31,5 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Build installer, install SkyUse and Freefall, check MCP and learning, build Swift on macOS
-        run: python -I -B -X utf8 test/ci_compatibility.py
-
-      - name: Run the bundled Swift tests against the native macOS frameworks
-        if: runner.os == 'macOS'
-        run: sh vendor/freefall/app/scripts/test.sh
+      - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
+        run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests

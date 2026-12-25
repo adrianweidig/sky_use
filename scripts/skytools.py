@@ -75,9 +75,10 @@ task_permissions=obj({
     ["scope","app"])
 step["properties"]["context"]=label("Only for route_by_label with task_permissions. Exact second OCR line for a scoped click.")
 specs={
-    "apps":("Lokales App-Verzeichnis nach aktivem Lernmodus verwenden. Genau query (Programmname) oder id aus einem Treffer. Nur bei beauftragtem Start id mit apply=true und bei laufendem Auftrag auch dessen session angeben. Danach skydive_windows mit app_id prüfen. Keine Dateien oder Befehle.",
+    "apps":("Lokales App-Verzeichnis nach aktivem Lernmodus verwenden. Genau query (Programmname) oder id aus einem Treffer. Nur bei beauftragtem Start id mit apply=true und bei laufendem Auftrag auch dessen session angeben. Mit wait_window_ms direkt passende Fenster erhalten. Keine Dateien oder Befehle.",
             obj({**session,"query":dict(label("Programmname oder gelernter Spitzname."),minLength=1,maxLength=96),
-                 "id":dict(label("Exakte ID aus der lokalen Suche."),pattern="^[a-f0-9]{16}$"),"apply":boolean}),False),
+                 "id":dict(label("Exakte ID aus der lokalen Suche."),pattern="^[a-f0-9]{16}$"),"apply":boolean,
+                 "wait_window_ms":dict(integer(1,5000),description="Bei beauftragtem Start z. B. 1500 ms auf Fenster der App warten. Keine Titel oder Eingaben. Den Start nicht wiederholen.")}),False),
     "control":("Kurzzeitig eine der freigegebenen Tastenoptionen per Modell wählen lassen. Nur im bereits aktiven Fenster. "
                "tracking kann innerhalb der gewählten Tasten eine sichtbare Marke an beweglichen Zielen ausrichten. "
                "Ohne apply keine Eingabe. Bei unbekannten Tasten oder kritischer Aktion nicht verwenden.",
@@ -126,7 +127,7 @@ specs={
                   **schedule,
                   "assessments":dict(proposals,description="Alternativ zu model_watch bis zu 16 Vorschläge je Bild in einer gemeinsamen lokalen Anfrage laufend bewerten. Nur Hinweise unter model_stream.latest.items."),
                   "model_region":dict(fixed(4),description="Ausschnitt für model_watch oder assessments [x,y,Breite,Höhe]. Bei Fensterwechsel pausiert diese Auswertung."),
-                  "activate":boolean,"native_only":dict(boolean,description="Nur auf Wunsch ohne Live-Encoder."),
+                  "activate":boolean,"native_only":dict(boolean,description="Nur auf Wunsch ohne Live-Encoder. Neue Frames über after_frame, kein wait_change oder threshold > 0."),
                   "idle_seconds":dict(integer(0,3600),description="Standard 600. 0 bis zum expliziten Stopp.")},["window","goal"]),False),
     "inspect":("Sichtbare Ziele mit label und box finden. match grenzt Namen ein. Bei leerem UIA-Treffer mit match folgt einmal OCR. ocr=true liest direkt den angegebenen Ausschnitt.",
                obj({**session,**bounds,"match":label("Teil der Beschriftung."),"ocr":boolean},["session"]),True),
@@ -295,6 +296,17 @@ def invoke(name,args,*,local=None):
         from skydive_pipeline.learning import ITEM
         ensure(len(args)==1 and ITEM.fullmatch(args["app_id"]), "app_id erfordert eine einzelne Treffer-ID ohne query und titles.")
         return _for_app(args["app_id"],lambda tool,params:invoke(tool,params,local=local))
+    if key=="apps" and "wait_window_ms" in args:
+        from skyuse_windows import after_launch
+        launch = dict(args)
+        wait_ms = launch.pop("wait_window_ms")
+        ensure(1<=wait_ms<=5000 and launch.get("apply") is True and "id" in launch,
+               "wait_window_ms nur beim beauftragten Start mit id und apply=true für 1–5000 ms verwenden.")
+        # The existing launch path validates the exact ID and any session.
+        # Wait in the client so the session stays free to accept a stop.
+        receipt = invoke(name,launch,local=local)
+        return after_launch(receipt,launch["id"],wait_ms,lambda tool,params:invoke(tool,params,local=local),
+                            session=launch.get("session"))
     if key=="apps" and "session" in args:
         from skydive_pipeline.learning import ITEM
         ensure(set(args)=={"session","id","apply"} and args["apply"] and ITEM.fullmatch(args["id"]),
@@ -341,17 +353,21 @@ def invoke(name,args,*,local=None):
                and not any(args.get(k) for k in ("verify_goal","include_targets","match","ocr")),
                "Vorschau separat mit expliziter region abrufen.")
     if PORTABLE:
-        import skyportable
-        value=explain((local or skyportable).invoke(name,args))
+        if local is None:
+            import skyportable as local
+        value=explain(local.invoke(name,args))
         if key=="windows" and "apps" in specs and args.get("query") and not value.get("windows"):
             from skydive_pipeline.learning import window_hint
             def lookup(**kw):
-                return (local or skyportable).invoke(name,kw).get("windows",[])
+                return local.invoke(name,kw).get("windows",[])
             return window_hint(value,args["query"],lookup,titles=args.get("titles",False))
         return value
-    import sky
-    if local is not None:sky=local
-    from engine import window_id
+    if local is None:
+        import sky
+    else:
+        sky=local
+    if key in ("start","pipeline"):
+        from engine import window_id
     if key=="pipeline":
         if "session" in args:
             ensure(not ({"window","goal"} & set(args)),"Sitzung oder window und goal angeben.")

@@ -221,6 +221,80 @@ class TestLearning(unittest.TestCase):
             self.assertNotIn("FREEFALL_OWNER_TOKEN", kw["env"])
             self.assertEqual(kw["env"]["PATH"], "/usr/local/bin:/usr/bin")
 
+    def test_wait_window_reduces_the_round_trip_without_exposing_other_windows(self):
+        learn.scan()
+        key = learn.find("tables")["matches"][0]["id"]
+        rows = [dict(app=name,title="Private",window=f"100.{i}",bounds=[0,0,320,240])
+                for i,name in enumerate(("A.exe","B.exe","A.exe"),1)]
+        local = Mock()
+        local.windows.side_effect = [[],rows]
+        local.invoke.side_effect = [{"windows":[]},{"windows":rows}]
+        args = dict(id=key,apply=True,wait_window_ms=500)
+        with patch("skyuse_windows.time") as timer:
+            timer.monotonic.side_effect = [0, .05, .06]
+            result = skytools.invoke("skydive_apps",args,local=local)
+        self.assertEqual(result["window_wait_ms"],60)
+        timer.sleep.assert_called_once_with(.010)
+        self.assertEqual(args,dict(id=key,apply=True,wait_window_ms=500))
+        self.assertTrue(result["launched"])
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["window_state"],"multiple")
+        self.assertEqual([w["window"] for w in result["windows"]],["100.1","100.3"])
+        self.assertNotIn("Private",json.dumps(result))
+        self.assertNotIn("B.exe",json.dumps(result))
+        self.launch.assert_called_once_with("windows_exe","A.exe")
+
+    def test_window_budget_validated_before_any_launch_and_failed_lookup_keeps_receipt(self):
+        learn.scan()
+        key = learn.find("tables")["matches"][0]["id"]
+        for bad in (0,-1,5001,True,"1500"):
+            with self.assertRaises(ValueError):
+                skytools.invoke("skydive_apps",dict(id=key,apply=True,wait_window_ms=bad))
+        for bad in (dict(id=key),dict(query="editor"),dict(id=key,apply=False)):
+            with self.assertRaises(ValueError):
+                skytools.invoke("skydive_apps",dict(**bad,wait_window_ms=1000))
+        with self.assertRaises(ValueError):
+            learn.open_app(key,False,50)
+        self.launch.assert_not_called()
+        local = Mock()
+        local.invoke.side_effect = local.windows.side_effect = OSError("personal information")
+        result = skytools.invoke("skydive_apps",dict(id=key,apply=True,wait_window_ms=100),local=local)
+        self.assertEqual(result["window_state"],"lookup_failed")
+        self.assertTrue(result["launched"])
+        self.assertNotIn("personal information",json.dumps(result))
+        self.launch.assert_called_once()
+
+    def test_wait_window_respects_lost_session_and_manual_stop(self):
+        learn.scan()
+        key = learn.find("tables")["matches"][0]["id"]
+        request = dict(id=key,session="5"*24,apply=True,wait_window_ms=500)
+        rows = [dict(app="A.exe",window="100.1",bounds=[0,0,320,240])]
+        receipt = dict(launched=True,id=key,verified=False)
+        local = Mock()
+        stop = dict(error="stopped",stopped=True,requires_user_resume=True)
+        local.client.side_effect = [receipt,stop,dict(error="no session")]
+        local.windows.return_value = rows
+        local.invoke.side_effect = [receipt,dict(windows=rows),stop,dict(error="no session")]
+        result = skytools.invoke("skydive_apps", request, local=local)
+        self.assertTrue(result["launched"] and result["requires_user_resume"])
+        self.assertEqual(result["window_state"],"interrupted")
+        self.assertEqual(result["windows"],[])
+        self.assertEqual(skytools.invoke("skydive_apps",request,local=local)["error"],"no session")
+        self.launch.assert_not_called()
+        self.reserve.assert_not_called()
+
+    def test_wait_window_timeout_cannot_retry_the_launch(self):
+        learn.scan()
+        key = learn.find("tables")["matches"][0]["id"]
+        local = Mock()
+        local.windows.return_value = []
+        local.invoke.return_value = dict(windows=[])
+        result = skytools.invoke("skydive_apps",dict(id=key,apply=True,wait_window_ms=1),local=local)
+        self.assertEqual(result["window_state"],"not_visible")
+        self.assertTrue(result["launched"])
+        self.assertEqual(result["windows"],[])
+        self.launch.assert_called_once()
+
     def test_select_windows_by_id_hides_titles_and_never_opens(self):
         learn.scan()
         key = learn.find("tables")["matches"][0]["id"]

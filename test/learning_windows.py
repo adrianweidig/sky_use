@@ -94,11 +94,14 @@ def run(home, source, live_session=False, resize=False):
                 raise AssertionError("A separate controller must not be able to launch.")
         start = time.monotonic()
         options = dict(session=session) if session else {}
-        launched = invoke("skydive_apps", dict(id=key, apply=True, **options))
+        launched = invoke("skydive_apps", dict(id=key, apply=True, wait_window_ms=2000, **options))
         submitted = round(1000 * (time.monotonic() - start), 1)
         assert launched.get("launched") and not launched["verified"], launched
         deadline = start + 10
-        while time.monotonic() < deadline:
+        found = launched
+        # If the combined request misses the window, locate it solely to
+        # clean up the test program. Never send another launch request.
+        while not found.get("windows") and time.monotonic() < deadline:
             found = invoke("skydive_windows", dict(app_id=key))
             if found.get("windows"):
                 break
@@ -111,6 +114,7 @@ def run(home, source, live_session=False, resize=False):
         assert u.GetWindowThreadProcessId(win, C.byref(actual)) and actual.value == pid
         verify_executable(pid, target)
         verified = (win, pid)
+        assert launched["window_state"] == "visible" and launched["windows"] == found["windows"]
         elapsed = round(1000 * (time.monotonic() - start), 1)
         assert invoke("skydive_windows",dict(query=alias))["windows"][0]["window"] == row["window"]
         if session:
@@ -166,7 +170,7 @@ def run(home, source, live_session=False, resize=False):
         raise AssertionError("The removed registration must not launch.")
     assert learning.clear(confirm=True)["cleared"]
     print(f"PASS. Real shortcut, alias, preview, launch, window identity and removal. "
-          f"Submitted in {submitted} ms. Launch to window {elapsed} ms.")
+          f"Single launch and window lookup {submitted} ms. Independent process check complete at {elapsed} ms.")
 
 
 if __name__ == "__main__":

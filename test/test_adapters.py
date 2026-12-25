@@ -170,6 +170,59 @@ class Adapters(unittest.TestCase):
     def hermes(self, tool, **args):
         return json.loads(self.registry["skydive_" + tool]["handler"](args))
 
+    def test_native_only_wait_repaint_and_check_goal_without_model(self):
+        controller = self.desktop.engine
+        controller.live = None
+        token = self.codex("start", window=WINDOW, goal=START["goal"], success_label="Ready",
+                           native_only=True)["session"]
+        initial = self.hermes("observe", session=token, after_frame=3, timeout_ms=0)
+        self.assertTrue(initial["timed_out"])
+        self.assertIsNone(initial["event"])
+        original = self.desktop.native
+        current = 3
+
+        def capture(cmd, **args):
+            nonlocal current
+            if cmd == "wait":
+                self.assertEqual(args["after"], current)
+                self.assertTrue(1 <= args["ms"] <= 50)
+                current += 1
+                self.desktop.labels = ["Ready"]
+                cmd = "stats"
+            data = original(cmd, **args)
+            if cmd == "stats":
+                data["frames"] = current
+            if cmd == "ocr":
+                data["frame"] = current
+            return data
+
+        controller.native = capture
+        result = self.codex("observe", session=token, verify_goal=True, region=[20,10,160,80])
+        self.assertEqual(result["event"], {"frame": 3, "source": "native"})
+        self.assertTrue(result["verification"]["matched"])
+        self.assertEqual(result["verification"]["frame"], 4)
+        self.assertEqual(result["stream"]["frames"], 4)
+        self.assertEqual(result["stream"]["vision_stream"]["state"], "native_only")
+        self.assertTrue(self.hermes("status", session=token)["task"]["goal_reached"])
+        self.assertNotIn("vision", self.desktop.calls)
+        self.assertEqual(self.desktop.input, [])
+
+    def test_native_only_refuses_motion_and_changed_stream_before_input(self):
+        controller = self.desktop.engine
+        controller.live = None
+        token = self.codex("start", window=WINDOW, goal=START["goal"], native_only=True)["session"]
+        result = self.hermes("run", session=token, plan=[CLICK, dict(action="wait_change")], apply=True)
+        self.assertIn("Live-Encoder", result["error"])
+        self.assertEqual(self.desktop.input, [])
+        self.assertIn("after_frame", self.codex("observe", session=token, threshold=.05)["error"])
+        stats = self.desktop.native("stats")
+        controller.native = Mock(return_value={**stats,"window":OTHER,"frames":4})
+        with self.assertRaisesRegex(ValueError, "gewechselt"):
+            controller._native_event(stats,3,.1)
+        self.desktop.interrupted = True
+        with self.assertRaisesRegex(ValueError, "Stopp"):
+            controller._native_event(stats,0,.1)
+
     def test_registered_tools_have_matching_parameters_and_platforms(self):
         result = self.rpc(dict(jsonrpc="2.0", id=1, method="tools/list"))["result"]
         by_name = {t["name"]: t for t in result["tools"]}

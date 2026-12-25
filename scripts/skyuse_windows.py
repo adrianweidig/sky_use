@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import time
 
 
 def _for_app(app_id, invoke):
@@ -33,6 +34,51 @@ def _for_app(app_id, invoke):
     if found:
         return {"windows": found, "matched_by": "local_app_index"}
     return {"windows": [], "reason": "not_visible"}
+
+
+def after_launch(receipt, app_id, timeout_ms, invoke, *, session=None):
+    """Observe a requested launch. No relaunch, capture, focus change or input here."""
+    if receipt.get("launched") is not True or receipt.get("error"):
+        return receipt
+    started = time.monotonic()
+    deadline = started + timeout_ms / 1000
+    result = dict(receipt, windows=[], window_state="not_visible", verified=False,
+                  next="Check visible windows again before input. Do not repeat the launch.")
+    delay = .010
+    try:
+        while True:
+            found = _for_app(app_id, invoke)
+            # The window query runs outside the worker. A stop during launch
+            # must take precedence over a successful discovery.
+            if session:
+                status = invoke("skydive_status", {"session": session})
+                if status.get("error") or status.get("stopped") or status.get("requires_user_resume"):
+                    result.update(window_state="interrupted", check_effect_before_retry=True,
+                                  next="Session interrupted. Do not focus, send input or repeat the launch.")
+                    if status.get("requires_user_resume"):
+                        result["requires_user_resume"] = True
+                    break
+            if found.get("error"):
+                result["window_state"] = "lookup_failed"
+                break
+            if found["windows"]:
+                single = len(found["windows"]) == 1
+                result.update(found, window_state="visible" if single else "multiple",
+                              next=("Check the returned window before input. " if single else
+                                    "Select the intended window before input. ") + "Do not repeat the launch.")
+                break
+            result["window_state"] = found["reason"]
+            left = deadline - time.monotonic()
+            if found["reason"] != "not_visible" or left <= 0:
+                break
+            time.sleep(min(delay, left))
+            delay = min(.060, delay * 1.5)
+    except Exception:
+        # A failed observation cannot turn an already sent launch into a
+        # retryable error. No exception details or unrelated titles leave here.
+        result.update(window_state="lookup_failed", check_effect_before_retry=True)
+    result["window_wait_ms"] = round(1000 * (time.monotonic() - started), 1)
+    return result
 
 
 def main(argv=None):

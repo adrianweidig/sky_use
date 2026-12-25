@@ -187,10 +187,26 @@ def describe():
     return s
 
 
+def _native_event(stats, after, timeout):
+    """Wait for a capture without synthesizing a change score or running the encoder."""
+    deadline=clock()+timeout
+    current=stats
+    while True:
+        ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+        ensure(all(current[k]==stats[k] for k in ("window","generation","bounds")),
+               "Bildstrom gewechselt. Aktuellen Stand erneut prüfen.")
+        if current["frames"]>after:
+            return {"frame":current["frames"],"source":"native"}
+        left=deadline-clock()
+        if left<=0:return None
+        current=native("wait",after=after,ms=max(1,min(50,int(left*1000))))
+
+
 def observe(timeout_ms,threshold=0,region=None,after_input=None):
     number(timeout_ms,0,60000,"timeout_ms")
     ensure(type(threshold) in (float,int) and 0<=threshold<=2,"Ungültige Änderungsschwelle.")
-    ensure(live is not None,"Für fortlaufendes Sehen eine Sitzung mit start öffnen.")
+    ensure(not threshold or live is not None,
+           "Änderungsschwellen erfordern den Live-Encoder. Ohne Encoder mit after_frame auf ein neues Bild warten.")
     stats=native("stats")
     indices=None
     if region:
@@ -205,7 +221,10 @@ def observe(timeout_ms,threshold=0,region=None,after_input=None):
         after_input,0,stats["frames"],"after_frame")
     if threshold:notice("observe",timeout_ms/1000+.1)
     try:
-        hit=live.wait(stats["generation"],after,threshold,timeout_ms/1000,indices)
+        if live is None:
+            hit=_native_event(stats,after,timeout_ms/1000)
+        else:
+            hit=live.wait(stats["generation"],after,threshold,timeout_ms/1000,indices)
     finally:
         if threshold:notice("live",.3)
     latest=describe()
@@ -747,6 +766,8 @@ def run(plan,apply,*,guard=None,permit=None):
     for step in plan:
         validate(step)
         ensure(not apply or "action" in step,"Für eine Eingabe muss action ausdrücklich angegeben sein.")
+        ensure(live is not None or step.get("action")!="wait_change",
+               "wait_change erfordert den Live-Encoder. Kein Schritt ausgeführt.")
     if permit:
         ensure(apply and plan==[permit.step],"Ein Zielverweis gilt nur für einen einzelnen Klick.")
     else:
@@ -829,8 +850,16 @@ def verify_goal(region, timeout_ms):
         frame=raw.get("frame",stats["frames"])
         ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
         if hits or clock()>=deadline:break
-        if not live.wait(stats["generation"],after=frame,timeout=max(0,deadline-clock())):
-            break
+        timeout=max(0,deadline-clock())
+        if live is None:
+            if not _native_event(stats,frame,timeout):break
+        elif not live.wait(stats["generation"],after=frame,timeout=timeout):break
+        # UI Automation has no frame ID. Associate the next lookup with
+        # the new paint, not the pre-wait frame from the first iteration.
+        updated=native("stats")
+        ensure(all(updated[k]==stats[k] for k in ("window","generation","bounds")),
+               "Bildstrom gewechselt. Aktuellen Stand erneut prüfen.")
+        stats=updated
     return {"matched":len(hits)==1,"matches":len(hits),"source":source,"frame":frame}
 
 

@@ -18,10 +18,10 @@ Choose the intended result. Replace `0123456789abcdef` below with its exact `id`
 ```sh
 skyuse learn remember 0123456789abcdef "my editor"
 skyuse learn open 0123456789abcdef
-skyuse learn open 0123456789abcdef --apply
+skyuse learn open 0123456789abcdef --apply --wait-window-ms 1500
 ```
 
-The first `open` previews the selection. Only `--apply` requests a launch. SkyUse checks the current registration and name again. `launched: true` means the request was submitted. Check the resulting window before sending input.
+The first `open` previews the selection. Only `--apply` requests a launch. SkyUse checks the current registration and name again. `launched: true` means the request was submitted. The optional wait looks for a matching visible window in the same call. It does not activate a window. A previously open window may also match.
 
 ## Address a visible window by nickname
 
@@ -36,7 +36,9 @@ This example is a dry run. Pilot accepts an exact indexed name, nickname or `--a
 
 **MCP** uses `skydive_apps` with exactly one of `query` or `id`. A query returns matching names and IDs to the caller. An ID previews the selection unless you also set `apply` to `true`. Scanning, assigning nicknames and clearing the index stay in Studio and the local CLI.
 
-To open a second requested application during a task, include the current `session` with `id` and `apply=true`. The session rechecks the goal and stop status after the system lookup. A different controller cannot launch while the session owns input. A rejected or expired session never triggers a separate launch.
+To open a second requested application during a task, include the current `session` with `id` and `apply=true`. Add `wait_window_ms=1500` to get candidate windows in the same reply. The optional polling budget is 1–5000 ms, plus any time a system query takes to finish. The session rechecks the goal and stop status after the system lookup. A different controller cannot launch while the session owns input. A rejected or expired session never triggers a separate launch.
+
+The `windows` array omits titles. A `window_state` of `visible` means one candidate. For `multiple`, select the intended window. For `not_visible`, check again without repeating the launch. Stop on `interrupted`. An accepted launch always leaves `verified` false because finding a window cannot prove what the application did.
 
 Look up `skydive_windows(app_id=…)` using the same application ID. This returns candidate windows without titles. An app ID identifies a registration, not a window. Verify the intended window before using its `window` ID in a separate `focus` step in the same session. If the registration has no safe process mapping, inspect the visible window list instead. Do not retry a launch on a missing window.
 

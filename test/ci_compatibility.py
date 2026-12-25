@@ -2,7 +2,8 @@
 
 Only setup downloads dependencies. The MCP exchange uses one finite stdio
 batch. Linux selects the X11 schema with no display connection. On macOS we
-compile and verify the actual Swift products without opening them.
+compile and verify the actual Swift products without opening them. Pass
+--swift-tests on a disposable runner to exercise the Swift test suite too.
 """
 from __future__ import annotations
 
@@ -111,6 +112,23 @@ def check_mac_index(home: Path, env: dict[str, str], bundle: Path):
     print("Verified local app discovery and stale launch rejection using the signed app.")
 
 
+def check_swift(work: Path, home: Path, run):
+    """Run isolated macOS tests with the companion that setup actually installed."""
+    meta = json.loads((home / "companion/current.json").read_bytes())
+    venv = (home / "companion" / meta["venv"]).resolve(strict=True)
+    assert venv.parent == home / "companion" and (venv / "bin/python").is_file()
+    # Keep build output and the upstream test-only .venv lookup in this profile.
+    # Never attach to a developer's real checkout, user login or API keys.
+    source = work / "SwiftTests"
+    shutil.copytree(ROOT / "vendor/freefall", source,
+                    ignore=shutil.ignore_patterns(".git", ".build", ".venv", "__pycache__", "target"))
+    (source / ".venv").symlink_to(venv, target_is_directory=True)
+    print("Running Swift tests with the installed Freefall environment.", flush=True)
+    # Individual .serialized suites can still compete with one another for the
+    # main queue. Keep the upstream timing assertions and run suites in sequence.
+    run(["/bin/sh", source / "app/scripts/test.sh", "--no-parallel"], timeout=1600, stream=True)
+
+
 def check_mcp(home: Path, python: Path, item: str, run):
     """Use exactly the installed stdio registration, with no background server."""
     cfg = json.loads((home / "mcp.json").read_bytes())
@@ -145,6 +163,8 @@ def check_mcp(home: Path, python: Path, item: str, run):
 
 
 def main():
+    if sys.argv[1:] not in ([], ["--swift-tests"]):
+        raise SystemExit("Expected no arguments or --swift-tests.")
     if not __debug__ or sys.version_info[:2] != (3, 13):
         raise SystemExit("Run without -O using Python 3.13.")
     print(sys.platform, platform.machine(), platform.python_version(), flush=True)
@@ -187,6 +207,8 @@ def main():
             assert result["built_for_current_sources"] and result["signing"] == "adhoc"
             print("Built and signed the macOS app, fixture and Swift client. None was opened.")
             check_mac_index(home, env, Path(result["bundle"]))
+            if "--swift-tests" in sys.argv:
+                check_swift(work, home, run)
 
 
 if __name__ == "__main__":
