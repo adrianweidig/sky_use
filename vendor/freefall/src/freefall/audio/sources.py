@@ -11,7 +11,7 @@ import threading
 import wave
 from pathlib import Path
 from time import monotonic
-from typing import AsyncIterator
+from typing import AsyncGenerator
 
 CHUNK_MS = 30
 
@@ -101,7 +101,7 @@ def resample(pcm: bytes, src: int, dst: int) -> bytes:
 
 async def wav_chunks(
     path: str | Path, realtime: bool = True, chunk_ms: int = CHUNK_MS
-) -> AsyncIterator[tuple[bytes, int]]:
+) -> AsyncGenerator[tuple[bytes, int], None]:
     # PowerShell can pass ~ through to --voice-file. Keep explicit ./~/ paths literal.
     source = Path(path).expanduser() if str(path).startswith(("~/", "~" + os.sep)) else path
     try:
@@ -122,7 +122,7 @@ async def wav_chunks(
         yield pcm[i : i + step], rate
 
 
-async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
+async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncGenerator[tuple[bytes, int], None]:
     """Live microphone via sounddevice (pip install 'freefall[voice]')."""
     try:
         import sounddevice as sd

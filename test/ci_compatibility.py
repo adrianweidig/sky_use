@@ -112,11 +112,17 @@ def check_mac_index(home: Path, env: dict[str, str], bundle: Path):
     print("Verified local app discovery and stale launch rejection using the signed app.")
 
 
-def check_swift(work: Path, home: Path, run):
-    """Run isolated macOS tests with the companion that setup actually installed."""
+def companion_venv(home: Path) -> Path:
+    """Locate the POSIX environment that setup actually installed."""
     meta = json.loads((home / "companion/current.json").read_bytes())
     venv = (home / "companion" / meta["venv"]).resolve(strict=True)
     assert venv.parent == home / "companion" and (venv / "bin/python").is_file()
+    return venv
+
+
+def check_swift(work: Path, home: Path, run):
+    """Run isolated macOS tests with the companion that setup actually installed."""
+    venv = companion_venv(home)
     # Keep build output and the upstream test-only .venv lookup in this profile.
     # Never attach to a developer's real checkout, user login or API keys.
     source = work / "SwiftTests"
@@ -163,8 +169,8 @@ def check_mcp(home: Path, python: Path, item: str, run):
 
 
 def main():
-    if sys.argv[1:] not in ([], ["--swift-tests"]):
-        raise SystemExit("Expected no arguments or --swift-tests.")
+    if set(sys.argv[1:]) - {"--swift-tests", "--type-check"}:
+        raise SystemExit("Expected only --swift-tests or --type-check.")
     if not __debug__ or sys.version_info[:2] != (3, 13):
         raise SystemExit("Run without -O using Python 3.13.")
     print(sys.platform, platform.machine(), platform.python_version(), flush=True)
@@ -215,6 +221,9 @@ def main():
         item = seed_index(home, env)
         assert json.loads(run([launcher, "learn", "remember", item, "Pencil"]))["remembered"]
         check_mcp(home, python, item, run)
+        if sys.platform == "linux" and "--type-check" in sys.argv:
+            run([sys.executable, *FLAGS, ROOT / "tools/check_freefall_types.py",
+                 companion_venv(home) / "bin/python"], timeout=410, stream=True)
         first = json.loads(run([launcher, "learn", "browse", "--limit", "1"]))
         assert first["more"] and first["matches"] == [
             {"id": item, "name": "Fixture Editor", "launchable": True}]

@@ -17,7 +17,7 @@ import pytest
 from freefall.providers.fake import FakeProvider
 from freefall.safety import acting
 from test_frame_hold_recovery import clear, hold
-from test_server import ack, client, frame
+from test_server import ack, client, frame, send
 
 
 @pytest.fixture(autouse=True)
@@ -100,6 +100,11 @@ def test_a_hold_while_the_model_writes_does_not_end_the_task(monkeypatch, mode, 
 
             async def resume():
                 await clear(ws, s)
+                # A private Drive capture must re-establish focus after the
+                # password hold. A redacted foreground cannot authorize a click.
+                if mode == "drive":
+                    await send(ws, "client.state", held=[], frontmost_app="FixtureApp",
+                               pointer={"x": 1, "y": 1})
                 await ws.send(frame(40, "red"))
 
             async def pause():

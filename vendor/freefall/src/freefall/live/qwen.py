@@ -26,6 +26,7 @@ import asyncio
 import base64
 import time
 from io import BytesIO
+from typing import Callable
 
 from PIL import Image
 
@@ -65,7 +66,7 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
     audio_delta_events = (*OpenAIRealtimeBackend.audio_delta_events, "response.audio.delta")
     _audio_started = False
     _next_image = 0.0
-    frame_guard = None
+    frame_guard: Callable[[Frame], bool] | None = None
 
     async def connect(self, system, tools) -> None:
         self._audio_started = False
@@ -73,7 +74,7 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
         await super().connect(system, tools)
 
     def session_update(self, system: str, tools) -> dict:
-        session = {
+        session: dict[str, object] = {
             "modalities": ["text", "audio"] if self.speak else ["text"],
             "instructions": system,
             "input_audio_format": "pcm16",

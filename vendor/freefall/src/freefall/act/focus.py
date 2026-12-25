@@ -120,6 +120,9 @@ class MacFrontApp:
 def _win32() -> SimpleNamespace:
     """user32 and kernel32 with typed signatures, loaded on first use (ctypes,
     no new dependency; nothing is loaded on other platforms)."""
+    if sys.platform != "win32":
+        raise OSError("Win32 window focus requires Windows")
+
     import ctypes
     from ctypes import wintypes
 

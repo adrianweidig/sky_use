@@ -66,6 +66,8 @@ class HostedRealtime(OpenAIRealtimeBackend):
             await super().connect(system, tools)
             async with asyncio.timeout(10):
                 for _ in range(16):
+                    if self._ws is None:
+                        raise ProviderError("Realtime WebSocket is not connected")
                     event = json.loads(await self._ws.recv())
                     kind = event.get("type") if isinstance(event, dict) else None
                     if kind == "session.updated":
@@ -135,8 +137,10 @@ class GrokVoice(HostedRealtime):
                 self._calls[cid] = event.get("response_id") or self._active_id
             return call
         if event["type"] in ("response.done", "response.cancelled"):
-            response = event.get("response") if isinstance(event.get("response"), dict) else {}
-            if event["type"] == "response.cancelled" or response.get("status") in {"cancelled", "canceled"}:
+            response = event.get("response")
+            if not isinstance(response, dict):
+                response = {}
+            if event["type"] == "response.cancelled" or response.get("status") in ("cancelled", "canceled"):
                 rid = event.get("response_id") or response.get("id") or self._active_id
                 self._calls = {key: value for key, value in self._calls.items() if value != rid}
                 if rid == self._active_id:
@@ -188,7 +192,7 @@ class OpenRouterRealtime(HostedRealtime):
     def __init__(self, model: str, **kw):
         super().__init__(model, **kw)
         self.transcribe = "gpt-transcribe"
-        self._cost = None
+        self._cost: float | None = None
 
     def _query(self) -> dict[str, str]:
         route = {"order": ["openai"], "only": ["openai"], "allow_fallbacks": False}
@@ -198,7 +202,7 @@ class OpenRouterRealtime(HostedRealtime):
         if event["type"] == "openrouter.session.cost":
             amount = event.get("cost_dollars")
             try:
-                n = float(amount) if type(amount) in (str, int, float) else -1
+                n = float(amount) if type(amount) is str or type(amount) is int or type(amount) is float else -1
             except (ValueError, OverflowError):
                 n = -1
             # Cumulative total, never an increment. Missing attribution is unknown.

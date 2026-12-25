@@ -37,11 +37,12 @@ import base64
 import json
 import ssl
 import time
+from contextlib import AbstractAsyncContextManager
 from io import BytesIO
 from typing import Any, AsyncIterator, Callable, Sequence
 
 import certifi
-from websockets.asyncio.client import connect
+from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
 from ..config import ws_proxy
@@ -100,10 +101,10 @@ def fit_frame(frame: Frame, max_edge: int = MAX_EDGE) -> bytes:
     from PIL import Image
 
     with Image.open(BytesIO(frame.jpeg)) as im:
-        im = im.convert("RGB")
-        im.thumbnail((max_edge, max_edge))
-        buf = BytesIO()
-        im.save(buf, "JPEG", quality=80)
+        with im.convert("RGB") as rgb:
+            rgb.thumbnail((max_edge, max_edge))
+            buf = BytesIO()
+            rgb.save(buf, "JPEG", quality=80)
     return buf.getvalue()
 
 
@@ -130,7 +131,7 @@ class GeminiInteractionsBackend:
         thinking: str | None = "low",
         voice: str | None = None,
         clock: Callable[[], float] = time.monotonic,
-        connector=connect,
+        connector: Callable[..., AbstractAsyncContextManager[ClientConnection]] = connect,
     ):
         if not api_key:
             raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
@@ -142,8 +143,8 @@ class GeminiInteractionsBackend:
         self.voice = voice
         self._clock = clock
         self._connect = connector
-        self._cm = None
-        self._ws = None
+        self._cm: AbstractAsyncContextManager[ClientConnection] | None = None
+        self._ws: ClientConnection | None = None
         self._lock = asyncio.Lock()
         self._ready = asyncio.Event()
         self._keepalive: asyncio.Task | None = None
@@ -206,6 +207,8 @@ class GeminiInteractionsBackend:
     async def _await_created(self, timeout: float = 30.0) -> None:
         async with asyncio.timeout(timeout):
             while True:
+                if self._ws is None:
+                    raise ProviderError("Gemini Live WebSocket is not connected")
                 try:
                     raw = await self._ws.recv()
                 except ConnectionClosed as exc:
@@ -261,7 +264,9 @@ class GeminiInteractionsBackend:
         return ProviderError(f"Gemini Live WebSocket closed (code={code}{', reason=' + reason if reason else ''})")
 
     def _error_text(self, ev: dict) -> str:
-        err = ev.get("error") if isinstance(ev.get("error"), dict) else {}
+        err = ev.get("error")
+        if not isinstance(err, dict):
+            return "error"
         text = str(err.get("code") or "") + (": " + str(err.get("message")) if err.get("message") else "")
         return redact(text.strip(": ") or "error", (self._key,))[:300]
 
@@ -270,7 +275,9 @@ class GeminiInteractionsBackend:
         if isinstance(raw, (bytes, bytearray)):
             raw = raw.decode("utf-8")
         data = json.loads(raw)
-        events = data.get("events") if isinstance(data, dict) and isinstance(data.get("events"), list) else [data]
+        events = data.get("events") if isinstance(data, dict) else None
+        if not isinstance(events, list):
+            events = [data]
         return [e for e in events if isinstance(e, dict)]
 
     async def _send(self, payload: dict) -> None:

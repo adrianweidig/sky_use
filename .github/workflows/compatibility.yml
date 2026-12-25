@@ -55,7 +55,7 @@ jobs:
           python -I -B -X utf8 paper/v41/transport.py
 
       - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
-        run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests
+        run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests --type-check
 
   provenance:
     name: Attest the tested SkyUse archive

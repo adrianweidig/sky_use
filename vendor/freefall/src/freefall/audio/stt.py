@@ -177,6 +177,8 @@ class OpenAITranscription:
         url = f"{self.base_url}/audio/transcriptions"
         headers = {"authorization": f"Bearer {self._key}"} if self._key else {}
         if self.vendor == "azure":
+            if not self._key:
+                raise MissingSTTKey(self.name)
             root = azure_resource_url(self.base_url)
             if not root or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", self.model):
                 raise ValueError("Azure speech needs a resource URL and a valid transcription deployment name")

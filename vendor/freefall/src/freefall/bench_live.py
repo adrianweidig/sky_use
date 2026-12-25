@@ -42,12 +42,18 @@ import wave
 from contextlib import AsyncExitStack, suppress
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .audio.sources import resample
 from .config import Config
 from .console import pad
 from .typed_text import scrub, scrub_obj
 from .decide.base import decision_cost
+
+if TYPE_CHECKING:
+    from websockets.asyncio.server import Server
+
+    from .server import Hub
 
 # A person pauses between the two instructions; `say` needs the pause spelled out.
 REQUEST = "Search for Jev, J E V. [[slnc 800]] Then open the second result."
@@ -230,9 +236,10 @@ class Bench:
         self.fixture = fixture
         self.out_dir = out_dir
         self.log = log
-        self.hub = None
+        self.hub: Hub | None = None
         self.port = 0
-        self.server = None
+        self.server: Server | None = None
+        self.planner_scripts: list[str] = []
 
     async def read_label(self, ident: str) -> str:
         p = await asyncio.create_subprocess_exec(
@@ -323,7 +330,11 @@ class Bench:
 
         self.hub = Hub(self.cfg)
         self.server = await serve(self.hub.websocket, "127.0.0.1", 0, max_size=8 << 20, origins=[None])
-        self.port = self.server.sockets[0].getsockname()[1]
+        sock = next(iter(self.server.sockets or ()), None)
+        if sock is None:
+            self.server.close()
+            raise RuntimeError("The benchmark server did not bind a local socket")
+        self.port = sock.getsockname()[1]
 
     async def fixture_up(self) -> None:
         await _run("pkill", "-x", "FixtureApp")
@@ -359,7 +370,10 @@ class Bench:
         return args
 
     async def client_up(self, log_path: Path, client: str = "headless"):
-        before = set(self.hub.sessions)
+        hub = self.hub
+        if hub is None:
+            raise RuntimeError("Start the benchmark brain before connecting a client")
+        before = set(hub.sessions)
         async with AsyncExitStack() as startup:
             fh = await _open_client_log(log_path)
             startup.push_async_callback(_close_client_log, fh)
@@ -377,7 +391,7 @@ class Bench:
             startup.push_async_callback(reap)
             for _ in range(100):
                 await asyncio.sleep(0.1)
-                new = set(self.hub.sessions) - before
+                new = set(hub.sessions) - before
                 if new:
                     s = new.pop()
                     if await s.ring.wait_first(8):
@@ -426,12 +440,19 @@ class Bench:
         r = RunResult(mode, i, client)
         counter = {"calls": 0, "images": 0}
         orig = session_mod.get_decider
-        session_mod.get_decider = lambda spec, cfg: CountingDecider(orig(spec, cfg), counter)
+
+        def counting_decider(spec: str, config: Config | None = None) -> CountingDecider:
+            return CountingDecider(orig(spec, config), counter)
+
+        session_mod.get_decider = counting_decider
         orig_provider = session_mod.get_provider
         if planner.startswith("fake:fixture"):
             from .providers.fake import FakeProvider
 
-            session_mod.get_provider = lambda spec, cfg: FakeProvider("fixture", script=self.planner_scripts)
+            def fixture_provider(spec: str, config: Config | None = None) -> FakeProvider:
+                return FakeProvider("fixture", script=self.planner_scripts)
+
+            session_mod.get_provider = fixture_provider
         original_planner = self.cfg.provider
         self.cfg.provider = planner
         tag = mode if client == "headless" else f"{mode}-{client}"
@@ -499,6 +520,8 @@ class Bench:
             else:
                 if s.job:
                     await asyncio.wait({s.job}, timeout=1)
+                if tele is None or tele.path is None:
+                    raise RuntimeError("Planner benchmark requires a telemetry log")
                 tele.close()
                 from .live.base import PRICES, STT_PER_MIN
 
@@ -819,7 +842,8 @@ async def bench_live(args, cfg: Config) -> int:
                 await asyncio.sleep(args.pause)
     finally:
         await _run("pkill", "-x", "FixtureApp")
-        bench.server.close()
+        if bench.server is not None:
+            bench.server.close()
     print()
     print(table(results))
     out = out_dir / "results.json"

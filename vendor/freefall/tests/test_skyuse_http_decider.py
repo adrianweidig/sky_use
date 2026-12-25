@@ -47,12 +47,23 @@ def isolated(monkeypatch, tmp_path):
 
 def invoke(decider, handler, questions=QUESTIONS, *, text="A synthetic task", state=None, images=()):
     async def go():
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler), trust_env=False, follow_redirects=True,
-            cookies={"session": "synthetic-cookie"}, headers={"authorization": "never"},
-        ) as client:
-            with patch.object(adapter, "client", return_value=client):
+        # Exercise the real pool. Replacing the wrapper with an AsyncClient
+        # would hide a missing transport method until a real decision request.
+        original = httpx.AsyncClient
+
+        def build(**kwargs):
+            assert kwargs["trust_env"] is False
+            kwargs["headers"]["authorization"] = "never"
+            return original(
+                **kwargs, transport=httpx.MockTransport(handler), follow_redirects=True,
+                cookies={"session": "synthetic-cookie"},
+            )
+
+        with patch.object(adapter, "client", _http.client), patch.object(httpx, "AsyncClient", build):
+            try:
                 return await decider.decide(questions, text=text, state=state, images=images)
+            finally:
+                await _http.aclose_all()
     return asyncio.run(go())
 
 
@@ -83,6 +94,48 @@ def test_typed_question_batch_matches_structured_and_sends_no_picture_or_credent
     assert [a.name for a in result] == ["ready", "target", "risk"]
     assert result[0].probability == 0.9 and result[1].choice == "b" and result[2].score == 1.75
     assert all(a.latency_ms > 0 and a.backend == "http:loopback" for a in result)
+
+
+def test_two_local_decisions_reuse_a_connection_without_replaying_cookies():
+    """Run both the adapter and the pool through a real loopback socket."""
+    async def verify():
+        peers, requests = [], []
+
+        async def service(reader, writer):
+            peers.append(writer.get_extra_info("peername"))
+            try:
+                while await reader.readline() == b"POST /decide HTTP/1.1\r\n":
+                    block = await reader.readuntil(b"\r\n\r\n")
+                    headers = httpx.Headers(line.split(b":", 1) for line in block[:-4].split(b"\r\n"))
+                    body = await reader.readexactly(int(headers["content-length"]))
+                    requests.append((headers, body))
+                    data = json.dumps(ANSWERS).encode()
+                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                 b"Set-Cookie: fixture=unused; Path=/\r\n"
+                                 + f"Content-Length: {len(data)}\r\n\r\n".encode() + data)
+                    await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async with await asyncio.start_server(service, "127.0.0.1", 0) as server:
+            spec = f"http:http://127.0.0.1:{server.sockets[0].getsockname()[1]}/decide"
+            cfg = load_config(overrides={"provider": "fake", "decider": spec})
+            decider = get_decider(spec, cfg)
+            with patch.object(adapter, "client", _http.client):
+                try:
+                    for text in ("first", "second"):
+                        result = await decider.decide(QUESTIONS, text=text, state={}, images=[FRAME])
+                        assert result[1].choice == "b"
+                finally:
+                    await _http.aclose_all()
+        assert len(peers) == 1
+        assert [json.loads(body)["text"] for _, body in requests] == ["first", "second"]
+        for headers, body in requests:
+            assert not {"authorization", "cookie", "proxy-authorization", "x-api-key"} & set(headers)
+            assert FRAME.jpeg not in body and FRAME.data_url().encode() not in body
+
+    asyncio.run(asyncio.wait_for(verify(), timeout=8))
 
 
 def test_pooled_http_client_does_not_inherit_env_proxies():

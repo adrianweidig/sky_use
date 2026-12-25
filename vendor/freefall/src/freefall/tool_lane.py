@@ -36,9 +36,12 @@ import re
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .redact import error_text, redact, remember_env
+
+if TYPE_CHECKING:
+    from mcp.types import Tool as MCPTool
 
 CONNECT_TIMEOUT_S = 10.0
 CALL_TIMEOUT_S = 30.0
@@ -250,7 +253,8 @@ class ToolLane:
                     # Revalidate that full definition on this same connection, including
                     # fields outside the short label and abbreviated prompt schema.
                     spec = self.servers[tool.server]
-                    cursor, matches = None, []
+                    cursor = None
+                    matches: list[MCPTool] = []
                     for _ in range(10):
                         page = await session.list_tools(cursor)
                         matches.extend(t for t in page.tools if t.name == tool.name)

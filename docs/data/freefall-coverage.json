@@ -2445,9 +2445,9 @@
       "id": 1051,
       "area": "mac",
       "feature": "Occluded window planning",
-      "criterion": "Captured frames update for occluded or secondary targets.",
-      "status": "review",
-      "note": "A single shared display can report an obscured or off-display app. Private capture omits desktop placement.",
+      "criterion": "After opening an app, tell the planner if the window is covered or outside the shared display.",
+      "status": "tested",
+      "note": "Swift placement checks on Apple Silicon and five Python recovery cases covered visibility feedback. These use simulated placement and cannot move an actual user's window.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/CapturePlan.swift",
@@ -2863,8 +2863,8 @@
       "area": "mac",
       "feature": "Launch SDK compatibility",
       "criterion": "App launches without crashing across supported SDK combinations.",
-      "status": "review",
-      "note": "Expiry and foreground deadlines use safe Date comparisons. The original OS and SDK pair needs confirmation.",
+      "status": "partial",
+      "note": "The app built and signed with Swift 6.3.3 on macOS 26. The Apple Silicon fixtures covered expiration at the exact deadline and backward clock jumps. The original OS and SDK pair remains unverified.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/Shortcuts.swift",
@@ -3957,14 +3957,21 @@
       "id": 1673,
       "area": "tools",
       "feature": "Type-check CI gate",
-      "criterion": "CI type checks pass without unresolved source errors.",
-      "status": "review",
-      "note": "This evidence covers selected runtime checks only. It does not assert a clean project-wide static type gate.",
+      "criterion": "Make ci-types fail on type errors in src/freefall and enforce the Python gate on Linux.",
+      "status": "tested",
+      "note": "Pinned mypy 2.4.1 completed on 148 source files on Linux ARM64. The configuration targets Python 3.11 and permits unavailable imports. A loopback test also exercised two real pooled HTTP requests on one connection.",
       "files": [
-        "docs/voice-issues.md",
-        "vendor/freefall/pyproject.toml"
+        "docs/engineering-issues.md",
+        "tools/check_freefall_types.py",
+        "vendor/freefall/Makefile",
+        "vendor/freefall/pyproject.toml",
+        "vendor/freefall/src/freefall/decide/http_decider.py",
+        "vendor/freefall/src/freefall/providers/_http.py"
       ],
-      "tests": []
+      "tests": [
+        "test/ci_compatibility.py",
+        "vendor/freefall/tests/test_skyuse_http_decider.py"
+      ]
     },
     {
       "id": 1679,
@@ -5360,8 +5367,8 @@
       "area": "voice",
       "feature": "Push-to-talk shortcut settings",
       "criterion": "Voice settings must configure, synchronize, and persist the shortcut.",
-      "status": "partial",
-      "note": "Voice and Shortcuts share a single recorder and an immediate settings update. Conflicting reset requests leave the other shortcuts intact. OS registration remains a separate device check.",
+      "status": "tested",
+      "note": "The Apple Silicon fixture voiceAndShortcutsShareTalkAndPreserveConflictingBindings verified both settings views use a shared binding and preserve unrelated shortcuts. A real global hotkey was outside the fixture.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/SettingsView.swift",
@@ -6401,8 +6408,8 @@
       "area": "input",
       "feature": "Control mode activation",
       "criterion": "Control mode becomes selectable after event-access permission.",
-      "status": "review",
-      "note": "Drive requires explicit opt-in and a successful post-event preflight. No permission grant is simulated.",
+      "status": "partial",
+      "note": "The Apple Silicon tests verify refusal for disabled monitoring or posting, require explicit Drive opt-in and stop reconnecting after an initial refusal. A real operating system permission grant remains unverified.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/EventPoster.swift",
@@ -7477,8 +7484,8 @@
       "area": "mac",
       "feature": "Device Hub capture reliability",
       "criterion": "Private capture and background clicks succeed with truthful results.",
-      "status": "review",
-      "note": "Window ownership checks reject stale or unrelated process IDs.",
+      "status": "partial",
+      "note": "Apple Silicon fixtures rejected an invalid launch process and ambiguous window owners without falling back to the foreground app. Device Hub hardware, private capture and a visible click still need a device check.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Executor.swift",
@@ -8331,15 +8338,18 @@
       "id": 3035,
       "area": "mac",
       "feature": "Recording permission fallback",
-      "criterion": "Without recording permission, capture fails instead of returning wallpaper-only frames.",
-      "status": "review",
-      "note": "The legacy Python mss desktop backend is separate from application capture. No physical Windows wallpaper-only capture was attempted.",
+      "criterion": "Refuse mss capture when macOS recording permission is missing, unverified or revoked.",
+      "status": "tested",
+      "note": "The fallback checks the recording grant on open and before each grab. Seven Linux ARM64 fixtures exercised the backend with simulated macOS permission changes and synthetic pixels. Two Windows selection tests passed. No macOS recording prompt was opened.",
       "files": [
-        "docs/windows-issues.md",
-        "vendor/freefall/src/freefall/capture/backends.py",
-        "docs/input-issues.md"
+        "docs/mac-issues.md",
+        "vendor/freefall/src/freefall/capture/backends.py"
       ],
-      "tests": []
+      "tests": [
+        "vendor/freefall/tests/test_mss_capture.py",
+        "vendor/freefall/tests/test_windows_policy.py",
+        "vendor/freefall/tests/test_windows_display.py"
+      ]
     }
   ]
 }

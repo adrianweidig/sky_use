@@ -244,11 +244,13 @@ def next_step(exc: BaseException) -> str | None:
 
 def retryable_status(status: object) -> bool:
     """True for HTTP 429/5xx and the matching gRPC/Gemini status names."""
+    if not isinstance(status, (int, str)):
+        return False
     if isinstance(status, str) and not status.strip().lstrip("-").isdigit():
         return status.strip().upper() in {"RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED"}
     try:
-        code = int(status)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+        code = int(status)
+    except ValueError:
         return False
     return code == 429 or 500 <= code <= 599
 

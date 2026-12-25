@@ -8,6 +8,7 @@ by the shared UserInputMonitor.handle logic.
 from __future__ import annotations
 
 import ctypes
+import sys
 import threading
 import time
 from ctypes import wintypes
@@ -67,6 +68,8 @@ class MSLLHOOKSTRUCT(ctypes.Structure):
     ]
 
 
+if not hasattr(ctypes, "WINFUNCTYPE"):
+    raise ImportError("Windows input hooks require Win32 callbacks")
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 
 
@@ -85,7 +88,9 @@ def mouse_event(wparam: int, info: MSLLHOOKSTRUCT) -> tuple[str, bool] | None:
     return kind, int(info.dwExtraInfo) == OUR_TAG
 
 
-def _api():
+def _api() -> tuple[ctypes.CDLL, ctypes.CDLL]:
+    if sys.platform != "win32":
+        raise OSError("Installing input hooks requires Windows")
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
@@ -111,6 +116,12 @@ def _api():
     kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     kernel32.GetModuleHandleW.restype = wintypes.HANDLE
     return user32, kernel32
+
+
+def _last_error() -> int:
+    if not hasattr(ctypes, "get_last_error"):
+        raise OSError("Win32 error details are unavailable")
+    return ctypes.get_last_error()
 
 
 def run_hook(monitor) -> None:
@@ -162,12 +173,12 @@ def run_hook(monitor) -> None:
     hmod = kernel32.GetModuleHandleW(None)
     h_keyboard = user32.SetWindowsHookExW(WH_KEYBOARD_LL, kb_proc, hmod, 0)
     if not h_keyboard:
-        monitor.error = f"could not install keyboard hook (Windows error {ctypes.get_last_error()})"
+        monitor.error = f"could not install keyboard hook (Windows error {_last_error()})"
         monitor._ready.set()
         return
     h_mouse = user32.SetWindowsHookExW(WH_MOUSE_LL, mouse_proc_ref, hmod, 0)
     if not h_mouse:
-        err = ctypes.get_last_error()
+        err = _last_error()
         user32.UnhookWindowsHookEx(h_keyboard)
         monitor.error = f"could not install mouse hook (Windows error {err})"
         monitor._ready.set()
@@ -179,6 +190,8 @@ def run_hook(monitor) -> None:
         while not monitor.error:
             ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
             if ret == -1:
+                if sys.platform != "win32":
+                    raise OSError("GetMessageW failed")
                 raise ctypes.WinError(ctypes.get_last_error())
             if ret == 0:
                 break

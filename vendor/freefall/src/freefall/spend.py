@@ -28,10 +28,13 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from types import ModuleType
 from typing import Iterator
 
 from .config import split_spec
 
+fcntl: ModuleType | None
+msvcrt: ModuleType | None
 try:
     import fcntl
 except ImportError:  # Windows: msvcrt.locking below instead
@@ -99,6 +102,8 @@ def _lock_windows(fd: int) -> None:
     """The Windows equivalent of flock here: lock the first byte of the lock
     file. LK_NBLCK fails at once while another writer holds it, so wait with
     short sleeps, up to LOCK_WAIT_S."""
+    if msvcrt is None:
+        raise OSError("Windows file locking is unavailable")
     deadline = time.monotonic() + LOCK_WAIT_S
     while True:
         os.lseek(fd, 0, os.SEEK_SET)
@@ -177,7 +182,7 @@ class SpendLedger:
                 data = {}
             if isinstance(data, dict) and data.get("date") == day:
                 charge, missing = data.get("usd"), data.get("unknown")
-                if type(charge) in (int, float) and 0 <= charge < 1e15:
+                if (type(charge) is int or type(charge) is float) and 0 <= charge < 1e15:
                     usd = float(charge)
                 if type(missing) is int and missing > 0:
                     unknown = missing

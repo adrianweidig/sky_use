@@ -30,7 +30,9 @@ import Testing
         #expect(search.minX >= 7 && list.minX >= 7)
         #expect(search.width > 100 && search.height > 0 && list.height > 100)
         #expect(search.maxY <= list.minY)
-        #expect(host.bounds.contains(search) && host.bounds.contains(list))
+        let content = CGRect(origin: .zero, size: host.bounds.size)
+        #expect(content.contains(search), "Search \(search) must be inside \(content)")
+        #expect(content.contains(list), "List \(list) must be inside \(content)")
     }
 }
 #endif

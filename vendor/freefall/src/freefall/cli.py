@@ -15,7 +15,7 @@ import textwrap
 import time
 from contextlib import aclosing, redirect_stdout
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, TypedDict
 from uuid import UUID
 
 from . import __version__, app_status
@@ -218,7 +218,7 @@ def _perm_checks_windows() -> list[tuple[str, str, str]]:
     try:
         import ctypes
 
-        elevated = bool(ctypes.windll.shell32.IsUserAnAdmin())
+        elevated = sys.platform == "win32" and bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
         elevated = False
     rows.append(("Screen capture", "ok", "capture (no permission prompt on Windows)"))
@@ -853,7 +853,7 @@ def voice_check(cfg: Config, probe=None) -> tuple[str, str | None]:
         missing = key is not None and cfg.api_key(key) is None
         line = f"{cfg.stt}, audio is {where}{lang}" + (" (key missing)" if missing else "")
         fix = None
-        if missing:
+        if missing and key is not None:
             fix = (
                 f"Voice uses {cfg.stt}, which needs {KEY_ENV_FOR.get(key, 'a ' + key + ' key')}. Set it, or keep "
                 f"the voice on {THIS_COMPUTER} with a local Whisper server: --stt whisper-local (README: Voice that stays on your Mac)."
@@ -890,8 +890,8 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     if not codex:
         if chatgpt.ownership_issue():
             line = "Codex CLI lookup skipped (file ownership checks unavailable on this platform)"
-            fix = "SkyUse cannot verify Codex CLI file ownership. Choose another provider."
-            return line, fix if selected else None
+            ownership_fix = "SkyUse cannot verify Codex CLI file ownership. Choose another provider."
+            return line, ownership_fix if selected else None
         return (
             "Codex CLI not found (optional: lets SkyUse use your ChatGPT plan, provider chatgpt:)",
             chatgpt.INSTALL_HINT if selected else None,
@@ -904,7 +904,7 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
         "unknown": "sign-in state unknown",
     }[state]
     line = f"Codex CLI at {codex}, {words}" + ("; selected" if selected else "; use it with --provider chatgpt:")
-    fix = None
+    fix: str | None = None
     if selected and state == "unknown":
         fix = chatgpt.BROKEN_HINT
     if selected and state == "signed-out":
@@ -1289,10 +1289,14 @@ async def _run_async(args, cfg: Config) -> int:
 
         loop = asyncio.get_running_loop()
         on_user_input = watch_user_input(brain, executor, loop)
+
+        def announce_kill() -> None:
+            loop.call_soon_threadsafe(out, "KILL SWITCH: Esc x2, stopping")
+
         monitor = UserInputMonitor(
             killswitch,
             on_user_input=on_user_input if live else None,
-            on_kill=lambda: loop.call_soon_threadsafe(out, "KILL SWITCH: Esc x2, stopping"),
+            on_kill=announce_kill,
         )
         if brain.cfg.confirm_keys:
             monitor.confirm_keys = True
@@ -1595,6 +1599,14 @@ def cmd_run(args) -> int:
 
 
 # ---------------------------------------------------------------------- replay
+def _replay_number(value: object) -> float | None:
+    """Only finite JSON numbers are measurements. Preserve zero and exclude booleans."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if -sys.float_info.max <= value <= sys.float_info.max:
+            return float(value)
+    return None
+
+
 def cmd_replay(args) -> int:
     from .brain import timing_table
     from .clock import ActionTiming
@@ -1638,14 +1650,14 @@ def cmd_replay(args) -> int:
         if kind == "session":
             emit(f"session: provider={ev.get('provider')} decider={ev.get('decider')} live={ev.get('live')}")
         elif kind in ("stt_early", "stt_wait"):
-            ms = ev.get("wait_ms")
-            if type(ms) in (float, int) and 0 <= ms <= sys.float_info.max:
+            ms = _replay_number(ev.get("wait_ms"))
+            if ms is not None and ms >= 0:
                 emit(f"           Transcription wait after release: {ms:.1f} ms")
         elif kind == "turn":
             emit(f"[{ev['t']:7.3f}] turn {ev['turn']} frame #{ev['frame_seq']}")
         elif kind == "turn_done":
-            ms = ev.get("ttft_ms")
-            if type(ms) in (float, int) and 0 <= ms <= sys.float_info.max:
+            ms = _replay_number(ev.get("ttft_ms"))
+            if ms is not None and ms >= 0:
                 emit(f"           Planner time to first token: {ms:.1f} ms")
             for line in (ev.get("text") or "").splitlines():
                 if line.strip():
@@ -1658,8 +1670,27 @@ def cmd_replay(args) -> int:
                     + (f" ({thinking} thinking)" if thinking else "")
                 )
         elif kind == "timing":
-            fields = {k: ev.get(k) for k in ActionTiming.__dataclass_fields__}
-            timings.append(ActionTiming(**fields))
+            turn, index, command = ev.get("turn"), ev.get("index"), ev.get("command")
+            if type(turn) is not int or type(index) is not int or not isinstance(command, str):
+                emit(f"cannot replay {path}: invalid timing record (turn, index or command)", file=sys.stderr)
+                return 1
+            extra = ev.get("extra")
+            timings.append(
+                ActionTiming(
+                    turn=turn,
+                    index=index,
+                    command=command,
+                    frame_t=_replay_number(ev.get("frame_t")),
+                    request_t=_replay_number(ev.get("request_t")),
+                    headers_t=_replay_number(ev.get("headers_t")),
+                    line_start_t=_replay_number(ev.get("line_start_t")),
+                    line_done_t=_replay_number(ev.get("line_done_t")),
+                    dispatched_t=_replay_number(ev.get("dispatched_t")),
+                    app_response_t=_replay_number(ev.get("app_response_t")),
+                    feedback_t=_replay_number(ev.get("feedback_t")),
+                    extra=extra if isinstance(extra, dict) else {},
+                )
+            )
         elif kind == "run_done":
             emit(f"[{ev['t']:7.3f}] {ev['status']}: {ev.get('summary') or ev.get('error') or ''}")
     if timings:
@@ -2044,11 +2075,11 @@ def cmd_notes(args) -> int:
                         file=sys.stderr,
                     )
             case "remove":
-                app = store.remove(args.app)
-                if app is None:
+                removed = store.remove(args.app)
+                if removed is None:
                     emit(f"no notes for {args.app.strip()}")
                     return 1
-                emit(f"removed the notes for {app}")
+                emit(f"removed the notes for {removed}")
             case "clear":
                 store.clear()
                 emit("removed all app notes")
@@ -2072,6 +2103,14 @@ def cmd_notes(args) -> int:
     return 0
 
 
+class _NotesResult(TypedDict):
+    ok: bool
+    error: str | None
+    app: str | None
+    apps: dict[str, list[str]]
+    enabled: bool
+
+
 def _notes_json(args, cfg, store) -> int:
     """One JSON object for SkyUse.app (Settings > Privacy): the outcome, the
     app name the notes are stored under, every app's notes, and whether notes
@@ -2079,7 +2118,7 @@ def _notes_json(args, cfg, store) -> int:
     which Swift decodes): the output survives any locale's stdout encoding."""
     from .app_notes import AppNotesError
 
-    out = {"ok": True, "error": None, "app": None, "apps": {}, "enabled": bool(cfg.app_notes)}
+    out: _NotesResult = {"ok": True, "error": None, "app": None, "apps": {}, "enabled": bool(cfg.app_notes)}
     try:
         match args.notes_cmd or "list":
             case "add":
@@ -2087,15 +2126,15 @@ def _notes_json(args, cfg, store) -> int:
             case "remove":
                 out["app"] = store.remove(args.app)
                 if out["app"] is None:
-                    out.update(ok=False, error=f"no notes for {args.app.strip()}")
+                    out["ok"], out["error"] = False, f"no notes for {args.app.strip()}"
             case "clear":
                 store.clear()
     except AppNotesError as exc:
-        out.update(ok=False, error=str(exc))
+        out["ok"], out["error"] = False, str(exc)
     try:
         out["apps"] = store.all()  # what is stored now, also after a refused change
     except AppNotesError as exc:
-        out.update(ok=False, error=out["error"] or str(exc))
+        out["ok"], out["error"] = False, out["error"] or str(exc)
     print(json.dumps(out, ensure_ascii=True))
     return 0 if out["ok"] else 1
 

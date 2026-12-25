@@ -1175,7 +1175,7 @@ def _bash_reading(text: str, cut: bool, legacy: bool = False) -> str:
                 continue
             if nxt == "(" and text.startswith("$((", i):
                 pairs = _paren_pairs(text) if pairs is None and not legacy else pairs
-                if legacy or _arithmetic(pairs, i + 1, limit):
+                if legacy or (pairs is not None and _arithmetic(pairs, i + 1, limit)):
                     stack.append(["ar", "", 0, limit, limit, 0, False, False, False])
                     out.append("$((")
                     i += 3
@@ -1268,7 +1268,7 @@ def _bash_reading(text: str, cut: bool, legacy: bool = False) -> str:
                 pairs = _paren_pairs(text) if pairs is None else pairs
             if c == '"':
                 stack.append(["dq", "", 0, limit, limit, 0, False, False, False])
-            elif dparen and (legacy or _arithmetic(pairs, i, limit)):
+            elif dparen and (legacy or (pairs is not None and _arithmetic(pairs, i, limit))):
                 stack.append(["ar", "", 0, limit, limit, 0, False, False, False])
                 out.append("((")
                 i += 2
@@ -2553,10 +2553,11 @@ def normalized_score(a: Answer, levels: int) -> float | None:
     or outside 0..levels-1. Never clamped: a decider that answers -1 or 7 is
     broken, and the gate asks rather than reading it as "no risk" or "full
     risk"."""
-    if getattr(a, "score", None) is None or isinstance(a.score, (bool, str, bytes)):
+    score = getattr(a, "score", None)
+    if score is None or isinstance(score, (bool, str, bytes)):
         return None
     try:
-        s = float(a.score)
+        s = float(score)
     except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(s):
@@ -2856,9 +2857,9 @@ class SafetyGate:
                 return why
         if under and not els:
             # Only a description (`button "Pay now"`): read it as that element.
-            el = _described(under)
-            if el is not None:
-                if why := always_ask_target(el, screen, context):
+            described = _described(under)
+            if described is not None:
+                if why := always_ask_target(described, screen, context):
                     return f"{why.split(':', 1)[0]}: {under}"
             elif cat := always_ask_category(under):
                 return f"{cat}: {under}"
@@ -2890,7 +2891,7 @@ class SafetyGate:
         if cmd.verb == "el_type" and not plain_line(cmd.args["text"]):
             return None
         el = command_element(cmd)
-        if not self.fast_field(el) or self.floor(cmd, "", [el]):
+        if el is None or not self.fast_field(el) or self.floor(cmd, "", [el]):
             return None
         what = element_describe(el)
         return f"focuses {what}" if cmd.verb == "el_press" else f"one line into {what}"

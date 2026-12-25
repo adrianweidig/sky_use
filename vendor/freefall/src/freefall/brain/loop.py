@@ -17,7 +17,7 @@ import sys
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
-from typing import AsyncIterator, Awaitable, Callable, Iterable, Protocol, Sequence, TextIO
+from typing import AsyncIterator, Awaitable, Callable, Iterable, Protocol, Sequence, TextIO, TypedDict, TypeVar, runtime_checkable
 
 from ..console import pad, truncate
 from ..act.confirm_win import KeyPrompt
@@ -49,7 +49,7 @@ from ..commands import (
     quote,
 )
 from ..decide import base as dq
-from ..elements import MAX_ELEMENTS
+from ..elements import MAX_ELEMENTS, ElementStore, ElementTable
 from ..decide.base import Decider
 from ..open_links import SCHEME
 from ..providers.base import (
@@ -92,7 +92,7 @@ from ..typed_text import remember as remember_typed
 from ..typed_text import scrub as scrub_typed
 from ..types import Frame
 from ..platforms import resolve_platform
-from ..tool_lane import labels, wrap
+from ..tool_lane import ToolLane, labels, wrap
 from . import evidence
 from .prompt import COMPACTION_PROMPT, build_compaction_prompt, build_context, selection_meta, system_prompt, tools_prompt
 from .stream_guard import StreamGuard
@@ -566,7 +566,7 @@ def shortcut_chords(cmd: Command, held: Iterable[str] = ()) -> list[set[str]]:
     return []
 
 
-def _matches(keys: set[str], combos: list[set[str]], exact: list[set[str]] = ()) -> bool:
+def _matches(keys: set[str], combos: list[set[str]], exact: Sequence[set[str]] = ()) -> bool:
     return any(keys == c if c in exact else c <= keys for c in combos)
 
 
@@ -689,7 +689,7 @@ def show_task(task: str) -> bool:
     if SHOW_TASK.search(task) or (MARK_TASK.search(task) and not MARK_ACTION.search(task)):
         return True
     m = FIND_TASK.search(task)
-    return bool(m) and not ACTION_AFTER.search(task, m.end())
+    return m is not None and not ACTION_AFTER.search(task, m.end())
 
 
 # A task that asks a question: a spoken answer (say, answer) can be the whole
@@ -848,6 +848,48 @@ class FrameSource(Protocol):
     async def wait_for(self, predicate, timeout: float, poll: float | None = None) -> Frame | None: ...
 
 
+@runtime_checkable
+class _DisplaySource(Protocol):
+    """Only sources with per-display evidence can handle a shared desktop."""
+
+    def newest_for_display(self, display: int | None) -> Frame | None: ...
+    async def wait_displays(
+        self, count: int, ready: Callable[[Frame], bool] | None = None, timeout: float = 3.0
+    ) -> list[Frame]: ...
+    async def wait_change_after(
+        self, t: float, timeout: float, client_t: float | None = None, *, display: int | None = None
+    ) -> Frame | None: ...
+
+
+_Result = TypeVar("_Result")
+_BarApp = tuple[str | None, str | None] | None
+_BarFocus = tuple[int, dict, _BarApp]
+
+
+class _SharedTurnContext(TypedDict):
+    """Fields shared by the planner prompt and its redacted replay text."""
+
+    task: str
+    frame: Frame
+    turn: int
+    max_turns: int
+    held: str
+    confirmed: list[str]
+    confirmed_names: bool
+    feedback: list[str]
+    tasks_summary: str
+    notes: list[str]
+    transcript: list[str]
+    cursor_px: tuple[int, int] | None
+    dry_run: bool
+    space: str
+    elements: list[str] | None
+    marks: bool
+    displays: list[Frame] | None
+    elements_truncated: bool
+    guide: bool
+
+
 class CommandSink(Protocol):
     held: HeldState
     killswitch: KillSwitch
@@ -882,7 +924,7 @@ class Brain:
         ax_chain: Callable[[float, float], list] | None = None,
         user_idle: Callable[[], float] | None = None,
         pointer=None,
-        elements=None,
+        elements: ElementStore | None = None,
         app_notes=None,
         clarify: Callable[[Command, float, str], Awaitable[str | bool] | str | bool] | None = None,
         front_app: FrontApp | None = None,
@@ -890,7 +932,7 @@ class Brain:
         fallback_providers: Sequence[Provider] | None = None,
         on_fallback: Callable[[str, str], object] | None = None,
         frame_ready: Callable[[Frame], bool] | None = None,
-        tools=None,
+        tools: ToolLane | None = None,
     ):
         self.provider = provider
         # #137: retry the same turn on the next configured provider only when
@@ -936,16 +978,16 @@ class Brain:
         # Accessibility element tables from the client (elements.ElementStore);
         # None = no tables here, coordinates only.
         self.elements = elements
-        self.table = None  # the table shown to the model this turn
+        self.table: ElementTable | None = None  # the table shown to the model this turn
         self.recent_elements: list[int] = []  # element ids used recently, oldest first
         # Where the pointer and keyboard focus will be once the lines assessed
         # so far have run (safety gate targets, `_plan`), and where the
         # held mouse button went down.
         self._pointer_at: tuple[int, int] | None = None
         self._focus: dict | None = None  # planned keyboard focus, None = unknown
-        self._bar_focus = None  # verified one-turn address field (#2048)
+        self._bar_focus: _BarFocus | None = None  # verified one-turn address field (#2048)
         self._bar_rev = 0
-        self._bar_plans = {}
+        self._bar_plans: dict[int, _BarFocus] = {}
         self._client_stale = False  # a line planned this turn moves focus: the client's report is old
         self._planned_held: set[str] = set()  # keys held once the planned lines have run
         # Bundle id of the app in front when the turn began, until a planned
@@ -1008,6 +1050,7 @@ class Brain:
         # User takeovers that were not ignored: the CLI stops a type line
         # when this changes while it types (Executor.user_event_count).
         self.takeovers = 0
+        self.task = ""
         self.task_from_partial = False
         self._done_summary: str | None = None
         self._last_dispatch_t: float | None = None
@@ -1193,7 +1236,7 @@ class Brain:
     def add_utterance(self, text: str) -> None:
         """Final transcript. If the task started from a partial, upgrade it."""
         self.transcript.append(text)
-        if self.task_from_partial and getattr(self, "task", None):
+        if self.task_from_partial and self.task:
             self.task_from_partial = False
             if text.strip() != self.task.strip():
                 self.feedback.append(f"The user finished speaking; full request: {text!r}")
@@ -1409,7 +1452,7 @@ class Brain:
             self._bar_focus = None
             self._bar_rev += 1
 
-    def _refuse(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> None:
+    def _refuse(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Future[Verdict] | None) -> None:
         self._not_run(cmd)
         if assessment is not None:
             assessment.cancel()
@@ -1470,7 +1513,7 @@ class Brain:
         self._log("guide_refused", line=cmd.raw)
         self._finish_timing(timing)
 
-    def refuses_data(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def refuses_data(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Future[Verdict] | None) -> bool:
         """Check a data line once (extract.py) and merge it into the run's
         data. True: it does not check out; the model gets the reason as
         feedback and the turn goes on (nothing was acted on). False: kept, and
@@ -1500,7 +1543,7 @@ class Brain:
         self.feedback.append(f"data kept: {added} new, {merged.count} in total")
         return False
 
-    def refuses_draw(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def refuses_draw(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Future[Verdict] | None) -> bool:
         """Check a draw line once (capability and limits). True: refused here,
         with feedback for the model; the run goes on (a drawing is not an action)."""
         if cmd.verb not in draw.ALL_DRAW_VERBS:
@@ -1521,7 +1564,7 @@ class Brain:
         self._finish_timing(timing)
         return True
 
-    def skips_past_stroke_limit(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def skips_past_stroke_limit(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Future[Verdict] | None) -> bool:
         """Count a line against this turn's mouse-drawing limits, once, in
         command order. True: it went past a limit, or an earlier line did, so
         it is skipped. A drawing is otherwise bounded only by the model's
@@ -1577,7 +1620,7 @@ class Brain:
             self._stroke_points += 1
         return None
 
-    def refuses_menu(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def refuses_menu(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Future[Verdict] | None) -> bool:
         """A `menu` line for a client that cannot press menu items. True:
         refused here with feedback; nothing ran, so the run goes on and the
         model can use a shortcut or click the menu instead."""
@@ -1669,7 +1712,7 @@ class Brain:
         (client.state `ax_focus`), as an element dict; None here."""
         return None
 
-    def _bar_app(self):
+    def _bar_app(self) -> _BarApp:
         return None
 
     def _bar_check(self, recorded):
@@ -1719,7 +1762,7 @@ class Brain:
         v, a = cmd.verb, cmd.args
         held = frozenset(self._planned_held)
         app, focus_before = self._plan_app, self._focus
-        screen = list(self.table.elements.values()) if self.table is not None else []
+        screen: list[dict] = list(self.table.elements.values()) if self.table is not None else []
         out: list[dict | None] = []
         focus_key = (v == "press" and bool(set(a["keys"]) & FOCUS_KEYS)) or (v == "hold" and a.get("key") in FOCUS_KEYS)
         if v in ("press", "hold", "type", "el_type"):
@@ -2129,7 +2172,7 @@ class Brain:
         cmd: Command,
         timing: ActionTiming,
         frame: Frame,
-        assessment: asyncio.Task | None,
+        assessment: asyncio.Future[Verdict] | None,
         confidence: float,
         candidate: Command | None,
     ) -> bool:
@@ -2483,6 +2526,8 @@ class Brain:
             # A yes for this app: the ask recorded it as the target (clearing
             # pending) and the app the user answered in.
             target, answered_in = self._refocus_target, self._answered_in
+            if target is None or answered_in is None or target == answered_in:
+                return self._refuse_keys(cmd, "adopt_changed")
             front = await asyncio.to_thread(self.front_app.front_pid)
             if front != target and front != answered_in:
                 return self._refuse_keys(cmd, "other_app_in_front")
@@ -2562,7 +2607,7 @@ class Brain:
         cmd: Command,
         timing: ActionTiming,
         frame: Frame,
-        assessment: asyncio.Task | None = None,
+        assessment: asyncio.Future[Verdict] | None = None,
         plan: dict | None = None,
     ) -> None:
         """Gate and run one line. `plan` is the `_plan(cmd)` the caller made
@@ -3021,7 +3066,7 @@ class Brain:
         may have run, so it counts too. Otherwise a refused line posted nothing."""
         return error == NO_ACKNOWLEDGEMENT
 
-    def refuses_call(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> bool:
+    def refuses_call(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Future[Verdict] | None) -> bool:
         """Check a `call` line once: is it one of the tools this brain offers,
         and within the task's budget? True: refused here with feedback, and
         the run goes on (nothing left this computer)."""
@@ -3049,7 +3094,7 @@ class Brain:
         self._finish_timing(timing)
         return True
 
-    async def _unless(self, stopped: Callable[[], bool], coro) -> tuple[bool, object]:
+    async def _unless(self, stopped: Callable[[], bool], coro: Awaitable[_Result]) -> tuple[bool, _Result | None]:
         """Await `coro` while polling `stopped`. (True, value), or (False, None)
         when it was cut. However this returns (a stop, or this task itself
         being cancelled), `coro` is cancelled and its cleanup awaited: no
@@ -3072,7 +3117,9 @@ class Brain:
         call and never makes it. The result, or the error, goes to the
         planner on the next turn as fenced untrusted text."""
         a = cmd.args
-        tool = self.tools.get(a["server"], a["tool"])
+        if self.tools is None or (tool := self.tools.get(a["server"], a["tool"])) is None:
+            self.refuses_call(cmd, timing, None)
+            return
         name = f"{tool.server}.{tool.name}"
         # Seam for screen redaction: a label such as [EMAIL_1] stands for a
         # value the model never saw. Until labels are put back here (after the
@@ -3117,7 +3164,7 @@ class Brain:
             except asyncio.CancelledError:  # Session.stop() cancels the job
                 self._log("tool_call", **record, verdict=verdict.action, status="stopped while running")
                 raise
-            if not finished:
+            if not finished or value is None:
                 # The server may already have acted on it, so say so.
                 self._log("tool_call", **record, verdict=verdict.action, status="stopped while running")
                 self.confirmed.append(f"call {name} (stopped while running: it may or may not have happened)")
@@ -3320,14 +3367,21 @@ class Brain:
                 self.feedback.append(f"AX at inspect {box} center: " + " < ".join(e.label() for e in chain[:3]))
 
     # -------------------------------------------------------------- app watch
+    def _display_source(self) -> _DisplaySource:
+        if not isinstance(self.ring, _DisplaySource):
+            raise ValueError("This frame source does not track individual displays.")
+        return self.ring
+
     def _on_screen(self, frame: Frame) -> Frame | None:
         if "display_count" in frame.meta:
-            return self.ring.newest_for_display(frame.meta["display"])
+            return self._display_source().newest_for_display(frame.meta["display"])
         return self.ring.newest()
 
-    def _wait_change(self, t, client_t, display):
-        options = {"display": display} if display is not None else {}
-        return self.ring.wait_change_after(t, self.cfg.app_response_timeout_s, client_t=client_t, **options)
+    def _wait_change(self, t: float, client_t: float | None, display: int | None) -> Awaitable[Frame | None]:
+        timeout = self.cfg.app_response_timeout_s
+        if display is not None:
+            return self._display_source().wait_change_after(t, timeout, client_t=client_t, display=display)
+        return self.ring.wait_change_after(t, timeout, client_t=client_t)
 
     async def _watch_app_response(self, timing: ActionTiming) -> None:
         if timing.dispatched_t is None:
@@ -3497,7 +3551,7 @@ class Brain:
         if multi:
             # The mapping is frozen by Session.create. Never silently narrow
             # to whatever subset happens to be in the rolling history.
-            frames = await self.ring.wait_displays(frames[-1].meta["display_count"], self.frame_ready)
+            frames = await self._display_source().wait_displays(frames[-1].meta["display_count"], self.frame_ready)
             if not frames:
                 raise ValueError("Waiting for all shared displays and a single pointer.")
             display_by_index = {f.meta["display_index"]: f for f in frames}
@@ -3534,7 +3588,7 @@ class Brain:
         # #N ids in the list.
         marks_table = frame.marks_table if frame.marks_table is not None else frame.meta.get("marks_table")
         marks = (
-            bool(table)
+            table is not None and bool(table)
             and (frame.marks or frame.meta.get("marks") is True)
             and isinstance(marks_table, str)
             and marks_table == table.table
@@ -3607,7 +3661,7 @@ class Brain:
             # a stop or an interrupt must not wait for it, and no frame goes
             # to the model after one.
             listed, problems = await self._unless(self._stopping, self.tools.ready())
-            if not listed or self._stopping():
+            if not listed or problems is None or self._stopping():
                 return 0, True
             for problem in problems:
                 self.print(f"tools: {problem}")
@@ -3617,7 +3671,7 @@ class Brain:
         a = self.tasks.get(self.note_task_id) if self.note_task_id is not None else self.tasks.active()
         notes = self.tasks.notes(a.id) if a and a.status != "done" else []  # notes(None) includes every task
         kept = dropped = 0
-        selected = []
+        selected: list[tuple[int, dict]] = []
         if table:
             query = self.task + ("\n" + notes[-1] if notes else "")
             selected, dropped = table.select(
@@ -3652,7 +3706,7 @@ class Brain:
         use_history = (window is not None and threshold > 0) or bool(self.compacted_summary)
 
         def build_turn() -> tuple[str, str, list[Message]]:
-            parts = dict(
+            shared: _SharedTurnContext = dict(
                 task=self.task,
                 frame=frame,
                 turn=turn,
@@ -3665,7 +3719,6 @@ class Brain:
                 notes=notes,
                 transcript=self.transcript,
                 cursor_px=cursor_px,
-                hints=self.hints,
                 dry_run=self.cfg.dry_run,
                 space=self.space,
                 elements=element_lines,
@@ -3673,23 +3726,22 @@ class Brain:
                 displays=frames if multi else None,
                 elements_truncated=bool(table and (table.truncated or dropped > 0)),
                 guide=self.cfg.guide,
-                app_notes=self.app_notes.for_app(self.notes_app(), windows=resolve_platform(self.cfg.platform) == "windows") if self.app_notes else None,
+            )
+            # Keep private fields out of the replay inputs by construction.
+            context = build_context(
+                **shared,
+                hints=self.hints,
+                selection=self.cfg.selection,
+                tool_output=shown_output,
+                app_notes=self.app_notes.for_app(self.notes_app(), windows=resolve_platform(self.cfg.platform) == "windows")
+                if self.app_notes else None,
                 every_app_notes=self.app_notes.every_app() if self.app_notes else None,
                 compacted_summary=self.compacted_summary,
                 turn_history=[entry for _, entry, _ in self._turn_history]
                 if use_history and self._turn_history
                 else None,
             )
-            context = build_context(**parts, selection=self.cfg.selection, tool_output=shown_output)
-            # Private hints (the user's memory) and per-app notes reach the model but never the run log.
-            logged = build_context(**{
-                **parts,
-                "hints": [h for h in self.hints if h not in self.private_hints],
-                "app_notes": None,
-                "every_app_notes": None,
-                "turn_history": None,
-                "compacted_summary": None,
-            })
+            logged = build_context(**shared, hints=[h for h in self.hints if h not in self.private_hints])
             return context, logged, [Message("system", prompt + tools_prompt(offered)), Message("user", context)]
 
         context, logged, messages = build_turn()
@@ -4572,8 +4624,8 @@ class Brain:
         does not decode, a window that opened or closed, a frame of another
         size, or a capture that moved to another display, scale or region (the
         same point lands elsewhere)."""
-        points = self._turn_points
-        if not points or None in points:
+        points = [p for p in self._turn_points if p is not None]
+        if not points or len(points) != len(self._turn_points):
             return False
         self._watch_turn()
         frames = self._turn_frames
@@ -4825,7 +4877,7 @@ class Brain:
         )
         if changed is not None or self._moved_since_mutation(self._last_posted_client_t):
             return True
-        newest = (self.ring.newest_for_display(self._mutation_display)
+        newest = (self._display_source().newest_for_display(self._mutation_display)
                   if self._mutation_display is not None else self.ring.newest())
         return False if newest is not None and newest.seq > self._seq_at_mutation else None
 
@@ -4846,9 +4898,12 @@ class Brain:
         if self._mutation_display is not None:
             # Even a busy neighbouring screen cannot stand in for the one
             # that received the action. Missing evidence stays inconclusive.
+            baseline = self._seq_at_mutation
+            if baseline is None:
+                return False
             return any(
                 f.changed and f.meta.get("display") == self._mutation_display
-                and f.seq > self._seq_at_mutation
+                and f.seq > baseline
                 and (client_t is None or f.meta.get("captured", client_t) >= client_t)
                 for f in self.ring.latest(1 << 16)
             )
@@ -5171,7 +5226,8 @@ class Brain:
                 self.print(f"stopped: {result.error}")
                 break
             turn += 1
-            early = None
+            early: tuple[asyncio.Task[float | None], asyncio.Event, float] | None = None
+            threshold = self.cfg.early_done_threshold
             held_verdict = None
             self._held_text_ready = False
             if (
@@ -5179,14 +5235,14 @@ class Brain:
                 and not self._refused_turn  # let the planner act on the refusal before judging completion
                 and not self._stroke_capped  # a drawing cut at the stroke limit is not finished
                 and not self._retyped  # typing the same text again is not progress (public #1313)
-                and self.cfg.early_done_threshold is not None
+                and threshold is not None
                 and self.decider is not None
                 and not self.cfg.dry_run
             ):
                 # Overlap: the planner starts on the same frame while step_done
                 # judges it; the planner's commands wait for the answer.
                 self._hold = asyncio.Event()
-                early = asyncio.create_task(self._early_done())
+                early = asyncio.create_task(self._early_done()), self._hold, threshold
             self._turn_mutated = False
             self._inspected = self._showed = self._refused_turn = False
             self._turn_strokes = self._stroke_points = 0
@@ -5221,13 +5277,14 @@ class Brain:
             zooms = self.extra_images
             turn_task = asyncio.create_task(self._turn(turn))
             if early is not None:
+                check, release, threshold = early
                 try:
-                    p = await early
+                    p = await check
                 except BaseException:
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
                     raise
-                done = p is not None and p >= self.cfg.early_done_threshold
+                done = p is not None and p >= threshold
                 timed_out = self.clock.now() - start > self.cfg.max_seconds
                 # A completed answer or question may use its normal dispatch
                 # path. Never wait for more output or release an action here.
@@ -5253,7 +5310,7 @@ class Brain:
                         result.summary = f"verified complete by step_done (p={p:.2f}) without another planner turn"
                     turn -= 1  # that planner turn was abandoned before it acted
                     break
-                self._hold.set()
+                release.set()
                 self._hold = None
             try:
                 n, stopped = await turn_task

@@ -46,7 +46,7 @@ import time
 from collections import deque
 from glob import glob
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from .. import __version__
 from ..private_fs import ensure_private_dir
@@ -234,7 +234,7 @@ def trusted_executable(path: str | Path) -> str | None:
     return None
 
 
-def _path_dirs(env: dict[str, str]) -> list[str]:
+def _path_dirs(env: Mapping[str, str]) -> list[str]:
     """PATH folders that may be searched: absolute only, never empty, relative or the current folder."""
     try:
         cwd = os.path.realpath(os.getcwd())
@@ -248,11 +248,11 @@ def _path_dirs(env: dict[str, str]) -> list[str]:
     return out
 
 
-def _configured_cli(config: Any, env: dict[str, str]) -> str:
+def _configured_cli(config: Any, env: Mapping[str, str]) -> str:
     return (getattr(config, "codex_bin", "") or env.get("FREEFALL_CODEX_BIN") or "").strip()
 
 
-def _version_ok(path: str, env: dict[str, str], home: Path, timeout: float) -> bool:
+def _version_ok(path: str, env: Mapping[str, str], home: Path, timeout: float) -> bool:
     """Only for a trusted executable and a selected planner. Discard all output."""
     try:
         return subprocess.run(
@@ -269,7 +269,7 @@ def _version_ok(path: str, env: dict[str, str], home: Path, timeout: float) -> b
 
 
 def find_codex(
-    config: Any = None, env: dict[str, str] | None = None, home: Path | None = None, *, runnable: bool = False
+    config: Any = None, env: Mapping[str, str] | None = None, home: Path | None = None, *, runnable: bool = False
 ) -> str | None:
     """Path to the user's Codex CLI. Passive by default. Never installs.
 
@@ -333,7 +333,7 @@ _ENV_KEEP = {
 }
 
 
-def child_env(codex: str, env: dict[str, str] | None = None, home: Path | None = None) -> dict[str, str]:
+def child_env(codex: str, env: Mapping[str, str] | None = None, home: Path | None = None) -> dict[str, str]:
     """A trimmed environment for Codex. PATH holds only trusted folders: where
     `codex` was found, where it really lives (an npm install runs
     `#!/usr/bin/env node`), the usual install folders and the system ones."""

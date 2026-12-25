@@ -390,6 +390,8 @@ def _smart_delimiters(line: str) -> str:
     if first is None or not (first == 0 or line[first - 1].isspace() or line[first - 1] in ":(,"):
         return "".join(out)
     kind = _quote_kind(line[first])
+    if kind is None:
+        return "".join(out)
     last = max(i for i, ch in enumerate(line) if _quote_kind(ch) == kind)
     if last > first:
         out[first] = out[last] = kind
@@ -677,11 +679,12 @@ def parse_line(
 
     verb_word = m.group(1)
     if verb == "ink":
-        sub = re.match(r"([A-Za-z_]+)\b(.*)$", rest)
-        sub_verb = draw.DRAW_ALIASES.get(sub.group(1).lower(), sub.group(1).lower()) if sub else ""
-        if sub_verb not in INK_VERBS:
+        ink = re.match(r"([A-Za-z_]+)\b(.*)$", rest)
+        shape = ink.group(1).lower() if ink else ""
+        sub_verb = draw.DRAW_ALIASES.get(shape, shape)
+        if ink is None or sub_verb not in INK_VERBS:
             return None if verb_word[0].isupper() else bad("ink needs a shape: box, circle, arrow, line, pen, clear...")
-        verb, rest = sub_verb, sub.group(2).strip()
+        verb, rest = sub_verb, ink.group(2).strip()
 
     if verb == "focus" or (verb in {"press", "click", "type", "point"} and rest.startswith("#")):
         return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements, elements_only)
@@ -690,7 +693,7 @@ def parse_line(
         # Guide mode: show a place (the pointer overlay flies there with a label).
         pm = re.match(rf"({_NUM})[\s,]+({_NUM})(.*)$", rest, re.S)
         xy = _nums([pm.group(1), pm.group(2)], 2) if pm else None
-        if xy is None:
+        if pm is None or xy is None:
             return bad('point needs X Y: point X Y "label"')
         if not in_bounds(*xy):
             return bad(f"point {xy[0]},{xy[1]} outside screenshot")
@@ -706,7 +709,7 @@ def parse_line(
         # data csv "a,b\n1,2": a format tag, then the data as one quoted string.
         dm = re.match(r"([A-Za-z]+)\s*:?\s*(.*)$", rest, re.S)
         fmt = extract.normalize_format(dm.group(1)) if dm else None
-        if fmt is None:
+        if dm is None or fmt is None:
             return None if verb_word[0].isupper() else bad('data needs a format: data csv|json|markdown "..."')
         body = dm.group(2).strip()
         if _unterminated_quote(body):
@@ -1077,7 +1080,10 @@ class LineParser:
                         Rejected(raw=line.strip(), reason=f"no display {display} in this turn", index=self.count - 1)
                     ]
                 line = after
+        w: int | None
+        h: int | None
         if display is not None:
+            assert self.displays is not None  # The display was checked against this turn's geometry above.
             w, h = self.displays[display]
         else:
             w, h = self.width, self.height
@@ -1092,6 +1098,7 @@ class LineParser:
                 elements_only=self.elements_only, calls=self.calls,
             )
             if isinstance(p, Command):
+                assert w is not None and h is not None  # Required by __post_init__ for NORM1000.
                 p = grid_to_frame(p, w, h)
         else:
             p = parse_line(

@@ -20,6 +20,10 @@ A local integration branch combines all 2,536 recorded pull-request heads from 2
 
 SkyUse builds from a [pinned Freefall snapshot and a reviewable patch](upstream.md). The complete import remains a separate local research history. Combining every competing implementation produced 13 Python syntax failures and 25 duplicate-definition signals across the inspected application and test files. Those counts apply to the combined tree. The latter are review signals because duplicate declarations can be intentional. The distribution keeps selected changes and regressions, including later ports from [Freefall 37d747d1](https://github.com/walidboulanouar/freefall/commit/37d747d110e1093595deb28cd495682382e15e0a) where noted.
 
+For [#1673](https://github.com/walidboulanouar/freefall/issues/1673), `make ci-types` now returns the type checker's exit status. The Linux compatibility job installs just the six hash-locked checker packages in a disposable environment. It checks the source against the Python packages installed by SkyUse. To repeat locally, run `python -I -B tools/check_freefall_types.py /path/to/companion-venv/bin/python`. Pass `--wheel-dir DIRECTORY` to use cached wheels offline.
+
+Mypy 2.4.1 checked 148 Python source files on Linux ARM64. The configuration targets Python 3.11 and permits unavailable imports. It does not check every unannotated function body. During this work the checker caught a call to a missing HTTP pool method. A separate loopback test now sends two decisions over one real connection and verifies the second request carries no cookies, credentials or frame bytes.
+
 Run these checks in the SkyUse tree.
 
 ```sh

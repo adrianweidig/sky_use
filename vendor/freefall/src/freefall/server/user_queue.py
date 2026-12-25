@@ -6,15 +6,31 @@ import hashlib
 import json
 import logging
 import sqlite3
+from typing import TYPE_CHECKING
 
 from ..tasks.queue import RequestQueue, follow_up, open_queue_store
 from . import routines
+
+if TYPE_CHECKING:
+    from ..live import LiveAgent
 
 
 log = logging.getLogger(__name__).warning
 
 
 class QueuedSession:
+    # Session supplies the lifecycle and target of this queue.
+    if TYPE_CHECKING:
+        stopping: bool
+        live: LiveAgent | None
+        mode: str
+        target_app: str | None
+        capture_mode: str
+        user_tasks: set[int]
+
+        def guard_tripped(self) -> bool: ...
+        def turn_busy(self) -> bool: ...
+
     def init_queue(self, queue):
         self.queue = queue
         self.queue_store = None

@@ -393,8 +393,9 @@ async def evaluate_marks(
                 }
             )
     n = len(chosen)
+    name = provider_name or getattr(provider, "name", None)
     return MarksSummary(
-        provider=provider_name or getattr(provider, "name", type(provider).__name__),
+        provider=name if isinstance(name, str) and name else type(provider).__name__,
         cases=n,
         unmarked_correct=correct[False],
         marked_correct=correct[True],

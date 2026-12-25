@@ -119,7 +119,8 @@ class AnthropicProvider:
                 usage = ev.get("message", {}).get("usage", {})
                 self.timing.input_tokens = usage.get("input_tokens")
             elif kind == "message_delta":
-                usage = ev.get("usage") if isinstance(ev.get("usage"), dict) else {}
+                raw_usage = ev.get("usage")
+                usage = raw_usage if isinstance(raw_usage, dict) else {}
                 self.timing.output_tokens = token_count(usage, "output_tokens")
                 self.timing.thinking_tokens = token_count(usage.get("output_tokens_details"), "thinking_tokens")
                 delta = ev.get("delta")

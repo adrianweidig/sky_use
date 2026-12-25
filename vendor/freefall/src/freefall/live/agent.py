@@ -23,7 +23,7 @@ import time
 from asyncio import to_thread
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any
+from typing import Any, Awaitable, Callable, Protocol, runtime_checkable
 
 from PIL import Image, ImageChops
 
@@ -355,6 +355,16 @@ def _consume_result(task: asyncio.Task) -> None:
         task.exception()
 
 
+@runtime_checkable
+class _GuardedBackend(Protocol):
+    frame_guard: Callable[[Frame], bool] | None
+
+
+@runtime_checkable
+class _MeteredBackend(Protocol):
+    def estimated_cost(self, minutes: float) -> float | None: ...
+
+
 class LiveAgent:
     closed = False  # set by close(); a closed agent never starts or runs a tool
 
@@ -425,12 +435,12 @@ class LiveAgent:
         # Set by a spoken "stop" until the user speaks again: the agent's
         # voice is dropped and its tool calls (duplex ones come late) refused.
         self.heard_stop = False
-        if getattr(self.backend, "vendor", "") == "qwen":
+        if getattr(self.backend, "vendor", "") == "qwen" and isinstance(self.backend, _GuardedBackend):
             self.backend.frame_guard = lambda f: self.closed or self.frame_held(f)
         if isinstance(self.resolver, Resolver):
             self.resolver.can_share = lambda f: not self.closed and not self.frame_held(f)
             confidence = getattr(session, "act_min_confidence", None)
-            if type(confidence) in (float, int) and 0 <= confidence <= 1:
+            if (type(confidence) is float or type(confidence) is int) and 0 <= confidence <= 1:
                 self.resolver.min_confidence = confidence
 
     # ---------------------------------------------------------------- lifecycle
@@ -817,14 +827,15 @@ class LiveAgent:
     async def _tool(self, ev: LiveEvent) -> None:
         t0 = self.s.clock.now()
         self.last_tool_t = t0
-        handler = {
+        handlers: dict[str, Callable[..., Awaitable[dict]]] = {
             "act": self.tool_act,
             "find": self.tool_find,
             "check": self.tool_check,
             "say": self.tool_say,
             "task": self.tool_task,
             "draw": self.tool_draw,
-        }.get(ev.name)
+        }
+        handler = handlers.get(ev.name)
         try:
             if self.closed:
                 # Live closed before this call ran: it never acts.
@@ -920,7 +931,7 @@ class LiveAgent:
             x, y = frame.width // 2, frame.height // 2
             resolved = f"scroll {x} {y} 0 {dy}"
             verified.append((x, y))
-        if verb in REF_VERBS and REF.search(resolved):
+        if m_verb and verb in REF_VERBS and REF.search(resolved):
             parts: list[str] = []
             pos = 0
             target_at = len(line) - len(line[m_verb.end() :].lstrip())
@@ -976,7 +987,7 @@ class LiveAgent:
                     return None, f'{line!r}: use @"description" or a find ref, not raw coordinates'
         return resolved, None
 
-    async def tool_act(self, lines: list[str] | str = (), expected: str = "") -> dict:
+    async def tool_act(self, lines: list[str] | tuple[str, ...] | str = (), expected: str = "") -> dict:
         if isinstance(lines, str):
             lines = [l for l in lines.splitlines() if l.strip()]
         if error := _batch_error(lines, name="act"):
@@ -1018,8 +1029,8 @@ class LiveAgent:
                     if self.closed:
                         return {"ok": False, "done": done, "error": "stopped: Live is off"}
                     resolved, err = await self._resolve_line(line.strip())
-                    if err:
-                        return {"ok": False, "done": done, "error": err}
+                    if err or resolved is None:
+                        return {"ok": False, "done": done, "error": err or "unresolved command"}
                     if self.closed or self.frame_held(self.s.ring.newest()) or getattr(self, "heard_stop", False):
                         return {"ok": False, "done": done, "error": "stopped or screen unavailable"}
                     if expected:
@@ -1053,7 +1064,7 @@ class LiveAgent:
                             return {"ok": False, "done": done, "ran": True, "error": f"scroll unverified: {why}"}
         return {"ok": True, "done": done}
 
-    async def tool_draw(self, lines: list[str] | str = ()) -> dict:
+    async def tool_draw(self, lines: list[str] | tuple[str, ...] | str = ()) -> dict:
         """Draw lines only (draw.py), through the same path as act: the brain's
         draw limits, the client's checks. @"target" becomes its centre."""
         if isinstance(lines, str):
@@ -1107,7 +1118,7 @@ class LiveAgent:
             return None
         self.metrics.decisions += 1
         p = getattr(answers[0], "probability", None) if isinstance(answers, list) and len(answers) == 1 else None
-        if type(p) not in (int, float) or not math.isfinite(p) or not 0 <= p <= 1:
+        if (type(p) is not int and type(p) is not float) or not math.isfinite(p) or not 0 <= p <= 1:
             return None
         return p if not self.closed and not self.frame_held(frame) else None
 
@@ -1182,8 +1193,7 @@ class LiveAgent:
     def summary(self) -> dict[str, Any]:
         m = self.metrics
         mins = max(1e-6, (self.s.clock.now() - m.started_t) / 60)
-        estimate = getattr(type(self.backend), "estimated_cost", None)
-        if estimate is not None:
+        if isinstance(self.backend, _MeteredBackend):
             cost = self.backend.estimated_cost(mins)
         elif getattr(self.backend, "local", False) is True:
             cost = 0.0

@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import ctypes
 import re
+import sys
 from ctypes import wintypes
 
 from .._win32 import ensure_dpi_aware
 from ..types import DisplayGeometry
 from .errors import CaptureError
+
+if sys.platform != "win32":
+    raise ImportError("Win32 display enumeration requires Windows")
 
 MONITORINFOF_PRIMARY = 1
 

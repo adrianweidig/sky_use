@@ -64,6 +64,17 @@ import Testing
         session.close()
     }
 
+    @Test func explicitDriveChecksFreshPermissionAfterARequest() {
+        var requests = 0
+        var checks = 0
+        func currentPermission() -> Bool { checks += 1; return requests == 1 }
+        func requestOnce() -> Bool { requests += 1; return true }
+        let first = CGEventPoster.enableDrive(true, preflight: currentPermission, request: requestOnce)
+        #expect(first && checks == 2 && requests == 1)
+        let again = CGEventPoster.enableDrive(true, preflight: currentPermission, request: requestOnce)
+        #expect(again && checks == 3 && requests == 1)
+    }
+
     @Test func requestAloneCannotEnableDrive() {
         var checks = 0, requests = 0
         func checkDenied() -> Bool { checks += 1; return false }

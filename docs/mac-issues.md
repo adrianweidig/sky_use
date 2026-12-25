@@ -184,6 +184,8 @@ Review the visible draft and select **Use draft**. Check the target app, provide
 | [#2351](https://github.com/walidboulanouar/freefall/issues/2351) | [#2385](https://github.com/walidboulanouar/freefall/pull/2385) | Base | The existing session restart path handles system capture interruptions. A user stop still ends sharing. See `CaptureRestartTests`. Wake from a real locked display needs a device test. |
 | [#2693](https://github.com/walidboulanouar/freefall/issues/2693) | [#2695](https://github.com/walidboulanouar/freefall/pull/2695) | Deferred | The proposed pass-through would omit full-screen Dock windows based on geometry alone. The client keeps ambiguous overlays blocking until their interaction behavior can be verified. |
 
+The desktop fallback for [#3035](https://github.com/walidboulanouar/freefall/issues/3035) adapts [PR #3038](https://github.com/walidboulanouar/freefall/pull/3038). The Python `mss` backend checks Screen Recording permission before opening and before every grab. It stops on denial, revocation or a missing permission check, and refuses exclusions it cannot enforce. The tests simulate permission changes and never request access to the user's display.
+
 ## Verification
 
 Run `python test/test_mac_app.py` for offline staging checks. On a disposable macOS 14+ runner with Swift 6, run `python test/ci_compatibility.py --swift-tests` to build the optional client and exercise its Swift suite. Use a separate device test for physical input, accessibility permission prompts, display sleep and wake, and installed voice availability. The tests named above include synthetic and in-memory cases. They cannot establish behavior for every third-party application.

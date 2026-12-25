@@ -289,15 +289,15 @@ def match_ax(
     for _, c in group:
         counts[role_of(c)] = counts.get(role_of(c), 0) + 1
     role = max(counts, key=lambda r: (counts[r], r in INTERACTIVE and r != "AXStaticText"))
-    group = sorted(
+    ordered = sorted(
         (c for _, c in group if role_of(c) == role), key=lambda c: (round(c["y"] / 8), c["x"])
     )
-    if not group:
+    if not ordered:
         return None
-    i = len(group) - 1 if ordinal == -1 else ordinal - 1
-    if i >= len(group):
+    i = len(ordered) - 1 if ordinal == -1 else ordinal - 1
+    if i >= len(ordered):
         return None
-    return group[i], best
+    return ordered[i], best
 
 
 class ProviderGrounder:
@@ -441,7 +441,7 @@ class Resolver:
         return usable[options.index(a.choice)]
 
     async def _matching_table(self, target: str, previous: ElementTable | None) -> None:
-        while True:
+        while self.elements is not None:
             previous = await self.elements.next_table(previous)
             if match_ax(target, list(previous.elements.values())):
                 return
@@ -451,7 +451,7 @@ class Resolver:
         that matches (never act on its coordinates) or a changed screen frame
         after `seq` (public #71: the control usually appears with the frame,
         so the retry runs then instead of at the end of a fixed delay)."""
-        waits = []
+        waits: list[Awaitable[Frame | None]] = []
         if self.elements is not None:
             waits.append(self._matching_table(target, previous))
         if self.ring is not None:
@@ -503,15 +503,18 @@ class Resolver:
                 break
             await self._wait_for_retry(target, previous, min(AX_POLL_S, remaining), seq)
         if cands and self.chooser is not None:
-            c = await self._choose(target, cands)
+            choice = await self._choose(target, cands)
             if self.can_share and not self.can_share(self.frame()):
                 self.stats["miss"] += 1
                 return None
-            if c is not None:
+            if choice is not None:
                 # The chooser may have taken seconds. Re-read geometry, keeping
                 # exactly the same named control and layer.
+                if self.ax_query is None:
+                    self.stats["miss"] += 1
+                    return None
                 fresh = await self.ax_query()
-                matches = [row for row in _distinct(fresh or [], self.frame()) if _identity(c) == _identity(row)]
+                matches = [row for row in _distinct(fresh or [], self.frame()) if _identity(choice) == _identity(row)]
                 if len(matches) != 1:
                     self.stats["miss"] += 1
                     return None

@@ -440,7 +440,8 @@ def _from_portuguese(request: str):
         if _ES_OBJECT.match(rest):
             return request
         if _quoted(rest) is not None:
-            return "open " + _PT_OPEN.match(text.strip().rstrip(" .!"))[1].strip()
+            original = _PT_OPEN.match(text.strip().rstrip(" .!"))
+            return "open " + original[1].strip() if original is not None else _NOT_INSTANT
         if not any(c.isspace() for c in rest):  # one word: a link or an app
             if _PT_ARTICLE.fullmatch(rest) or rest.lower() in _PT_NOT_A_NAME:
                 return _NOT_INSTANT
@@ -1232,12 +1233,12 @@ def match(
     if verb == "open" and rest:
         return _open_name(rest)
 
-    m = _kholo_name(s, low)
-    if m is not None:
+    name = _kholo_name(s, low)
+    if name is not None:
         # A longer "open X in a new tab" phrase is a planner task.
-        if re.search(r"\b(?:notun|naya|nayi|agla)\s+tab\b|\bkholo\b", m, re.I):
+        if re.search(r"\b(?:notun|naya|nayi|agla)\s+tab\b|\bkholo\b", name, re.I):
             return None
-        opened = _open_name(m)
+        opened = _open_name(name)
         if opened is not None:
             return opened
 
@@ -1327,10 +1328,10 @@ def match(
         words = chord.replace("+", " ").split()
         if not words or len(words) > 5:
             return None
-        keys = parse_combo("+".join(words))
-        if keys is None:
+        combo = parse_combo("+".join(words))
+        if combo is None:
             return None
-        return Intent("press", keys=tuple(keys))
+        return Intent("press", keys=tuple(combo))
 
 
     if _KO_HANGUL.search(s) and not any(q in s for q in "\"'“”‘«»"):

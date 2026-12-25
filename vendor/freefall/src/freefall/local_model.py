@@ -210,8 +210,8 @@ async def run(args: argparse.Namespace) -> int:
                 print(json.dumps({**output, "models": ids}))
             else:
                 print(f"{base} ({len(ids)} models)")
-                for model in ids:
-                    _show(f"  {server}:{model}")
+                for model_id in ids:
+                    _show(f"  {server}:{model_id}")
             return 0
         print(base)
         model = select_model(ids)

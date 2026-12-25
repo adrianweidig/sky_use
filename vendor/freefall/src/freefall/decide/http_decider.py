@@ -44,18 +44,14 @@ async def _post(endpoint: Endpoint, payload: dict):
     )
     # A standalone Request avoids inheriting cookies or auth from another
     # caller of the connection pool. Local clients disable proxy inheritance.
-    async with asyncio.timeout(TIMEOUT):
-        response = await client(endpoint.url).send(request, stream=True, auth=None, follow_redirects=False)
-        try:
-            if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":
+    async with asyncio.timeout(TIMEOUT), client(endpoint.url).send_isolated(request) as response:
+        if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":
+            raise ValueError()
+        data = bytearray()
+        async for chunk in response.aiter_bytes(chunk_size=16384):
+            if len(data) + len(chunk) > MAX_BYTES:
                 raise ValueError()
-            data = bytearray()
-            async for chunk in response.aiter_bytes(chunk_size=16384):
-                if len(data) + len(chunk) > MAX_BYTES:
-                    raise ValueError()
-                data.extend(chunk)
-        finally:
-            await response.aclose()
+            data.extend(chunk)
     body = json.loads(data.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_invalid)
     if not isinstance(body, dict) or "error" in body:
         raise ValueError()

@@ -91,7 +91,7 @@ def same_scene(a: Frame, b: Frame) -> bool:
     )
 
 
-def _ef(f: Frame, role: Role, action_id: int | None, reason: str) -> EvidenceFrame:
+def _ef(f: Frame, role: Role, action_id: str | None, reason: str) -> EvidenceFrame:
     display_id, geometry = _identity(f)
     return EvidenceFrame(
         seq=f.seq, t=f.t, role=role, action_id=action_id, reason=reason, display_id=display_id, geometry=geometry

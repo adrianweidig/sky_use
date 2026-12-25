@@ -14,11 +14,12 @@ import base64
 import json
 import ssl
 from collections import deque
+from contextlib import AbstractAsyncContextManager
 from typing import Any, AsyncIterator, Sequence
 from urllib.parse import urlencode, urlsplit
 
 import certifi
-from websockets.asyncio.client import connect
+from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
 from ..config import check_base_url, ws_proxy
@@ -55,8 +56,8 @@ class OpenAIRealtimeBackend:
     vendor = "openai"
     requires_key = True
     function_call_event = "response.output_item.done"
-    text_delta_events = ("response.output_text.delta", "response.output_audio_transcript.delta")
-    audio_delta_events = ("response.output_audio.delta",)
+    text_delta_events: tuple[str, ...] = ("response.output_text.delta", "response.output_audio_transcript.delta")
+    audio_delta_events: tuple[str, ...] = ("response.output_audio.delta",)
 
     def __init__(
         self,
@@ -75,12 +76,12 @@ class OpenAIRealtimeBackend:
         self.name = f"{self.vendor}-realtime:{model}"
         self._key = api_key
         self.base_url = base_url.rstrip("/")
-        self.silence_ms = silence_ms
+        self.silence_ms: int | None = silence_ms
         self.speak = speak
         self.voice = voice
         self.transcribe = transcribe
-        self._ws = None
-        self._cm = None
+        self._ws: ClientConnection | None = None
+        self._cm: AbstractAsyncContextManager[ClientConnection] | None = None
         self._lock = asyncio.Lock()
         self._turn_lock = asyncio.Lock()
         self._response_active = False
@@ -132,7 +133,7 @@ class OpenAIRealtimeBackend:
             session["audio"]["output"] = {"voice": self.voice}
         return {"type": "session.update", "session": session}
 
-    def _dial(self, url: str):
+    def _dial(self, url: str) -> AbstractAsyncContextManager[ClientConnection]:
         return connect(
             url,
             ssl=ssl.create_default_context(cafile=certifi.where()) if url.startswith("wss://") else None,
@@ -252,7 +253,9 @@ class OpenAIRealtimeBackend:
                 elif kind.startswith("conversation.item.input_audio_transcription."):
                     if item in self._speech_items and item != self._speech_items[-1]:
                         continue
-            resp = ev.get("response") if isinstance(ev.get("response"), dict) else {}
+            resp = ev.get("response")
+            if not isinstance(resp, dict):
+                resp = {}
             rid = ev.get("response_id") or resp.get("id") or ""
             if not isinstance(rid, str) or (rid and rid in self._finished):
                 continue
@@ -287,10 +290,14 @@ class OpenAIRealtimeBackend:
             elif kind == self.function_call_event:
                 if kind == "response.output_item.done":
                     # The argument stream can end even when the call is interrupted.
-                    ev = ev.get("item") if isinstance(ev.get("item"), dict) else {}
-                    if ev.get("type") != "function_call" or ev.get("status") != "completed":
+                    call = ev.get("item")
+                    if not isinstance(call, dict):
                         continue
-                yield tool_event(ev)
+                    if call.get("type") != "function_call" or call.get("status") != "completed":
+                        continue
+                else:
+                    call = ev
+                yield tool_event(call)
             elif kind in ("response.done", "response.cancelled"):
                 if rid:
                     self._finished.append(rid)
@@ -300,11 +307,12 @@ class OpenAIRealtimeBackend:
                         self._response_active = self._awaiting_created = False
                         if self._pending_create:
                             await self._create_response()
-                if not stale and (kind == "response.cancelled" or resp.get("status") in {"cancelled", "canceled"}):
+                if not stale and (kind == "response.cancelled" or resp.get("status") in ("cancelled", "canceled")):
                     yield LiveEvent("interrupted")
-                if isinstance(resp.get("usage"), dict):
+                counts = resp.get("usage")
+                if isinstance(counts, dict):
                     try:
-                        usage = usage_from(resp["usage"])
+                        usage = usage_from(counts)
                     except (AttributeError, TypeError, ValueError, OverflowError):
                         yield LiveEvent("error", text="invalid realtime usage")
                     else:
@@ -312,8 +320,8 @@ class OpenAIRealtimeBackend:
                 if not stale:
                     yield LiveEvent("turn_complete")
             elif kind == "error":
-                err = ev.get("error") if isinstance(ev.get("error"), dict) else {}
-                code = err.get("code")
+                err = ev.get("error")
+                code = err.get("code") if isinstance(err, dict) else None
                 async with self._turn_lock:
                     if code == "conversation_already_has_active_response":
                         self._response_active = self._pending_create = True

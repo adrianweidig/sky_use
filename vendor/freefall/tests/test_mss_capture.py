@@ -1,5 +1,6 @@
 """Exercise the MSS decoder with generated pixels and no desktop access."""
 
+import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 
@@ -8,7 +9,9 @@ import pytest
 from mss.screenshot import ScreenShot
 from PIL import Image
 
+from freefall.capture import backends
 from freefall.capture.backends import MSSBackend
+from freefall.capture.errors import CaptureError
 from freefall.capture.gate import downscale
 from freefall.types import DisplayGeometry
 
@@ -24,9 +27,50 @@ def test_mss_reads_raw_pixels_without_retaining_the_capture_buffer(monkeypatch, 
     raw = bytearray([1, 2, 3, 0, 4, 5, 6, 255, 7, 8, 9, 80, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
     shot = Shot.from_size(raw, 3, 2)
     expected = downscale(Image.frombytes("RGB", shot.size, bytes(raw), "raw", "BGRX"), max_edge)
+    monkeypatch.setattr(backends, "_require_macos_screen_capture_access", lambda: None)
     monkeypatch.setattr(mss, "MSS", lambda: nullcontext(SimpleNamespace(grab=lambda region: shot)))
 
     image = MSSBackend().grab(DisplayGeometry(1, 0, 0, 3, 2, scale=1), max_edge)
     raw[:] = bytes(len(raw))  # A later grab can overwrite the buffer.
     assert image.mode == "RGB" and image.size == expected.size
     assert image.tobytes() == expected.tobytes()
+
+
+def test_mss_capture_stops_without_screen_recording_permission(monkeypatch):
+    monkeypatch.setattr(backends.sys, "platform", "darwin")
+    monkeypatch.setitem(
+        sys.modules,
+        "Quartz",
+        SimpleNamespace(CGPreflightScreenCaptureAccess=lambda: False),
+    )
+    with pytest.raises(CaptureError, match="Screen Recording permission is missing"):
+        MSSBackend()
+
+
+def test_mss_stops_before_reading_after_permission_is_revoked(monkeypatch):
+    answers = iter([True, False])
+    monkeypatch.setattr(backends.sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "Quartz", SimpleNamespace(CGPreflightScreenCaptureAccess=lambda: next(answers)))
+    monkeypatch.setattr(mss, "MSS", lambda: pytest.fail("must not read the display"))
+    backend = backends.make_backend("mss")
+    with pytest.raises(CaptureError, match="Screen Recording permission is missing"):
+        backend.grab(DisplayGeometry(1, 0, 0, 3, 2, scale=1), 2)
+
+
+def test_mss_requires_verifiable_access_without_a_permission_prompt(monkeypatch):
+    monkeypatch.setattr(backends.sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "Quartz", SimpleNamespace())
+    with pytest.raises(CaptureError, match="Cannot verify Screen Recording permission"):
+        backends.make_backend("mss")
+
+
+@pytest.mark.parametrize("prefer", ["auto", "mss"])
+def test_mss_never_drops_explicit_exclusions(monkeypatch, prefer):
+    def unavailable(*_):
+        raise CaptureError("ScreenCaptureKit unavailable")
+
+    monkeypatch.setattr(backends.sys, "platform", "darwin")
+    monkeypatch.setattr(backends, "SCKBackend", unavailable)
+    monkeypatch.setattr(backends, "MSSBackend", lambda: pytest.fail("must not drop exclusions"))
+    with pytest.raises(CaptureError, match="--exclude-app requires ScreenCaptureKit"):
+        backends.make_backend(prefer, ["example.private"])

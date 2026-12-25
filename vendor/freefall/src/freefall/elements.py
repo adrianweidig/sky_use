@@ -403,29 +403,34 @@ def parse_table(data: dict) -> ElementTable:
     Keeps elements whose centre lies inside the frame and caps the table at
     MAX_ELEMENTS in the client's order (actionable and enabled first).
     """
-    table, seq, frame, els = data.get("table"), data.get("frame_seq"), data.get("frame"), data.get("elements")
+    table, frame, els = data.get("table"), data.get("frame"), data.get("elements")
+    seq = _int(data.get("frame_seq"))
     if not (isinstance(table, str) and 0 < len(table) <= 64 and table.isprintable()):
         raise ValueError("invalid element table id")
-    if _int(seq) is None or seq < 0:
+    if seq is None or seq < 0:
         raise ValueError("invalid element table frame_seq")
-    if not (isinstance(frame, list) and len(frame) == 2 and all(_int(v) is not None and v > 0 for v in frame)):
+    if not isinstance(frame, list) or len(frame) != 2:
+        raise ValueError("invalid element table frame size")
+    w, h = _int(frame[0]), _int(frame[1])
+    if w is None or h is None or w <= 0 or h <= 0:
         raise ValueError("invalid element table frame size")
     if not isinstance(els, list) or len(els) > MAX_WIRE_ELEMENTS:
         raise ValueError("invalid or oversized element list")
-    w, h = frame
     out: dict[int, dict] = {}
     seen: set[int] = set()
     for e in els:
         if not isinstance(e, dict):
             raise ValueError("invalid element")
         n, role = _int(e.get("n")), _clean_text(e.get("role"))
-        box = [_int(e.get(k)) for k in ("x", "y", "w", "h")]
-        if n is None or n < 1 or role is None or None in box or n in seen:
+        if n is None or n < 1 or role is None or n in seen:
+            raise ValueError("invalid element")
+        x, y = _int(e.get("x")), _int(e.get("y"))
+        ew, eh = _int(e.get("w")), _int(e.get("h"))
+        if x is None or y is None or ew is None or eh is None:
             raise ValueError("invalid element")
         if e.get("secure") is True:
             continue  # a client never sends one; a buggy one must not leak it (#1685)
         seen.add(n)
-        x, y, ew, eh = box
         if ew <= 0 or eh <= 0 or not (0 <= x + ew // 2 < w and 0 <= y + eh // 2 < h):
             continue  # not on the frame: the model cannot see it, so it does not get it
         el: dict[str, Any] = {"role": role[:64], "x": x, "y": y, "w": ew, "h": eh}
@@ -481,11 +486,11 @@ class ElementStore:
         """An `ax.elements` payload: a full table, or `unchanged: true` saying
         the table it names still holds for a newer frame."""
         if data.get("unchanged") is True:
-            t, seq, frame = self.latest, data.get("frame_seq"), data.get("frame")
+            t, seq, frame = self.latest, _int(data.get("frame_seq")), data.get("frame")
             if (
                 t is not None
                 and data.get("table") == t.table
-                and _int(seq) is not None
+                and seq is not None
                 and frame == [t.width, t.height]
             ):
                 t.frame_seq = max(t.frame_seq, seq)

@@ -108,27 +108,32 @@ class GeminiLiveBackend:
             return 0.0
         return s._clock() - s.last_send_at
 
+    def _connected(self) -> GeminiLiveSession:
+        if self.session is None:
+            raise ProviderError("Gemini Live session is not connected")
+        return self.session
+
     async def send_audio(self, pcm: bytes, rate: int) -> None:
         chunk = resample_pcm16(pcm, rate, self.audio_rate)
-        await self.session.send_audio(chunk, sample_rate=self.audio_rate)
+        await self._connected().send_audio(chunk, sample_rate=self.audio_rate)
 
     async def send_audio_end(self) -> None:
-        await self.session.send_audio_end()
+        await self._connected().send_audio_end()
 
     async def send_frame(self, frame: Frame, note: str = "") -> bool:
-        ok = await self.session.send_frame(frame, wait=False)
+        ok = await self._connected().send_frame(frame, wait=False)
         if ok:
             self.frames_sent += 1
         return ok
 
     async def send_text(self, text: str) -> None:
-        await self.session.send_text(text)
+        await self._connected().send_text(text)
 
     async def send_tool_result(self, call_id: str, name: str, result: dict) -> None:
-        await self.session.send_tool_response([{"id": call_id, "name": name, "response": result}])
+        await self._connected().send_tool_response([{"id": call_id, "name": name, "response": result}])
 
     async def events(self) -> AsyncIterator[LiveEvent]:
-        s = self.session
+        s = self._connected()
         # Gemini sends the user's words in pieces, and `finished` marks the last
         # piece, not the whole utterance. LiveEvent's final transcript is the
         # whole utterance (as OpenAI Realtime sends it), so the pieces are kept
@@ -172,7 +177,9 @@ class GeminiLiveBackend:
             if isinstance(sc, dict):
                 tx = sc.get("inputTranscription")
                 if isinstance(tx, dict):
-                    piece = tx.get("text") if isinstance(tx.get("text"), str) else ""
+                    piece = tx.get("text")
+                    if not isinstance(piece, str):
+                        piece = ""
                     heard = (heard + piece)[-4096:]
                     last = piece if piece.strip() else last
                     if tx.get("finished"):

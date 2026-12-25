@@ -102,9 +102,10 @@ def request_resume(session, text):
 async def replay(brain, routine: Routine) -> RunResult | None:
     """None means the planner can take over. Never retry a possibly posted action.
     A replay posts input like a run, so it holds the acting lock (safety/acting.py)."""
-    session = brain.executor.s
-    key = routine_digest(routine)
+    result: RunResult | None
     with brain.acting():
+        session = brain.executor.s
+        key = routine_digest(routine)
         if getattr(brain, "resume_requested", False):
             cp = session.routine_progress.get(key)
             if not cp:

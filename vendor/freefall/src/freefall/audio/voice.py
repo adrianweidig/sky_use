@@ -123,7 +123,7 @@ class VoicePipeline:
                 a.name: a.probability
                 for a in answers
                 if a.kind == "predicate"
-                and type(a.probability) in (float, int)
+                and (type(a.probability) is float or type(a.probability) is int)
                 and math.isfinite(a.probability)
                 and 0 <= a.probability <= 1
             }

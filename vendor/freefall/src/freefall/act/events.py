@@ -148,13 +148,10 @@ def type_chunks(text: str, limit: int = TYPE_CHUNK) -> list[str]:
     return out
 
 
-def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
-    """Translate one command. Mutates `held` for hold/release."""
+def _pointer_events(cmd: Command, mapping: Mapping, held: HeldState) -> list[OSEvent]:
     a = cmd.args
     f = held.flags
     v = cmd.verb
-    if v in {"move", "click", "double", "scroll", "drag"} and mapping is None:
-        raise ValueError("pointer command without a frame mapping")
 
     if v == "move":
         x, y = mapping.to_global(a["x"], a["y"])
@@ -195,6 +192,19 @@ def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[
             lines_x = -1 if a["dx"] > 0 else 1
         return [OSEvent("mouse_move", x, y, flags=f), OSEvent("scroll", x, y, dx=lines_x, dy=lines_y, flags=f)]
 
+    raise ValueError(f"unknown pointer command {v}")
+
+
+def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
+    """Translate one command. Mutates `held` for hold/release."""
+    v = cmd.verb
+    if v in {"move", "click", "double", "scroll", "drag"}:
+        if mapping is None:
+            raise ValueError("pointer command without a frame mapping")
+        return _pointer_events(cmd, mapping, held)
+
+    a = cmd.args
+    f = held.flags
     if v == "type":
         return [OSEvent("unicode", text=chunk, flags=f) for chunk in type_chunks(a["text"])]
 

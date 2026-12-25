@@ -129,10 +129,32 @@ class SCKBackend:
         return _cgimage_to_pil(image)
 
 
+def _require_macos_screen_capture_access() -> None:
+    """Stop mss capture when macOS would hide every app window.
+
+    Without Screen Recording permission mss returns only the wallpaper and
+    menu bar. That frame looks like a real capture to the planner.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        import Quartz as Q
+
+        allowed = Q.CGPreflightScreenCaptureAccess()
+    except Exception as exc:
+        raise CaptureError("Cannot verify Screen Recording permission on macOS. Capture stopped.") from exc
+    if not allowed:
+        raise CaptureError(
+            "Screen Recording permission is missing. Allow it for the app running SkyUse "
+            "in Privacy & Security, then reopen that app. Capture stopped before sending a frame."
+        )
+
+
 class MSSBackend:
     name = "mss"
 
     def __init__(self) -> None:
+        _require_macos_screen_capture_access()
         import mss
 
         # mss objects are thread-affine on Windows (capture runs on the
@@ -140,6 +162,10 @@ class MSSBackend:
         self._mss = mss.MSS
 
     def grab(self, display: DisplayGeometry, max_edge: int) -> Image.Image:
+        # Permission can be revoked while a session is open. Never request it
+        # from a capture worker or substitute a wallpaper-only observation.
+        if sys.platform == "darwin":
+            _require_macos_screen_capture_access()
         region = {
             "left": int(display.x),
             "top": int(display.y),
@@ -172,6 +198,8 @@ def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = No
         except Exception as exc:  # pyobjc missing or macOS < 14
             errors.append(f"sck: {exc}")
     if prefer in ("auto", "mss"):
+        if exclude_bundle_ids:
+            raise CaptureError("--exclude-app requires ScreenCaptureKit. Full-display mss capture was not started.")
         try:
             return MSSBackend()
         except Exception as exc:

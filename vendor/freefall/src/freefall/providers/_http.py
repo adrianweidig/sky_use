@@ -106,6 +106,16 @@ class _PooledClient:
             return await c.post(url, **kwargs)
 
     @asynccontextmanager
+    async def send_isolated(self, request: httpx.Request) -> AsyncIterator[httpx.Response]:
+        """Keep the original request headers and hold the pool until the response is closed."""
+        async with self._borrow() as http:
+            response = await http.send(request, stream=True, auth=None, follow_redirects=False)
+            try:
+                yield response
+            finally:
+                await response.aclose()
+
+    @asynccontextmanager
     async def stream(self, method: str, url: str, **kwargs: Any) -> AsyncIterator[httpx.Response]:
         # Keep the lease through the last event, including cancellation.
         async with self._borrow() as c, c.stream(method, url, **kwargs) as response:
