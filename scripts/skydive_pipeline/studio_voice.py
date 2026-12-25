@@ -162,6 +162,8 @@ class _Choice:
 
 
 class _Dialog(tk.Toplevel):
+    meter = test_input = None
+
     def __init__(self, live):
         self.live, self.s = live, live.s
         self.t, self.d = self.s.t, self.s.d
@@ -212,8 +214,8 @@ class _Dialog(tk.Toplevel):
         outer = tk.Frame(self, bg=BASE, padx=d(16), pady=d(13))
         outer.pack(fill="both", expand=True)
         t.label(outer, self.heading, 20, bold=True, wraplength=d(664)).pack(fill="x")
-        t.label(outer, tr("Die Einstellungen gelten für Live und den Lauschmodus. Hier bleibt das Mikrofon aus.",
-                          "These settings apply to Live and listening mode. The microphone stays off here."),
+        t.label(outer, tr("Die Einstellungen gelten für Live und den Lauschmodus. Erst der Test öffnet das Mikrofon.",
+                          "These settings apply to Live and listening mode. The microphone stays off until you start a test."),
                 13, MUTED, wraplength=d(664)).pack(fill="x", pady=(d(4), d(10)))
         panels = tk.Frame(outer, bg=BASE)
         panels.pack(fill="both", expand=True)
@@ -274,6 +276,9 @@ class _Dialog(tk.Toplevel):
         if self._ready():
             self.preview.pack(side="left")
             self.refresh.pack(side="left", padx=d(6))
+            self.test_input = Button(row, t, tr("Mikrofon testen", "Test microphone"), self.open_meter,
+                                     icon="mic", kind="link")
+            self.test_input.pack(side="left")
         else:
             Button(row, t, tr("Speichern und einrichten", "Save and set up"), self.setup_speech,
                    icon="mic").pack(side="left")
@@ -337,8 +342,22 @@ class _Dialog(tk.Toplevel):
             if self.closed:
                 self.s.install(local=True)
 
+    def open_meter(self):
+        if self.job or self.meter or not self._active() or not self._ready():
+            return
+        from .studio_meter import Meter
+        try:
+            selected = self.device.get()
+            label = self.devices[selected] if selected is not None else _system_mic()
+            self.meter = Meter(self, selected, label)
+        except (ValueError, KeyError):
+            self.status.configure(fg=WARN, text=tr(
+                "Dieses Mikrofon ist nicht mehr verfügbar. Wähle ein anderes Gerät oder das Standardmikrofon.",
+                "This microphone is no longer available. Choose another device or the system default microphone."))
+            self.device.box.focus_set()
+
     def start(self, *, preview=False):
-        if self.job or not self._active():
+        if self.job or self.meter or not self._active():
             return
         if not self._ready():
             self.preview.set_enabled(False)
@@ -369,6 +388,8 @@ class _Dialog(tk.Toplevel):
         self.deadline = monotonic() + (32 if preview else 12)
         self.preview.set_enabled(False)
         self.refresh.set_enabled(False)
+        if self.test_input:
+            self.test_input.set_enabled(False)
         self.status.configure(fg=BLUE, text=tr("Antwort wird vorgelesen …", "Playing the reply…") if preview
                               else tr("Suche lokale Stimmen und Mikrofone …", "Finding local voices and microphones…"))
         self.timer = self.after(40, self.poll)
@@ -407,6 +428,8 @@ class _Dialog(tk.Toplevel):
         self.buffer = ""
         self.preview.set_enabled(True)
         self.refresh.set_enabled(True)
+        if self.test_input:
+            self.test_input.set_enabled(True)
         if self.playing:
             if data and data.get("ok") is True:
                 self.status.configure(fg=GREEN, text=tr("Antwort abgespielt.", "Reply played."))
@@ -441,7 +464,7 @@ class _Dialog(tk.Toplevel):
                                                     "Preview plays the reply on this device."))
 
     def save(self, *_):
-        if self._active() and (voice := self._read()):
+        if not self.meter and self._active() and (voice := self._read()):
             try:
                 selected = self.device.get()
                 if selected is not None and selected not in self.devices:
@@ -481,8 +504,12 @@ class _Dialog(tk.Toplevel):
         if getattr(self.live, "voice_dialog", None) is self:
             self.live.voice_dialog = None
 
-    def close(self, *_):
+    def close(self, *_, shutdown=False):
+        if self.meter:
+            return self.meter.close(close_owner=True, shutdown=shutdown)
         if not self.closed:
             self._cleanup()
             self.destroy()
+            if shutdown:
+                self.s.close()
         return "break"

@@ -1483,14 +1483,19 @@
       "feature": "Recording and transcription reliability",
       "criterion": "Recording starts reliably and transcription completes without errors.",
       "status": "partial",
-      "note": "The audio watchdog distinguishes stalled capture from quiet PCM. Specific device faults remain unverified.",
+      "note": "The audio watchdog distinguishes stalled capture from quiet PCM. Specific device faults remain unverified. A separate five-second test can distinguish quiet input from an interrupted stream before recognition.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Audio.swift",
-        "vendor/freefall/app/Sources/FreefallApp/AppState.swift"
+        "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
+        "docs/voice-issues.md",
+        "scripts/skydive_pipeline/microphone_level.py",
+        "scripts/skydive_pipeline/studio_meter.py"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallAppTests/ListeningAudioWatchTests.swift"
+        "vendor/freefall/app/Tests/FreefallAppTests/ListeningAudioWatchTests.swift",
+        "test/test_microphone_level.py",
+        "test/test_studio_meter.py"
       ]
     },
     {
@@ -3883,15 +3888,19 @@
       "feature": "Microphone speech detection",
       "criterion": "Speaking triggers speech recognition instead of no-speech status.",
       "status": "external",
-      "note": "Input failure diagnostics exist, but the reported macOS microphone could not be tested.",
+      "note": "Input failure diagnostics exist, but the reported macOS microphone could not be tested. The input meter can check volume independently of speech recognition.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Audio.swift",
-        "vendor/freefall/src/freefall/audio/sources.py"
+        "vendor/freefall/src/freefall/audio/sources.py",
+        "scripts/skydive_pipeline/microphone_level.py",
+        "scripts/skydive_pipeline/studio_meter.py"
       ],
       "tests": [
         "vendor/freefall/app/Tests/FreefallAppTests/ListeningAudioWatchTests.swift",
-        "vendor/freefall/tests/test_mic_feedback.py"
+        "vendor/freefall/tests/test_mic_feedback.py",
+        "test/test_microphone_level.py",
+        "test/test_studio_meter.py"
       ]
     },
     {
@@ -4719,7 +4728,7 @@
       "feature": "Windows microphone input",
       "criterion": "Push-to-talk captures speech with clear listening and audio disclosure.",
       "status": "partial",
-      "note": "Windows status checks, explicit microphone selection and simulated input are covered. The ARM64 speech trial used injected PCM. Physical push-to-talk recording and the original terminal hotkey still require a device test.",
+      "note": "Windows status checks, explicit microphone selection and simulated input are covered. The ARM64 speech trial used injected PCM. Physical push-to-talk recording and the original terminal hotkey still require a device test. The new opt-in level meter reports signal, silence, clipping or a busy session and supports cancellation.",
       "files": [
         "docs/voice-issues.md",
         "docs/windows-issues.md",
@@ -4728,14 +4737,18 @@
         "scripts/skydive_pipeline/studio_live.py",
         "vendor/freefall/clients/core/src/runner.rs",
         "scripts/skydive_pipeline/live_listener.py",
-        "scripts/skydive_pipeline/studio_listen.py"
+        "scripts/skydive_pipeline/studio_listen.py",
+        "scripts/skydive_pipeline/microphone_level.py",
+        "scripts/skydive_pipeline/studio_meter.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_windows_microphone.py",
         "test/test_live_speech_bridge.py",
         "test/test_listen_worker.py",
         "test/test_studio_listen.py",
-        "test/test_studio_input_menu.py"
+        "test/test_studio_input_menu.py",
+        "test/test_microphone_level.py",
+        "test/test_studio_meter.py"
       ]
     },
     {
@@ -6537,18 +6550,22 @@
       "feature": "Voice control request",
       "criterion": "Windows can be controlled through voice commands.",
       "status": "partial",
-      "note": "On Windows ARM64 synthetic German speech passed through local recognition and the listening worker. The neutral edit control verified one exact text entry. Spoken stop closed the worker. Physical audio capture remains untested.",
+      "note": "On Windows ARM64 synthetic German speech passed through local recognition and the listening worker. The neutral edit control verified one exact text entry. Spoken stop closed the worker. Physical audio capture remains untested. A second check measured local levels using a simulated 48 kHz input.",
       "files": [
         "docs/reproduction-issues.md",
         "docs/live.md",
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/live_listener.py",
-        "scripts/skydive_pipeline/studio_listen.py"
+        "scripts/skydive_pipeline/studio_listen.py",
+        "scripts/skydive_pipeline/microphone_level.py",
+        "scripts/skydive_pipeline/studio_meter.py"
       ],
       "tests": [
         "test/test_live_speech_bridge.py",
         "test/test_listen_worker.py",
-        "test/test_studio_listen.py"
+        "test/test_studio_listen.py",
+        "test/test_microphone_level.py",
+        "test/test_studio_meter.py"
       ]
     },
     {

@@ -12,6 +12,14 @@ Studio keeps only the latest draft in the listening page and omits the transcrip
 
 The [Studio tests](../test/test_studio_listen.py) use simulated events and a fake runner. The isolated display test checks the visible bar, stop on bar loss and draft handoff. These tests do not measure microphone quality or recognition accuracy.
 
+## Microphone level check
+
+Choose **Test microphone** under [Voice and microphone](live.md#voice-and-microphone). Studio displays the selected input and waits for **Start test**. The measurement takes up to five seconds once the first packet arrives. A busy session keeps its microphone. Changing the selected device’s identity invalidates the selection. **Stop**, **Esc** or closing the dialog ends the test. The status stays visible until the worker exits.
+
+The [local meter](../scripts/skydive_pipeline/microphone_level.py) reads 16 kHz PCM in 10 ms windows. Its display spans −60 to 0 dBFS. A signal needs 90 ms above or at −45 dBFS RMS. Three consecutive samples at or above 32,760 in magnitude flag clipping. Sustained noise can also produce a signal. Only the meter level and final state reach Studio. No audio is sent to a recognizer or written to disk.
+
+A Windows ARM64 check with a simulated 48 kHz input produced 52 updates over roughly five seconds. A separate stop trial measured 35 ms from requesting a stop to worker exit through the Studio control pipe. A busy session produced no levels. These are individual software checks. Device startup and driver latency can differ. The [meter tests](../test/test_microphone_level.py) and [dialog tests](../test/test_studio_meter.py) use synthetic input.
+
 ## Windows input trial
 
 We tested a German request on Windows ARM64 with the 4.2 listening worker, a locally installed Parakeet V3 recognizer and a separate [input panel](../test/desktop_panel.py). The input was synthetic speech from a local voice, resampled and fed through the audio chunk interface. A test observer recorded the reply text instead of playing it aloud. The recognizer, voice activity detection, wake matching, foreground checks, input ownership and Windows typing path ran normally.

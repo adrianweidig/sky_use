@@ -1457,7 +1457,8 @@ class Studio:
 
     def close(self):
         if self.live.voice_dialog:
-            self.live.voice_dialog.close()
+            self.live.voice_dialog.close(shutdown=True)
+            return
         if self.server_dialog:
             self.server_dialog.close(shutdown=True)
             return

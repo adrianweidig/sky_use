@@ -131,13 +131,13 @@ def check_headless(python: Path, companion: Path, run):
                "listen_worker", "live_voice", "local_discovery", "local_speech_output",
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
                "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",
-               "language_packs", "studio_input_menu"]
+               "language_packs", "studio_input_menu", "studio_meter"]
     if os.name == "nt":
         targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
     if sys.platform == "linux":
         targets.append("portal")
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.
-    companion_targets = ["microphone_live", "protected_planner", "protected_provider"]
+    companion_targets = ["microphone_live", "microphone_level", "protected_planner", "protected_provider"]
     for interpreter, modules in ((python, targets), (companion, companion_targets)):
         for target in modules:
             run([interpreter, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",

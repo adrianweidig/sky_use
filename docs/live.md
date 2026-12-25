@@ -33,7 +33,11 @@ A shared screen starts in guidance mode. Controlling an app from a screen requir
 
 Set up local recognition in **Connection → Speech and voice**. Choose **Set up local speech** if needed, select a recognizer and choose **Get speech model** if the model is missing. Both downloads need confirmation. Direct commands need no AI planner.
 
-In **Live → Voice and microphone**, set **Wake phrase** and **Reply to the wake phrase**. Under **What SkyUse reads aloud**, choose **Reply only**, **Reply and results** or **Off**. Pick a voice, adjust speed, volume and the wait after the reply, then choose **Preview** to hear the reply with the microphone off. Choose **Save**. The same details are available under **Listening mode → Voice and language**.
+Open **Live → Voice and microphone** or **Listening mode → Voice and language**. Under **Microphone for this session**, choose an input. **Test microphone** shows a notice. Only **Start test** opens the selected input for five seconds. Speak normally and watch the local level meter. Choose **Stop** or press **Esc** to end early.
+
+Studio flags silence, clipping or a busy device. It saves and sends no audio and runs no commands. A signal confirms that sound reaches the input. The test does not check transcription. [Example with a simulated signal](media/skyuse-input-test.png) · [Test details](voice-issues.md#microphone-level-check)
+
+Set **Wake phrase** and **Reply to the wake phrase**. Under **What SkyUse reads aloud**, choose **Reply only**, **Reply and results** or **Off**. Pick a voice, adjust speed, volume and the wait after the reply, then choose **Preview** to hear the reply without opening the microphone. Choose **Save**.
 
 **Language of your requests** and **Reply language** are independent. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. On macOS, use the system volume control.
 

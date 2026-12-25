@@ -20,6 +20,7 @@ EXACT = {
     "scripts/stream-31.dll", "scripts/features.dll",
     "docs/media/skyuse-studio.png", "docs/media/skyuse-learning.png", "docs/media/skyuse-poster.jpg",
     "docs/media/skyuse-icon.png", "docs/media/skyuse-workflow.svg", "docs/media/skyuse-listening.png",
+    "docs/media/skyuse-input-test.png",
     "vendor/freefall/skyuse-runtime.json", "vendor/freefall/SKYUSE.md",
 }
 

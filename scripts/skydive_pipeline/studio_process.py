@@ -37,7 +37,7 @@ def _interrupt_console(pid):
 
 class _WindowsJob:
     """Track only newly launched descendants for emergency shutdown."""
-    def __init__(self, process):
+    def __init__(self, process, *, linked=False):
         import ctypes as c
 
         self.api = c.WinDLL("kernel32", use_last_error=True)
@@ -49,6 +49,33 @@ class _WindowsJob:
         if not self.handle or not self.api.AssignProcessToJobObject(self.handle, int(process._handle)):
             self.close()
             raise OSError(tr("Die eigene Prozessgruppe konnte nicht angelegt werden."))
+        if linked:
+            try:
+                self._link_lifetime()
+            except OSError:
+                self.close(terminate=True)
+                raise
+
+    def _link_lifetime(self):
+        """Close a test microphone even if Studio crashes while a driver is opening."""
+        import ctypes as c
+
+        # winnt.h, JOBOBJECT_EXTENDED_LIMIT_INFORMATION. Use native pointer width.
+        class Basic(c.Structure):
+            _fields_ = [("times", c.c_longlong * 2), ("flags", c.c_uint32),
+                        ("working_set", c.c_size_t * 2), ("processes", c.c_uint32),
+                        ("affinity", c.c_size_t), ("priority", c.c_uint32 * 2)]
+
+        class Extended(c.Structure):
+            _fields_ = [("basic", Basic), ("io", c.c_ulonglong * 6), ("memory", c.c_size_t * 4)]
+
+        limits = Extended()
+        limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        apply = self.api.SetInformationJobObject
+        apply.argtypes = [c.c_void_p, c.c_int, c.POINTER(Extended), c.c_uint32]
+        apply.restype = c.c_int
+        if not apply(self.handle, 9, c.byref(limits), c.sizeof(limits)):
+            raise c.WinError(c.get_last_error())
 
     def close(self, terminate=False):
         if self.handle:
@@ -85,9 +112,10 @@ class Runner:
         self.terminal = interactive and os.name == "nt"
         self.job = None
         self.tty = None
-        self.listening = bool(args and args[0] == "listen")
-        self.live = bool(args and args[0] in ("live","listen") and "--stdio" in args)
-        self.allow_activation = self.live and "--activate" in args and "--report-owner" in args
+        test_input = bool(args and args[0] == "voice" and "--test-input" in args)
+        self.listening = test_input or bool(args and args[0] == "listen")
+        self.live = bool(args and (self.listening or args[0] == "live") and "--stdio" in args)
+        self.allow_activation = self.live and not test_input and "--activate" in args and "--report-owner" in args
         if self.live:
             if "--full-access" in args:
                 env["SKYUSE_STUDIO_PID"] = str(os.getpid())
@@ -125,7 +153,7 @@ class Runner:
             self.proc = subprocess.Popen(command(args), env=env, **launch)
             if os.name == "nt":
                 try:
-                    self.job = _WindowsJob(self.proc)
+                    self.job = _WindowsJob(self.proc, linked=test_input)
                 except OSError:
                     self.proc.terminate()
                     self.proc.wait()

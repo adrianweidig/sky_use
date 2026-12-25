@@ -31,7 +31,11 @@ Bei einer Bildschirmansicht brauchst du für Eingaben [Vollzugriff](#vollzugriff
 
 Richte die lokale Erkennung unter **Verbindung → Sprache und Stimme** ein. Wähle bei Bedarf **Lokale Sprache einrichten**. Wähle die Spracherkennung und bei fehlendem Modell **Sprachmodell laden**. Beide Downloads brauchen deine Bestätigung. Für Direktbefehle brauchst du keinen KI-Planer.
 
-Unter **Live → Stimme und Mikrofon** legst du **Aktivierungswort** und **Antwort auf das Aktivierungswort** fest. Unter **Was SkyUse vorliest** wählst du **Nur die Antwort**, **Antwort und Ergebnisse** oder **Aus**. Wähle eine Stimme und stelle Tempo, Lautstärke und Wartezeit ein. **Vorhören** spielt die Antwort bei ausgeschaltetem Mikrofon ab. Wähle **Speichern**. Dieselben Einstellungen findest du unter **Lauschmodus → Stimme und Sprache**.
+Öffne **Live → Stimme und Mikrofon** oder **Lauschmodus → Stimme und Sprache**. Wähle unter **Mikrofon für diese Sitzung** einen Eingang aus. **Mikrofon testen** zeigt zunächst einen Hinweis. Erst **Test starten** öffnet den gewählten Eingang für fünf Sekunden. Sprich normal und beobachte die lokale Pegelanzeige. Mit **Stopp** oder **Esc** brichst du vorzeitig ab.
+
+Studio meldet Stille, Übersteuerung oder ein belegtes Gerät. Der Test speichert und versendet keine Aufnahme und führt keine Befehle aus. Ein Ausschlag zeigt, dass Ton ankommt. Ob die Spracherkennung deine Worte richtig versteht, prüft der Test nicht. [Beispiel mit simuliertem Signal](media/skyuse-input-test.png) · [Messverfahren](voice-issues.md#microphone-level-check)
+
+Lege **Aktivierungswort** und **Antwort auf das Aktivierungswort** fest. Unter **Was SkyUse vorliest** wählst du **Nur die Antwort**, **Antwort und Ergebnisse** oder **Aus**. Wähle eine Stimme und stelle Tempo, Lautstärke und Wartezeit ein. **Vorhören** spielt die Antwort ab, ohne das Mikrofon zu öffnen. Wähle **Speichern**.
 
 **Sprache deiner Aufträge** und **Sprache der Antwort** sind unabhängig. Canary berücksichtigt eine Vorgabe für Deutsch, Englisch, Französisch oder Spanisch. Parakeet und Whisper erkennen die Sprache selbst. Auf dem Mac regelst du die Lautstärke über das System.
 

@@ -16,7 +16,7 @@
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
 - [Windows · SkyUse Studio launcher](windows-setup.md)
-- [SkyUse 4.2.0 on macOS](mac-release-issues.md)
+- [SkyUse 4.1.2 on macOS](mac-release-issues.md)
 
 ## Use SkyUse
 
