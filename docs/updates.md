@@ -50,6 +50,12 @@ When the installation receipt changes, the stdio host checks the installed entry
 
 The worker uses a temporary folder, downloads the named stable ZIP with the GitHub CLI, checks its size and SHA-256 digest, and verifies a build attestation against the official repository, workflow, main branch and archive commit. Archive entries must remain inside a single extraction root. Three internal version declarations must agree. The installer then acquires exclusive access, rechecks whether the user disabled updates and preserves the managed profile. A later installation failure can require running the installer again. Keep any application containing unsaved work open until its task finishes.
 
+### When a Windows update reports 9009
+
+If the updater printed `installed` before the shell returned 9009, run `skyuse update --status --json` in a fresh command. Check the installed version and the last result before retrying. This happened when switching between a checkout using LF and a release using CRLF. Windows resumed reading the running batch file at its previous byte offset.
+
+Starting with 4.1.2, the [managed installer](../Install.ps1) keeps the running launcher and its exact recorded hash when only the line endings differ. It checks ownership first. Files with local edits and unrecognized conflicting files remain untouched. The [Windows test](../test/test_managed_launchers.py) checks both directions, including a nonzero exit from the child process.
+
 ## Preparing an official release
 
 The [compatibility workflow](../.github/workflows/compatibility.yml) runs a clean install on Windows and Linux plus Apple silicon and Intel macOS. Its provenance job runs only after those checks succeed for a push to main. Before tagging, run `python -I -B tools/release_check.py RUN_ID` in a clean checkout. This read-only check rejects a different head, a failed or skipped job and a build from a different workflow. Verify the downloaded artifacts as described in the [distribution guide](distribution.md#check-before-opening). This is a maintainer release procedure. It does not impose a GitHub organization rule on unrelated forks.

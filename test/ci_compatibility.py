@@ -205,7 +205,7 @@ def main():
                    "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
                    "stdio_handoff", "compact_vision", "model_connection"]
         if os.name == "nt":
-            targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown"])
+            targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
         if sys.platform == "linux":
             targets.append("portal")
         for target in targets:

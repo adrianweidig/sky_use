@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "Work with local apps through a live window stream, a searchable application index and optional Freefall tools.",
   "private": true,
   "license": "UNLICENSED",
@@ -68,6 +68,7 @@
     "bootstrap.py",
     "setup_studio.py",
     "distribution/build_setup.py",
+    "distribution/managed_files.ps1",
     "distribution/setup_main.py",
     "requirements-core.txt",
     "requirements-pipeline.txt",

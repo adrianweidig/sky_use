@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "SkyUse für lokale Windows-Steuerung mit Livebild, Maus, Tastatur und Sitzungsziel.",
   "author": {
     "name": "Lokale ASUS-Integration"

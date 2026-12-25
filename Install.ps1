@@ -105,8 +105,6 @@ foreach($name in 'skyuse','freefall'){
     }
     $files[$dest]="bin\$name-managed.cmd"
 }
-$next=@{}
-$updates=@()
 $retired=@()
 $renamed=@()
 foreach($dest in $files.Keys){
@@ -130,16 +128,9 @@ foreach($relative in 'scripts\skydive_pipeline\service.py','benchmarks\run_spark
     }
     $retired+=$item
 }
-foreach($dest in $files.Keys){
-    $source=Join-Path $PSScriptRoot $files[$dest]
-    $next[$dest]=(Get-FileHash -LiteralPath $source).Hash
-    if(Test-Path -LiteralPath $dest){
-        $current=(Get-FileHash -LiteralPath $dest).Hash
-        if($current -eq $next[$dest]){continue}
-        if($current -ne $previous[$dest]){throw "Abweichende vorhandene Datei bleibt erhalten. $dest"}
-    }
-    $updates+=$dest
-}
+$plan=& "$PSScriptRoot\distribution\managed_files.ps1" -SourceRoot $PSScriptRoot -Files $files -Previous $previous
+$next=$plan.Hashes
+$updates=$plan.Updates
 $pipelinePython=Join-Path $root 'pipeline-venv\Scripts\python.exe'
 $needPackages=!(Test-Path -LiteralPath $pipelinePython) -or ($updates -contains "$root\requirements-pipeline.txt")
 if(!(Test-Path -LiteralPath $pipelinePython)){
