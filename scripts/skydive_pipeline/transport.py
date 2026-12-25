@@ -129,11 +129,18 @@ def _chat_answers(response,questions):
         raise ValueError("Die Modellantwort enthält keine gültige, vollständige Auswahl.") from None
 
 
-def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict):
+def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict, *, compact=False):
     if endpoint is None:
         raise ValueError("Für diese Funktion ist kein passender Dienst verbunden.")
     if route not in ("/v1/systemone", "/v1/chat/completions"):
         raise ValueError("Unzulässiger API-Pfad.")
+    if compact:
+        # A safety gate, action or target verification can have the same wire
+        # shape as advisory work. Never select this mode based on shape alone.
+        if (route != "/v1/systemone" or not isinstance(endpoint, CustomDecision)
+                or not endpoint.compact_vision or endpoint.protocol != "openai" or endpoint.remote):
+            raise ValueError("Kompakte Bildhinweise sind für diese Verbindung nicht aktiviert.")
+        from . import compact_vision
     if getattr(endpoint,"protocol","systemone")=="decide":
         raise ValueError("Dieser Dienst unterstützt nur strukturierte Textauswahl.")
     if payload.get("images") and "image" not in capabilities(endpoint):
@@ -150,7 +157,7 @@ def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict):
         if getattr(endpoint,"protocol","systemone")=="openai":
             route="/v1/chat/completions"
             questions=payload["questions"]
-            payload=_chat(payload)
+            payload=compact_vision.build(payload) if compact else _chat(payload)
         else:
             payload = systemone_payload(endpoint, payload)
     request = urllib.request.Request(_origin(endpoint) + route,
@@ -163,6 +170,8 @@ def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict):
             assert_current(endpoint)
             if not isinstance(result,dict) or result.get("model") != endpoint.model:
                 raise RuntimeError("Der Modellserver meldet eine andere Modell-ID.")
+            if compact:
+                return compact_vision.decode(result, questions)
             return _chat_answers(result,questions) if questions is not None else result
     except urllib.error.HTTPError as exc:
         if isinstance(endpoint,CustomDecision):

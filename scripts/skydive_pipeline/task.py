@@ -48,6 +48,7 @@ def model_status(settings):
             except (RuntimeError, ValueError, OSError, TypeError, AttributeError):
                 state="unavailable"
         return dict(model=endpoint.model,ready=ready,configured=True,remote=getattr(endpoint,"remote",False),
+                    **({"compact_vision": True} if getattr(endpoint,"compact_vision",False) is True else {}),
                     protocol=protocol,capabilities=features,source="automatic" if published else "manual",state=state)
     names=("decision","grounding","planner")
     if not settings.grounding and not settings.planner:return {n:probe(n) for n in names}
@@ -157,8 +158,11 @@ class Task:
 
     def assess(self,image,next_action):
         action=clean_text(next_action,250)
-        state,scores=self.call(self.decision().assess,self.goal,action,image,context=self.context())
+        compact = getattr(self.settings.decision, "compact_vision", False) is True
+        state,scores=self.call(self.decision().assess,self.goal,action,image,context=self.context(),
+                               **({"compact_advice": True} if compact else {}))
         return {"state":state,"model":self.settings.decision.model,"elapsed_ms":self.caller.elapsed,
+                **({"score_kind":"token_probability","advisory_only":True} if compact else {}),
                 "scores":{k:round(p,4) for k,p in scores.items()}}
 
     def assess_many(self,image,proposals):

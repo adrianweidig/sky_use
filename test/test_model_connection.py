@@ -163,6 +163,63 @@ class ModelConnection(unittest.TestCase):
                 endpoint(**bad)
         self.assertFalse(self.requests)
 
+    def test_compact_cli_is_local_only_and_off_by_default(self):
+        import setup_model
+        flags = ["setup_model.py", "model", "--protocol", "openai", "--url", LOCAL, "--name", MODEL]
+        with tempfile.TemporaryDirectory() as temp, patch("builtins.print"):
+            path = Path(temp) / "model.json"
+            with patch.dict(os.environ, SKYUSE_MODEL_CONFIG=str(path)):
+                for enabled in (True, False):
+                    with patch.object(sys, "argv", flags + (["--compact-vision"] if enabled else [])):
+                        setup_model.main()
+                    self.assertIs(Settings.load().decision.compact_vision, enabled)
+                    self.assertEqual("compact_vision" in json.loads(path.read_bytes()), enabled)
+        for invalid in (dict(url=REMOTE, token_env=TOKEN_NAME, allow_remote_images=True),
+                        dict(url="http://localhost:9000"), dict(url="http://127.0.0.1"),
+                        dict(protocol="systemone"), dict(compact_vision="yes")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                endpoint(**{"compact_vision": True, **invalid})
+        self.assertTrue(endpoint(url="http://[::1]:8000/v1", compact_vision=True).compact_vision)
+        self.assertFalse(self.requests)
+
+    def test_compact_advice_cannot_complete_a_goal_or_change_an_action_check(self):
+        from skydive_pipeline.task import Task, model_status
+        if __package__:
+            from .test_compact_vision import response
+        else:
+            from test_compact_vision import response
+        settings = Settings(decision=endpoint(compact_vision=True))
+        task = Task("Complete the form", settings, success_label="Saved")
+        self.reply = {**response((.01, .96, .01, .01, .01)), "model": MODEL}
+        advice = task.assess(b"image", "Check the banner")
+        self.assertEqual(advice["state"], "DONE")
+        self.assertTrue(advice["advisory_only"])
+        self.assertEqual(advice["score_kind"], "token_probability")
+        self.assertFalse(task.describe()["goal_reached"])
+        self.assertTrue(json.loads(self.requests[0].data)["logprobs"])
+        self.reply = chat({**VALID, "probabilities": {
+            "ACT": .92, "WAIT": .02, "REPLAN": .02, "DONE": .02, "SAFETY_BLOCK": .02}})
+        state, _ = task.decision().assess(task.goal, "Confirm choice", b"image")
+        self.assertEqual(state, "ACT")
+        self.assertEqual(len(self.requests), 2)
+        self.assertNotIn("logprobs", json.loads(self.requests[1].data))
+        with patch("skydive_pipeline.task.verify"):
+            self.assertTrue(model_status(settings)["decision"]["compact_vision"])
+
+    def test_compact_advice_fails_once_without_retry(self):
+        from skydive_pipeline.task import Task
+        task = Task("Check ready", Settings(decision=endpoint(compact_vision=True)))
+        # A normal JSON chat answer is invalid here even if it would otherwise be actionable.
+        with self.assertRaises(ValueError):
+            task.assess(b"image", "Click ready")
+        self.assertEqual(len(self.requests), 1)
+        self.assertFalse(task.describe()["goal_reached"])
+        self.assertEqual(task.describe()["actions"], 0)
+        for other in (endpoint(), remote()):
+            with self.assertRaises(ValueError):
+                transport.post(other, "/v1/systemone", PAYLOAD, compact=True)
+        self.assertEqual(len(self.requests), 1)
+
     def test_local_openai_translates_answers_and_keeps_version_prefix_once(self):
         for base in (LOCAL, LOCAL + "/v1"):
             with self.subTest(base=base):

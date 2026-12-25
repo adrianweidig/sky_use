@@ -203,7 +203,7 @@ def main():
         # Run in separate interpreters so imported platform stubs cannot leak.
         targets = ["session_access", "codex_migration", "update", "managed_update",
                    "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
-                   "stdio_handoff"]
+                   "stdio_handoff", "compact_vision", "model_connection"]
         if os.name == "nt":
             targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown"])
         for target in targets:

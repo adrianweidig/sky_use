@@ -145,4 +145,6 @@ Use one crop of at most one million window pixels containing the alternatives an
 
 SkyUse consumes a service you already run. It does not start, switch or unload models. Use `setup.cmd model` on Windows or `sh setup.sh model` elsewhere. Use `check` to test the chosen endpoint with synthetic inputs. A vision-capable service can assess selected images. A text-only service can choose from structured facts. [Connection examples and hosting references](models.md) include compatible cloud endpoints and a local vLLM setup.
 
+For a local vision server that returns token log probabilities, try `--compact-vision` with `model --protocol openai` and a numeric loopback URL with a port. Use `check --parallel 2` first. The server must support `top_logprobs=20`. Short answers are advisory. Action checks still require full JSON. Repeat the model command without this option to turn it off.
+
 The window stream stays local during normal OCR and input. Optional model requests and explicit preview crops may share data with the selected service or the agent's provider. Grant these separately and keep the crop small. Never put API keys in the repository.

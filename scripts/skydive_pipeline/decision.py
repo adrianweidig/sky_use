@@ -88,13 +88,14 @@ class Decision:
             result.append({"index":i,"state":choice or "REPLAN","scores":{k:round(p,4) for k,p in scores.items()}})
         return result
 
-    def assess(self, goal, proposed, image, extra_questions=None, context=None):
+    def assess(self, goal, proposed, image, extra_questions=None, context=None, *, compact_advice=False):
         questions = {"state": question(STATES)}
         if extra_questions:
             questions.update(extra_questions)
         result = post(self.settings.decision, "/v1/systemone", {
             "state":{"goal":goal, "next_action":proposed, **({"context":context} if context else {})},
-            "images":[image_url(image)], "questions":questions})
+            "images":[image_url(image)], "questions":questions},
+            **({"compact": True} if compact_advice and not extra_questions else {}))
         # vLLM returns answers keyed by question id under "answers".
         answers = answer_map(result)
         if not isinstance(answers, dict) or "state" not in answers:

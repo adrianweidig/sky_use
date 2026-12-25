@@ -129,6 +129,17 @@ Die optionale Vorbereitung von Achsenbewegungen mit `anticipate` benötigt zusä
 
 Die Werte eines Chat-Modells sind Selbsteinschätzungen. Ein bestandener Anschlusstest belegt weder eine kalibrierte Sicherheit noch ausreichende Geschwindigkeit für interaktive Steuerung.
 
+**Kurze lokale Bildhinweise.** Wenn dein lokales Modell einzelne Buchstaben und die zugehörigen Token-Wahrscheinlichkeiten liefern kann, probiere diese Option mit deiner Modell-ID und deinem Port aus. Die Einstellung ersetzt die manuelle Verbindung.
+
+```powershell
+.\setup.cmd model --protocol openai --url http://127.0.0.1:8088/v1 --name mein-vision-modell --compact-vision
+.\setup.cmd check --parallel 2
+```
+
+Nur für die lokale Chat-API an `127.0.0.1` oder `[::1]` mit festem Port. Der Server muss `logprobs` und `top_logprobs=20` unterstützen. Verwende bei vLLM die [rohen Log-Wahrscheinlichkeiten](https://docs.vllm.ai/en/latest/configuration/engine_args/#--logprobs-mode). Für den Bildtest und eine einzelne Bewertung per `assess` fragt SkyUse nach einem Buchstaben. Bei `X`, fehlenden Optionen, abgebrochener Ausgabe oder zu geringer Wahrscheinlichkeit verwirft SkyUse die Antwort ohne erneute Anfrage. Unter `skyuse_status` zeigt `models.decision.compact_vision` die aktive Option.
+
+Ein Hinweis mit `advisory_only` gibt keine Eingabe frei und bestätigt keinen Erfolg. Die Token-Werte messen keine verlässliche Trefferquote. Für Aktionsprüfungen, Zielauswahl und Mehrfachfragen muss das Modell weiterhin vollständiges JSON liefern. Zum Ausschalten wiederhole den Modellbefehl ohne `--compact-vision`. Teste die Antwortzeit unter deiner üblichen Last. Mehr parallele Anfragen können die Wartezeit pro Bild erhöhen.
+
 ## Externer Dienst mit API-Schlüssel
 
 Ohne ausdrückliche Freigabe bleiben Bilder lokal. Ein externer Dienst kann den Bildausschnitt, das Ziel, die Erfolgsvorgabe, Aktionsarten und Auswahltexte erhalten. Vermeide Dokumente, Passwörter und private Fenster. Laufende Anfragen können Kosten verursachen. Die Freigabe gilt für den konfigurierten Dienst über einzelne Sitzungen hinaus.

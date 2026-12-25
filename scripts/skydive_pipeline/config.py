@@ -52,6 +52,7 @@ class CustomDecision(BaseModel):
     checkpoint: str = Field(default="",max_length=256,pattern=r"^[A-Za-z0-9._:/@+-]*$")
     timeout_s: float = Field(15,gt=0,le=120)
     allow_remote_images: StrictBool = False
+    compact_vision: StrictBool = False
     live: LiveSchedule = Field(default_factory=LiveSchedule)
 
     @property
@@ -67,6 +68,9 @@ class CustomDecision(BaseModel):
                 or not re.fullmatch(r"[a-z0-9.-]+|::1",u.hostname)
                 or u.path not in ("","/","/v1","/v1/")):
             raise ValueError("Host mit optionalem Port und /v1 ohne Anmeldedaten angeben.")
+        if self.compact_vision and (self.protocol != "openai" or self.allow_remote_images
+                                    or u.hostname not in ("127.0.0.1", "::1") or u.port is None):
+            raise ValueError("Kompakte Bildhinweise benötigen eine lokale Chat-API mit numerischer Adresse und Port.")
         if self.remote and (u.scheme!="https" or not self.allow_remote_images):
             raise ValueError("Externe Bildanalyse erfordert HTTPS und eine ausdrückliche Freigabe.")
         if self.remote and self.live.parallel!=1:

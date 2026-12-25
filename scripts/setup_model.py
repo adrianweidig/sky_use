@@ -55,7 +55,7 @@ def configure(args):
             path.unlink()
         print("SkyUse liest die vom Modellmanager bereitgestellte Verbindung. Ohne Dienst bleibt die native Bedienung verfügbar.")
         return
-    if not any((args.protocol,args.url,args.name,args.checkpoint,args.token_env,args.allow_remote_images)):
+    if not any((args.protocol,args.url,args.name,args.checkpoint,args.token_env,args.allow_remote_images,args.compact_vision)):
         print("1  Aktiven Entscheidungsdienst automatisch erkennen")
         print("2  SystemOne-Dienst für Text und Bilder")
         print("3  Lokaler Dienst für Textentscheidungen über /v1/decide")
@@ -79,8 +79,9 @@ def configure(args):
     schedule=LiveSchedule(parallel=args.parallel,stagger_ms=args.stagger_ms,latency_target_ms=args.latency_target_ms)
     spec=CustomDecision(protocol=args.protocol,url=args.url,model=args.name,token_env=args.token_env or "",
                         checkpoint=args.checkpoint or "",timeout_s=(3 if args.protocol=="decide" else 15) if args.timeout is None else args.timeout,
-                        allow_remote_images=args.allow_remote_images,live=schedule)
-    save(path,spec.model_dump())
+                        allow_remote_images=args.allow_remote_images,compact_vision=args.compact_vision,live=schedule)
+    # Preserve compatibility with clients that predate this optional flag.
+    save(path,spec.model_dump(exclude=set() if spec.compact_vision else {"compact_vision"}))
     print("Modellverbindung gespeichert in",path)
     print("Aktiv ab der nächsten SkyUse-Sitzung. Mit skyuse check zwei künstliche Beispiele prüfen.")
     if spec.token_env and not os.getenv(spec.token_env):
@@ -123,7 +124,8 @@ def check(parallel=None,motion=False):
         started=perf_counter()
         with remote_region():
             result=post(ep,"/v1/systemone",{"state":{"goal":"Locate the circle"},
-                        "images":[image],"questions":{"side":q}})
+                        "images":[image],"questions":{"side":q}},
+                        **({"compact":True} if getattr(ep,"compact_vision",False) else {}))
         response=answer_map(result)
         if set(response)!={"side"}:raise ValueError("Unerwartete Antwort.")
         ans=response["side"]
@@ -171,6 +173,8 @@ def main():
         return check(args.parallel)
     parser=argparse.ArgumentParser(prog="skyuse model",description="Eigenes Entscheidungsmodell anbinden.")
     parser.add_argument("--protocol",choices=["systemone","openai","decide"])
+    parser.add_argument("--compact-vision",action="store_true",
+                        help="Nur lokale visuelle Einzelhinweise als Buchstaben mit Token-Wahrscheinlichkeiten anfragen.")
     parser.add_argument("--checkpoint",help="Erwarteter Modellstand am lokalen /v1/decide-Dienst.")
     parser.add_argument("--url",help="Lokale HTTP- oder externe HTTPS-Adresse, optional mit /v1.")
     parser.add_argument("--name",help="Exakte Modell-ID aus /v1/models.")
