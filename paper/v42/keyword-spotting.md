@@ -1,6 +1,6 @@
 # How quickly can a short name wake SkyUse?
 
-[Try Quick wake](../../docs/live.md#quick-wake) · [Synthetic trials](keyword-results.json) · [Human speech trials](digit-results.json) · [Speech recognition baseline](README.md)
+[Four-page study](wake-words.pdf) · [Try Quick wake](../../docs/live.md#quick-wake) · [Synthetic trials](keyword-results.json) · [Human speech trials](digit-results.json) · [Speech recognition baseline](README.md)
 
 A local sound match can let SkyUse reply before it loads a speech recognizer. In a Windows ARM64 replay, the median estimate from the end of the spoken name to the first reply signal was **178 ms**. This figure combines audio sample counts and timed software steps. The test excluded the microphone, driver and speaker. We do not yet know how long a person in the room will wait.
 
@@ -148,6 +148,8 @@ The detector represents a short sound as a sequence of 16 quantized cepstral fea
 This approach uses the existing local audio runtime and NumPy. [Raven](https://github.com/rhasspy/rhasspy-wake-raven) is another example of template-based wake detection. [openWakeWord](https://github.com/dscripka/openWakeWord) provides pretrained classifiers, including “hey jarvis”, and documents [optional verifier models](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md). [sherpa-onnx](https://github.com/k2-fsa/sherpa/blob/master/docs/source/onnx/kws/index.rst) and [Porcupine](https://github.com/Picovoice/porcupine) offer other keyword spotting paths. The product uses its own acoustic matcher. Only the optional research script evaluates the three pretrained ONNX graphs.
 
 ## Reproduce the checks
+
+**Rebuild the four-page PDF offline.** The [renderer](render.py) uses the aggregate JSON files here. It checks the recorded counts and recomputes the timing distribution before drawing the figure. Use Python 3.13 with ReportLab 5.1.3 and run `python -I -B paper/v42/render.py` from the repository root. No microphone, speech model or source audio is needed. The fixed links in the PDF point to the study data used in this edition.
 
 Use the SkyUse Python environment with local speech support. For synthetic trials, use Windows with the specified German system voices and the in-memory SAPI output available. These commands produce JSON on standard output and never open audio devices. Use the actual Python executable for that environment.
 

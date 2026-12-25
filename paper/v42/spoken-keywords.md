@@ -1,6 +1,6 @@
 # Which voice is the detector listening for?
 
-[Quick wake in Studio](../../docs/live.md#quick-wake) · [Timing study](keyword-spotting.md) · [Measurements](spoken-results.json)
+[Four-page study](wake-words.pdf) · [Quick wake in Studio](../../docs/live.md#quick-wake) · [Timing study](keyword-spotting.md) · [Measurements](spoken-results.json)
 
 **Teach the phrase with your own voice.** A pattern trained with ten examples of a computer voice did not work as a general “Jarvis” recognizer. Matching a recording to examples, spotting a word across speakers and verifying who is speaking are different tasks. SkyUse's personal mode does the first. It offers no identity check.
 

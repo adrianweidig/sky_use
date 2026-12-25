@@ -1,6 +1,6 @@
 # Wake phrase detection with local speech recognition
 
-[36 measured trials](results.json) · [Model revisions and verification](registry.json) · [Windows replay](wake.ps1) · [Trial code](wake.py)
+[Four-page study](wake-words.pdf) · [36 measured trials](results.json) · [Model revisions and verification](registry.json) · [Windows replay](wake.ps1) · [Trial code](wake.py)
 
 Four local speech-to-text (STT) engines recognized **7 of 12** isolated wake phrases. All 12 greetings were ignored. The classifier detected a wake phrase followed by text in 11 of 12 combined utterances. The experiment scored only the prefix in that last group. It provides no evidence about the accuracy of the remaining words.
 

@@ -40,7 +40,7 @@ Im [Live-Test](docs/live-evidence.md) speichert SkyUse eine Notiz in einem Testf
 | --- | --- |
 | [Klick und Folgeabfrage unter Windows](paper/data/desktop.json) | Im Median **127,8 ms** mit SkyUse **3.2** und **271,5 ms** mit Computer Use. Die 14 Messpaare auf einem Rechner schließen die Denkzeit des Agenten aus. [Direktvergleich](docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich) |
 | [Parallelität und Reaktionszeit in 4.1](paper/v41/concurrency.pdf) | Von fünf Varianten auf einem ARM64-Rechner hatten Einzelanfragen die kürzeste Antwortzeit im Median (**144 ms**). Bei acht parallelen Anfragen lieferte das lokale Textmodell **16,42 Antworten/s**. [Daten und Auswertung](paper/v41/README.md) |
-| [Schnellstart](paper/v42/keyword-spotting.md) | **178 ms** bis zum geschätzten Antwortbeginn im Median, mit synthetischen Stimmen und ohne Audiogeräte. Zwei Zifferntests mit menschlichen Stimmen ergaben 167–218 Treffer bei je 260 Proben und 3–6 Fehlaktivierungen bei je 2.340 anderen Ziffern. [Sprachmodelle](paper/v42/README.md) |
+| [Aktivierungswort · PDF](paper/v42/wake-words.pdf) | **178 ms** bis zum geschätzten Antwortbeginn im Median, mit synthetischen Stimmen und ohne Audiogeräte. Zwei Zifferntests mit menschlichen Stimmen ergaben 167–218 Treffer bei je 260 Proben und 3–6 Fehlaktivierungen bei je 2.340 anderen Ziffern. [Sprachmodelle](paper/v42/README.md) |
 
 Die Zeiten beziehen sich auf einzelne Arbeitsschritte. [Whitepaper](paper/main.pdf) · [Forschungsdaten](paper/README.md) · [Testergebnisse](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
 

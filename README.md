@@ -40,7 +40,7 @@ The [Live recording](docs/live-evidence.md) shows one save in a test window on a
 | --- | --- |
 | [Windows click and follow-up read](paper/data/desktop.json) | Median **127.8 ms** with SkyUse **3.2** and **271.5 ms** with Computer Use. Fourteen paired trials on one machine excluded agent thinking time. [Comparison in German](docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich) |
 | [4.1 concurrency study](paper/v41/concurrency.pdf) | Of five request patterns on one ARM64 host, sequential requests had the lowest median round trip (**144 ms**). Eight parallel requests yielded **16.42 answers/s** from a local text model. [Data and reproduction](paper/v41/README.md) |
-| [Quick wake](paper/v42/keyword-spotting.md) | **178 ms** median estimated reply onset in synthetic replay, excluding audio hardware. Two human digit splits yielded 167–218 hits per 260 probes and 3–6 false activations per 2,340 other digits. [Speech model comparison](paper/v42/README.md) |
+| [Quick wake · PDF](paper/v42/wake-words.pdf) | **178 ms** median estimated reply onset in synthetic replay, excluding audio hardware. Two human digit splits yielded 167–218 hits per 260 probes and 3–6 false activations per 2,340 other digits. [Speech model comparison](paper/v42/README.md) |
 
 These timings cover individual steps. [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Build results](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
 

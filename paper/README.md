@@ -1,6 +1,6 @@
 # Freshness and control in a Windows desktop agent
 
-**SkyUse 4.2** · [Personal keyword spotting, timing and false activations](v42/keyword-spotting.md) · [Three detectors on recorded speech](v42/spoken-keywords.md) · [Four local recognizers, file verification and 36 trials](v42/README.md)
+**SkyUse 4.2** · [How fast is a voice trigger?](v42/wake-words.pdf) · [Personal keyword spotting, timing and false activations](v42/keyword-spotting.md) · [Three detectors on recorded speech](v42/spoken-keywords.md) · [Four local recognizers, file verification and 36 trials](v42/README.md)
 
 **SkyUse 4.1** · [When parallel requests help](v41/concurrency.pdf) · [800 decisions, Live events and reproducible analysis](v41/README.md)
 
