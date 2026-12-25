@@ -21,6 +21,12 @@ These are single observations. Follow-up times run from pressing **Send** to the
 
 The test ran without external networking, model calls, audio or access to the host desktop. It measures the local direct-command and OCR path in a virtual display. Results on physical desktops and with a planner can differ.
 
+## Comparing Noah and Mira
+
+[27-second Studio walkthrough in German](media/skyuse-voices-de.mp4) · 1920 × 1080 · 24 fps · H.264 and AAC · 2.35 MB
+
+The walkthrough combines five views of a test profile in [voice settings](voices.md) with audio from the **Preview** command. The dialog ran on a virtual Linux display. Its list of installed voices came from a fixture. The command arguments from each selection were replayed on Windows ARM64 using Supertonic 3. The video uses the generated speech in place of speaker playback, with the opening cue repeated at the end. No microphone or personal recording was used. The highlights and waveform were added for the walkthrough. The timing follows the captions. See [wake phrase measurements](../paper/v42/README.md) for response timing.
+
 ## Windows monitor trial
 
 The [screen source](../scripts/skydive_pipeline/desktop_source.py) was also exercised on a Windows ARM64 desktop with three displays. A non-activating test surface covered one 3840 × 2160 monitor to the left of the primary display. The test stopped if the foreground window, input timestamp, coverage or display geometry changed. It sent no input and saved no images.

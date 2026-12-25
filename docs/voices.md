@@ -1,6 +1,6 @@
 # Choose a voice for SkyUse
 
-[**Listen to 10 voices in 31 languages**](https://adrianweidig.github.io/sky_use/voices.html?lang=en) · [Deutsch](voices.de.md) · [Live and Listening mode](live.md#voice-and-microphone)
+[**Listen to 10 voices in 31 languages**](https://adrianweidig.github.io/sky_use/voices.html?lang=en) · [Watch Noah and Mira in Studio · German, 27 s](media/skyuse-voices-de.mp4) · [Deutsch](voices.de.md) · [Live and Listening mode](live.md#voice-and-microphone)
 
 SkyUse uses a **system voice** by default. For a more natural sound, you can try the ten AI-generated voices in **Supertonic 3**. Changing the voice affects what you hear. Speech recognition and your wake phrase stay the same.
 

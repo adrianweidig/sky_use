@@ -1,6 +1,6 @@
 # Eine Stimme für SkyUse auswählen
 
-[**10 Stimmen in 31 Sprachen anhören**](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [English](voices.md) · [Live und Lauschmodus](live.de.md#aktivierungswort-und-antwort-einstellen)
+[**10 Stimmen in 31 Sprachen anhören**](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [Video mit Noah und Mira · 27 s](media/skyuse-voices-de.mp4) · [English](voices.md) · [Live und Lauschmodus](live.de.md#aktivierungswort-und-antwort-einstellen)
 
 SkyUse verwendet standardmäßig eine **Systemstimme**. Für einen natürlicheren Klang kannst du die zehn KI-Stimmen von **Supertonic 3** ausprobieren. Die Auswahl ändert nur die Sprachausgabe. Deine Spracherkennung und dein Aktivierungswort bleiben gleich.
 

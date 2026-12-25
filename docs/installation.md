@@ -5,12 +5,14 @@ Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 ## Studio und Lauschmodus einrichten
 
 1. Installiere [Python 3.13 für Windows](https://www.python.org/downloads/windows/) mit Tk. Für die lokale Spracherkennung brauchst du eine 64-Bit-Version.
-2. [Lade den Installer und prüfe die Datei](distribution.md#check-before-opening). Öffne PowerShell im Downloadordner und starte `py -3.13 SkyUse-4.2.1.pyz`. Die Datei lässt sich direkt ausführen.
+2. [Lade den Installer und prüfe die Datei](distribution.md#check-before-opening). Öffne PowerShell im Downloadordner und starte `py -3.13 SkyUse-4.3.0.pyz`. Die Datei lässt sich direkt ausführen.
 3. Für Sprache wählst du **Freefall für Desktop-Aufgaben und Sprache** und **Lokale Spracherkennung**. Wähle **Installieren → Studio öffnen**. Du kannst Studio auch ohne weiteren Client verwenden.
 4. Öffne **Verbindung → Sprache und Stimme**, wähle eine Spracherkennung und bei Bedarf **Sprachmodell laden**. Bestätige den Download. Das Mikrofon bleibt aus.
 5. Mit **Strg+3** öffnest du den [Lauschmodus](live.de.md#lauschmodus). Wähle für den ersten Test **Zugriff → Nur Entwurf**. Erst nach **Einschalten** und deiner Bestätigung hört SkyUse zu.
 
-[Einrichtung im Video · 32 s](media/skyuse-listening.mp4) · [Mikrofon und Stimme testen](live.de.md#aktivierungswort-und-antwort-einstellen)
+Wenn du eine andere Stimme möchtest, öffne **Stimme und Sprache → KI-Stimmen …**. Das [optionale Paket](voices.de.md) bietet zehn Stimmen in 31 Ausgabesprachen. Du kannst erst **Vorhören** und dann **Speichern**. Deine Befehlssprache bleibt erhalten.
+
+[Einrichtung im Video · 32 s](media/skyuse-listening.mp4) · [Noah und Mira im Studio · 27 s](media/skyuse-voices-de.mp4) · [Mikrofon und Stimme testen](live.de.md#aktivierungswort-und-antwort-einstellen)
 
 ## Bestehende Installation aktualisieren
 
@@ -24,7 +26,7 @@ Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwe
 
 ## Aktualisierung aus dem ZIP-Archiv
 
-Lade das [ZIP-Archiv für 4.2.1](https://github.com/adrianweidig/sky_use/releases/download/v4.2.1/SkyUse-4.2.1.zip) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [ZIP-Archiv für 4.3.0](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SkyUse-4.3.0.zip) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
 Öffne nach der Installation eine neue Clientsitzung. `skyuse_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skyuse_start` sowie `route_by_label` und `task_click` bei `skyuse_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 
@@ -87,7 +89,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-4.2.1.tgz
+npm install --global .\skyuse-4.3.0.tgz
 skyuse install --client codex
 skyuse model
 skyuse check

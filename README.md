@@ -4,7 +4,7 @@
 
 **Choose a desktop window and give SkyUse a task.** SkyUse tracks the window locally as it changes. With your permission, it clicks buttons, enters text and checks for the result you described. Use Studio on its own or connect Codex, Claude Code or Hermes over MCP. Press **Esc** to stop.
 
-[**Download SkyUse 4.2.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.2.1/SkyUse-4.2.1.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md) · [Italiano](docs/studio.it.md)
+[**Download SkyUse 4.3.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SkyUse-4.3.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md) · [Italiano](docs/studio.it.md)
 
 [![Watch the 32-second SkyUse Live recording. SkyUse types “Launch day”, clicks “Save note” and finds “Saved” in the test window.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
 
@@ -16,7 +16,7 @@ Use **Python 3.13 with Tk** and check the [platform requirements](docs/getting-s
 
 | Windows | macOS and Linux |
 | --- | --- |
-| `py -3.13 SkyUse-4.2.1.pyz` | `python3.13 SkyUse-4.2.1.pyz` |
+| `py -3.13 SkyUse-4.3.0.pyz` | `python3.13 SkyUse-4.3.0.pyz` |
 
 1. Choose **Install**. Setup downloads the required packages and includes Studio.
 2. Select **Open Studio**, press **F1** and choose **Insert example → Check**.
