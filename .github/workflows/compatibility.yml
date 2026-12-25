@@ -52,6 +52,7 @@ jobs:
           python -I -B -X utf8 tools/freefall_coverage.py
           python -I -B -X utf8 benchmarks/costs.py --check
           python -I -B -X utf8 paper/v41/reproduce.py --check
+          python -I -B -X utf8 paper/v41/transport.py
 
       - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests

@@ -49,4 +49,4 @@ In a Windows ARM64 run, a fresh Codex MCP server and a Hermes plugin opened sepa
 
 The fixture also exposed a timing issue. The presentation timestamp of a frame from Windows Graphics Capture could be ahead of the receipt clock by about 13.7 ms on the test machine. That caused fresh frames to be discarded. The [clock guard](../scripts/input_logic.h) bounds accepted clock lead to 50 ms, rejects non-increasing source timestamps and checks the adjusted time against the input boundary. The observation does not identify a cause in the Windows driver.
 
-[Live client fixture](../test/plugins.py) · [Session tests](../test/test_session_access.py) · [Timing checks](../test/input_policy.cpp) · [Windows capture reference](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture)
+[Windows transport results](../paper/v41/README.md#windows-session-latency) · [Live client fixture](../test/plugins.py) · [Session tests](../test/test_session_access.py) · [Timing checks](../test/input_policy.cpp) · [Windows capture reference](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture)
