@@ -1,6 +1,7 @@
 """Wayland. A portal-selected window, no desktop-wide grant or input emulation."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 import os
 import secrets
 import threading
@@ -14,6 +15,7 @@ API = "org.freedesktop.portal.ScreenCast"
 REQUEST = "org.freedesktop.portal.Request"
 SESSION = "org.freedesktop.portal.Session"
 PICK = Window(1,1,"Desktopportal","Ein Fenster freigeben",(0,0,0,0))
+FIRST_FRAME_TIMEOUT = 8.0
 
 
 def selected(streams):
@@ -27,11 +29,15 @@ def selected(streams):
 
 
 def unpack(sample, gst):
-    caps = sample.get_caps().get_structure(0)
-    w, h = caps.get_value("width"), caps.get_value("height")
-    region_for(None, (w,h))
-    if caps.get_string("format") != "BGRA":
-        raise RuntimeError("PipeWire-Farbformat geändert.")
+    # Keep the owning Caps alive. Gst-Python 1.26 can return a context
+    # manager over the borrowed structure. Older bindings return it directly.
+    caps = sample.get_caps()
+    view = caps.get_structure(0)
+    with (view if hasattr(view, "__enter__") else nullcontext(view)) as info:
+        w, h = info.get_value("width"), info.get_value("height")
+        region_for(None, (w,h))
+        if info.get_string("format") != "BGRA":
+            raise RuntimeError("PipeWire-Farbformat geändert.")
     buffer = sample.get_buffer()
     ok, mapping = buffer.map(gst.MapFlags.READ)
     if not ok:
@@ -113,6 +119,12 @@ class Subscription:
         src = self.pipeline.get_by_name("video")
         src.set_property("fd",self.fd)
         src.set_property(key,value)
+        # A portal grant covers one source. A link failure must not select a
+        # default source, follow a replacement or leave the last frame live.
+        policy = gst.Structure.new_empty("props")
+        for field in ("node.dont-reconnect", "node.dont-fallback", "node.dont-move"):
+            policy.set_value(field, True)
+        src.set_property("stream-properties", policy)
         self.sink = self.pipeline.get_by_name("latest")
         if self.pipeline.set_state(gst.State.PLAYING) == gst.StateChangeReturn.FAILURE:
             raise RuntimeError("PipeWire-Stream konnte nicht gestartet werden.")
@@ -124,6 +136,9 @@ class Subscription:
             self.bus = self.gio.bus_get_sync(self.gio.BusType.SESSION,None)
             self.prepare()
             bus = self.pipeline.get_bus()
+            # Start the deadline only after the user has chosen the window.
+            # A static desktop may legitimately pause after the first frame.
+            deadline = clock() + FIRST_FRAME_TIMEOUT
             while not self.stop.is_set():
                 while self.context.pending():
                     self.context.iteration(False)
@@ -131,6 +146,8 @@ class Subscription:
                     break
                 sample = self.sink.emit("try-pull-sample",50_000_000)
                 if sample is None:
+                    if not self.ready.is_set() and clock() >= deadline:
+                        raise RuntimeError("Kein erstes PipeWire-Bild erhalten. Fensterfreigabe erneut prüfen.")
                     continue
                 at = clock()
                 size, data = unpack(sample,self.gst)
@@ -183,7 +200,9 @@ class Driver:
     def select(self, target):
         self.source = Subscription()
         if not self.source.ready.wait(110) or self.source.reason:
-            raise RuntimeError(self.source.reason or "Fensterfreigabe abgelaufen.")
+            reason = self.source.reason or "Fensterfreigabe abgelaufen."
+            self.close()
+            raise RuntimeError(reason)
         self.target = Window(1,1,target.app,"Freigegebenes Fenster",(0,0,*self.source.size))
         return self.target
 

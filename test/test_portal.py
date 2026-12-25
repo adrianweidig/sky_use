@@ -1,5 +1,9 @@
 """Portal scope checks. No system portal or real screen is used."""
 from pathlib import Path
+from contextlib import contextmanager
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 import json
 import os
 import subprocess
@@ -12,6 +16,69 @@ import desktop_portal as portal
 
 
 class Selection(unittest.TestCase):
+    def test_silent_portal_after_grant_frees_pipeline_and_does_not_wait_for_picker_timeout(self):
+        source = object.__new__(portal.Subscription)
+        source.stop, source.ready = Event(), Event()
+        source.reason, source.session, source.feed, source.fd = "", None, None, None
+        source.glib = Mock()
+        source.glib.MainContext.new.return_value.pending.return_value = False
+        source.gio = Mock()
+        source.gst = SimpleNamespace(MessageType=SimpleNamespace(ERROR=1, EOS=2),
+                                     State=SimpleNamespace(NULL=0))
+        source.prepare = Mock()
+        source.pipeline = Mock()
+        source.pipeline.get_bus.return_value.pop_filtered.return_value = None
+        source.sink = Mock()
+        source.sink.emit.side_effect = [None, None, AssertionError("waited past deadline")]
+        source.thread = Mock()
+        with patch.object(portal, "clock", side_effect=[100, 100.05, 100+portal.FIRST_FRAME_TIMEOUT]):
+            source.worker()
+        self.assertTrue(source.ready.is_set())
+        self.assertIn("PipeWire-Bild", source.reason)
+        source.pipeline.set_state.assert_called_once_with(0)
+        source.context.pop_thread_default.assert_called_once()
+        driver = portal.Driver()
+        source.attached = Event()
+        with patch.object(portal, "Subscription", return_value=source):
+            with self.assertRaisesRegex(RuntimeError, "PipeWire-Bild"):
+                driver.select(portal.PICK)
+        self.assertIsNone(driver.source)
+        self.assertTrue(source.stop.is_set())
+
+    def test_borrowed_and_direct_video_caps_release_before_mapping(self):
+        events = []
+        data = bytes((0, 0, 255, 255)) * 64 * 32
+        info = SimpleNamespace(get_value={"width": 64, "height": 32}.__getitem__,
+                               get_string={"format": "BGRA"}.__getitem__)
+        mapping = SimpleNamespace(data=data)
+
+        @contextmanager
+        def borrowed():
+            events.append("enter")
+            try:
+                yield info
+            finally:
+                events.append("release")
+
+        def read(flags):
+            events.append("map")
+            return True, mapping
+
+        gst = SimpleNamespace(MapFlags=SimpleNamespace(READ=1))
+        buf = SimpleNamespace(map=read, unmap=lambda ref: events.append("unmap"))
+        for wrapped in (False, True):
+            events.clear()
+            caps = SimpleNamespace(get_structure=lambda index: borrowed() if wrapped else info)
+            sample = SimpleNamespace(get_caps=lambda: caps, get_buffer=lambda: buf)
+            self.assertEqual(portal.unpack(sample, gst), ((64,32),data))
+            self.assertEqual(events, (["enter", "release"] if wrapped else []) + ["map", "unmap"])
+
+        events.clear()
+        info.get_string = lambda key: "RGB"
+        with self.assertRaises(RuntimeError):
+            portal.unpack(sample, gst)
+        self.assertEqual(events, ["enter", "release"])
+
     def test_limit_to_a_single_confirmed_window(self):
         for streams in ([],[(1,{})],[(1,{"source_type":1})],[(1,{"source_type":4})],
                         [(1,{"source_type":2}),(2,{"source_type":2})]):

@@ -2,9 +2,9 @@
 
 Use Python 3.13 with Tk and check the [platform requirements](#platforms). Install the CLI for each client you want to connect. The first run downloads Python dependencies into dedicated environments. Use the same installer for updates. Preserve your original setup method if you already use the managed Windows integration.
 
-[Download and verify the single-file installer](distribution.md). Use `py -3.13 SkyUse-4.1.0.pyz` on Windows or `python3.13 SkyUse-4.1.0.pyz` on macOS and Linux. Select the components, then start installation. Capture, microphone access and learning scans stay off during setup.
+[Download and verify the single-file installer](distribution.md). Use `py -3.13 SkyUse-4.1.1.pyz` on Windows or `python3.13 SkyUse-4.1.1.pyz` on macOS and Linux. Select the components, then start installation. Capture, microphone access and learning scans stay off during setup.
 
-For the commands below, [download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SkyUse-4.1.0.zip) and extract the whole folder. The CLI works on Python 3.11 or later subject to package availability.
+For the commands below, [download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SkyUse-4.1.1.zip) and extract the whole folder. The CLI works on Python 3.11 or later subject to package availability.
 
 ## Studio and the optional companion
 
@@ -59,7 +59,7 @@ Use `--client hermes` for automatic setup. With a new profile or a fresh Windows
 
 To choose a specific integration, use `--client hermes-plugin` for the portable plugin or `--client hermes-mcp` for MCP with a skill. Use only one method. A disabled or different MCP entry is preserved. If the Hermes package manager cannot build a dependency, check that the plugin is inactive and run `setup.cmd connect --client hermes-mcp` or `sh setup.sh connect --client hermes-mcp`.
 
-Open a fresh agent session. Ask it to call `skyuse_status`. New clients list `skyuse_*` tools under `skyuse`. Already connected sessions keep the tool list they discovered at startup. Expect version 4.1.0. A missing decision service is fine for direct control. Start with a visible practice window. A process in the tray may have no selectable window until you open it. Windows-only `skyuse_demo` runs two clicks in its own test window.
+Open a fresh agent session. Ask it to call `skyuse_status`. New clients list `skyuse_*` tools under `skyuse`. Already connected sessions keep the tool list they discovered at startup. Expect version 4.1.1. A missing decision service is fine for direct control. Start with a visible practice window. A process in the tray may have no selectable window until you open it. Windows-only `skyuse_demo` runs two clicks in its own test window.
 
 For VS Code, Zed, Antigravity CLI, GitHub Copilot CLI and OpenCode, use the [local MCP examples](mcp-clients.md). See [parallel sessions](sessions.md), the [Windows companion](companion.md), [updates](updates.md), [optional local memory](memory.md) and [hourly model costs](costs.md).
 

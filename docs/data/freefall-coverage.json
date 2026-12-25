@@ -1871,17 +1871,22 @@
       "feature": "Wayland screen capture",
       "criterion": "Approved Wayland sharing must deliver compositor frames.",
       "status": "partial",
-      "note": "The PipeWire startup deadline and stream-loss checks surface missing frames. Physical compositor compatibility remains unverified.",
+      "note": "In a private two-source PipeWire graph, Python and Rust received the granted synthetic stream. The Python adapter now accepts the scoped GStreamer 1.26 structure. Desktop picker and physical compositor compatibility remain unverified.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/clients/linux/src/pw.rs",
         "vendor/freefall/clients/linux/src/portal_dbus.rs",
-        "vendor/freefall/clients/linux/src/lib.rs"
+        "vendor/freefall/clients/linux/src/lib.rs",
+        "benchmarks/pipewire/README.md",
+        "scripts/desktop_portal.py"
       ],
       "tests": [
         "vendor/freefall/clients/linux/src/pw.rs",
         "vendor/freefall/clients/linux/src/portal_dbus.rs",
-        "vendor/freefall/clients/linux/src/portal_dbus/isolated.rs"
+        "vendor/freefall/clients/linux/src/portal_dbus/isolated.rs",
+        "benchmarks/pipewire/consumer.py",
+        "benchmarks/pipewire/native.rs",
+        "test/test_portal.py"
       ]
     },
     {
@@ -2903,15 +2908,20 @@
       "feature": "Wayland screen stream selection",
       "criterion": "Share captures the selected screen, not attached camera.",
       "status": "partial",
-      "note": "The portal retains the PipeWire stream serial where available. Hardware with a second video source was not tested.",
+      "note": "Two simultaneous real PipeWire video streams supplied red and blue frames. The clients selected blue by serial, stopped on loss and never delivered a red frame. The test substitutes a private portal response and uses no physical camera.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/clients/linux/src/portal_dbus.rs",
-        "vendor/freefall/clients/linux/src/pw.rs"
+        "vendor/freefall/clients/linux/src/pw.rs",
+        "benchmarks/pipewire/README.md",
+        "scripts/desktop_portal.py"
       ],
       "tests": [
         "vendor/freefall/clients/linux/src/portal_dbus.rs",
-        "vendor/freefall/clients/linux/src/portal_dbus/isolated.rs"
+        "vendor/freefall/clients/linux/src/portal_dbus/isolated.rs",
+        "benchmarks/pipewire/consumer.py",
+        "benchmarks/pipewire/native.rs",
+        "test/test_portal.py"
       ]
     },
     {
@@ -4666,13 +4676,18 @@
       "feature": "Wayland frame streaming",
       "criterion": "Wayland displays continuously stream frames after portal selection.",
       "status": "partial",
-      "note": "Synthetic PipeWire tests verify the one-byte size marker, offsets and descriptor bounds for linear DMA-BUF frames. Continuous capture after selecting a real Niri portal source remains unverified.",
+      "note": "The Python adapter received five fresh blue frames in each isolated run. Source loss and explicit close both cleared the feed. A native check received three distinct frames. DMA-BUF layout tests remain synthetic. Continuous sharing via a live Niri picker is unverified.",
       "files": [
         "docs/linux-issues.md",
-        "vendor/freefall/clients/linux/src/pw.rs"
+        "vendor/freefall/clients/linux/src/pw.rs",
+        "benchmarks/pipewire/README.md",
+        "scripts/desktop_portal.py"
       ],
       "tests": [
-        "vendor/freefall/clients/linux/src/pw.rs"
+        "vendor/freefall/clients/linux/src/pw.rs",
+        "benchmarks/pipewire/consumer.py",
+        "benchmarks/pipewire/native.rs",
+        "test/test_portal.py"
       ]
     },
     {
@@ -4990,13 +5005,18 @@
       "feature": "Wayland screen capture",
       "criterion": "Capturing starts successfully on COSMIC Wayland with PipeWire.",
       "status": "partial",
-      "note": "PipeWire offers ordinary video and a linear DMA-BUF modifier. Synthetic negotiation tests do not guarantee compositor support.",
+      "note": "A real two-source graph confirmed selection and loss handling on ARM64. PipeWire offers ordinary video and a linear DMA-BUF modifier. The COSMIC compositor, real portal dialogs and GPU-specific negotiation were outside the fixture.",
       "files": [
         "docs/linux-issues.md",
-        "vendor/freefall/clients/linux/src/pw.rs"
+        "vendor/freefall/clients/linux/src/pw.rs",
+        "benchmarks/pipewire/README.md",
+        "scripts/desktop_portal.py"
       ],
       "tests": [
-        "vendor/freefall/clients/linux/src/pw.rs"
+        "vendor/freefall/clients/linux/src/pw.rs",
+        "benchmarks/pipewire/consumer.py",
+        "benchmarks/pipewire/native.rs",
+        "test/test_portal.py"
       ]
     },
     {

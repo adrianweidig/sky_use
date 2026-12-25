@@ -206,6 +206,8 @@ def main():
                    "stdio_handoff", "compact_vision", "model_connection"]
         if os.name == "nt":
             targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown"])
+        if sys.platform == "linux":
+            targets.append("portal")
         for target in targets:
             run([python, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
                  "-p", f"test_{target}.py", "-v"], timeout=180, stream=True)

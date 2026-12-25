@@ -10,8 +10,8 @@
 
 ## Loslegen
 
-1. [Setup herunterladen](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SkyUse-4.1.0.pyz) und [Herkunft prüfen](docs/distribution.md).
-2. Mit Python 3.13 und Tk starten. Unter Windows lautet der Befehl `py -3.13 SkyUse-4.1.0.pyz`, unter macOS oder Linux `python3.13 SkyUse-4.1.0.pyz`.
+1. [Setup herunterladen](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SkyUse-4.1.1.pyz) und [Herkunft prüfen](docs/distribution.md).
+2. Mit Python 3.13 und Tk starten. Unter Windows lautet der Befehl `py -3.13 SkyUse-4.1.1.pyz`, unter macOS oder Linux `python3.13 SkyUse-4.1.1.pyz`.
 3. Clients auswählen, Studio öffnen und den [Rundgang](docs/studio.de.md) starten.
 
 | Aufgabe | Hilfe |

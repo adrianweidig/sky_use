@@ -20,6 +20,10 @@ With `FREEFALL_MCP_REQUIRE_CLIENT=1`, losing the client ends access instead of s
 
 ## Implementation and evidence
 
+SkyUse 4.1.1 reads video dimensions from both older GStreamer bindings and the scoped structure returned by GStreamer 1.26.2 with Python overrides. Its first-frame deadline begins after window selection. A stationary window can stay quiet after the first frame.
+
+The [two-source check](../benchmarks/pipewire/README.md) runs Python and Rust against actual PipeWire streams in an isolated Linux guest. In the ARM64 runs, the selected blue stream ended while red continued. Neither client delivered a red image. A separate portal close cleared the Python feed while the source was active. Hardware, desktop consent prompts and modifier-only formats remain separate checks.
+
 | Reports and proposals | Behavior in this tree | Relevant checks |
 |---|---|---|
 | #1884 | Linux and Windows share the Rust command parser with the planner. The wire path preserves literal text and maps key names for the actual client. Element commands still require the current client table. | [Wire parser](../vendor/freefall/clients/brain/lines/tests/wire.rs), [session](../vendor/freefall/clients/core/tests/session_fake.rs), [Python key parity](../vendor/freefall/tests/test_rust_key_aliases.py) |

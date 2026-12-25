@@ -1,14 +1,14 @@
 # SkyUse downloads
 
-Use the [SkyUse 4.1.0 release](https://github.com/adrianweidig/sky_use/releases/tag/v4.1.0). SkyUse is an independent program with a bundled copy of [Freefall](freefall-coverage.md). For the standalone upstream application, use the [Freefall releases](https://github.com/walidboulanouar/freefall/releases).
+Use the [SkyUse 4.1.1 release](https://github.com/adrianweidig/sky_use/releases/tag/v4.1.1). SkyUse is an independent program with a bundled copy of [Freefall](freefall-coverage.md). For the standalone upstream application, use the [Freefall releases](https://github.com/walidboulanouar/freefall/releases).
 
 | File | Purpose |
 |---|---|
-| [SkyUse-4.1.0.pyz](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SkyUse-4.1.0.pyz) | Graphical installer and command-line setup for this user. Requires Python. |
-| [SkyUse-4.1.0.zip](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SkyUse-4.1.0.zip) | Source export with setup scripts, tests and documentation. |
-| [skyuse-4.1.0.tgz](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/skyuse-4.1.0.tgz) | Optional npm launcher for Node 18 or later. Install the local tarball with `npm install --ignore-scripts ./skyuse-4.1.0.tgz` and run `npx --no-install skyuse install --with-freefall --shortcut`. |
-| [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SHA256SUMS) | Checksums of the listed release assets, including the dependency report, paper and videos. |
-| [skyuse-sbom.spdx.json](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/skyuse-sbom.spdx.json) | Source dependency inventory. Runtime packages depend on your platform, Python version and selected options. |
+| [SkyUse-4.1.1.pyz](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SkyUse-4.1.1.pyz) | Graphical installer and command-line setup for this user. Requires Python. |
+| [SkyUse-4.1.1.zip](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SkyUse-4.1.1.zip) | Source export with setup scripts, tests and documentation. |
+| [skyuse-4.1.1.tgz](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/skyuse-4.1.1.tgz) | Optional npm launcher for Node 18 or later. Install the local tarball with `npm install --ignore-scripts ./skyuse-4.1.1.tgz` and run `npx --no-install skyuse install --with-freefall --shortcut`. |
+| [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SHA256SUMS) | Checksums of the listed release assets, including the dependency report, paper and videos. |
+| [skyuse-sbom.spdx.json](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/skyuse-sbom.spdx.json) | Source dependency inventory. Runtime packages depend on your platform, Python version and selected options. |
 
 ## Check before opening
 
@@ -17,7 +17,7 @@ Download the installer and `SHA256SUMS` to the same folder. Compare with the SHA
 For independent verification, install the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) through your normal software channel. In the download directory, run the following command before opening the installer. Replace the filename for the ZIP or npm package. Check that the reported source commit matches the release tag. Stop if verification fails.
 
 ```sh
-gh attestation verify SkyUse-4.1.0.pyz --repo adrianweidig/sky_use --signer-workflow adrianweidig/sky_use/.github/workflows/compatibility.yml --source-ref refs/heads/main --deny-self-hosted-runners
+gh attestation verify SkyUse-4.1.1.pyz --repo adrianweidig/sky_use --signer-workflow adrianweidig/sky_use/.github/workflows/compatibility.yml --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
 For a known source commit add `--source-digest` followed by its full 40-character Git identifier. [Managed updates](updates.md#managed-windows-installations) require this check as well as a matching SHA-256 digest. The following checksum commands can also detect transfer errors.
@@ -25,20 +25,20 @@ For a known source commit add `--source-digest` followed by its full 40-characte
 Windows PowerShell
 
 ```powershell
-Get-FileHash .\SkyUse-4.1.0.pyz -Algorithm SHA256
-Select-String -Path .\SHA256SUMS -SimpleMatch '  SkyUse-4.1.0.pyz'
+Get-FileHash .\SkyUse-4.1.1.pyz -Algorithm SHA256
+Select-String -Path .\SHA256SUMS -SimpleMatch '  SkyUse-4.1.1.pyz'
 ```
 
 macOS
 
 ```sh
-grep '  SkyUse-4.1.0.pyz$' SHA256SUMS | shasum -a 256 -c -
+grep '  SkyUse-4.1.1.pyz$' SHA256SUMS | shasum -a 256 -c -
 ```
 
 Linux
 
 ```sh
-grep '  SkyUse-4.1.0.pyz$' SHA256SUMS | sha256sum --check -
+grep '  SkyUse-4.1.1.pyz$' SHA256SUMS | sha256sum --check -
 ```
 
 ## Run the installer
@@ -46,11 +46,11 @@ grep '  SkyUse-4.1.0.pyz$' SHA256SUMS | sha256sum --check -
 Use [Python 3.13](https://www.python.org/downloads/) with Tk. Check [platform requirements](getting-started.md#platforms) first. On macOS and Linux, the local vision library builds with Rust and Cargo. On Windows the archive contains prebuilt libraries for ARM64, x64 and x86. Freefall requires 64-bit Python on Windows.
 
 ```powershell
-py -3.13 .\SkyUse-4.1.0.pyz
+py -3.13 .\SkyUse-4.1.1.pyz
 ```
 
 ```sh
-python3.13 ./SkyUse-4.1.0.pyz
+python3.13 ./SkyUse-4.1.1.pyz
 ```
 
 The installer validates the embedded file list, unpacks to a temporary directory, runs the same user-scoped setup as the ZIP and removes the temporary files on normal exit. Add `--verify` to check internal consistency without installing. With `install --with-freefall --shortcut` it runs in the terminal. Add `--client codex`, `--client claude` or `--client hermes` to connect a client. GUI users can choose the clients directly. Install each selected client's CLI first.
@@ -59,6 +59,6 @@ The first setup downloads Python packages. Selecting local speech installs its r
 
 ## Build from the repository
 
-From the repository root run `python distribution/build_setup.py SkyUse-local.pyz`. It reads `git archive HEAD`, which excludes worktree settings and local caches. Use `--source SkyUse-4.1.0.zip` to build from the exported tree. Only selected bootstrap files and the Freefall runtime manifest are included. The [compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) checks the installation with temporary client profiles and synthetic app records.
+From the repository root run `python distribution/build_setup.py SkyUse-local.pyz`. It reads `git archive HEAD`, which excludes worktree settings and local caches. Use `--source SkyUse-4.1.1.zip` to build from the exported tree. Only selected bootstrap files and the Freefall runtime manifest are included. The [compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) checks the installation with temporary client profiles and synthetic app records.
 
-The source inventory uses [Syft 1.58.0](https://github.com/anchore/syft/releases/tag/v1.58.0) over the extracted release ZIP. From the extracted root run `syft scan dir:. --source-name SkyUse --source-version 4.1.0 -o spdx-json`. Source metadata cannot describe every dynamically resolved wheel, operating system library, optional model or hosted service. See the [third-party notices](../LICENSES.md).
+The source inventory uses [Syft 1.58.0](https://github.com/anchore/syft/releases/tag/v1.58.0) over the extracted release ZIP. From the extracted root run `syft scan dir:. --source-name SkyUse --source-version 4.1.1 -o spdx-json`. Source metadata cannot describe every dynamically resolved wheel, operating system library, optional model or hosted service. See the [third-party notices](../LICENSES.md).

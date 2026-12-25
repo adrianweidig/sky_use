@@ -57,6 +57,11 @@ jobs:
       - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests --type-check
 
+      - name: Check PipeWire source selection and shutdown on synthetic video
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 15
+        run: bash benchmarks/pipewire/run.sh
+
   provenance:
     name: Attest the tested SkyUse archive
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'adrianweidig/sky_use'

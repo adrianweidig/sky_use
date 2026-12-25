@@ -4,7 +4,7 @@
 
 **Give a desktop task to SkyUse Studio, Codex, Claude Code or Hermes.** Choose a window, describe your goal and tell SkyUse what success looks like. It follows the live window stream, clicks, types and checks the result. Press **Esc** to stop.
 
-[**Download setup**](https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SkyUse-4.1.0.pyz) · [Verify](docs/distribution.md) · [Install a plugin](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [Deutsch](README.de.md)
+[**Download setup**](https://github.com/adrianweidig/sky_use/releases/download/v4.1.1/SkyUse-4.1.1.pyz) · [Verify](docs/distribution.md) · [Install a plugin](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [Deutsch](README.de.md)
 
 [![Watch SkyUse Live on a real test window](docs/media/skyuse-live.png)](https://adrianweidig.github.io/sky_use/#film)
 
@@ -12,7 +12,7 @@
 
 ## Start here
 
-Use Python 3.13 with Tk. Run `py -3.13 SkyUse-4.1.0.pyz` on Windows or `python3.13 SkyUse-4.1.0.pyz` on macOS and Linux. Select your clients, open Studio and start the tutorial. [Platform requirements](docs/getting-started.md#platforms) · [Other MCP clients](docs/mcp-clients.md) · [Updates](docs/updates.md)
+Use Python 3.13 with Tk. Run `py -3.13 SkyUse-4.1.1.pyz` on Windows or `python3.13 SkyUse-4.1.1.pyz` on macOS and Linux. Select your clients, open Studio and start the tutorial. [Platform requirements](docs/getting-started.md#platforms) · [Other MCP clients](docs/mcp-clients.md) · [Updates](docs/updates.md)
 
 | Goal | Guide |
 | --- | --- |

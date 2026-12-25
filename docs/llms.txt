@@ -14,7 +14,7 @@
 - [SkyUse downloads](https://github.com/adrianweidig/sky_use/blob/main/docs/distribution.md)
 - [Check for SkyUse updates](https://github.com/adrianweidig/sky_use/blob/main/docs/updates.md)
 - [Windows · SkyUse Studio launcher](https://github.com/adrianweidig/sky_use/blob/main/docs/windows-setup.md)
-- [SkyUse 4.1.0 on macOS](https://github.com/adrianweidig/sky_use/blob/main/docs/mac-release-issues.md)
+- [SkyUse 4.1.1 on macOS](https://github.com/adrianweidig/sky_use/blob/main/docs/mac-release-issues.md)
 
 ## Use SkyUse
 
