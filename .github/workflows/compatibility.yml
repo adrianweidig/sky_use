@@ -74,6 +74,10 @@ jobs:
           python -I -B -X utf8 "SkyUse-$version.pyz" --verify
           npm pack --ignore-scripts --silent
           test -s "skyuse-$version.tgz"
+          pkg="$(mktemp -d)"
+          python -I -B -m tarfile --filter data -e "skyuse-$version.tgz" "$pkg"
+          python -I -B -X utf8 "$pkg/package/tools/check_docs.py"
+          python -I -B -X utf8 "$pkg/package/tools/freefall_coverage.py"
       - name: Bind package digests to the official workflow and commit
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
