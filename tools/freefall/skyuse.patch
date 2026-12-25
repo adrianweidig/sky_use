@@ -19404,7 +19404,7 @@ diff --git a/app/Tests/FreefallClientTests/DisplayConsentTests.swift b/app/Tests
 new file mode 100644
 --- /dev/null
 +++ b/app/Tests/FreefallClientTests/DisplayConsentTests.swift
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,118 @@
 +import CoreGraphics
 +import Foundation
 +import Testing
@@ -19482,10 +19482,12 @@ new file mode 100644
 +        let b = CapturedFrame(jpeg: Data([2]), seq: 1, ts: 1, width: 100, height: 50, display: d.displays[1])
 +        let left = CGPoint(x: -70, y: 10)
 +        let right = CGPoint(x: 80, y: 10)
-+        let one = try #require(s.displayStreams.makeFrame(a, share: d, index: 1, pointer: left, after: 10))
++        let oneFrame = s.displayStreams.makeFrame(a, share: d, index: 1, pointer: left, after: 10)
++        let one = try #require(oneFrame)
 +        s.frames[one.seq] = one.mapping
 +        #expect(s.mapping(for: 11) == nil)
-+        let two = try #require(s.displayStreams.makeFrame(b, share: d, index: 2, pointer: left, after: 11))
++        let twoFrame = s.displayStreams.makeFrame(b, share: d, index: 2, pointer: left, after: 11)
++        let two = try #require(twoFrame)
 +        s.frames[two.seq] = two.mapping
 +        s.latest = two.mapping
 +        #expect(one.meta.pointer == false && two.meta.pointer == true)
@@ -19495,7 +19497,8 @@ new file mode 100644
 +        #expect(s.displayStreams.makeFrame(a, share: d, index: 1, pointer: left, after: 12) == nil)
 +        var next = b
 +        next.seq += 1
-+        let changed = try #require(s.displayStreams.makeFrame(next, share: d, index: 2, pointer: right, after: 12))
++        let changedFrame = s.displayStreams.makeFrame(next, share: d, index: 2, pointer: right, after: 12)
++        let changed = try #require(changedFrame)
 +        #expect(changed.meta.pointer == false)
 +        next.seq += 1
 +        next.width = 120
@@ -21311,7 +21314,7 @@ diff --git a/app/Tests/FreefallClientTests/SecureFieldMaskTests.swift b/app/Test
      typealias Read = SecureFieldMask.AXRead
      /// A white 160x120 pixel frame of an 80x60 pt area at (-240, 40), scale 2.
      static let area = DisplayGeometry(id: 1, x: -240, y: 40, widthPt: 80, heightPt: 60, scale: 2)
-@@ -320,6 +330,28 @@
+@@ -320,6 +330,30 @@
          #expect(logs.count == 1 && logs[0].contains("stopped at its limit"))
      }
  
@@ -21322,8 +21325,10 @@ diff --git a/app/Tests/FreefallClientTests/SecureFieldMaskTests.swift b/app/Test
 +        let left = ProcessIdentity(pid: 41, startSec: 1, startUsec: 0)
 +        let front = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
 +        var ledger = Ledger()
-+        #expect(ledger.record(left, .flipped, now: 0))
-+        #expect(ledger.record(front, .flipped, now: 0))
++        let recordedLeft = ledger.record(left, .flipped, now: 0)
++        #expect(recordedLeft)
++        let recordedFront = ledger.record(front, .flipped, now: 0)
++        #expect(recordedFront)
 +        // Still checked recently: nothing is taken back yet.
 +        ledger.touch(front, now: Ledger.idleRestoreAfter)
 +        #expect(ledger.takeIdle(except: front, now: Ledger.idleRestoreAfter - 1).isEmpty)

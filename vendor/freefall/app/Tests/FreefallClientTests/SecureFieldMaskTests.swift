@@ -337,8 +337,10 @@ import Testing
         let left = ProcessIdentity(pid: 41, startSec: 1, startUsec: 0)
         let front = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
         var ledger = Ledger()
-        #expect(ledger.record(left, .flipped, now: 0))
-        #expect(ledger.record(front, .flipped, now: 0))
+        let recordedLeft = ledger.record(left, .flipped, now: 0)
+        #expect(recordedLeft)
+        let recordedFront = ledger.record(front, .flipped, now: 0)
+        #expect(recordedFront)
         // Still checked recently: nothing is taken back yet.
         ledger.touch(front, now: Ledger.idleRestoreAfter)
         #expect(ledger.takeIdle(except: front, now: Ledger.idleRestoreAfter - 1).isEmpty)

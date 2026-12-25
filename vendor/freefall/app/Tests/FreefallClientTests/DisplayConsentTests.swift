@@ -75,10 +75,12 @@ struct DisplayConsentTests {
         let b = CapturedFrame(jpeg: Data([2]), seq: 1, ts: 1, width: 100, height: 50, display: d.displays[1])
         let left = CGPoint(x: -70, y: 10)
         let right = CGPoint(x: 80, y: 10)
-        let one = try #require(s.displayStreams.makeFrame(a, share: d, index: 1, pointer: left, after: 10))
+        let oneFrame = s.displayStreams.makeFrame(a, share: d, index: 1, pointer: left, after: 10)
+        let one = try #require(oneFrame)
         s.frames[one.seq] = one.mapping
         #expect(s.mapping(for: 11) == nil)
-        let two = try #require(s.displayStreams.makeFrame(b, share: d, index: 2, pointer: left, after: 11))
+        let twoFrame = s.displayStreams.makeFrame(b, share: d, index: 2, pointer: left, after: 11)
+        let two = try #require(twoFrame)
         s.frames[two.seq] = two.mapping
         s.latest = two.mapping
         #expect(one.meta.pointer == false && two.meta.pointer == true)
@@ -88,7 +90,8 @@ struct DisplayConsentTests {
         #expect(s.displayStreams.makeFrame(a, share: d, index: 1, pointer: left, after: 12) == nil)
         var next = b
         next.seq += 1
-        let changed = try #require(s.displayStreams.makeFrame(next, share: d, index: 2, pointer: right, after: 12))
+        let changedFrame = s.displayStreams.makeFrame(next, share: d, index: 2, pointer: right, after: 12)
+        let changed = try #require(changedFrame)
         #expect(changed.meta.pointer == false)
         next.seq += 1
         next.width = 120
