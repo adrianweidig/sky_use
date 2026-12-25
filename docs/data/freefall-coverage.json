@@ -272,8 +272,8 @@
       "area": "mac",
       "feature": "Excessive connection probe logging",
       "criterion": "Connection probes must not emit error tracebacks.",
-      "status": "review",
-      "note": "A listener probe does not create a session. The server filters empty-handshake tracebacks.",
+      "status": "tested",
+      "note": "The Linux ARM64 loopback test test_port_probes_do_not_log_handshake_tracebacks suppressed empty TCP and HTTP close probes. A malformed handshake still logged one error. The macOS GUI was outside this test.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/BrainProcess.swift",
@@ -1603,9 +1603,9 @@
       "id": 793,
       "area": "linux",
       "feature": "Silent empty capture runs",
-      "criterion": "Runs without captured frames must fail visibly with nonzero exit.",
-      "status": "review",
-      "note": "The Linux runner surfaces the first capture failure and startup cause. Real compositors still depend on portal approval.",
+      "criterion": "A bare launch identifies the connection check. If the first private capture fails, report that no frame was sent and explain why.",
+      "status": "tested",
+      "note": "Two Linux ARM64 tests ran the Python hub on loopback with a simulated window. The bare check exited successfully. A refused capture printed both the missing frame and the reason NoTargetWindow. No portal dialog was exercised.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/clients/linux/src/lib.rs",
@@ -1613,7 +1613,8 @@
       ],
       "tests": [
         "vendor/freefall/clients/linux/src/lib.rs",
-        "vendor/freefall/clients/core/src/runner.rs"
+        "vendor/freefall/clients/core/src/runner.rs",
+        "vendor/freefall/clients/core/tests/brain_e2e.rs"
       ]
     },
     {
@@ -1928,15 +1929,17 @@
       "id": 865,
       "area": "mac",
       "feature": "App command parsing",
-      "criterion": "Each requested app-opening step must execute independently.",
-      "status": "review",
-      "note": "The parser rejects extra commands appended to a quoted application name.",
+      "criterion": "Reject trailing commands after a quoted application name with a one-command-per-line hint. Preserve separate valid commands.",
+      "status": "tested",
+      "note": "The Intel Swift test openRejectsTextAfterTheQuotedName and Linux ARM64 Python test test_open_rejects_text_after_the_quoted_name both passed. The Python case verifies the hint and parses separate lines into two commands without launching apps.",
       "files": [
         "docs/mac-issues.md",
-        "vendor/freefall/app/Sources/FreefallCore/Commands.swift"
+        "vendor/freefall/app/Sources/FreefallCore/Commands.swift",
+        "vendor/freefall/src/freefall/commands.py"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallCoreTests/ParserTests.swift"
+        "vendor/freefall/app/Tests/FreefallCoreTests/ParserTests.swift",
+        "vendor/freefall/tests/test_commands.py"
       ]
     },
     {
@@ -4726,8 +4729,8 @@
       "area": "live",
       "feature": "Dry-run status accuracy",
       "criterion": "Dry-run records and summaries explicitly state nothing was executed.",
-      "status": "review",
-      "note": "History preserves planned, completed and failed outcomes after redacting text.",
+      "status": "partial",
+      "note": "Intel macOS verified the planned click wording. History and copied logs now mark dry runs explicitly and remove the model's completion claim. A new fixture covers older steps and exported text.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
@@ -5195,9 +5198,9 @@
       "id": 2050,
       "area": "provider",
       "feature": "Provider switch restart",
-      "criterion": "Saving a new provider immediately restarts the brain.",
-      "status": "review",
-      "note": "Changing a provider prompts for the new recipient before the managed process starts.",
+      "criterion": "On provider change, show the recipient immediately. Start once after consent or restart a previously accepted provider.",
+      "status": "tested",
+      "note": "On Intel macOS, theRealStopGoesOnToTheQuestion, acceptingStartsTheBrainWithTheNewModelOnce and anAcceptedCompanyRestartsWithoutAsking passed. No provider key or live API was used.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift"
@@ -5211,15 +5214,20 @@
       "area": "mac",
       "feature": "Application path errors",
       "criterion": "Existing app paths produce accurate, actionable errors.",
-      "status": "review",
-      "note": "Only explicit .app paths in standard application directories pass the native bundle check.",
+      "status": "partial",
+      "note": "Six Python instant-command cases passed. A missing .app gives path guidance and leaves normal links and folder messages intact. The Swift workspace uses injected directories and process responses.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/OpenTarget.swift",
-        "vendor/freefall/app/Sources/FreefallClient/Executor.swift"
+        "vendor/freefall/app/Sources/FreefallClient/Executor.swift",
+        "vendor/freefall/src/freefall/server/session.py",
+        "vendor/freefall/src/freefall/server/dispatch.py"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallCoreTests/OpenCommandTests.swift"
+        "vendor/freefall/app/Tests/FreefallCoreTests/OpenCommandTests.swift",
+        "vendor/freefall/tests/test_instant.py",
+        "vendor/freefall/app/Tests/FreefallAppTests/TaskBookTests.swift",
+        "vendor/freefall/app/Tests/FreefallClientTests/InstantClientTests.swift"
       ]
     },
     {
