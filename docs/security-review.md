@@ -1,8 +1,10 @@
 # SkyUse security and privacy review
 
-**25 December 2026 · 4.1 release series.** This is a maintainer review of specific controls and published dependency advisories. It covers the shipped SkyUse tree. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+**25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
 
 ## Advisory status
+
+The Python requirement files and Rust lock files are unchanged since 4.1.2. The table retains the 4.1 dependency review. It does not cover every installed environment. The [release inventory](distribution.md) lists the packages detected in the source archive.
 
 | Check | Result | Limits |
 | --- | --- | --- |
@@ -19,6 +21,11 @@ The D-Bus migration also removes earlier informational notices for the zvariant 
 
 | Boundary | Enforced behavior | Evidence |
 | --- | --- | --- |
+| Listening mode | The wake phrase cannot grant desktop access. Studio shows a draft for review. CLI drafts can remain in terminal history. A foreground change during recognition cancels direct commands. Anyone in earshot can use an enabled microphone. SkyUse does not authenticate the speaker. | [Listener tests](../test/test_listen_worker.py) · [turns and replies](../test/test_live_voice.py) |
+| Microphone test | Opening settings leaves the input closed. An explicit test checks the selected device and reports only levels and status. Closing or hiding the dialog requests a stop. A signal does not prove speech recognition works. | [Input binding](../test/test_microphone_level.py) · [dialog and cancellation](../test/test_studio_meter.py) |
+| Monitor sharing | The Windows monitor source requires a separate grant. A screen lock or changed display layout invalidates the image. All visible windows in the chosen area can appear in the stream. | [Display tests](../test/test_desktop_source.py) · [Windows trial](live-evidence.md#windows-monitor-trial) |
+| Direct commands | The session grant, target and control lease are checked before input. Classic Outlook support creates an unsent draft. Text in an app cannot grant permissions. | [Action tests](../test/test_desktop_actions.py) · [permission guide](live.md) |
+| Protected local planner | Discovery of the protected endpoint reads no credential. The selected route requires an exact local binding. A changed binding or HTTP redirect ends the request. | [Binding](../test/test_protected_planner.py) · [transport](../test/test_protected_provider.py) |
 | Shared desktop | One controller. Each additional reader has its own token. Losing focus or the selected target stops affected commands. Reader sessions cannot grant themselves input. | [Access](../test/test_session_access.py) · [focus and repeated input](../vendor/freefall/tests/test_skyuse_focus_replay.py) |
 | Actions | A parser rejection remains a denial. Local policy still applies with an external decider. Remote predictions do not extend the user's grant. | [Gate](../vendor/freefall/src/freefall/safety/gate.py) · [Windows regression](../vendor/freefall/tests/test_safety_tasks_capture.py) |
 | Observations | The client can explicitly request a bounded preview. Read-only sessions are still sensitive because they can see window content. Protect their tokens. | [Sessions](sessions.md) · [client privacy](client-privacy-issues.md) |

@@ -2,17 +2,29 @@
 
 Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 
+## Studio und Lauschmodus einrichten
+
+1. Installiere [Python 3.13 für Windows](https://www.python.org/downloads/windows/) mit Tk. Für die lokale Spracherkennung brauchst du eine 64-Bit-Version.
+2. [Lade den Installer und prüfe die Datei](distribution.md#check-before-opening). Öffne PowerShell im Downloadordner und starte `py -3.13 SkyUse-4.2.0.pyz`. Die Datei lässt sich direkt ausführen.
+3. Für Sprache wählst du **Freefall für Desktop-Aufgaben und Sprache** und **Lokale Spracherkennung**. Wähle **Installieren → Studio öffnen**. Du kannst Studio auch ohne weiteren Client verwenden.
+4. Öffne **Verbindung → Sprache und Stimme**, wähle eine Spracherkennung und bei Bedarf **Sprachmodell laden**. Bestätige den Download. Das Mikrofon bleibt aus.
+5. Mit **Strg+3** öffnest du den [Lauschmodus](live.de.md#lauschmodus). Wähle für den ersten Test **Zugriff → Nur Entwurf**. Erst nach **Einschalten** und deiner Bestätigung hört SkyUse zu.
+
+[Einrichtung im Video · 32 s](media/skyuse-listening.mp4) · [Mikrofon und Stimme testen](live.de.md#aktivierungswort-und-antwort-einstellen)
+
+## Bestehende Installation aktualisieren
+
 Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwendet, aktualisiert sie im entpackten Ordner über PowerShell 7 mit `.\Install.ps1 -WithFreefall -LocalSpeech -Shortcut -Commands`. Die optionalen Befehle `skyuse` und `freefall` nutzen dabei das vorhandene Hermes-Befehlsverzeichnis. Bereits vorhandene Fremdbefehle bleiben erhalten. Für einen anderen Rechner gilt die portable Installation im folgenden Abschnitt.
 
 ## Voraussetzungen
 
 - Windows 11 mit einer interaktiven Benutzersitzung und Python ab 3.11. Empfehlenswert ist [Python 3.13 für Windows](https://www.python.org/downloads/windows/) mit dem Python Launcher. Das Paket liefert ARM64, x64 und x86. Die Architektur des laufenden Python-Prozesses bestimmt die verwendeten DLLs.
-- Der gewünschte Client und seine Kommandozeile müssen bereits eingerichtet sein. Es genügt ein Client. Andere MCP-Clients können den erzeugten JSON-Block übernehmen.
+- Für eine Verbindung mit Codex, Claude Code oder Hermes muss das jeweilige Kommandozeilenprogramm eingerichtet sein. Weitere MCP-Clients können den erzeugten JSON-Block übernehmen.
 - Bei der ersten Einrichtung werden die Pakete aus `requirements-core.txt` per pip in eine eigene Python-Umgebung installiert. Die Bildaufnahme und die schnelle Bildanalyse sind vorkompiliert. Für SkyUse brauchst du weder ein bestimmtes GPU-Modell noch Docker. Dein Modellserver kann eigene Anforderungen haben.
 
-## Aktualisierung auf 4.1
+## Aktualisierung aus dem ZIP-Archiv
 
-Lade das [Paket der Version 4.1.2](https://github.com/adrianweidig/sky_use/releases/tag/v4.1.2) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsel den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [ZIP-Archiv für 4.2.0](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.zip) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
 Öffne nach der Installation eine neue Clientsitzung. `skyuse_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skyuse_start` sowie `route_by_label` und `task_click` bei `skyuse_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 
@@ -75,7 +87,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-4.1.2.tgz
+npm install --global .\skyuse-4.2.0.tgz
 skyuse install --client codex
 skyuse model
 skyuse check

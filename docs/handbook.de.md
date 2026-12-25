@@ -2,9 +2,9 @@
 
 [English overview](../README.md) · [Auftragsfreigaben und Zielpfade](control.md#aufträge-selbstständig-ausführen) · [Freefall-Funktionsvergleich](freefall-coverage.md)
 
-**Sichtbare Apps in SkyUse Studio, Codex, Claude Code und Hermes bedienen** · Windows, Linux und macOS · Version 4.1.2
+**Sichtbare Apps in SkyUse Studio, Codex, Claude Code und Hermes bedienen** · Windows, Linux und macOS · Version 4.2.0
 
-Mit dem [grafischen Installer](https://github.com/adrianweidig/sky_use/releases/download/v4.1.2/SkyUse-4.1.2.pyz) wählst du Studio, die Freefall-Erweiterung und deine Clients aus. Prüfe die [Datei](distribution.md) und die [Systemvoraussetzungen](getting-started.md#platforms). Nutze Python 3.13 mit Tk. Starte die Datei unter Windows mit `py -3.13 SkyUse-4.1.2.pyz`, unter macOS oder Linux mit `python3.13 SkyUse-4.1.2.pyz`.
+Mit dem [grafischen Installer](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.pyz) wählst du Studio, die Freefall-Erweiterung und deine Clients aus. Prüfe die [Datei](distribution.md) und die [Systemvoraussetzungen](getting-started.md#platforms). Nutze Python 3.13 mit Tk. Starte die Datei unter Windows mit `py -3.13 SkyUse-4.2.0.pyz`, unter macOS oder Linux mit `python3.13 SkyUse-4.2.0.pyz`.
 
 Öffne **SkyUse Studio** und wähle **Lernmodus**. Beim ersten Scan liest SkyUse die lokalen Programmregistrierungen. Blättere durch die Liste oder tippe einen Namen ein. Unter **Spitznamen** kannst du eigene Namen speichern und einzeln entfernen. Der Index enthält keine Dokumente, Bildschirmbilder oder Browserchronik. Du kannst ihn vollständig löschen. [Lernmodus](learning.md) · [Fenstersteuerung und Modelle](studio.md)
 
@@ -12,7 +12,7 @@ Mit dem [grafischen Installer](https://github.com/adrianweidig/sky_use/releases/
 
 Mit **Fenster wählen** gelangst du vom markierten Eintrag direkt zur Auswahl eines sichtbaren Fensters. Bei eindeutigen Beschriftungen kannst du das Feld für die Planung leer lassen und einen lokalen Auftrag eingeben. Im [Übungsfenster](../benchmarks/pilot_fixture.py) funktioniert beispielsweise `Klicke auf „Begin“. Warte auf „Reference“. Tippe „ALOE“.` Als Erfolgszeile dient `CONFIRMED`. [Messwerte und Anleitung für 4.0](validation-v4.md)
 
-[**Version 4.1.2 herunterladen**](https://github.com/adrianweidig/sky_use/releases/tag/v4.1.2) · [Installation](#in-drei-schritten-starten) · [Neue Funktionen](#was-sich-aus-dem-spieltest-ergeben-hat) · [Arbeitsablauf](#ablauf)
+[**Version 4.2.0 herunterladen**](https://github.com/adrianweidig/sky_use/releases/tag/v4.2.0) · [Installation](#in-drei-schritten-starten) · [Neue Funktionen](#was-sich-aus-dem-spieltest-ergeben-hat) · [Arbeitsablauf](#ablauf)
 
 SkyUse bedient ein ausgewähltes Fenster mit Maus und Tastatur. Der Agent startet die Sitzung mit einem konkreten Ziel und prüft nach einer Eingabe die sichtbare Wirkung. Ein beauftragter Fensterwechsel behält das Ziel bei. Unter Windows markieren ein blauer Lichtsaum und eine kleine Statusanzeige den aktiven Monitor. **Esc** beendet die Sitzung. Der Umfang hängt vom Desktop ab. Unter Wayland gibt es aktuell nur die Beobachtung eines freigegebenen Fensters.
 
@@ -54,7 +54,7 @@ Die Frage im Test war, ob ein Agent eine unbekannte Oberfläche auch über mehre
 
 ## In drei Schritten starten
 
-1. Entpacke das [ZIP der Version 4.1.2](https://github.com/adrianweidig/sky_use/releases/download/v4.1.2/SkyUse-4.1.2.zip) oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](platforms.md) erforderlich.
+1. Entpacke das [ZIP der Version 4.2.0](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.zip) oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](platforms.md) erforderlich.
 2. Unter Windows `setup.cmd` doppelklicken. Unter macOS oder Linux `sh setup.sh` ausführen. Wähle die vorhandenen Clients. Eine eigene Serveradresse ist nur nötig, wenn du einen anderen Dienst anbinden möchtest oder keine automatische Verbindung existiert. SkyUse installiert die Python-Bibliotheken in einer eigenen Umgebung.
 3. Öffne eine neue Sitzung im gewünschten Client. Unter Windows kannst du mit „Nutze SkyUse für eine Mausdemo“ die Anzeige und Klicks in einem separaten Testfenster ausprobieren. Auf anderen Desktops liefert „Zeige mir den SkyUse-Status“ die verfügbaren Funktionen.
 
