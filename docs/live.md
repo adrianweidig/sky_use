@@ -54,6 +54,8 @@ Use **Listening mode → Teach phrase** if you prefer to say a short name, hear 
 
 A check mark beside **Quick wake** means Listening mode and Live will use the sound pattern for that phrase. Clear **Use in this Studio session** to return to standard recognition. The matching pattern is available again when Studio reopens. **Delete pattern** removes it from this device. Saving a new phrase disables the previous pattern until you return to its original name or teach a new one. Training is separate from saving your voice settings.
 
+On Windows, Quick wake can take a moment to start. When voice replies are on, SkyUse keeps a compatible shared output ready with silence while it waits. This can use more power. Wait for the listening indicator before speaking. Turn spoken replies off for a visual cue only.
+
 During standby, **Stop** on the bar and **Esc** in Studio still work. The microphone listens for the trained sound only. Spoken “Stop” works after activation. In Live, the selected view remains shared. Training grants no permissions. A recording or another voice can also trigger a match.
 
 SkyUse keeps one sensitive local feature file, `wake-pattern.json`, with no recording. The sound check uses no text or vision model. The microphone pauses through playback and briefly afterwards to reduce echoes. The first request can take longer while speech recognition loads. [Timing, false wakes and replay scripts](../paper/v42/keyword-spotting.md) · [Storage and limitations](voice-issues.md#quick-wake)

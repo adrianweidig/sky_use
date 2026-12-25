@@ -11,7 +11,8 @@ import sys
 import threading
 from time import monotonic
 
-from . import speech_cache
+from . import speech_cache, standby_output
+from .standby_output import listen_with_reply
 from .live_voice import Voice, safe_line
 
 _TIMEOUT = 25
@@ -169,7 +170,7 @@ def _unix(text, voice, ui, cancelled):
             process.wait(timeout=.5)
 
 
-async def _exclusive(operation):
+async def _exclusive(operation, *, standby=False):
     """Never queue a stale answer behind a busy voice."""
     if not _PLAYING.acquire(blocking=False):
         return False
@@ -195,7 +196,7 @@ async def _exclusive(operation):
         _PLAYING.release()
         return False
     try:
-        await asyncio.wait_for(done.wait(), timeout=_TIMEOUT + 1)
+        await asyncio.wait_for(done.wait(), timeout=None if standby else _TIMEOUT + 1)
         return success
     except TimeoutError:
         return False
@@ -222,8 +223,15 @@ async def prepare_reply(text, voice, ui="de") -> speech_cache.Reply | None:
     return result if type(result) is speech_cache.Reply else None
 
 
+def ready_reply(reply):
+    """Keep only an explicitly enabled wake reply ready on a matched shared output."""
+    return standby_output.ready(reply, _exclusive, _TIMEOUT)
+
+
 async def play_reply(handle) -> bool:
     """Play one prepared reply. A failed or interrupted playback is never replayed."""
+    if type(handle) is standby_output._Ready:
+        return await handle.play()
     if sys.platform != "win32" or type(handle) is not speech_cache.Reply:
         return False
     return await _exclusive(lambda cancelled: speech_cache.play(handle, cancelled, _TIMEOUT))

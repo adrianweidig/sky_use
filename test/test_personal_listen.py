@@ -146,6 +146,28 @@ class PersonalListen(unittest.TestCase):
         self.play.assert_not_awaited()
         self.foreground.assert_not_called()
 
+    def test_interrupted_preparation_does_not_skip_the_next_cue(self):
+        opts = cli.arguments(["--mic", "--stt", MODEL, "--lang", "de", "--personal-wake",
+                              "--wake-word", WORD, "--acknowledgement", CUE, "--speak", "ack"])
+        speech = self.listener(opts, self.events.append).speech
+        self.streams = iter([(b"hit",)])
+        self.commands = iter(["Öffne TestSentinel"])
+        self.prepare.side_effect = [asyncio.CancelledError(), self.handle]
+
+        async def resume():
+            with self.assertRaises(asyncio.CancelledError):
+                await speech.hear()
+            speech.clear(end=False)
+            self.assertIsNone(speech.detector)
+            self.assertIsNone(speech.reply)
+            self.assertEqual(await speech.hear(), "Öffne TestSentinel")
+
+        asyncio.run(resume())
+        self.assertEqual(self.prepare.await_count, 2)
+        self.play.assert_awaited_once_with(self.handle)
+        self.speak.assert_not_awaited()
+        self.assertEqual(self.trace, ["open", "hit", "close", "play", "preload", "stt"])
+
     def test_escape_wins_on_the_matching_packet(self):
         self.assertEqual(self.listen([(b"esc",)], [], "manual_stop", access=True), 0)
         self.assertEqual(self.trace, ["open", "hit", "close"])

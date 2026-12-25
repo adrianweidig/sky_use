@@ -1,0 +1,131 @@
+{
+  "platform": "Windows ARM64",
+  "driver": "WASAPI shared",
+  "sounddevice": "0.5.6",
+  "physical_output": "digital silence",
+  "input": "none",
+  "sample_rate": 22050,
+  "frames": 31642,
+  "rows": [
+    {
+      "standby": false,
+      "startup_ms": 0.0,
+      "wait_ms": 0.0,
+      "silent_gap_ms": 0,
+      "first_ms": 20.997,
+      "reply_gap_ms": 392.149,
+      "drained_ms": 1858.802,
+      "flags": 0
+    },
+    {
+      "standby": true,
+      "startup_ms": 26.794,
+      "wait_ms": 400.397,
+      "silent_gap_ms": 16.055,
+      "first_ms": 1.0,
+      "reply_gap_ms": 14.919,
+      "drained_ms": 1462.358,
+      "flags": 0
+    },
+    {
+      "standby": true,
+      "startup_ms": 30.364,
+      "wait_ms": 413.939,
+      "silent_gap_ms": 21.126,
+      "first_ms": 7.858,
+      "reply_gap_ms": 12.223,
+      "drained_ms": 1458.27,
+      "flags": 0
+    },
+    {
+      "standby": false,
+      "startup_ms": 0.0,
+      "wait_ms": 0.0,
+      "silent_gap_ms": 0,
+      "first_ms": 16.967,
+      "reply_gap_ms": 21.57,
+      "drained_ms": 1462.129,
+      "flags": 0
+    },
+    {
+      "standby": false,
+      "startup_ms": 0.0,
+      "wait_ms": 0.0,
+      "silent_gap_ms": 0,
+      "first_ms": 14.22,
+      "reply_gap_ms": 21.196,
+      "drained_ms": 1460.515,
+      "flags": 0
+    },
+    {
+      "standby": true,
+      "startup_ms": 32.622,
+      "wait_ms": 426.445,
+      "silent_gap_ms": 21.53,
+      "first_ms": 4.21,
+      "reply_gap_ms": 12.323,
+      "drained_ms": 1452.062,
+      "flags": 0
+    },
+    {
+      "standby": true,
+      "startup_ms": 34.004,
+      "wait_ms": 439.95,
+      "silent_gap_ms": 20.578,
+      "first_ms": 8.502,
+      "reply_gap_ms": 14.044,
+      "drained_ms": 1458.628,
+      "flags": 0
+    },
+    {
+      "standby": false,
+      "startup_ms": 0.0,
+      "wait_ms": 0.0,
+      "silent_gap_ms": 0,
+      "first_ms": 14.37,
+      "reply_gap_ms": 17.539,
+      "drained_ms": 1461.506,
+      "flags": 0
+    },
+    {
+      "standby": false,
+      "startup_ms": 0.0,
+      "wait_ms": 0.0,
+      "silent_gap_ms": 0,
+      "first_ms": 17.842,
+      "reply_gap_ms": 20.743,
+      "drained_ms": 1463.493,
+      "flags": 0
+    },
+    {
+      "standby": true,
+      "startup_ms": 28.655,
+      "wait_ms": 452.714,
+      "silent_gap_ms": 21.327,
+      "first_ms": 0.984,
+      "reply_gap_ms": 12.462,
+      "drained_ms": 1450.726,
+      "flags": 0
+    },
+    {
+      "standby": true,
+      "startup_ms": 32.523,
+      "wait_ms": 466.091,
+      "silent_gap_ms": 21.633,
+      "first_ms": 3.998,
+      "reply_gap_ms": 12.54,
+      "drained_ms": 1454.151,
+      "flags": 0
+    },
+    {
+      "standby": false,
+      "startup_ms": 0.0,
+      "wait_ms": 0.0,
+      "silent_gap_ms": 0,
+      "first_ms": 16.128,
+      "reply_gap_ms": 15.589,
+      "drained_ms": 1462.215,
+      "flags": 0
+    }
+  ]
+}

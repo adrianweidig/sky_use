@@ -8,7 +8,7 @@ The [optional wake check](live.md#quick-wake) is a convenience feature. Anyone n
 
 Training is explicit, limited to 90 seconds and closes the microphone before replacing a profile. No waveform is saved. The [local file](../scripts/skydive_pipeline/wake_store.py) contains a phrase digest and quantized speech features. These features can reveal information about a voice and the digest is guessable. Protect the file as personal data. It is not encrypted. **Delete pattern** removes the file. The typed phrase, reply and selected voice have separate settings. Deleting a pattern does not erase those settings.
 
-[Storage tests](../test/test_wake_store.py) cover invalid content, linked files and failed replacement. [Listener tests](../test/test_personal_listen.py) and [input tests](../test/test_personal_wake.py) cover the two-turn boundary, interruption and failures. The tests use artificial or recorded inputs. See [recognition errors and timing limits](../paper/v42/keyword-spotting.md). No account authentication or speaker identity verification was evaluated.
+[Storage tests](../test/test_wake_store.py) cover invalid content, linked files and failed replacement. [Listener tests](../test/test_personal_listen.py) and [input tests](../test/test_personal_wake.py) cover the two-turn boundary, interruption and failures. [Output tests](../test/test_standby_output.py) check silent waiting, loss of a device and cancellation before and during a reply. The tests use artificial or recorded inputs. See [recognition errors and timing limits](../paper/v42/keyword-spotting.md). No account authentication or speaker identity verification was evaluated.
 
 ## Advisory status
 

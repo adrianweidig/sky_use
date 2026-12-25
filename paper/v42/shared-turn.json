@@ -1,0 +1,87 @@
+{
+  "source": "real_shared_output_muted",
+  "synthetic": true,
+  "model": "parakeet:v3",
+  "frames": 0,
+  "applied": 0,
+  "turns": 1,
+  "heard": "Öffne bitte den Kalender.",
+  "events": {
+    "input_0": 0.002,
+    "closed_1": 3309.361,
+    "reply_2": 3314.79,
+    "played_3": 4765.691,
+    "load_4": 4898.627,
+    "input_5": 4909.039,
+    "closed_6": 7733.148,
+    "draft_7": 7816.938
+  },
+  "segments": [
+    {
+      "start": 560.0,
+      "end": 3180.0,
+      "label": "both names"
+    },
+    {
+      "start": 3360.875,
+      "end": 4613.25,
+      "label": "reply"
+    },
+    {
+      "start": 5459.042,
+      "end": 6859.042,
+      "label": "command"
+    }
+  ],
+  "end_to_reply_ms": 180.88,
+  "detections": [
+    {
+      "at": 1238.566,
+      "hit": false,
+      "cost_ms": 1.37
+    },
+    {
+      "at": 3309.332,
+      "hit": true,
+      "cost_ms": 1.73
+    }
+  ],
+  "enrollment": 10,
+  "device_proof": {
+    "silent_frames": 105859,
+    "preflight": 6,
+    "startup_gap": 188.283,
+    "after_hit_gap": 12.205,
+    "first_block_after_hit": 5.389,
+    "playback_errors": [],
+    "flagged": 0,
+    "cold_start": 345.756
+  },
+  "voice_in": "Microsoft Stefan",
+  "voice_out": "Microsoft Hedda Desktop",
+  "volume_in": 84,
+  "input_rate_hz": 48000,
+  "time_unit": "ms",
+  "prompts": [
+    "Janis.",
+    "Jarvis.",
+    "Öffne bitte den Kalender."
+  ],
+  "reply": "Ja, Sir.",
+  "platform": "Windows ARM64",
+  "rate_steps": [
+    0,
+    -1,
+    1,
+    -2,
+    2,
+    1,
+    -1,
+    0,
+    1,
+    0,
+    0,
+    -1,
+    0
+  ]
+}

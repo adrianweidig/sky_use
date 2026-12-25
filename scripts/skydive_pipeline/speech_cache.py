@@ -1,4 +1,4 @@
-"""Short-lived mono PCM for a single Windows voice session. No device is kept open."""
+"""Session-local mono PCM. A stream belongs to at most one wake turn."""
 from __future__ import annotations
 
 from contextlib import suppress
@@ -7,6 +7,8 @@ from importlib.util import find_spec
 import sys
 import threading
 from time import monotonic
+
+from .audio_route import device_thread
 
 _FORMAT = 22  # SAPI SAFT22kHz16BitMono
 _RATE = 22050
@@ -56,20 +58,29 @@ def capture(stream, timeout: int) -> Reply | None:
     return Reply(samples[max(0, onset - pad):end + pad].tobytes())
 
 
-def play(reply: Reply, cancelled: threading.Event, timeout: int) -> bool:
-    """Drain only this output stream. Stop never touches a microphone or another stream."""
+@device_thread()
+def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None) -> bool | None:
+    """Return None only if no shared standby route matched before any device open."""
     if cancelled.is_set():
         return False
     import sounddevice as sd
     from .audio_route import output_options
 
+    options = output_options(sd, _RATE)
+    if standby is not None and not options:
+        return None
     finished = threading.Event()
     pcm, position = reply.pcm, 0
-    deadline = monotonic() + min(timeout, len(pcm) / (2 * _RATE) + 2)
+    duration = min(timeout, len(pcm) / (2 * _RATE) + 2)
+    deadline = monotonic() + duration if standby is None else None
 
     def write(out, frames, _time, status):
         nonlocal position
         size = frames * 2
+        if (standby is not None and not position and not cancelled.is_set()
+                and standby.idle(status.output_underflow)):
+            out[:] = bytes(size)
+            return
         if cancelled.is_set() or status.output_underflow:
             out[:] = bytes(size)
             raise sd.CallbackAbort
@@ -81,13 +92,20 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int) -> bool:
 
     stream = sd.RawOutputStream(samplerate=_RATE, channels=1, dtype="int16", latency="low",
                                 prime_output_buffers_using_stream_callback=True,
-                                 callback=write, finished_callback=finished.set, **output_options(sd, _RATE))
+                                callback=write, finished_callback=finished.set, **options)
     try:
-        if cancelled.is_set() or monotonic() >= deadline:
+        if cancelled.is_set() or (deadline is not None and monotonic() >= deadline):
             return False
         stream.start()
-        while not cancelled.is_set() and monotonic() < deadline:
-            if finished.wait(.01):
+        while not cancelled.is_set():
+            if deadline is None:
+                if standby.trigger.is_set():
+                    deadline = monotonic() + duration
+                elif monotonic() - standby.last > 3:
+                    return False
+            if deadline is not None and monotonic() >= deadline:
+                return False
+            if finished.wait(.04 if deadline is None else .01):
                 return position == len(pcm) and not cancelled.is_set()
         return False
     finally:

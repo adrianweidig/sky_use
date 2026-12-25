@@ -40,6 +40,24 @@ class SharedRoute(unittest.IsolatedAsyncioTestCase):
         for k in ("SKYUSE_MIC_DEVICE", "SKYUSE_MIC_DEVICE_KEY"):
             os.environ.pop(k,None)
 
+    def test_com_ownership_is_local_to_the_stream_thread(self):
+        import ctypes
+        with patch.object(ctypes, "WinDLL", create=True) as load:
+            api = load.return_value
+            for result, releases in ((0, 1), (1, 1), (-2147417850, 0)):
+                api.reset_mock()
+                api.CoInitializeEx.return_value = result
+                with self.assertRaisesRegex(RuntimeError, "stream failure"), route.device_thread():
+                    api.CoInitializeEx.assert_called_once_with(None, 2)
+                    api.CoUninitialize.assert_not_called()
+                    raise RuntimeError("stream failure")
+                self.assertEqual(api.CoUninitialize.call_count, releases)
+            load.assert_called_with("ole32.dll", winmode=0x800)
+            api.CoInitializeEx.return_value = -1
+            with self.assertRaises(OSError), route.device_thread():
+                self.fail("unexpected initialization")
+            api.CoUninitialize.assert_not_called()
+
     def test_same_windows_default_and_supported_shared_format_only(self):
         self.assertEqual(route.shared_default(self.sd, "input"), self.devices[2])
         self.assertEqual(route.output_options(self.sd, 22050)["device"],3)

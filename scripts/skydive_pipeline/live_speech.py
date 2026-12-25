@@ -162,31 +162,40 @@ class Speech:
     async def _wake(self):
         """No STT, foreground query or command text before an acoustic match."""
         from skyuse_pilot import Halt
-        from . import wake_audio
-        from .local_speech_output import prepare_reply
+        from . import standby_output, wake_audio
+        from .local_speech_output import listen_with_reply, prepare_reply, ready_reply
 
         live, opts = self.live, self.live.opts
         answer = self.voice.acknowledgment(opts.lang)
         self.progress("opening")
         if self.detector is None:
             try:
-                self.detector = wake_audio.load(self.voice.word)
+                detector = wake_audio.load(self.voice.word)
             except (OSError, ValueError, ImportError):
                 raise Halt("wake_profile_unavailable") from None
+            reply = None
             if self.voice.mode != "off":
-                self.reply = await prepare_reply(answer, self.voice, opts.lang)
+                reply = await prepare_reply(answer, self.voice, opts.lang)
+            self.detector, self.reply = detector, reply
         live.check()
         try:
-            matched = await wake_audio.wait(self.detector, self.progress)
-        except Exception:
-            raise Halt("dictation_microphone") from None
-        live.check()
-        if not matched:
-            raise Halt("dictation_microphone")
-        self.echo = self.notice = ""
-        if not await self.say(answer, prepared=self.reply):
-            # Never collect the next utterance if an expected cue failed.
-            raise Halt("speech_unavailable")
+            async with ready_reply(self.reply) as pending:
+                live.check()
+                try:
+                    matched = await listen_with_reply(pending, wake_audio.wait, self.detector, self.progress)
+                except standby_output.Unavailable:
+                    raise
+                except Exception:
+                    raise Halt("dictation_microphone") from None
+                live.check()
+                if not matched:
+                    raise Halt("dictation_microphone")
+                self.echo = self.notice = ""
+                if not await self.say(answer, prepared=pending):
+                    # Never collect the next utterance if an expected cue failed.
+                    raise Halt("speech_unavailable")
+        except standby_output.Unavailable:
+            raise Halt("speech_unavailable") from None
         live.check()
         if not self.warmed:
             # Load the command recognizer in parallel with the command itself.

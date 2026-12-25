@@ -46,6 +46,25 @@ A [separate single turn](paced-turn.json) used the final silence trimming and a 
 
 The first input closed at 3.309 s. The callback began playback at 3.311 s. Parakeet V3 started loading at 4.877 s, after playback, and command input opened at 4.885 s. The synthetic user began speaking at 5.435 s. The last voiced block ended at 6.835 s. The listener emitted the exact draft “Öffne bitte den Kalender.” at 7.801 s. It captured zero screen frames and sent no input. This exercise used the real local recognizer and a simulated audio clock. It does not establish how quickly a physical device can reopen or how well a microphone and speakers work in the same room.
 
+## Windows output timing
+
+[Silent probe](output.py) · [Twelve measurements](output-results.json) · [One timed command](shared-turn.json)
+
+The first two callbacks can fill a buffer before the hardware settles. Starting playback at that point can leave an audible gap. With Quick wake and voice replies enabled, SkyUse opens a matching shared WASAPI output before listening for the name. It sends zeros while waiting. After four closely spaced callbacks the microphone can listen. A match closes the microphone before the same output receives the prepared reply. The stream is released after playback or when listening stops. There is a startup and power cost.
+
+| When the output opens | Trials | Median to first reply block | Largest gap between reply blocks | Median to completion |
+| --- | ---: | ---: | ---: | ---: |
+| On activation | 6 | 16.5 ms | 392.1 ms | 1,462.2 ms |
+| Before listening | 6 | 4.1 ms | 14.9 ms | 1,456.2 ms |
+
+We alternated the order within six pairs on one Windows ARM64 PC. Only the first on-demand run showed the 392 ms gap. The other five stayed below 22 ms. The device was left in its normal power state between runs. This small series cannot estimate how often a device will start cold. It measures the timing of callbacks in the output path only.
+
+The probe generated a 31,642-sample marker at 22,050 Hz inside a private buffer and wrote **only zero samples** to the real output. No microphone or system volume changes were involved. To run it with local audio dependencies and an unambiguous default Windows output, use `python -I -B paper/v42/output.py --silent-shared-output`.
+
+The separate timed command used the synthetic input sequence above and real output scheduling. The initial delay of 188 ms between two silent callbacks occurred before listening. The detector rejected “Janis” and accepted “Jarvis”. The first reply block followed that decision by 5.4 ms. Adding the first signal's position within the audio gives **181 ms** from the end of the name to the scheduled reply signal. Parakeet V3 then transcribed the calendar request correctly in draft mode. The driver received silence throughout. This check excludes capture hardware, loudspeaker delay and room echo.
+
+The probe initially failed to start some streams on a separate thread. SkyUse now initializes COM on the thread that owns each stream and balances its own successful calls on exit. This follows the [Windows COM contract](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex) and supports [PortAudio's WASAPI interface transfer](https://github.com/PortAudio/portaudio/blob/master/src/hostapi/wasapi/pa_win_wasapi.c). All twelve recorded streams completed after that change.
+
 ## Does a pretrained “Hey Jarvis” detector also recognize “Jarvis”?
 
 [Voice and phrase counts](name-results.json) · [Windows prompts](names.ps1) · [Offline scorer](names.py)

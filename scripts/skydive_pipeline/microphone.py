@@ -127,6 +127,14 @@ async def _device_pcm(device, rate, key):
 
 async def pcm16(rate):
     """Use Freefall's normal source, or a pinned device at its native rate."""
+    from .audio_route import device_thread
+    with device_thread():
+        async with aclosing(_source(rate)) as source:
+            async for chunk in source:
+                yield chunk
+
+
+async def _source(rate):
     from freefall.audio.sources import mic_chunks
 
     selection = os.environ.get("SKYUSE_MIC_DEVICE")

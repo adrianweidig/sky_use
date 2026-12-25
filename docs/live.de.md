@@ -52,6 +52,8 @@ Für ein kurzes Aktivierungswort mit anschließender Antwort öffnest du **Lausc
 
 Der Haken bei **Schnellstart** gilt für dieses Wort im Lauschmodus und in Live. Entferne den Haken bei **In dieser Sitzung verwenden**, um wieder die normale Erkennung zu nutzen. Beim nächsten Start verwendet Studio das zum Namen passende Muster wieder. **Muster löschen** entfernt es auf diesem Gerät. Änderst du das Aktivierungswort, bleibt das bisherige Muster ungenutzt, bis du zum ursprünglichen Namen zurückkehrst oder ein neues Wort einlernst. Das Einlernen und das Speichern der Stimmeinstellungen sind getrennt.
 
+Unter Windows kann das Einschalten kurz dauern. Bei aktiver Sprachausgabe hält SkyUse ein geeignetes Ausgabegerät mit Stille bereit. Das kann mehr Strom verbrauchen. Warte vor dem Sprechen auf die Anzeige, dass SkyUse zuhört. Schaltest du die Sprachausgabe aus, genügt das Signal auf dem Bildschirm.
+
 Beim Warten funktionieren **Stopp** auf der Leiste und **Esc** in Studio. Gesprochenes „Stopp“ versteht SkyUse im Schnellstart erst nach der Aktivierung. In Live bleibt die gewählte Ansicht freigegeben. Das Einlernen erteilt keine Berechtigung. Auch eine andere Stimme oder eine abgespielte Aufnahme kann das Wort auslösen.
 
 SkyUse speichert lokal ein Klangmuster in `wake-pattern.json`. Behandle die Datei vertraulich. Es entsteht keine Tondatei. Beim Warten läuft der Klangvergleich ohne Sprach- oder Bildmodell. Das Mikrofon pausiert während der Antwort und noch einen Moment danach, damit kein Echo zum Auftrag wird. Der erste Auftrag kann länger dauern, während die Spracherkennung lädt. [Messwerte und Fehlaktivierungen](../paper/v42/keyword-spotting.md) · [Terminalbefehle](live.md#quick-wake)

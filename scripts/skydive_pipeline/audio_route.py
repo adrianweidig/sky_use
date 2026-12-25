@@ -1,7 +1,33 @@
 """Prefer the shared low-latency Windows endpoint for the same default device."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import sys
+
+
+@contextmanager
+def device_thread():
+    """PortAudio marshals WASAPI interfaces on the thread starting the stream."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+    if not hasattr(ctypes, "WinDLL"):  # platform doubles on non-Windows test hosts
+        yield
+        return
+    ole = ctypes.WinDLL("ole32.dll", winmode=0x800)
+    ole.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    ole.CoInitializeEx.restype = ctypes.c_int32
+    ole.CoUninitialize.argtypes = []
+    ole.CoUninitialize.restype = None
+    result = ole.CoInitializeEx(None, 2)
+    if result not in (0, 1, -2147417850):  # STA, existing STA, already in another apartment
+        raise OSError("Audio initialization failed")
+    try:
+        yield
+    finally:
+        if result in (0, 1):
+            ole.CoUninitialize()
 
 
 def shared_default(sd, kind):
