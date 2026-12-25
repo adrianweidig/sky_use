@@ -52,9 +52,9 @@
     "tests/fixtures/voice/silence.wav"
   ],
   "base_sha256": "ec08bb76b605041286b9f88a7724757c7c8c78fe72cd909f81dc666afae2c45f",
-  "snapshot_sha256": "4413ce65cda3d56bbc76d18c379829aeb1c5b40cfefb08cb64d3bd8de8221639",
-  "patch_sha256": "346c101f137a7d05f4d3daa8a97dabe7bb00359dea4e67e50539374dd4a408b3",
-  "runtime_sha256": "ff7459a9c76834663371b42fb8632468f6ac7db357f43afc3a37a49092b9c585",
+  "snapshot_sha256": "1eeb2d417ccdffa7f4fe62a2f735ff33d39e63134c6a16da9e006c41e5d42baa",
+  "patch_sha256": "e9a0e5854781b9e9e1929209718fc5d36ee17a22932deddaed22cac1fb7c73f3",
+  "runtime_sha256": "9f7ddca3c1fad99cbbdf594dcbc56676707501dd8812b7ed6199e54e546625de",
   "patched": [
     "LICENSE-Dexter",
     "Makefile",
@@ -231,6 +231,7 @@
     "app/scripts/brain_ctl.py",
     "clients/Cargo.lock",
     "clients/brain/lines/src/commands.rs",
+    "clients/brain/lines/src/draw.rs",
     "clients/brain/lines/src/elements.rs",
     "clients/brain/lines/src/lib.rs",
     "clients/brain/lines/tests/wire.rs",

@@ -974,7 +974,9 @@ class SessionBrain(Brain):
             # the model gets the feedback line, nothing was acted on, the run
             # goes on. Interrupting here dropped the turn's `done` (public #938).
             return
-        if error and cmd.verb in READS_ITS_FRAME and timing.extra.get("verdict") != "deny":
+        # A failed copy must interrupt the turn before a later paste can
+        # use the previous clipboard. Only the crop's freshness rule is shared.
+        if error and cmd.verb == "inspect" and timing.extra.get("verdict") != "deny":
             # inspect posts no input, so a failure (a stale screen, or the client
             # finding no app at the point) is feedback. It must not interrupt the
             # turn and drop the lines after it (#938). A gate denial still does.

@@ -496,6 +496,26 @@ def test_copy_sends_the_region_of_the_frame_as_a_picture(monkeypatch):
     assert "copy X Y W H" in seen[0][0]
 
 
+def test_failed_copy_stops_before_pasting_previous_clipboard(monkeypatch):
+    """A later paste must never act on the clipboard from before a failed copy."""
+    as_brain_host(monkeypatch, "macos")
+    seen = []
+    planner(monkeypatch, [["copy 10 20 50 40", "key cmd+v", 'done "pasted the board"']], seen)
+
+    async def run():
+        async with client("background", platform="macos") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="transfer the example board to the note")
+            line = (await until(ws, "computer.commands"))["cmds"][0]
+            assert line["line"] == "copy 10 20 50 40"
+            await refuse(ws, line, "bad_command: nothing to copy in that region")
+            # until() also rejects every unexpected computer.commands packet.
+            await until(ws, "task.updated", state="stopped")
+            assert s.stopped
+
+    asyncio.run(run())
+
+
 def test_copy_grammar():
     ok = parse_line("copy 10 20 300 200", width=1280, height=800)
     assert ok.verb == "copy" and ok.args == dict(x=10, y=20, w=300, h=200)

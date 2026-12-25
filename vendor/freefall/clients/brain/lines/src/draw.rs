@@ -365,11 +365,12 @@ pub fn parse(
     }
     let r = res();
     let first = toks.first().cloned().unwrap_or_default();
+    // In an answer, a leading number is text unless Y or a quoted
+    // label follows. Keep incomplete coordinate forms on the strict path.
+    let numeric_arg =
+        number(&first).is_some() && (verb != "answer" || toks.get(1).is_some_and(|t| number(t).is_some() || quoted(t)));
     let mut starts = !first.is_empty()
-        && (number(&first).is_some()
-            || r.elem.is_full(&first)
-            || quoted(&first)
-            || (verb == "erase" && first.starts_with('@')));
+        && (numeric_arg || r.elem.is_full(&first) || quoted(&first) || (verb == "erase" && first.starts_with('@')));
     if verb == "answer" && !toks.is_empty() && !starts && !prose_ok {
         // `answer The menu is at the top` (lowercase verb): the rest is the text.
         let body = strip(rest.trim_start_matches(':')).replace('"', "\\\"");

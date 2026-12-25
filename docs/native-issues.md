@@ -36,7 +36,14 @@ The [pin](../tools/freefall/pin.json) and [patch](../tools/freefall/skyuse.patch
 | [#141](https://github.com/walidboulanouar/freefall/issues/141) | [#548](https://github.com/walidboulanouar/freefall/pull/548) | Wire only | Watch controls and states have explicit payloads. The headless client does not register a watch UI. |
 | [#160](https://github.com/walidboulanouar/freefall/issues/160) | [#554](https://github.com/walidboulanouar/freefall/pull/554) | Wire only | Tutorial controls and states have explicit payloads. The headless client does not register interactive navigation. |
 | [#152](https://github.com/walidboulanouar/freefall/issues/152) | [#942](https://github.com/walidboulanouar/freefall/pull/942) | Adapted | Completed tasks report estimated spend when available. Unknown task prices stay unknown. See `runner::tests::progress_uses_known_labels_only_and_reports_unknown_pricing`. |
-| [#2921](https://github.com/walidboulanouar/freefall/issues/2921) | [#2944](https://github.com/walidboulanouar/freefall/pull/2944) | Deferred | The existing 16-frame mapping expiry remains in force. Increasing the pointer mapping lifetime to 1,024 frames would also lengthen the validity of stale coordinates. See the expired-frame refusal cases in `core/tests/session_fake.rs`. |
+| [#2921](https://github.com/walidboulanouar/freefall/issues/2921) | [#2944](https://github.com/walidboulanouar/freefall/pull/2944) | Adapted | The client retains the last 1,024 frame geometries for pointer mapping. Ordinary key commands need no coordinates. [Session tests](../vendor/freefall/clients/core/tests/session_fake.rs) exercise a planning turn spanning 60 captures and both ends of the retained history. |
+| [#2968](https://github.com/walidboulanouar/freefall/issues/2968) | [#2969](https://github.com/walidboulanouar/freefall/pull/2969) | Adapted | The [Rust planner parser](../vendor/freefall/clients/brain/lines/src/draw.rs) accepts `answer 42` and `answer 3 emails are unread`. A second number or quoted label still selects coordinate validation. [Rust](../vendor/freefall/clients/brain/lines/tests/wire.rs) and [Python](../vendor/freefall/tests/test_draw.py) cover both forms. The terminal input client still declines drawing commands. |
+
+### Mapping checks for slow planners
+
+The [mapping history](../vendor/freefall/clients/core/src/session.rs) stores dimensions and regions without retaining image pixels. In a dry run with 60 captures, the first frame still maps a click and a reference to frame 61 fails. After 1,025 captures the private-window fixture rejects frame 1 and accepts frames 2 and 1,025. Typing into a focused password field still requires a retained frame, even with confirmation.
+
+Windows Background also checks the target before using an old pointer position. A moved or resized private region invalidates the position immediately. Once 16 newer frames have arrived, a reference that predates a change in the captured view also fails. The in-memory tests `moved_private_region_rejects_old_pointer_positions_but_not_unmapped_keys` and `a_slow_pointer_turn_cannot_reuse_a_changed_window` cover these safeguards.
 
 ## Reproduction
 
@@ -44,6 +51,7 @@ Run `python test/test_native_client.py NativeLauncherTests` at the SkyUse root. 
 
 ```sh
 cargo test --locked --offline -p freefall-protocol --test spec
+cargo test --locked --offline -p freefall-lines --test wire -- numeric_answers_preserve_text_and_coordinate_checks --exact
 cargo test --locked --offline -p freefall-client-core --lib --test session_fake --test spec
 cargo test --locked --offline -p freefall-linux --test marks
 cargo test --locked --offline -p freefall-windows --lib -- uia::tests:: winlist::tests::capture_errors

@@ -1698,9 +1698,9 @@
       "id": 825,
       "area": "provider",
       "feature": "Screen planning and transcription",
-      "criterion": "Cloud screen planning and complete-WAV push-to-talk transcription work correctly.",
+      "criterion": "Support Doubao Seed on Ark for screen planning, decisions and complete-WAV push-to-talk.",
       "status": "partial",
-      "note": "Doubao uses the Ark key and its own provider route. The default matches the Python registry. Ark has independent credentials for planning, structured decisions and push-to-talk. Static model defaults agree with the Mac source. No live account was used.",
+      "note": "Ark uses its own key across these jobs. Fixtures reject incomplete transcripts and preserve explicit speech choices. The macOS picker and a live Ark session still need end-to-end verification.",
       "files": [
         "docs/mac-issues.md",
         "docs/provider-issues.md",
@@ -1711,23 +1711,25 @@
         "vendor/freefall/src/freefall/providers/ark.py",
         "vendor/freefall/src/freefall/config.py",
         "vendor/freefall/src/freefall/decide/structured.py",
-        "vendor/freefall/src/freefall/audio/stt.py"
+        "vendor/freefall/src/freefall/audio/stt.py",
+        "vendor/freefall/src/freefall/cli.py"
       ],
       "tests": [
         "vendor/freefall/app/Tests/FreefallCoreTests/BrainLaunchTests.swift",
         "vendor/freefall/app/Tests/FreefallCoreTests/KeyCheckTests.swift",
         "vendor/freefall/app/Tests/FreefallCoreTests/DisclosureTests.swift",
         "vendor/freefall/tests/test_first_model.py",
-        "vendor/freefall/tests/test_providers.py"
+        "vendor/freefall/tests/test_providers.py",
+        "vendor/freefall/tests/test_firstrun.py"
       ]
     },
     {
       "id": 828,
       "area": "tools",
       "feature": "Timing test no longer flakes",
-      "criterion": "Timing-sensitive CLI test passes consistently under macOS coverage runs.",
+      "criterion": "A delayed timer callback must preserve the Return key's original time relative to the confirmation prompt.",
       "status": "tested",
-      "note": "Simulated Return events within the confirmation interval preserve 45 characters. Later keypresses, other keys and double Esc stop input.",
+      "note": "The regression fixture timestamps Return from prompt closure and checks all 45 characters even when handling runs late. It does not measure flake rates under macOS coverage.",
       "files": [
         "docs/reliability-issues.md",
         "vendor/freefall/src/freefall/cli.py",
@@ -1791,9 +1793,9 @@
       "id": 833,
       "area": "linux",
       "feature": "AppImage GUI launch",
-      "criterion": "Official AppImage must open its desktop interface.",
+      "criterion": "Clarify whether the Linux AppImage provides a desktop GUI and how to open the SkyUse interface.",
       "status": "documented",
-      "note": "The Linux AppImage supplies a CLI. SkyUse Studio is a separate graphical interface. A standalone Rust GUI AppImage is not included.",
+      "note": "The packaged Linux client is a CLI. Run skyuse studio for the separate graphical interface. The AppImage does not bundle a standalone Rust GUI.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/clients/linux/packaging/AppRun",
@@ -1808,9 +1810,9 @@
       "id": 837,
       "area": "tools",
       "feature": "MCP query timeouts",
-      "criterion": "Unresponsive brain replies must time out and cancel cleanly.",
+      "criterion": "Bound stalled MCP observe, tasks and task_status queries without replaying them locally.",
       "status": "tested",
-      "note": "Read-only bridge queries have a deadline. An explicit client requirement prevents unexpected local fallback.",
+      "note": "The ten-second deadline covers both writing the request and reading the reply. A timeout or cancellation closes the writer. Commands that can wait for user input keep their own timing.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/mcp/__init__.py"
@@ -2975,9 +2977,9 @@
       "id": 1213,
       "area": "windows",
       "feature": "Brain startup connectivity",
-      "criterion": "Windows launcher connects successfully to its brain process.",
-      "status": "tested",
-      "note": "Before optional bundled startup the Windows client resolves its private target once. The subprocess uses UTF-8 and connection failures include a hint.",
+      "criterion": "A Windows launch with a bundled brain should start it and connect without manual setup.",
+      "status": "partial",
+      "note": "Windows ARM64 fixtures cover target binding, bundled launch arguments and connection refusal guidance. They do not establish end-to-end startup from the affected Windows MSI.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/lib.rs",
@@ -2985,7 +2987,8 @@
       ],
       "tests": [
         "vendor/freefall/clients/windows/src/lib.rs",
-        "vendor/freefall/clients/windows/src/brain.rs"
+        "vendor/freefall/clients/windows/src/brain.rs",
+        "vendor/freefall/clients/windows/tests/brain_connection_hint.rs"
       ]
     },
     {
@@ -3007,9 +3010,9 @@
       "id": 1220,
       "area": "privacy",
       "feature": "Local processing privacy guarantee",
-      "criterion": "Local mode never sends screenshots to external providers.",
+      "criterion": "An inherited OpenAI key must not silently route safety screenshots from a local planner to OpenAI.",
       "status": "tested",
-      "note": "A local planner keeps unnamed checks local and disables unnamed hosted speech. Explicit hosted choices and servers that forward requests still matter.",
+      "note": "With a local planner, unspecified safety checks stay local and unspecified hosted speech stays off. Explicit provider selections and downstream forwarding are separate decisions.",
       "files": [
         "docs/provider-issues.md",
         "vendor/freefall/src/freefall/config.py",
@@ -3512,11 +3515,12 @@
       "id": 1509,
       "area": "provider",
       "feature": "Model coordinate defaults",
-      "criterion": "Affected models must default to normalized coordinate output.",
+      "criterion": "Qwen3.5 and Holo3.1 should use a 0–1000 grid by default and respect coordinate overrides.",
       "status": "tested",
-      "note": "The selected model determines the coordinate convention. Configuration can override that choice.",
+      "note": "The model-to-click fixtures map (500, 500) to (960, 540) on a 1920 × 1080 frame. They also cover pixel-based models and explicit overrides.",
       "files": [
         "docs/planner-issues.md",
+        "vendor/freefall/src/freefall/commands.py",
         "vendor/freefall/src/freefall/config.py"
       ],
       "tests": [
@@ -3631,15 +3635,16 @@
       "id": 1573,
       "area": "input",
       "feature": "Direct action confirmation",
-      "criterion": "Direct actions must request confirmation before irreversible actions.",
+      "criterion": "Direct act commands must ask before clicking Send or confirming a send dialog, including with a local decider.",
       "status": "tested",
-      "note": "Confirmation messages name the target when the accessibility data identifies it. Numeric scores stay separate.",
+      "note": "A simulated client receives no click after refusal. Fixtures cover pixel clicks on Send and Confirm, an element press on Send and direct offline clicks with no target table.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py",
         "vendor/freefall/src/freefall/safety/gate.py"
       ],
       "tests": [
+        "vendor/freefall/tests/test_direct_act_confirm.py",
         "vendor/freefall/tests/test_elements.py",
         "vendor/freefall/tests/test_gate_focus_holds.py"
       ]
@@ -3648,9 +3653,9 @@
       "id": 1578,
       "area": "install",
       "feature": "Windows installation visibility",
-      "criterion": "Installed Windows version does not appear in Apps.",
-      "status": "tested",
-      "note": "An optional per-user Installed apps entry removes only the receipt-bound launcher and reports remaining files. Registry tests are mocked.",
+      "criterion": "Make the installed Windows application discoverable under Installed apps and clarify what can be removed.",
+      "status": "partial",
+      "note": "SkyUse offers an optional per-user entry for the Studio launcher only. Mocked registry tests cover receipt-bound removal. The runtime and user data remain installed. This does not register the legacy MSI.",
       "files": [
         "docs/windows-issues.md",
         "scripts/skydive_pipeline/studio_installation.py",
@@ -3664,9 +3669,9 @@
       "id": 1594,
       "area": "linux",
       "feature": "Linux platform detection",
-      "criterion": "Linux defaults to macOS unless client explicitly declares platform.",
+      "criterion": "Use Linux defaults on a Linux host when the client omits its platform.",
       "status": "tested",
-      "note": "A Linux brain uses Linux as its default platform. A client with an explicit platform still selects its own shortcut rules.",
+      "note": "Linux prompts and shortcut rules follow the host by default. An explicit client platform takes precedence.",
       "files": [
         "docs/linux-issues.md",
         "vendor/freefall/src/freefall/platforms.py",
@@ -5255,9 +5260,9 @@
       "id": 2069,
       "area": "windows",
       "feature": "Text delivery readback",
-      "criterion": "Verification succeeds when target text is visible.",
-      "status": "tested",
-      "note": "A synthetic editor can respond after 350 ms. Polls back off after 100 ms and stop by one second plus bounded query and scheduling time.",
+      "criterion": "Avoid reporting failed Windows background typing when an editor exposes the change late.",
+      "status": "partial",
+      "note": "A synthetic edit control confirms the expected length and caret after 350 ms. Polling has a one-second budget. Unavailable readback is inconclusive. The reported Notepad UIA failure was not reproduced in a live window.",
       "files": [
         "docs/windows-issues.md",
         "vendor/freefall/clients/windows/src/background.rs",
@@ -6227,12 +6232,14 @@
       "id": 2343,
       "area": "input",
       "feature": "Global application notes",
-      "criterion": "One note applies across all applications without duplication.",
+      "criterion": "Allow a shared note to reach the planner in any app alongside app-specific preferences.",
       "status": "tested",
-      "note": "App-specific and shared notes have independent scopes. Store errors and redirected Windows output are handled.",
+      "note": "The shared entry counts once. Fixtures check that its notes precede app-specific preferences, preserve safety instructions and stay out of run logs. Disabling notes omits both scopes.",
       "files": [
         "docs/planner-issues.md",
-        "vendor/freefall/src/freefall/app_notes.py"
+        "vendor/freefall/src/freefall/app_notes.py",
+        "vendor/freefall/src/freefall/brain/loop.py",
+        "vendor/freefall/src/freefall/brain/prompt.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_app_notes.py",
@@ -6995,9 +7002,9 @@
       "id": 2582,
       "area": "mac",
       "feature": "Mouse-drag task crash",
-      "criterion": "Freehand drawing mouse-drag tasks complete without crashing.",
+      "criterion": "Releasing a client-reported mouse_left hold must not look it up as a keyboard key.",
       "status": "tested",
-      "note": "The mouse-left alias is normalized before the event mapping. The action layer separates held mouse buttons from keyboard state and releases both on stop.",
+      "note": "The synthetic macOS session treats mouse_left as a held button and releases it alongside keyboard modifiers. It covers the reported crash, not a complete freehand drawing.",
       "files": [
         "docs/mac-issues.md",
         "docs/planner-issues.md",
@@ -7112,9 +7119,9 @@
       "id": 2608,
       "area": "linux",
       "feature": "Screencast consent persistence",
-      "criterion": "Wayland screencast consent persists after the user allows it.",
+      "criterion": "With explicit opt-in, request persistent Wayland capture and reuse a compatible portal restore token.",
       "status": "tested",
-      "note": "Native Wayland portal restoration is opt-in. Private D-Bus tests check token scope, portal support and refusal.",
+      "note": "Private D-Bus tests cover scoped token reuse and cancellation. The compositor can still show a picker. Stop-shortcut registration is separate.",
       "files": [
         "docs/linux-issues.md",
         "docs/linux-dbus.md",
@@ -7180,16 +7187,18 @@
       "id": 2620,
       "area": "planner",
       "feature": "Planner context coverage",
-      "criterion": "Planner context must cover additional displays and custom instructions.",
+      "criterion": "When enabled, the planner receives labeled frames for each shared display and user notes that apply across apps.",
       "status": "tested",
-      "note": "Planner prompts keep visible context distinct from user preferences, especially when links have merely been shown.",
+      "note": "Synthetic turns bind commands to the selected display. Notes under * reach the planner across apps, separately from app-specific notes. Users can disable notes.",
       "files": [
-        "docs/planner-issues.md",
-        "vendor/freefall/src/freefall/brain/prompt.py"
+        "vendor/freefall/src/freefall/brain/prompt.py",
+        "vendor/freefall/src/freefall/brain/loop.py",
+        "vendor/freefall/src/freefall/app_notes.py",
+        "vendor/freefall/src/freefall/server/session.py"
       ],
       "tests": [
-        "vendor/freefall/tests/test_open_links.py",
-        "vendor/freefall/tests/test_compaction.py"
+        "vendor/freefall/tests/test_multi_display.py",
+        "vendor/freefall/tests/test_every_app_notes.py"
       ]
     },
     {
@@ -7247,8 +7256,8 @@
       "area": "live",
       "feature": "Live session persistence",
       "criterion": "Live mode must remain enabled after application restarts.",
-      "status": "tested",
-      "note": "Studio can reopen its Live page by preference. No target, microphone, capture grant or task is automatically reactivated.",
+      "status": "partial",
+      "note": "Studio can remember the Live page. Reopening it does not resume a Live session or restore microphone, window or input grants. The reported macOS mode reset remains unverified.",
       "files": [
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/companion_preferences.py",
@@ -7506,15 +7515,16 @@
       "id": 2715,
       "area": "input",
       "feature": "Copy bypasses stale-target rejection",
-      "criterion": "Frame-based copy no longer interrupts turns or drops completion.",
+      "criterion": "Copy uses the planning frame despite later changes. A failed copy must interrupt the turn before a following paste.",
       "status": "tested",
-      "note": "Copy reads the frame it was given. A later screen change cannot turn an observation into input.",
+      "note": "A changed screen leaves the source crop valid. When the synthetic client refused the copy, the task stopped without sending the queued paste.",
       "files": [
         "docs/planner-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py"
       ],
       "tests": [
-        "vendor/freefall/tests/test_copy_data.py"
+        "vendor/freefall/tests/test_inspect_never_aborts.py",
+        "vendor/freefall/tests/test_background_recovery.py"
       ]
     },
     {
@@ -7695,9 +7705,9 @@
       "id": 2823,
       "area": "live",
       "feature": "Live command grounding",
-      "criterion": "Non-click commands never produce click locations or unrelated clicks.",
+      "criterion": "Live grounding accepts coordinates only from one valid primary click.",
       "status": "tested",
-      "note": "Click grounding accepts one primary click and refuses scroll coordinates or ambiguous alternatives.",
+      "note": "The provider fixture rejects scroll, move, drag, right-click, repeated clicks and out-of-bounds replies. Intentional page scrolling has a separate effect check.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/live/resolve.py",
@@ -7742,15 +7752,14 @@
       "id": 2867,
       "area": "linux",
       "feature": "Background task continuation",
-      "criterion": "Background tasks continue after planner pointer input on Linux.",
+      "criterion": "A Linux Background refusal for pointer or key input must let the planner retry with control IDs.",
       "status": "tested",
-      "note": "The Linux Background prompt requests control IDs. A refused pointer command can replan with element-only feedback.",
+      "note": "The synthetic client refused a pointer command. The planner received element-only guidance and continued. This test does not establish a successful edit in Chrome or portal startup.",
       "files": [
         "docs/linux-issues.md",
+        "vendor/freefall/src/freefall/brain/prompt.py",
         "vendor/freefall/src/freefall/server/session.py",
-        "vendor/freefall/src/freefall/server/dispatch.py",
-        "vendor/freefall/src/freefall/brain/loop.py",
-        "vendor/freefall/src/freefall/commands.py"
+        "vendor/freefall/src/freefall/server/dispatch.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_background_recovery.py"
@@ -8014,16 +8023,18 @@
       "id": 2921,
       "area": "windows",
       "feature": "Input frame mapping",
-      "criterion": "Mouse and keyboard actions must return valid frame mappings after screen sharing.",
+      "criterion": "Keep valid pointer mappings for slow planners and avoid unnecessary frame lookups for ordinary keys. Reject expired mappings and stale Windows Background targets.",
       "status": "tested",
-      "note": "Keyboard commands avoid unnecessary frame mappings. Bounded geometry history permits slow pointer decisions and rejects stale windows. The original 16-frame expiry protects pointer commands from old coordinates. The proposed longer lifetime is intentionally excluded.",
+      "note": "Six offline Rust tests cover a 60-capture dry run, the 1,024-entry geometry limit, protected input and Windows Background target changes. After 1,025 captures, frame 1 fails and frames 2 and 1,025 still map. The 16-frame rule applies to changed Windows Background views.",
       "files": [
         "docs/linux-issues.md",
         "docs/native-issues.md",
-        "vendor/freefall/clients/core/src/session.rs"
+        "vendor/freefall/clients/core/src/session.rs",
+        "vendor/freefall/clients/core/src/plan.rs"
       ],
       "tests": [
-        "vendor/freefall/clients/core/tests/session_fake.rs"
+        "vendor/freefall/clients/core/tests/session_fake.rs",
+        "vendor/freefall/clients/core/src/session.rs"
       ]
     },
     {
@@ -8078,15 +8089,19 @@
       "id": 2968,
       "area": "input",
       "feature": "Numeric answer parsing",
-      "criterion": "Numeric answers must be accepted when response text starts with numbers.",
+      "criterion": "Accept number-leading answer text while validating coordinate pairs, incomplete positions and text limits.",
       "status": "tested",
-      "note": "Numeric answer parsing rejects malformed drawing values.",
+      "note": "The Rust planner test mirrors the Python cases for numeric text, including negative values, decimals and embedded quotes. It checks canonical round trips, malformed positions, bounds and the 4,000-character limit. The terminal input client still refuses drawing commands.",
       "files": [
         "docs/planner-issues.md",
-        "vendor/freefall/src/freefall/draw.py"
+        "vendor/freefall/src/freefall/draw.py",
+        "docs/native-issues.md",
+        "vendor/freefall/clients/brain/lines/src/draw.rs",
+        "vendor/freefall/clients/brain/lines/src/commands.rs"
       ],
       "tests": [
-        "vendor/freefall/tests/test_draw.py"
+        "vendor/freefall/tests/test_draw.py",
+        "vendor/freefall/clients/brain/lines/tests/wire.rs"
       ]
     },
     {
@@ -8243,9 +8258,9 @@
       "id": 3027,
       "area": "live",
       "feature": "Live app-opening capability",
-      "criterion": "Live can open applications directly instead of asking users to open them.",
+      "criterion": "The Live prompt and act tool description must advertise the open command where the session allows it.",
       "status": "tested",
-      "note": "The Live prompt explains scoped opening and uses client-specific shortcuts. A real application was not launched in this check.",
+      "note": "The prompt names app and URL opening in unrestricted Drive or Background sessions. Guide and private prompts restrict switching. The fixture checks instructions without launching an app.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/live/agent.py"

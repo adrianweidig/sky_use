@@ -24473,6 +24473,26 @@ diff --git a/clients/brain/lines/src/commands.rs b/clients/brain/lines/src/comma
          return draw::parse(&verb, &verb_word, &rest, raw, index, bounds, elements);
      }
  
+diff --git a/clients/brain/lines/src/draw.rs b/clients/brain/lines/src/draw.rs
+--- a/clients/brain/lines/src/draw.rs
++++ b/clients/brain/lines/src/draw.rs
+@@ -365,11 +365,12 @@
+     }
+     let r = res();
+     let first = toks.first().cloned().unwrap_or_default();
++    // In an answer, a leading number is text unless Y or a quoted
++    // label follows. Keep incomplete coordinate forms on the strict path.
++    let numeric_arg =
++        number(&first).is_some() && (verb != "answer" || toks.get(1).is_some_and(|t| number(t).is_some() || quoted(t)));
+     let mut starts = !first.is_empty()
+-        && (number(&first).is_some()
+-            || r.elem.is_full(&first)
+-            || quoted(&first)
+-            || (verb == "erase" && first.starts_with('@')));
++        && (numeric_arg || r.elem.is_full(&first) || quoted(&first) || (verb == "erase" && first.starts_with('@')));
+     if verb == "answer" && !toks.is_empty() && !starts && !prose_ok {
+         // `answer The menu is at the top` (lowercase verb): the rest is the text.
+         let body = strip(rest.trim_start_matches(':')).replace('"', "\\\"");
 diff --git a/clients/brain/lines/src/elements.rs b/clients/brain/lines/src/elements.rs
 --- a/clients/brain/lines/src/elements.rs
 +++ b/clients/brain/lines/src/elements.rs
@@ -24594,9 +24614,61 @@ diff --git a/clients/brain/lines/tests/wire.rs b/clients/brain/lines/tests/wire.
 new file mode 100644
 --- /dev/null
 +++ b/clients/brain/lines/tests/wire.rs
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,80 @@
 +use freefall_lines::{Elements, Parsed, parse_line, parse_line_syntax};
 +use serde_json::json;
++
++#[test]
++fn numeric_answers_preserve_text_and_coordinate_checks() {
++    let parse = |line: &str| parse_line(line, Some(400), Some(300), 0, None, false);
++    for text in [
++        "42",
++        "3 emails are unread",
++        "2 of the 3 files are open",
++        "-5 degrees outside",
++        "2.5 GB is free",
++        r#"3 tabs are open, one is "Mail""#,
++    ] {
++        for line in [format!("answer {text}"), format!("answer: {text}")] {
++            let Some(Parsed::Command(cmd)) = parse(&line) else {
++                panic!("expected an answer for {line}")
++            };
++            assert_eq!(cmd.verb, "answer");
++            assert_eq!(json!(cmd.args), json!({"text": text}));
++            let Some(Parsed::Command(canonical)) = parse(&cmd.raw) else {
++                panic!("invalid canonical answer for {line}")
++            };
++            assert_eq!(canonical.args, cmd.args);
++            assert_eq!(canonical.raw, cmd.raw);
++        }
++    }
++
++    let Some(Parsed::Command(placed)) = parse(r#"answer 10 20 "Here""#) else {
++        panic!("missing positioned answer")
++    };
++    assert_eq!(json!(placed.args), json!({"x": 10, "y": 20, "text": "Here"}));
++    for (line, reason) in [
++        ("answer 10 20", "answer needs"),
++        (r#"answer 10 "Here""#, "answer needs"),
++        (r#"answer 500 20 "Here""#, "outside screenshot"),
++        (r#"answer #1 "Here""#, "no element table"),
++    ] {
++        assert!(
++            matches!(parse(line), Some(Parsed::Rejected(r)) if r.reason.contains(reason)),
++            "{line}"
++        );
++    }
++    assert_eq!(parse("Answer 3 emails first"), None);
++    // The syntax-only client still has no drawing capability.
++    assert!(matches!(
++        parse_line_syntax("answer 42", false),
++        Some(Parsed::Rejected(_))
++    ));
++    let max = freefall_lines::draw::MAX_ANSWER;
++    let longest = format!("answer 1 {}", "x".repeat(max - 2));
++    assert!(matches!(parse(&longest), Some(Parsed::Command(_))));
++    assert!(matches!(parse(&(longest + "x")), Some(Parsed::Rejected(r)) if r.reason.contains("longer")));
++}
 +
 +#[test]
 +fn wire_elements_are_unbound_while_planner_elements_keep_every_check() {
@@ -30426,13 +30498,10 @@ diff --git a/clients/core/tests/session_fake.rs b/clients/core/tests/session_fak
  fn takeover_fires_while_a_batch_runs_and_the_rest_never_runs() {
      let (mut c, mut brain, h) = drive_session();
      // Nothing before c1; the user clicks before c2.
-@@ -1031,6 +1253,106 @@
-     assert!(c.capture_once().unwrap());
-     while !brain.idle() {}
-     (c, brain, h)
-+}
-+
-+#[test]
+@@ -1034,6 +1256,106 @@
+ }
+ 
+ #[test]
 +fn confirmed_submit_is_not_replayed_on_the_same_pixels_even_with_a_new_frame_number() {
 +    for (first, again) in [("press return", "press enter"), ("press space", "press spacebar")] {
 +        let (mut c, mut brain, h) = session_with(Mode::Background, true, |cfg| cfg.platform = Some("windows".into()));
@@ -30530,9 +30599,95 @@ diff --git a/clients/core/tests/session_fake.rs b/clients/core/tests/session_fak
 +        assert_eq!(results["results"][1]["ok"], false);
 +        assert!(h.posted.borrow().is_empty());
 +    }
++}
++
++#[test]
+ fn background_off_target_window_refusals_get_distinct_local_hints() {
+     let (mut c, mut brain, h) = off_target_session("freefall-windows/0.1", Mode::Background, "off_target_window");
+     let bg = |id: &str, line: &str| json!({"cmd_id": id, "line": line, "frame_seq": 1, "mode": "background"});
+@@ -1385,15 +1707,19 @@
+     assert!(h.posted.borrow().is_empty());
  }
  
+-/// Capture until frame 1 has left the client's frame history, draining what
+-/// each capture sends, so a line that names frame 1 names an expired frame.
+-fn expire_frame_one(c: &mut Client<MemTransport>, brain: &mut Brain) {
+-    for _ in 0..16 {
++/// The private fixture starts at frame 1. Fill all 1,024 mapping slots
++/// with newer frames, independently of the Windows changed-view guard.
++fn expire_frame_one(c: &mut Client<MemTransport>, brain: &mut Brain) -> u32 {
++    const LATEST: u32 = 1 + 1024;
++    for seq in 2..=LATEST {
+         assert!(c.capture_once().unwrap());
+-        while !brain.idle() {}
++        assert_eq!(brain.expect("media")["seq"], seq);
++        brain.expect(ev::FRAME_META);
++        brain.expect(ev::AX_ELEMENTS);
+     }
+     let r = command(brain, c, json!([bg("probe", "move 1 1")]));
+     assert_eq!(r[0]["error"], json!("no_frame_mapping"), "frame 1 expired: {r:?}");
++    LATEST
+ }
+ 
+ fn bg_expired(id: &str, line: &str) -> Value {
+@@ -1415,7 +1741,7 @@
  #[test]
+ fn keys_on_an_expired_frame_never_reach_a_password_field_even_with_a_yes() {
+     let (mut c, mut brain, h) = login_session(Mode::Background);
+-    expire_frame_one(&mut c, &mut brain);
++    let latest = expire_frame_one(&mut c, &mut brain);
+     h.tree.borrow_mut()[1].focused = true;
+     let before = h.posted.borrow().len();
+     for (i, line) in [
+@@ -1453,7 +1779,7 @@
+     assert_eq!(h.posted.borrow().len(), before, "nothing posted, not even with the yes");
+ 
+     // On the live frame the yes still types.
+-    let live = |id: &str, line: &str| json!({"cmd_id": id, "line": line, "frame_seq": 17, "mode": "background", "confirmed": true});
++    let live = |id: &str, line: &str| json!({"cmd_id": id, "line": line, "frame_seq": latest, "mode": "background", "confirmed": true});
+     let r = command(&mut brain, &mut c, json!([live("l1", "press return")]));
+     assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+     let after_return = h.posted.borrow().len();
+@@ -1500,7 +1826,7 @@
+     let r = command(
+         &mut brain,
+         &mut c,
+-        json!([{"cmd_id": "t3", "line": "type \"ada\\thunter2\"", "frame_seq": 17, "mode": "background"}]),
++        json!([{"cmd_id": "t3", "line": "type \"ada\\thunter2\"", "frame_seq": latest, "mode": "background"}]),
+     );
+     assert_eq!(r[0]["error"], json!("secure_field"), "{r:?}");
+     let r = command(&mut brain, &mut c, json!([live("t4", "type \"ada\\thunter2\"")]));
+@@ -1537,7 +1863,7 @@
+ #[test]
+ fn pointer_lines_on_an_expired_frame_fail_closed() {
+     let (mut c, mut brain, h) = login_session(Mode::Background);
+-    expire_frame_one(&mut c, &mut brain);
++    let latest = expire_frame_one(&mut c, &mut brain);
+     let before = h.posted.borrow().len();
+     let pointer = [
+         "move 10 20",
+@@ -1561,11 +1887,13 @@
+         );
+     }
+     assert_eq!(h.posted.borrow().len(), before, "nothing posted");
+-    // The newest frame still maps them.
+-    let r = command(
+-        &mut brain,
+-        &mut c,
+-        json!([{"cmd_id": "ok", "line": "move 10 20", "frame_seq": 17, "mode": "background"}]),
+-    );
+-    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+-}
++    // Both ends of the retained history still map. Frame 1 alone expired.
++    for seq in [2, latest] {
++        let r = command(
++            &mut brain,
++            &mut c,
++            json!([{"cmd_id": format!("ok{seq}"), "line": "move 10 20", "frame_seq": seq, "mode": "background"}]),
++        );
++        assert_eq!(r[0]["ok"], json!(true), "frame {seq}: {r:?}");
++    }
++}
 diff --git a/clients/core/tests/spec.rs b/clients/core/tests/spec.rs
 --- a/clients/core/tests/spec.rs
 +++ b/clients/core/tests/spec.rs
@@ -63587,7 +63742,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
          await self.report(timing)
          if timing.extra.get("repeat_skipped") and self._refused_line == cmd.as_written:
              # The app refused this same line last time: skipping it now and
-@@ -662,12 +966,20 @@
+@@ -662,12 +966,22 @@
              # and it was never sent: the stop or interrupt already in force
              # decides what happens next.
              return
@@ -63601,7 +63756,9 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
              # the model gets the feedback line, nothing was acted on, the run
              # goes on. Interrupting here dropped the turn's `done` (public #938).
 +            return
-+        if error and cmd.verb in READS_ITS_FRAME and timing.extra.get("verdict") != "deny":
++        # A failed copy must interrupt the turn before a later paste can
++        # use the previous clipboard. Only the crop's freshness rule is shared.
++        if error and cmd.verb == "inspect" and timing.extra.get("verdict") != "deny":
 +            # inspect posts no input, so a failure (a stale screen, or the client
 +            # finding no app at the point) is feedback. It must not interrupt the
 +            # turn and drop the lines after it (#938). A gate denial still does.
@@ -63610,7 +63767,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
              return
          if error or timing.extra.get("verdict") == "deny":
              self._done_summary = None
-@@ -684,12 +996,13 @@
+@@ -684,12 +998,13 @@
                  # still is: on a screen that stays the same they are not asked
                  # a third time.
                  self._turn_actions.pop()
@@ -63626,7 +63783,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
              elif (why := covered(error, cmd, s)) and self._recoveries < MAX_RECOVERIES:
                  self._recoveries += 1
                  self.feedback.append(why)
-@@ -697,11 +1010,20 @@
+@@ -697,11 +1012,20 @@
                  seen = s.ring.newest()
                  if in_parts(cmd) and not await s.ring.wait_for(lambda f: f.seq > seen.seq, 5):
                      self.killswitch.trigger("no fresh frame")
@@ -63649,7 +63806,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
              else:
                  self.killswitch.trigger(timing.extra.get("stop_reason") or "command failed or denied")
          elif cmd.verb == "note":
-@@ -715,6 +1037,19 @@
+@@ -715,6 +1039,19 @@
                      x, y = ("x1", "y1") if cmd.verb == "drag" else ("x", "y")
                      hit = self._hit(cmd.args[x], cmd.args[y])
                  self.recording.acknowledge(cmd, hit)
@@ -63669,7 +63826,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
  
      def refuses_long_type(self, cmd, timing, assessment) -> bool:
          """A Windows Drive `type` line over WINDOWS_DRIVE_TYPE_CHARS is refused
-@@ -766,27 +1101,44 @@
+@@ -766,27 +1103,44 @@
              disp=c["dispatch"],
              app=c["app_response"],
              fb=c["feedback"],
@@ -70118,10 +70275,39 @@ diff --git a/tests/test_background_recovery.py b/tests/test_background_recovery.
  
  
  def test_refusals_in_a_row_are_capped(monkeypatch):
-@@ -399,6 +534,67 @@
+@@ -361,6 +496,26 @@
+     assert "copy X Y W H" in seen[0][0]
+ 
+ 
++def test_failed_copy_stops_before_pasting_previous_clipboard(monkeypatch):
++    """A later paste must never act on the clipboard from before a failed copy."""
++    as_brain_host(monkeypatch, "macos")
++    seen = []
++    planner(monkeypatch, [["copy 10 20 50 40", "key cmd+v", 'done "pasted the board"']], seen)
++
++    async def run():
++        async with client("background", platform="macos") as (ws, s):
++            s.cfg.provider = "openrouter:test/planner"
++            await send(ws, "input.text.append", text="transfer the example board to the note")
++            line = (await until(ws, "computer.commands"))["cmds"][0]
++            assert line["line"] == "copy 10 20 50 40"
++            await refuse(ws, line, "bad_command: nothing to copy in that region")
++            # until() also rejects every unexpected computer.commands packet.
++            await until(ws, "task.updated", state="stopped")
++            assert s.stopped
++
++    asyncio.run(run())
++
++
+ def test_copy_grammar():
+     ok = parse_line("copy 10 20 300 200", width=1280, height=800)
+     assert ok.verb == "copy" and ok.args == dict(x=10, y=20, w=300, h=200)
+@@ -397,6 +552,67 @@
+             await until(ws, "task.updated", state="done")
+ 
      asyncio.run(run())
- 
- 
++
++
 +@pytest.mark.parametrize(
 +    ("mode", "window", "told"),
 +    [
@@ -70181,11 +70367,9 @@ diff --git a/tests/test_background_recovery.py b/tests/test_background_recovery.
 +        assert "Do not open it again or repeat its shortcuts" not in feedback and "ok, but" not in feedback
 +        if mode == "background":
 +            assert "Do not open it again to bring it forward" in feedback
-+
-+
+ 
+ 
  @pytest.mark.parametrize("mode", ["background", "drive"])
- def test_an_opened_apps_name_never_changes_the_shared_app_or_the_excluded_apps(monkeypatch, mode):
-     """A localized name only changes which app `open` targets. What the client
 diff --git a/tests/test_bench_click.py b/tests/test_bench_click.py
 new file mode 100644
 --- /dev/null

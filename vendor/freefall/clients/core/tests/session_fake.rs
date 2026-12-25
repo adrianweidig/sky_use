@@ -1707,15 +1707,19 @@ fn dry_run_types_nothing_so_it_is_never_refused() {
     assert!(h.posted.borrow().is_empty());
 }
 
-/// Capture until frame 1 has left the client's frame history, draining what
-/// each capture sends, so a line that names frame 1 names an expired frame.
-fn expire_frame_one(c: &mut Client<MemTransport>, brain: &mut Brain) {
-    for _ in 0..16 {
+/// The private fixture starts at frame 1. Fill all 1,024 mapping slots
+/// with newer frames, independently of the Windows changed-view guard.
+fn expire_frame_one(c: &mut Client<MemTransport>, brain: &mut Brain) -> u32 {
+    const LATEST: u32 = 1 + 1024;
+    for seq in 2..=LATEST {
         assert!(c.capture_once().unwrap());
-        while !brain.idle() {}
+        assert_eq!(brain.expect("media")["seq"], seq);
+        brain.expect(ev::FRAME_META);
+        brain.expect(ev::AX_ELEMENTS);
     }
     let r = command(brain, c, json!([bg("probe", "move 1 1")]));
     assert_eq!(r[0]["error"], json!("no_frame_mapping"), "frame 1 expired: {r:?}");
+    LATEST
 }
 
 fn bg_expired(id: &str, line: &str) -> Value {
@@ -1737,7 +1741,7 @@ fn confirmed(mut cmd: Value) -> Value {
 #[test]
 fn keys_on_an_expired_frame_never_reach_a_password_field_even_with_a_yes() {
     let (mut c, mut brain, h) = login_session(Mode::Background);
-    expire_frame_one(&mut c, &mut brain);
+    let latest = expire_frame_one(&mut c, &mut brain);
     h.tree.borrow_mut()[1].focused = true;
     let before = h.posted.borrow().len();
     for (i, line) in [
@@ -1775,7 +1779,7 @@ fn keys_on_an_expired_frame_never_reach_a_password_field_even_with_a_yes() {
     assert_eq!(h.posted.borrow().len(), before, "nothing posted, not even with the yes");
 
     // On the live frame the yes still types.
-    let live = |id: &str, line: &str| json!({"cmd_id": id, "line": line, "frame_seq": 17, "mode": "background", "confirmed": true});
+    let live = |id: &str, line: &str| json!({"cmd_id": id, "line": line, "frame_seq": latest, "mode": "background", "confirmed": true});
     let r = command(&mut brain, &mut c, json!([live("l1", "press return")]));
     assert_eq!(r[0]["ok"], json!(true), "{r:?}");
     let after_return = h.posted.borrow().len();
@@ -1822,7 +1826,7 @@ fn keys_on_an_expired_frame_never_reach_a_password_field_even_with_a_yes() {
     let r = command(
         &mut brain,
         &mut c,
-        json!([{"cmd_id": "t3", "line": "type \"ada\\thunter2\"", "frame_seq": 17, "mode": "background"}]),
+        json!([{"cmd_id": "t3", "line": "type \"ada\\thunter2\"", "frame_seq": latest, "mode": "background"}]),
     );
     assert_eq!(r[0]["error"], json!("secure_field"), "{r:?}");
     let r = command(&mut brain, &mut c, json!([live("t4", "type \"ada\\thunter2\"")]));
@@ -1859,7 +1863,7 @@ fn a_click_into_a_password_field_still_counts_after_its_frame_expires() {
 #[test]
 fn pointer_lines_on_an_expired_frame_fail_closed() {
     let (mut c, mut brain, h) = login_session(Mode::Background);
-    expire_frame_one(&mut c, &mut brain);
+    let latest = expire_frame_one(&mut c, &mut brain);
     let before = h.posted.borrow().len();
     let pointer = [
         "move 10 20",
@@ -1883,11 +1887,13 @@ fn pointer_lines_on_an_expired_frame_fail_closed() {
         );
     }
     assert_eq!(h.posted.borrow().len(), before, "nothing posted");
-    // The newest frame still maps them.
-    let r = command(
-        &mut brain,
-        &mut c,
-        json!([{"cmd_id": "ok", "line": "move 10 20", "frame_seq": 17, "mode": "background"}]),
-    );
-    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    // Both ends of the retained history still map. Frame 1 alone expired.
+    for seq in [2, latest] {
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([{"cmd_id": format!("ok{seq}"), "line": "move 10 20", "frame_seq": seq, "mode": "background"}]),
+        );
+        assert_eq!(r[0]["ok"], json!(true), "frame {seq}: {r:?}");
+    }
 }
