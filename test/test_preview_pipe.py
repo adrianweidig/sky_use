@@ -15,7 +15,11 @@ def serve():
     sys.path.insert(0, str(SCRIPTS))
     import sky
     sky.native = lambda cmd: {} if cmd == "stats" else None
-    sky.request = lambda req: {"_preview_jpeg": "A"*SIZE}
+    def reply(req, *, observer):
+        if observer:
+            raise AssertionError("This fixture must use a controller.")
+        return {"_preview_jpeg": "A"*SIZE}
+    sky.request = reply
     session = sky.Session()
     session.close = lambda: None
     session.event = True

@@ -16,7 +16,7 @@ sys.path.insert(0,str(ROOT/"scripts"))
 @unittest.skipUnless(sys.platform=="win32","Windows named pipes")
 class PipeShutdown(unittest.TestCase):
     @contextmanager
-    def server(self,waiting=None):
+    def server(self,waiting=None,*,access="control"):
         import sky
         key="Local\\SkyUse.Test."+secrets.token_hex(10)
         token=secrets.token_hex(12)
@@ -41,14 +41,16 @@ class PipeShutdown(unittest.TestCase):
             replace(sky,"native",Mock(return_value={}))
             replace(sky,"dll",Mock(sky_watch=lambda stop:stop))
             replace(sky.ownership,"reserve",lambda:None)
-            replace(sky,"request",lambda req:{"ok":True,"data":"a"*req.get("size",1)})
+            def respond(req, *, observer):
+                return {"ok":True, "observer":observer, "data":"a"*req.get("size",1)}
+            replace(sky,"request",respond)
             if waiting:
                 original=getattr(sky.K,waiting)
                 def traced(*args):
                     entered.set()
                     return original(*args)
                 replace(sky.K,waiting,traced)
-            worker.acquire("control")
+            worker.acquire(access)
             worker.monitor=threading.Thread(target=worker.watch,daemon=True)
             server=threading.Thread(target=run,daemon=True)
             worker.monitor.start()
@@ -87,11 +89,22 @@ class PipeShutdown(unittest.TestCase):
                     self.assertFalse(server.is_alive())
                     self.assertFalse(s.desktop_access()["controller_active"])
 
+    def test_observer_flag_comes_from_worker_even_if_request_disagrees(self):
+        for mode in ("observe", "control"):
+            with self.subTest(mode=mode), self.server(access=mode) as (s,token,_,server):
+                reply=s.client(token,dict(op="observe",observer=mode!="observe"))
+                self.assertIs(reply["observer"], mode=="observe")
+                self.assertEqual(reply["access"], mode)
+                self.assertEqual(s.client(token,dict(op="stop")),dict(stopped=True))
+                server.join(2)
+                self.assertFalse(server.is_alive())
+
     def test_completed_replies_and_scoped_stop(self):
         with self.server() as (s,token,_,server):
             for size in (1,262144,17):
                 reply=s.client(token,dict(op="observe",preview=True,size=size))
                 self.assertTrue(reply["ok"])
+                self.assertIs(reply["observer"],False)
                 self.assertEqual(len(reply["data"]),size)
             self.assertEqual(s.client(token,dict(op="stop")),dict(stopped=True))
             server.join(2)
