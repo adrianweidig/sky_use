@@ -23,9 +23,10 @@ USER 1002:1002
 ENV HOME=/tmp CARGO_HOME=/tmp/cargo CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
 RUN cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
 # Add the private probe only to this build. No client binary is installed.
+# Cargo can place the executable in deps/ or a nested build/*/out/ directory.
 RUN printf '\n#[cfg(test)] mod synthetic_raw_video { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/native.rs")); }\n' >> linux/src/pw.rs && \
     cargo test --frozen --jobs 4 -p freefall-linux --lib --features pipewire --no-run && \
-    find target/debug/deps -name 'freefall_linux-*' -type f -executable -print > /tmp/test-name && \
+    find target/debug -name 'freefall_linux-*' -type f -executable -print > /tmp/test-name && \
     test "$(wc -l < /tmp/test-name)" = 1 && cp "$(cat /tmp/test-name)" /tmp/verify-pw
 
 FROM python-probe AS combined
