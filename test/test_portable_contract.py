@@ -11,7 +11,7 @@ import unittest
 
 
 PORTABLE = ("darwin", "linux")
-CORE = {"windows", "status", "start", "inspect", "observe", "run", "control", "stop"}
+CORE = {"windows", "memory", "status", "start", "inspect", "observe", "run", "control", "stop"}
 TOKEN = "ab" * 12
 REGION = [5, 6, 70, 40]
 IMAGE = "c3ludGhldGljLWltYWdl"
@@ -65,7 +65,7 @@ def probe(target):
 
     def call(key, tool, **args):
         forwarded.clear()
-        params = dict(name="skydive_" + tool, arguments=args)
+        params = dict(name="skyuse_" + tool, arguments=args)
         reply = skytools.reply(dict(method="tools/call", params=params))
         cases[key] = dict(reply=reply, forwarded=forwarded.copy())
 
@@ -121,24 +121,24 @@ class PortableContract(unittest.TestCase):
                 data, tools = self.probes[target], self.tools[target]
                 self.assertEqual(data["blocked"], [])
                 self.assertEqual(len(tools), len(data["tools"]))
-                self.assertFalse({"skydive_demo", "skydive_pipeline"} & tools.keys())
-                self.assertFalse({"skydive_" + name for name in CORE} - tools.keys())
+                self.assertFalse({"skyuse_demo", "skyuse_pipeline"} & tools.keys())
+                self.assertFalse({"skyuse_" + name for name in CORE} - tools.keys())
 
     def test_instructions_and_tool_descriptions_match_platform(self):
-        unsupported = re.compile(r"\b(?:Windows|HWND|UIA)\b|skydive_(?:demo|pipeline)\b", re.I)
+        unsupported = re.compile(r"\b(?:Windows|HWND|UIA)\b|skyuse_(?:demo|pipeline)\b", re.I)
         for target in PORTABLE:
             with self.subTest(target=target):
                 data = self.probes[target]
                 text = [data["init"].get("instructions", ""), *descriptions(data["tools"])]
                 self.assertEqual(sorted(set(unsupported.findall("\n".join(text)))), [])
-                plan = self.tools[target]["skydive_run"]["inputSchema"]["properties"]["plan"]
+                plan = self.tools[target]["skyuse_run"]["inputSchema"]["properties"]["plan"]
                 self.assertNotIn("uia", plan["items"]["properties"].get("via", {}).get("enum", []))
 
     def test_required_fields_and_safety_constraints_match_windows(self):
         for target in PORTABLE:
             for name in sorted(CORE):
                 with self.subTest(target=target, tool=name):
-                    key = "skydive_" + name
+                    key = "skyuse_" + name
                     reference = self.tools["win32"][key]["inputSchema"]
                     schema = self.tools[target][key]["inputSchema"]
                     self.assertEqual(set(schema["required"]), set(reference["required"]))
@@ -165,7 +165,7 @@ class PortableContract(unittest.TestCase):
                     with self.subTest(target=target, tool=tool, apply=apply):
                         case = self.probes[target]["cases"][tool + suffix]
                         self.assertFalse(case["reply"]["isError"])
-                        self.assertEqual(case["forwarded"], [["skydive_" + tool, dict(args, apply=apply)]])
+                        self.assertEqual(case["forwarded"], [["skyuse_" + tool, dict(args, apply=apply)]])
 
     def test_guard_does_not_load_a_native_library_or_authorize_a_picture(self):
         for target in PORTABLE:

@@ -30,6 +30,15 @@ def test_overlay_limit_matches_the_app():
     assert OVERLAY_CHARS == LIMIT
 
 
+def _transcription_error(events):
+    """Exactly one error, with the idle push-to-talk status restored."""
+    assert len(events) == 3, events
+    assert events[0] == ("computer.label.updated", {"label": "Thinking", "detail": "Transcribing"})
+    assert events[1][0] == "error"
+    assert events[2] == ("computer.label.updated", {"label": "Listening"})
+    return events[1][1]
+
+
 def _listen(cfg, monkeypatch, stt=None, start=None, capsys=None):
     """Run Session.listen once; return the single error event and brain.log."""
 
@@ -50,8 +59,7 @@ def _listen(cfg, monkeypatch, stt=None, start=None, capsys=None):
         return events, s.last_error
 
     events, last_error = asyncio.run(run())
-    assert len(events) == 1 and events[0][0] == "error", events
-    return events[0][1], last_error
+    return _transcription_error(events), last_error
 
 
 class _Raises:
@@ -174,7 +182,7 @@ def test_task_start_and_stop_failures_fit(monkeypatch):
         await s.close()
         return events
 
-    (kind, data), *_ = asyncio.run(run_stop())
+    data = _transcription_error(asyncio.run(run_stop()))
     assert data["message"] == "Heard stop. Could not stop the task." and len(data["message"]) <= LIMIT
 
 

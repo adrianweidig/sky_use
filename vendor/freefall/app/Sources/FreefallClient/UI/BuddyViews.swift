@@ -156,7 +156,11 @@ public struct LabelPill: View {
         HStack(spacing: 7) {
             Circle().fill(state.dot).frame(width: 6, height: 6)
                 .opacity(state == .listening ? 0.55 + 0.45 * cos(2 * .pi * time / 1.2) : 1)
+                .accessibilityHidden(true)
             labelText
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityLabel("Freefall, \(text)")
             Button(action: onStop) {
                 ZStack {
                     Circle().fill(Theme.Palette.ink.opacity(0.10))
@@ -171,9 +175,8 @@ public struct LabelPill: View {
         .padding(.trailing, 4)
         .frame(height: 26)
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Freefall, \(text)")
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder var labelText: some View {
@@ -199,23 +202,45 @@ public struct ConfirmPill: View {
     public let remaining: Double
     public let total: Double
     public var hovering = false
+    let width: CGFloat
+    let settling: Bool
     public var onApprove: (BuddyModel.ConfirmSource) -> Void
     public var onCancel: () -> Void
 
     public init(summary: String, remaining: Double, total: Double, hovering: Bool = false,
+                width: CGFloat = 560, settling: Bool = false,
                 onApprove: @escaping (BuddyModel.ConfirmSource) -> Void, onCancel: @escaping () -> Void)
     {
         self.summary = summary
         self.remaining = remaining
         self.total = total
         self.hovering = hovering
+        self.width = width
+        self.settling = settling
         self.onApprove = onApprove
         self.onCancel = onCancel
     }
 
     public var body: some View {
-        let secs = Int(remaining.rounded(.up))
-        HStack(spacing: 8) {
+        let layout = width < 420 ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            Text(summary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
+                .lineLimit(2).truncationMode(.middle)
+            controls.fixedSize().layoutPriority(2)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(width: width)
+        .floatingSurface(RoundedRectangle(cornerRadius: 16, style: .continuous), material: .ultraThinMaterial)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(BuddyModel.Confirm.voiceOverPrompt(summary, remaining: remaining, paused: hovering))
+        .accessibilityAction(named: "Cancel", onCancel)
+        .accessibilityAction(named: "Do it now") { if !settling { onApprove(.accessibility) } }
+    }
+
+    private var controls: some View {
+        let secs = remaining.isFinite ? Int(min(max(0, remaining), 86400).rounded(.up)) : 0
+        return HStack(spacing: 8) {
             ZStack {
                 Circle().stroke(hovering ? Theme.Palette.hold.opacity(0.2) : Theme.Palette.ink.opacity(0.12), lineWidth: 2.2)
                 Circle().trim(from: 0, to: total > 0 ? remaining / total : 0)
@@ -224,8 +249,16 @@ public struct ConfirmPill: View {
                 Text("\(secs)").font(Theme.Typography.monoStrong).foregroundStyle(Theme.Palette.ink)
             }
             .frame(width: 22, height: 22)
-            Text(summary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
-            Text("in \(secs) s").font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
+            .accessibilityHidden(true)  // the group label already describes the timer
+            // Keep the buttons in place when the pointer pauses the timer.
+            VStack(spacing: 0) {
+                Text(hovering ? "Paused" : "Cancels")
+                Text(hovering ? "\(secs) s left" : "in \(secs) s")
+            }
+            .font(Theme.Typography.caption.monospacedDigit())
+            .foregroundStyle(Theme.Palette.ink2)
+            .frame(minWidth: 48)
+            .accessibilityHidden(true)
             Rectangle().fill(Theme.Palette.hairlineStrong).frame(width: 0.5, height: 18)
             Button("Cancel", action: onCancel)
                 .buttonStyle(PillTextButton(color: Theme.Palette.ink, filled: true))
@@ -234,16 +267,8 @@ public struct ConfirmPill: View {
             // own typed line must never approve. Esc still cancels.
             Button("Now") { onApprove(Self.buttonSource()) }
                 .buttonStyle(PillTextButton(color: Theme.Palette.canopy, filled: false))
+                .disabled(settling).opacity(settling ? 0.5 : 1)
         }
-        .padding(.leading, 6)
-        .padding(.trailing, 6)
-        .frame(height: 34)
-        .floatingSurface(Capsule(), material: .ultraThinMaterial)
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall wants to \(summary.lowercased()) in \(secs) seconds")
-        .accessibilityAction(named: "Cancel", onCancel)
-        .accessibilityAction(named: "Do it now") { onApprove(.accessibility) }
     }
 
     /// A click, or a key on the focused button (full keyboard access).

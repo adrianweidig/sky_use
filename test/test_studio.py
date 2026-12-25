@@ -229,7 +229,7 @@ class AppWindowTests(unittest.TestCase):
             {**WINDOW,"app":"Notes"}, {**WINDOW,"app":"Editor"},
             {**WINDOW,"bounds":[0,0,0,0]}]}
         result = self.request("--app-id",key)
-        self.tool.invoke.assert_called_once_with("skydive_windows",{"query":"","titles":False})
+        self.tool.invoke.assert_called_once_with("skyuse_windows",{"query":"","titles":False})
         self.assertEqual(result,{"matched_by":"local_app_index","windows":[WINDOW,
                          {**WINDOW,"window":"77.91","app":"EDITOR.EXE"}]})
 
@@ -273,7 +273,7 @@ class AppWindowTests(unittest.TestCase):
         self.tool.invoke.assert_not_called()
         self.tool.invoke.return_value = {"windows":[]}
         self.request("Example")
-        self.tool.invoke.assert_called_once_with("skydive_windows",{"query":"Example","titles":False})
+        self.tool.invoke.assert_called_once_with("skyuse_windows",{"query":"Example","titles":False})
 
 
 class ProcessTests(unittest.TestCase):

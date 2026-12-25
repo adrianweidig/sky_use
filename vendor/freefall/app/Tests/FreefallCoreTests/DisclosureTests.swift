@@ -3,6 +3,11 @@ import Testing
 @testable import FreefallCore
 
 @Suite struct DisclosureTests {
+    @Test func doubaoRecipientIsExplicit() {
+        #expect(Disclosure.plannerName(provider: "Doubao", model: nil) == "Volcengine Ark")
+        #expect(Disclosure.recipient(spec: "ark:ep-fixture") == "Volcengine Ark")
+    }
+
     @Test func firstRunTextNamesTheProvider() {
         #expect(Disclosure.firstRun(recipients: ["OpenAI"])
             == "Freefall sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
@@ -212,6 +217,42 @@ import Testing
         #expect(Disclosure.ollamaBaseURL(env: [:], configText: nil) == nil)
     }
 
+    /// Ollama on this Mac passes a cloud model's requests on to Ollama's own
+    /// servers: it read "Stays on this Mac" and no consent was asked.
+    @Test func anOllamaCloudModelIsNotThisMac() {
+        func local(_ model: String?, _ url: String? = nil) -> [String] {
+            Disclosure.recipients(provider: "Local", model: model, liveProvider: nil, openAIKey: false, localBaseURL: url)
+        }
+        for model in ["gemma4:cloud", "qwen3-vl:235b-cloud", " Qwen3-VL:235B-Cloud "] {
+            #expect(local(model) == ["Ollama Cloud"], "\(model)")
+            #expect(local(model, "http://127.0.0.1:11434/v1") == ["Ollama Cloud"], "\(model)")
+        }
+        for model in [nil, "", "qwen3-vl:4b-instruct", "cloud-vl:4b", "acme/cloud:7b"] {
+            #expect(local(model, "http://127.0.0.1:11434/v1").isEmpty, "\(model ?? "nil") runs on this Mac")
+        }
+        #expect(local("gemma4:cloud", "http://gpu-box.lan:11434/v1") == ["Ollama Cloud (through the Ollama server at gpu-box.lan)"])
+        // What the user reads, and the consent it needs.
+        let cloud = local("qwen3-vl:235b-cloud")
+        #expect(Disclosure.menuBarTitle(capture: .screen, targetApp: nil, recipients: cloud) == "Screen → Ollama Cloud")
+        #expect(Disclosure.firstRun(recipients: cloud)
+            == "Freefall sends your screen, your voice and the text of the app you are using to Ollama Cloud, while it is running.")
+        #expect(!Disclosure.Consent(accepted: []).covers(cloud), "agreeing that nothing leaves the Mac does not cover it")
+        #expect(!Disclosure.onlyVoiceLeaves(recipients: cloud + ["OpenAI"], stt: "openai:gpt-4o-mini-transcribe",
+                                            screenLocal: true, live: false, cloudReplies: false))
+    }
+
+    /// The same for what a connected brain reports, whichever vendor reaches
+    /// Ollama, and named once when the settings say it too.
+    @Test func anOllamaCloudModelTheBrainReportsIsNamed() {
+        for spec in ["ollama:gemma4:cloud", "openai-compatible:qwen3-vl:235b-cloud", "structured:ollama:gemma4:cloud"] {
+            #expect(Disclosure.recipient(spec: spec) == "Ollama Cloud", "\(spec)")
+        }
+        #expect(Disclosure.recipient(spec: "ollama:gemma3:4b") == nil)
+        #expect(Disclosure.recipient(spec: "openrouter:acme/some-cloud") == "OpenRouter", "a company's own model name")
+        #expect(Disclosure.recipients(provider: "Local", model: "gemma4:cloud", liveProvider: nil, openAIKey: false,
+                                      brainSpecs: ["ollama:gemma4:cloud", "local", "off"]) == ["Ollama Cloud"])
+    }
+
     /// Stored as the accepted set; an install that accepted the old plain
     /// flag counts as accepted for the current recipients (Live off).
     @Test func consentLoadsTheSetOrMigratesTheOldFlag() {
@@ -320,6 +361,9 @@ import Testing
         #expect(r(["ollama:qwen2.5vl:7b", "heuristic", "whisper-local", "parakeet:v3"]).isEmpty)
         #expect(r(["ollama:qwen2.5vl:7b", "openai:gpt-6-luna", "openai:gpt-4o-mini-transcribe"]) == ["OpenAI"])
         #expect(r(["anthropic:claude-sonnet-5", "openai:gpt-6-luna"]) == ["Anthropic", "OpenAI"])
+        #expect(r(["anthropic:claude-sonnet-5", "gemini-decision:gemini-decision-2"]) == ["Anthropic", "Google"])
+        #expect(r(["gemini:gemini-3.1-flash-lite", "gemini-decision:gemini-decision-2"]) == ["Google"])
+        #expect(r(["gemini-duplex:gemini-live-duplex-1"]) == ["Google"])
         #expect(r(["structured:openrouter:google/gemini-2.5-flash"]) == ["OpenRouter (Google model)"])
         #expect(r(["jev:openrouter:typesafe/jev-1.14"]) == ["OpenRouter"])
         #expect(r(["jev"]) == ["TypeSafe"])
@@ -346,6 +390,10 @@ import Testing
                                       decider: "gemini-decision:gemini-decision-2") == ["Anthropic", "Google"])
         #expect(Disclosure.recipients(provider: "Gemini", liveProvider: nil, openAIKey: true, decider: "gemini-decision")
             == ["Google", "OpenAI"])
+        #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: false,
+                                      decider: "gemini-decision:gemini-decision-2",
+                                      brainSpecs: ["anthropic:claude-haiku-5-5", "gemini-decision:gemini-decision-2", "off"])
+            == ["Anthropic", "Google"])
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:gemini-4-live", liveOn: false,
                                     openAIKey: false, decider: "gemini-decision").contains("to Anthropic and Google"))
         #expect(Disclosure.deciderCompany("structured:gemini:gemini-3.1-flash-lite") == "Google")
@@ -362,6 +410,28 @@ import Testing
         let consent = Disclosure.Consent(accepted: ["Anthropic"])
         #expect(!consent.covers(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: false,
                                                       decider: "gemini-decision")))
+    }
+
+    /// The Windows and Linux clients name it with the same words and rule
+    /// (clients/core/src/disclosure.rs `brain_recipient`).
+    @Test func aBrainOnAnotherComputerIsNamed() {
+        #expect(Disclosure.brainRecipient(brainURL: "ws://gpu-box.lan:8765/v1/session") == "the brain at gpu-box.lan")
+        #expect(Disclosure.brainRecipient(brainURL: " wss://brain.example.com/v1/session ") == "the brain at brain.example.com")
+        #expect(Disclosure.brainRecipient(brainURL: "ws://192.168.1.20:8765/v1/session") == "the brain at 192.168.1.20")
+        // On this Mac, or nowhere the app can connect to.
+        for url in [Freefall.defaultBrainURL, "ws://localhost:8765/v1/session", "ws://[::1]:8765/v1/session",
+                    "ws://127.0.0.2:8765/v1/session", "http://gpu-box.lan:8765", "not a url", ""] {
+            #expect(Disclosure.brainRecipient(brainURL: url) == nil, "\(url)")
+        }
+        #expect(Disclosure.brainRecipient(brainURL: nil) == nil)
+
+        // With everything else local it is the only one named; with a company, it comes after it.
+        func r(_ provider: String, _ url: String) -> [String] {
+            Disclosure.recipients(provider: provider, liveProvider: nil, openAIKey: false, brainURL: url)
+        }
+        #expect(r("Local", "ws://gpu-box.lan:8765/v1/session") == ["the brain at gpu-box.lan"])
+        #expect(r("Anthropic", "ws://gpu-box.lan:8765/v1/session") == ["Anthropic", "the brain at gpu-box.lan"])
+        #expect(r("Local", Freefall.defaultBrainURL).isEmpty)
     }
 
     @Test func deciderSpecComesFromTheEnvironmentThenTheConfigFile() {

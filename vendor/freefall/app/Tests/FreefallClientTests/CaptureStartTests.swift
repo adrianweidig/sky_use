@@ -44,6 +44,25 @@ import FreefallCore
         #expect(session.configCapture().mode == .app && session.configCapture().targetApp == nil)
     }
 
+    @Test func neverTouchPrivateModeRefusalExplainsNeverTouch() {
+        var config = SessionConfig()
+        config.captureMode = .app
+        config.targetApp = "Passwords"
+        config.neverTouchBundleIDs = ["com.apple.Passwords"]
+        let session = ClientSession(config: config)
+        let source = ScreenCapturer(options: session.configCapture(), clock: session.clock) { _ in }
+        session.capturer = source
+        session.capturing = true
+        var errors: [String] = []
+        session.events.error = { errors.append($0.message) }
+        let refused = NSError(domain: "Freefall", code: ScreenCapturer.neverTouchErrorCode,
+                              userInfo: [NSLocalizedDescriptionKey: "never_touch_app: listed"])
+        session.captureStartFailed(source, error: refused, permitted: true)
+        #expect(errors.count == 1)
+        #expect(errors.last?.lowercased().contains("never touch") == true)
+        #expect(errors.last?.contains("Passwords") == false)
+    }
+
     @Test func ignoresLateFailureAfterReplacementOrClose() {
         let session = ClientSession(config: SessionConfig())
         let old = ScreenCapturer(options: CaptureOptions(), clock: session.clock) { _ in }
@@ -58,5 +77,54 @@ import FreefallCore
         session.close()
         session.captureStartFailed(current, error: failure, permitted: true)
         #expect(session.capturing && errors.isEmpty)
+    }
+}
+
+/// No capturer, permission query, window or run-loop timer.
+@Suite struct PermissionFrameEvidenceTests {
+    let date = Date(timeIntervalSince1970: 1_000)
+
+    func recent(_ evidence: PermissionFrameEvidence, now: Double = 11, wallAge: Double = 1,
+                connected: Bool = true, capturing: Bool = true, stopped: Bool = false, held: Bool = false,
+                bound: Bool = true, frameTime: Double = 10, seq: UInt32 = 7, display: UInt32? = 2) -> Bool {
+        var history = FrameHistory()
+        history.record(seq: 7, ts: frameTime, changedRect: [])
+        return evidence.recent(now: now, date: date.addingTimeInterval(wallAge), connected: connected,
+                               capturing: capturing, stopped: stopped, held: held, bound: bound,
+                               frame: history.latest, seq: seq, display: display) != nil
+    }
+
+    @Test func aFrameNeedsBothClocksAndTheCurrentCapture() {
+        var e = PermissionFrameEvidence()
+        e.reset(at: 1)
+        #expect(!recent(e))
+        e.record(seq: 7, captured: 10, received: date)
+        #expect(recent(e, now: 15, wallAge: 5))
+        #expect(!recent(e, now: 15.01))
+        #expect(!recent(e, wallAge: 600))  // asleep while uptime barely moved
+        #expect(!recent(e, wallAge: -1))
+        #expect(!recent(e, now: 9))
+        #expect(!recent(e, connected: false))
+        #expect(!recent(e, capturing: false))
+        #expect(!recent(e, stopped: true))
+        #expect(!recent(e, held: true))
+        #expect(!recent(e, bound: false))
+        #expect(!recent(e, seq: 8))
+        #expect(!recent(e, display: nil))
+        e.record(seq: 7, captured: 3, received: date)
+        #expect(!recent(e))  // an old frame delivered just now
+    }
+
+    @Test func retriesAndResumesDiscardEarlierFrames() {
+        var e = PermissionFrameEvidence()
+        for start in [1.0, 12.0, 23.0] {
+            let sent = start + 1
+            e.reset(at: start)
+            #expect(!recent(e, now: sent, frameTime: sent))
+            e.record(seq: 7, captured: start, received: date)
+            #expect(!recent(e, now: sent, frameTime: sent))
+            e.record(seq: 7, captured: sent, received: date)
+            #expect(recent(e, now: sent, frameTime: sent))
+        }
     }
 }

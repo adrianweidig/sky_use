@@ -7,7 +7,7 @@ from typing import AsyncIterator, Sequence
 
 from ..redact import redact_provider_text
 from ._http import sse_json
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec, retryable_status
 
 
 def default_thinking(model: str) -> dict | None:
@@ -75,13 +75,19 @@ def build_payload(messages: list[Message], images: Sequence[Frame], max_tokens: 
     return payload
 
 
-def _drop_thinking_for_retry(payload: dict, exc: ProviderError) -> bool:
+def _drop_thinking_for_retry(payload: dict, exc: ProviderError, max_tokens: int) -> bool:
     """Retry a bad request once, reusing the frames encoded for this turn."""
     # Only the prefix comes from the HTTP status. The error body or an SSE
     # error on a successful response can also mention "HTTP 400".
     if not str(exc).startswith("HTTP 400 from "):
         return False
-    return payload["generationConfig"].pop("thinkingConfig", None) is not None
+    gen = payload["generationConfig"]
+    if gen.pop("thinkingConfig", None) is None:
+        return False
+    # The model's default may spend output tokens on thinking. Start from the
+    # original budget: a request at "low" already had room for it.
+    gen["maxOutputTokens"] = output_budget(max_tokens, None)
+    return True
 
 
 class GeminiProvider:
@@ -130,8 +136,13 @@ class GeminiProvider:
                         err = ev["error"] if isinstance(ev["error"], dict) else {}
                         status = err.get("status", "unknown")
                         detail = redact_provider_text(str(err.get("message") or ""))[:200]
-                        raise ProviderError(f"Gemini error: {status}" + (f": {detail}" if detail else ""))
+                        raise ProviderError(
+                            f"Gemini error: {status}" + (f": {detail}" if detail else ""),
+                            retryable=retryable_status(err.get("code") or status),
+                        )
                     for cand in ev.get("candidates", []):
+                        if cand.get("finishReason") == "MAX_TOKENS":
+                            self.timing.truncated = True
                         for part in cand.get("content", {}).get("parts", []):
                             text = part.get("text")
                             if text and not part.get("thought"):
@@ -141,14 +152,12 @@ class GeminiProvider:
                                 if not yielded:
                                     yielded = not retried or not text.isspace()
                                 yield text
-                        if cand.get("finishReason") == "MAX_TOKENS":
-                            self.timing.truncated = True
                     usage = ev.get("usageMetadata")
                     if usage:
                         self.timing.input_tokens = usage.get("promptTokenCount")
                         self.timing.output_tokens = usage.get("candidatesTokenCount")
             except ProviderError as exc:
-                if not yielded and _drop_thinking_for_retry(payload, exc):
+                if not yielded and _drop_thinking_for_retry(payload, exc, max_tokens):
                     retried = True
                     self.timing = StreamTiming()
                     continue

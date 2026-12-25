@@ -38,6 +38,25 @@ private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = 
     return (s, { recorded })
 }
 
+@MainActor @Test(arguments: ["", "second"])
+func pendingRequestCannotMoveToANewMode(draft: String) {
+    let (state, _) = readinessState(.init(screenRecording: true, accessibility: true, microphone: .denied))
+    state.session = nil
+    state.mode = .dryRun
+    state.status = .connecting
+    state.pendingText = ["first"]
+    state.draft = draft
+    if !draft.isEmpty {
+        state.ask(draft)
+        #expect(state.pendingText == ["first"])
+        #expect(state.draft == draft)
+    }
+    state.mode = .background
+    #expect(state.pendingText.isEmpty && state.session == nil && state.status == .off)
+    #expect(state.draft == (draft.isEmpty ? "first" : draft))
+    #expect(state.answerIsProblem)
+}
+
 @MainActor @Test func typedRequestWithoutScreenRecordingIsNotSentAndSaysWhatToTurnOn() {
     let (s, recorded) = readinessState(.init(screenRecording: false, accessibility: true, microphone: .allowed))
     s.draft = "open the Downloads folder"
@@ -65,6 +84,25 @@ private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = 
     #expect(status?.screenRecording == false)
     #expect(status?.screenFramesSeen == true)
     #expect(status?.problems == ["model-key"])
+}
+
+@Test func onlyARecentFrameCanSpareARepeatScreenRecordingPrompt() {
+    let now = Date(timeIntervalSince1970: 1_000)
+    let window = InputReadiness.framesSeenWindow
+    let cases: [(Date?, Bool)] = [(nil, true), (now, false), (now.addingTimeInterval(-window), false),
+                                  (now.addingTimeInterval(-window - 1), true), (now.addingTimeInterval(1), true)]
+    for (lastFrame, needsPrompt) in cases {
+        #expect(PermissionsModel.shouldRequestScreenRecording(preflight: false, lastFrame: lastFrame, now: now) == needsPrompt)
+        #expect(!PermissionsModel.shouldRequestScreenRecording(preflight: true, lastFrame: lastFrame, now: now))
+    }
+}
+
+@MainActor @Test func aRecordedFrameAloneCannotConfirmThePermissionRow() {
+    let (s, _) = readinessState(.init(screenRecording: false, accessibility: true, microphone: .allowed))
+    let now = Date()
+    s.session?.noteScreenFrame(at: now)
+    #expect(s.currentPermissions(now: now).screenFramesSeen)
+    #expect(s.permissionFrame == nil)
 }
 
 @MainActor @Test func anOldFrameIsNoProofOfScreenRecording() {

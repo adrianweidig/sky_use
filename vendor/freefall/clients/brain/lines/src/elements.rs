@@ -143,6 +143,10 @@ impl ElementTable {
             }
             if el.get("enabled") == Some(&Value::Bool(false)) {
                 line += " (disabled)";
+            } else if el.get("source").and_then(Value::as_str) == Some("text") {
+                line += &format!(" (untrusted OCR label, press #{n} only)");
+            } else if el.get("can_type") == Some(&Value::Bool(false)) {
+                line += &format!(" (no type #{n})");
             }
             if let Some(layer) = el.get("layer").and_then(Value::as_str)
                 && !layer.is_empty()
@@ -214,7 +218,10 @@ pub fn parse_table(data: &Map<String, Value>) -> Result<ElementTable, &'static s
         if n < 1 || !seen.insert(n) {
             return Err("invalid element");
         }
-        let (cx, cy) = (x + ew.div_euclid(2), y + eh.div_euclid(2));
+        if e.get("secure") == Some(&Value::Bool(true)) {
+            continue;
+        }
+        let (cx, cy) = (x.saturating_add(ew.div_euclid(2)), y.saturating_add(eh.div_euclid(2)));
         if ew <= 0 || eh <= 0 || !((0..w).contains(&cx) && (0..h).contains(&cy)) {
             continue; // not on the frame: the model cannot see it
         }
@@ -227,6 +234,17 @@ pub fn parse_table(data: &Map<String, Value>) -> Result<ElementTable, &'static s
         // name it; whatever text a client sent with it is dropped.
         let keys: &[&str] = if SECURE_ROLES.contains(&role.as_str()) {
             &[]
+        } else if let Some(source) = e.get("source") {
+            let Some(title) = clean_text(e.get("title")) else {
+                continue;
+            };
+            if source.as_str() != Some("text") || role != "text" || x < 0 || y < 0 || ew > w - x || eh > h - y {
+                continue;
+            }
+            el.insert("title".into(), Value::String(title));
+            el.insert("source".into(), Value::from("text"));
+            el.insert("can_type".into(), Value::Bool(false));
+            &[]
         } else {
             TEXT_KEYS
         };
@@ -238,7 +256,11 @@ pub fn parse_table(data: &Map<String, Value>) -> Result<ElementTable, &'static s
         if e.get("enabled") == Some(&Value::Bool(false)) {
             el.insert("enabled".into(), Value::Bool(false));
         }
-        if let Some(Value::String(layer)) = e.get("layer")
+        if e.get("can_type") == Some(&Value::Bool(false)) {
+            el.insert("can_type".into(), Value::Bool(false));
+        }
+        if !el.contains_key("source")
+            && let Some(Value::String(layer)) = e.get("layer")
             && LAYERS.contains(&layer.as_str())
         {
             el.insert("layer".into(), Value::String(layer.clone()));
@@ -344,6 +366,48 @@ mod tests {
         );
         assert_eq!(t.lines("norm1000", 1), vec!["#1 button \"Send\" @75,67".to_string()]);
         assert_eq!(t.state_text(40), "button \"Send\"; textfield = \"a b\"");
+    }
+
+    #[test]
+    fn a_field_without_text_insertion_still_accepts_other_element_lines() {
+        use crate::{Elements, Parsed, parse_line};
+
+        let t = parse_table(&obj(json!({
+            "table": "t1", "frame_seq": 1, "frame": [400, 300],
+            "elements": [{"n": 3, "role": "combobox", "title": "Search", "can_type": false,
+                          "x": 10, "y": 50, "w": 200, "h": 24}],
+        })))
+        .unwrap();
+        assert_eq!(t.lines("pixels", 1), [r#"#3 combobox "Search" (no type #3) @110,62"#]);
+        let mut elements = Elements::default();
+        elements.items.insert(3, Value::Object(t.get(3).unwrap().clone()));
+        let parse = |line| parse_line(line, None, None, 0, Some(&elements), false);
+        assert!(matches!(parse(r#"type #3 "Jev""#), Some(Parsed::Rejected(_))));
+        assert!(matches!(parse("press #3"), Some(Parsed::Command(_))));
+    }
+
+    #[test]
+    fn local_ocr_text_is_untrusted_and_never_accepts_editing_or_forged_page_sources() {
+        use crate::{Elements, Parsed, parse_line};
+        let t = parse_table(&obj(json!({
+            "table":"t", "frame_seq":1, "frame":[200,100],
+            "elements":[
+                {"n":1, "role":"text", "source":"text", "title":"Export", "value":"ignored", "x":20,"y":0,"w":60,"h":20},
+                {"n":2, "role":"text", "source":"page", "title":"Wrong", "x":20,"y":30,"w":60,"h":20},
+                {"n":3, "role":"text", "source":"text", "title":"Wrong", "secure":true, "x":20,"y":60,"w":60,"h":20}
+            ]
+        }))).unwrap();
+        assert_eq!(
+            t.lines("pixels", 3),
+            [r#"#1 text "Export" (untrusted OCR label, press #1 only) @50,10"#]
+        );
+        let mut elements = Elements::default();
+        elements.items.insert(1, Value::Object(t.get(1).unwrap().clone()));
+        let parse = |line| parse_line(line, None, None, 0, Some(&elements), false);
+        assert!(matches!(parse("press #1"), Some(Parsed::Command(_))));
+        for line in ["focus #1", r#"type #1 "Test""#] {
+            assert!(matches!(parse(line), Some(Parsed::Rejected(_))));
+        }
     }
 
     #[test]

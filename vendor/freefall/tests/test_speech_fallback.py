@@ -11,7 +11,7 @@ recognized never asks for it.
 import asyncio
 
 import pytest
-from test_ptt_overlay_fits import VOICED, _listen, _Raises, _Says
+from test_ptt_overlay_fits import VOICED, _listen, _Raises, _Says, _transcription_error
 
 from freefall.audio import local_speech
 from freefall.audio.local_speech import LocalSpeechError
@@ -38,7 +38,7 @@ def _route(monkeypatch, configured, local=None, downloaded="parakeet:v3"):
 def _started(monkeypatch, cfg):
     said = []
 
-    async def start(text, user=False):
+    async def start(text, user=False, **_):
         said.append(text)
 
     async def run():
@@ -69,7 +69,11 @@ def _started(monkeypatch, cfg):
 def test_a_downloaded_model_on_this_computer_answers_when_the_configured_one_cannot(monkeypatch, exc):
     asked = _route(monkeypatch, _Raises(exc), _Says("open safari"))
     said, events = _started(monkeypatch, Config(stt="openai:gpt-4o-mini-transcribe"))
-    assert said == ["open safari"] and events == []
+    assert said == ["open safari"]
+    assert events == [
+        ("computer.label.updated", {"label": "Thinking", "detail": "Transcribing"}),
+        ("computer.label.updated", {"label": "Listening"}),
+    ]
     assert asked == ["openai:gpt-4o-mini-transcribe", "parakeet:v3"]
 
 
@@ -109,7 +113,7 @@ def test_a_failing_downloaded_model_reports_the_configured_error(monkeypatch):
 def test_a_failure_after_the_speech_was_recognized_never_asks_for_a_fallback(monkeypatch):
     _route(monkeypatch, _Says("open safari"), downloaded=None)
 
-    async def start(text, user=False):
+    async def start(text, user=False, **_):
         raise RuntimeError("planner down")
 
     err, _ = _listen(Config(stt="openai:gpt-4o-mini-transcribe"), monkeypatch, start=start)
@@ -132,7 +136,7 @@ def test_silence_never_asks_for_a_fallback(monkeypatch):
         return events
 
     events = asyncio.run(run())
-    assert events == [("error", {"code": "audio", "message": "No speech heard"})]
+    assert _transcription_error(events) == {"code": "audio", "message": "No speech heard"}
 
 
 def test_downloaded_picks_a_ready_model_other_than_the_configured_one(monkeypatch):
@@ -169,7 +173,7 @@ def _receive(data, pointer_before=None):
         async def emit(kind, **d):
             events.append((kind, d))
 
-        async def start(text, user=False):
+        async def start(text, user=False, **_):
             started.append((text, user))
 
         async def stop(*args, **_k):

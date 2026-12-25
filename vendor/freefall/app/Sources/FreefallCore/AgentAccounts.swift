@@ -83,6 +83,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
             case .chatgpt: return .signedIn
             case .apiKey: return .apiKeyOnly
             case .signedOut: return .signedOut
+            case .broken: return .broken
             default: return .unknown
             }
         case .claude:
@@ -109,7 +110,7 @@ public enum AgentRoute: Equatable, Sendable {
 }
 
 public enum AgentAccount: Equatable, Sendable {
-    case checking, missing, signedIn, apiKeyOnly, signedOut, unknown, timedOut
+    case checking, missing, broken, signedIn, apiKeyOnly, signedOut, unknown, timedOut
 
     /// Shown under "Signed in on this Mac".
     public var signedIn: Bool { self == .signedIn }
@@ -230,6 +231,34 @@ public enum AgentAccounts {
     /// check, a prompt) becomes `.timedOut` and never holds up the others.
     public static let timeout: TimeInterval = 5
 
+    public enum CodexResolution: Equatable {
+        case ready(String), missing, broken
+    }
+
+    /// Checks one explicit binary or the usual installations in order. Never
+    /// query a login through an untrusted, broken or hanging wrapper (#2124).
+    public static func resolveCodex(
+        env: [String: String], home: String, nvmBins: [String] = [], timeout: TimeInterval = 3,
+        isTrusted: (String) -> Bool = { ChatGPTPlan.trustedExecutable($0) },
+        version: (String, [String: String], String, TimeInterval) -> Bool = { path, child, directory, seconds in
+            CLIProbe.run(path, ["--version"], environment: child, directory: directory, timeout: seconds)?.exitCode == 0
+        }
+    ) -> CodexResolution {
+        let limit = min(3, max(0, timeout))
+        let deadline = ProcessInfo.processInfo.systemUptime + 2 * limit
+        var attempted = false
+        let path = ChatGPTPlan.find(path: env["PATH"], home: home, explicit: env["FREEFALL_CODEX_BIN"],
+                                    nvmBins: nvmBins, isTrusted: isTrusted, runs: { candidate in
+            attempted = true
+            let left = deadline - ProcessInfo.processInfo.systemUptime
+            guard left > 0 else { return false }
+            let child = ChatGPTPlan.childEnvironment(env, codex: candidate, home: home, nvmBins: nvmBins)
+            return version(candidate, child, home, min(left, limit))
+        })
+        if let path { return .ready(path) }
+        return attempted ? .broken : .missing
+    }
+
     /// The first trusted executable for `cli`, as `ChatGPTPlan.find` does for Codex.
     public static func find(_ cli: AgentCLI, path: String?, home: String, explicit: String? = nil,
                             nvmBins: [String] = [], cwd: String? = FileManager.default.currentDirectoryPath,
@@ -256,11 +285,23 @@ public enum AgentAccounts {
     public static func check(_ cli: AgentCLI, env: [String: String], home: String, nvmBins: [String] = [],
                              timeout: TimeInterval = timeout,
                              isTrusted: (String) -> Bool = { ChatGPTPlan.trustedExecutable($0) }) -> AgentAccount {
-        let explicit = cli.explicitVariable.flatMap { env[$0] }
-        guard let exe = find(cli, path: env["PATH"], home: home, explicit: explicit, nvmBins: nvmBins, isTrusted: isTrusted)
-        else { return .missing }
+        let exe: String
+        if cli == .codex {
+            switch resolveCodex(env: env, home: home, nvmBins: nvmBins, timeout: timeout, isTrusted: isTrusted) {
+            case .missing: return .missing
+            case .broken: return .broken
+            case .ready(let path): exe = path
+            }
+        } else {
+            let explicit = cli.explicitVariable.flatMap { env[$0] }
+            guard let path = find(cli, path: env["PATH"], home: home, explicit: explicit,
+                                  nvmBins: nvmBins, isTrusted: isTrusted) else { return .missing }
+            exe = path
+        }
         var child = ChatGPTPlan.childEnvironment(env, codex: exe, home: home, nvmBins: nvmBins)
-        for k in configVariables { if let v = env[k] { child[k] = v } }
+        if cli == .claude {
+            for k in configVariables { if let v = env[k] { child[k] = v } }
+        }
         guard let r = CLIProbe.run(exe, cli.statusArguments, environment: child, directory: home, timeout: timeout)
         else { return .timedOut }
         return cli.classify(exitCode: r.exitCode, output: r.output)

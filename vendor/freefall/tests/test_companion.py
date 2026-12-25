@@ -114,7 +114,7 @@ def test_insert_dangerous_text_is_blocked_by_the_gate():
 def test_insert_waits_for_the_user_when_the_gate_asks(monkeypatch):
     from freefall.safety.gate import SafetyGate, Verdict
 
-    async def risky(self, cmd, frame=None, context="", under="", targets=(), held=(), app=None, screen=(), blind=""):
+    async def risky(self, cmd, frame=None, context="", under="", targets=(), held=(), app=None, screen=(), blind="", task=""):
         return Verdict("confirm", "risk 0.90 >= 0.6", 0.9)
 
     monkeypatch.setattr(SafetyGate, "assess", risky)
@@ -257,6 +257,33 @@ def test_private_mode_insert_types_only_into_the_shared_app():
             assert c["mode"] == "background"
             await ack(ws, c)
             await s.job
+
+    asyncio.run(run())
+
+
+def test_private_mode_insert_forgets_an_omitted_frontmost_app():
+    async def run():
+        async with client("background") as (ws, s):
+            s.target_app, s.mode, s.modes, s.consent = "Notes", "drive", s.modes | {"drive"}, True
+            # The shared app is frontmost with a text field focused.
+            await send(ws, "client.state", **dict(FIELD_FOCUS, frontmost_app="Notes"))
+            # A later report with the same focus but frontmost_app omitted
+            # (Private mode hides another app in front by omitting it) must
+            # clear the old name, not type into the stale one.
+            omitted = {k: v for k, v in FIELD_FOCUS.items() if k != "frontmost_app"}
+            await send(ws, "client.state", **omitted)
+            await send(ws, "answer.insert", text="Meet at 3 pm.")
+            err = await until(ws, "error", code="insert")
+            assert "only into the shared app" in err["message"]
+            assert s.job is None or s.job.done()
+            assert not s.acted
+            # Reporting the shared app again allows the insert.
+            await send(ws, "client.state", **dict(FIELD_FOCUS, frontmost_app="Notes"))
+            await send(ws, "answer.insert", text="Meet at 3 pm.")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["mode"] == "drive" and c["line"] == 'type "Meet at 3 pm."'
+            await ack(ws, c)
+            assert await s.job == [c["line"] + " (ok)"]
 
     asyncio.run(run())
 

@@ -12,7 +12,12 @@ from freefall.providers.base import ProviderError
 
 @pytest.fixture
 def doctor(monkeypatch, capsys):
-    cfg = Config(provider="gemini:selected", decider="local", key_envs={"gemini": ["TEST_GEMINI_KEY"]})
+    cfg = Config(
+        provider="gemini:selected",
+        decider="local",
+        key_envs={"gemini": ["TEST_GEMINI_KEY"], "vercel": ["TEST_GATEWAY_KEY"]},
+    )
+    monkeypatch.delenv("TEST_GATEWAY_KEY", raising=False)
     monkeypatch.setenv("TEST_GEMINI_KEY", "fixture")
     monkeypatch.setattr(cli, "_config_from_args", lambda args: cfg)
     monkeypatch.setattr(cli, "_perm_checks", lambda: [])
@@ -71,6 +76,27 @@ def test_plain_doctor_does_not_ping(doctor):
     assert doctor()[0] == []
 
 
+def test_selected_gateway_failure_reaches_summary(doctor, monkeypatch):
+    monkeypatch.delenv("TEST_GEMINI_KEY")
+    monkeypatch.setenv("TEST_GATEWAY_KEY", "fixture")
+    ping = AsyncMock(return_value=(False, "model unavailable"))
+    monkeypatch.setattr(cli, "_ping", ping)
+    spec = "vercel:google/selected"
+    _, output = doctor("--ping", provider=spec)
+    ping.assert_awaited_once()
+    assert ping.await_args.args[0] == spec
+    assert "model unavailable" in output and "All good" not in output
+
+
+def test_gateway_needs_both_selection_and_key(monkeypatch):
+    cfg = Config(provider="vercel:google/selected", key_envs={"vercel": ["TEST_GATEWAY_KEY"]})
+    monkeypatch.delenv("TEST_GATEWAY_KEY", raising=False)
+    assert cli._ping_specs(cfg) == []
+    monkeypatch.setenv("TEST_GATEWAY_KEY", "fixture")
+    cfg.provider = "ollama:local"
+    assert cli._ping_specs(cfg) == []
+
+
 def test_shared_key_does_not_turn_a_text_ping_into_a_live_session(monkeypatch):
     cfg = Config(provider="gemini-live:voice", key_envs={"gemini": ["TEST_GEMINI_KEY"]})
     monkeypatch.setenv("TEST_GEMINI_KEY", "fixture")
@@ -84,3 +110,40 @@ def test_only_selected_adapter_replaces_its_default(monkeypatch):
     assert cli._ping_specs(cfg) == ["claude:chosen", cli.DEFAULT_PING_MODELS["gemini"]]
     monkeypatch.delenv("TEST_A")
     assert cli._ping_specs(cfg) == [cli.DEFAULT_PING_MODELS["gemini"]]
+
+
+def test_configured_provider_without_default_is_pinged(monkeypatch):
+    cfg = Config(provider="vercel:anthropic/claude-sonnet-4", key_envs={"vercel": ["AI_GATEWAY_API_KEY"]})
+    monkeypatch.setenv("AI_GATEWAY_API_KEY", "fixture")
+    assert cli._ping_specs(cfg) == ["vercel:anthropic/claude-sonnet-4"]
+
+
+def test_alias_provider_is_not_pinged_twice(monkeypatch):
+    cfg = Config(provider="claude:selected", key_envs={"anthropic": ["TEST_A"], "claude": ["TEST_C"]})
+    monkeypatch.setenv("TEST_A", "fixture")
+    monkeypatch.setenv("TEST_C", "fixture")
+    assert cli._ping_specs(cfg) == ["claude:selected"]
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_one_budget_for_reasoning_and_raw_reply_privacy(monkeypatch, fail):
+    import asyncio
+    from freefall import providers
+
+    calls = []
+    marker = "neutral-doctor-fixture-key"
+    monkeypatch.setenv("SKYUSE_DIAGNOSTIC_API_KEY", marker)
+
+    class Planner:
+        async def stream(self, messages, *, max_tokens):
+            calls.append(max_tokens)
+            if fail:
+                raise RuntimeError(f"unavailable\n{marker}")
+            yield " "
+            yield marker
+
+    monkeypatch.setattr(providers, "get_provider", lambda *_: Planner())
+    ok, detail = asyncio.run(cli._ping("vllm:fixture", Config()))
+    assert calls == [512]
+    assert ok == (not fail)
+    assert marker[:15] not in detail and "\n" not in detail

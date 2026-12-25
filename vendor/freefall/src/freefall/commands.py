@@ -11,18 +11,33 @@ One command per line; a line is executed as soon as its newline arrives.
     point "Click the Apply button"   (hand one mouse step to the pointer lane)
     open "Safari" | open "Downloads"  (open or bring forward an app, or open a
                                        folder; the client resolves the name)
+    menu "File > Export as PDF…"      (press an item in the app's menu bar by
+                                       its path; only clients with the `menu`
+                                       capability get it)
+    inspect menu                      (list the app's menus and their items;
+                                       the client's answer is the next turn's
+                                       feedback)
     copy X Y W H        (copy that part of the screenshot to the clipboard as
                          an image; the brain crops the frame, the client only
                          puts the picture on the clipboard)
     press #N | click #N  type #N "text"  focus #N   (act on element N of the
                                                      accessibility table)
     point X Y ["label"] | point #N ["label"]        (Guide: show, never act)
+    data csv|json|markdown "..."   (data read off the screen for the user to
+                                    copy or save; checked in extract.py,
+                                    never sent to the client as a command)
     circle X Y R    arrow X1 Y1 X2 Y2    highlight X Y W H    clear
     box, ellipse, line, stroke, step, label, card, text, pen, marker, erase,
     answer                                          (drawings and the answer
                                                      card on the overlay, see
                                                      draw.py; an `ink ` prefix
                                                      is accepted)
+    call SERVER.TOOL {"arg": "value"}   (tool lane, tool_lane.py: one MCP
+                                         tool call, its arguments as one
+                                         JSON object on the same line; runs
+                                         in the brain, never sent to a client.
+                                         A command only for a parser created
+                                         with `calls=True`, prose otherwise)
 
 Coordinates are screenshot pixels. Element lines are valid only when the
 parser has the element table the model was shown (`elements=`); the id must
@@ -36,14 +51,23 @@ written inside it never run.
 
 from __future__ import annotations
 
+import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Union
 
-from . import draw
+from . import draw, extract
 from .act.keys import MODIFIERS, normalize_key, parse_combo
 from .open_links import link_error
 from .typed_text import remember as remember_typed
+
+# Characters that type as Return: line feed and carriage return, Enter
+# (U+0003), the other line breaks Python splits lines on (vertical tab, form
+# feed, file/group/record separators, next line) and the Unicode line and
+# paragraph separators. Shared with the safety gate and the Rust parser.
+LINE_BREAKS = frozenset("\n\r\x03\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+LINE_BREAK_REASON = "line break in command; write one command per line"
 
 # Every drawing verb (draw.py); the `ink ` prefix takes any of them.
 INK_VERBS = draw.DRAW_VERBS
@@ -66,8 +90,10 @@ VERBS = {
     "point",
     "focus",
     "open",
+    "menu",
     "ink",
     "copy",
+    "data",
 } | INK_VERBS
 VERB_ALIASES = {
     "doubleclick": "double",
@@ -88,7 +114,7 @@ VERB_ALIASES = {
 # Element commands (internal verbs; the wire line is `press #N`, `type #N "..."`,
 # `focus #N`). They act on an accessibility element by its id in the table.
 ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
-MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy"} | ELEMENT_VERBS
+MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "menu", "copy"} | ELEMENT_VERBS
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
 # Mouse drawing in one turn, enforced by the brain where lines run (not only
 # said in the prompt): at most this many strokes (a `drag` line, or a `hold
@@ -109,16 +135,37 @@ COORD_VERBS = POINTER | {"point_at", "circle", "arrow", "highlight", "copy"}
 # Everything Guide mode lets through. Anything else (including `open`) is
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
-GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS
-STRING_VERBS = {"type", "say", "done", "note", "point", "open"}
+STRING_VERBS = {"type", "say", "done", "note", "point", "open", "menu"}
+GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect", "data"} | SHOW_VERBS
 MAX_WAIT_MS = 10_000
 MIN_COPY_PX = 8  # copy X Y W H: smaller than this is a slip, not a picture
 MAX_TYPE_CHARS = 2_000
+# How many lines one act call may carry. Every caller that hands lines to the
+# brain goes through SessionBrain.raw, so the cap lives here and each caller
+# reads the same number instead of carrying its own.
+MAX_ACT_LINES = 12
 MAX_POINT_CHARS = 200
 MAX_OPEN_CHARS = 200
+MAX_MENU_CHARS = 200
+MAX_MENU_DEPTH = 6  # menu bar title plus up to five nested items
 MAX_LABEL_CHARS = 120
 MAX_ELEMENT_ID = 100_000
+MAX_CALL_CHARS = 4_000  # a `call` line's JSON arguments
+_CALL = re.compile(r"([A-Za-z0-9_-]{1,32})\.([A-Za-z0-9_./-]{1,128})(?:\s+(.*))?$", re.S)
 _ELEMENT = re.compile(r"#(\d{1,6})\b(.*)$", re.S)
+
+
+def menu_path(text: str) -> list[str] | None:
+    """`File > Export as PDF…` as its items, or None when it is not a path:
+    at least the menu title and one item, at most MAX_MENU_DEPTH, none empty.
+    The client matches each item case-insensitively, ignoring a trailing
+    ellipsis, so the path is kept as written."""
+    if not text.isprintable() or len(text) > MAX_MENU_CHARS:
+        return None
+    parts = [p.strip() for p in text.split(">")]
+    if not 2 <= len(parts) <= MAX_MENU_DEPTH or not all(parts):
+        return None
+    return parts
 
 
 def quote(text: str) -> str:
@@ -188,11 +235,35 @@ def element_text(cmd: "Command") -> str:
     return element_describe(el) if el else ""
 
 
+def visible_controls(text: str) -> str:
+    """Render control and format characters visibly for prompts and logs, so a
+    carriage return or line separator cannot rewrite what the user reads."""
+    out: list[str] = []
+    for ch in text:
+        if ch not in LINE_BREAKS and unicodedata.category(ch) not in ("Cc", "Cf"):
+            out.append(ch)
+            continue
+        code = ord(ch)
+        if ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif code <= 0xFF:
+            out.append(f"\\x{code:02x}")
+        elif code <= 0xFFFF:
+            out.append(f"\\u{code:04x}")
+        else:
+            out.append(f"\\U{code:08x}")
+    return "".join(out)
+
+
 def describe_command(cmd: "Command") -> str:
     """The line plus what an element id stands for, for the confirmation pill
-    and logs: `press #12 (button "Send")`."""
+    and logs: `press #12 (button "Send")`. Control characters are visible."""
     what = element_text(cmd)
-    return f"{cmd.raw} ({what})" if what else cmd.raw
+    return visible_controls(f"{cmd.raw} ({what})" if what else cmd.raw)
 
 
 @dataclass
@@ -224,7 +295,26 @@ Parsed = Union[Command, Rejected]
 
 _PREFIX = re.compile(r"^\s*(?:[-*•>]+\s*|\d+[.)]\s+|`+)?")
 _NUM = r"-?\d+(?:\.\d+)?"
-_SMART = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'"})
+_SMART = {"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'"}
+_SMART_OPEN = "“„‘"
+# Verbs whose lines read every smart quote as a plain one: they carry no
+# text, or (open) a name or link, where a curly quote is a slip and a link
+# with one in it is refused as before.
+_PLAIN_QUOTE_VERBS = {
+    "move",
+    "click",
+    "double",
+    "drag",
+    "scroll",
+    "press",
+    "hold",
+    "release",
+    "wait",
+    "inspect",
+    "copy",
+    "focus",
+    "open",
+}
 
 
 def _unquote(text: str) -> str:
@@ -245,6 +335,16 @@ def _unquote(text: str) -> str:
     return s
 
 
+PATH_HINT = r"ambiguous Windows path: double the backslashes, e.g. C:\\temp\\notes.txt"
+
+
+def _ambiguous_path(text: str) -> bool:
+    """A decoded path must never silently type a Return or Tab in a file dialog."""
+    return any(c in "\t\r\n" for c in text) and (
+        text.startswith("\\") or bool(re.search(r"[a-zA-Z]:[\\\t\r\n]", text))
+    )
+
+
 def _unterminated_quote(text: str) -> bool:
     """True when `text` opens a quote that never closes (a cut-off line)."""
     s = text.strip()
@@ -261,13 +361,95 @@ def _unterminated_quote(text: str) -> bool:
     return True
 
 
+def _quote_kind(ch: str) -> str | None:
+    return ch if ch in "\"'" else _SMART.get(ch)
+
+
+def _smart_delimiters(line: str) -> str:
+    """Write the smart quotes around a line's text as plain ones and keep the
+    rest as written: in `type "It’s „gut“"` the curly quotes are text to type.
+
+    The opening quote is the line's first quote, when it starts a word; the
+    closing one is the last quote of the same kind (double or single). A lone
+    smart opening quote still opens a string, so a cut-off `type “abc` stays
+    unterminated, and an escaped smart quote (`\\”`) is an escaped plain
+    quote. Lines without text (`press ’`) and `open` lines still read every
+    smart quote as a plain one."""
+    head = _PREFIX.sub("", line.strip(), count=1)
+    word = re.match(r"[A-Za-z_]+", head)
+    verb = word.group(0).lower() if word else ""
+    if VERB_ALIASES.get(verb, verb) in _PLAIN_QUOTE_VERBS:
+        return "".join(_SMART.get(ch, ch) for ch in line)
+    out = list(line)
+    slashes = 0
+    for i, ch in enumerate(line):
+        if ch in _SMART and slashes % 2:
+            out[i] = _SMART[ch]
+        slashes = slashes + 1 if ch == "\\" else 0
+    first = next((i for i, ch in enumerate(line) if _quote_kind(ch)), None)
+    if first is None or not (first == 0 or line[first - 1].isspace() or line[first - 1] in ":(,"):
+        return "".join(out)
+    kind = _quote_kind(line[first])
+    last = max(i for i, ch in enumerate(line) if _quote_kind(ch) == kind)
+    if last > first:
+        out[first] = out[last] = kind
+    elif line[first] in _SMART_OPEN:
+        out[first] = kind
+    return "".join(out)
+
+
+def _trailing_after_quote(text: str) -> bool:
+    """True when a quoted string closes and more text follows on the line.
+
+    A model that drops the newline between commands writes
+    `open "Google Chrome"wait 1000`. The whole tail must not become the app
+    name. Single quotes stay lenient for an apostrophe inside the name, so
+    they only count when the tail starts with another command verb.
+    """
+    s = text.strip()
+    if not s or s[0] not in "\"'":
+        return False
+    i = 1
+    while i < len(s):
+        if s[i] == "\\":
+            i += 2
+            continue
+        if s[i] == s[0]:
+            tail = s[i + 1 :].strip()
+            if not tail:
+                return False
+            if s[0] == '"':
+                return True
+            word = re.match(r"[A-Za-z_]+", tail)
+            return bool(word and (word.group(0).lower() in VERBS or word.group(0).lower() in VERB_ALIASES))
+        i += 1
+    return False
+
+
 def _clean(line: str) -> str:
-    s = line.translate(_SMART).strip()
+    s = _smart_delimiters(line).strip()
     s = _PREFIX.sub("", s, count=1)
     s = s.rstrip("`").strip()
     # click(10, 20) / click 10,20 -> click 10 20
     s = re.sub(r"^([A-Za-z_]+)\((.*)\)\s*;?$", r"\1 \2", s)
     return s
+
+
+def _text_after_quote(text: str) -> bool:
+    """True when `text` opens a quote, closes it, then goes on: `"hello" press
+    enter`. Typing that line as written would type the quotes and the next
+    command; a quote that only closes at the end (`'it's fine'`) is one text."""
+    s = text.strip()
+    return bool(s) and s[0] in "\"'" and not _unterminated_quote(s) and s[-1] != s[0]
+
+
+def _extra(tokens: list[str]) -> str:
+    """Why a line that goes on after a complete command is refused. Running
+    only the first command would show the whole line as done."""
+    return f"unexpected {' '.join(tokens)!r} after the command; write one command per line"
+
+
+EXTRA_QUOTED = "text after the closing quote; write one command per line"
 
 
 def _nums(tokens: list[str], n: int) -> list[int] | None:
@@ -300,7 +482,7 @@ def _label(tail: str) -> str | None:
     return text
 
 
-def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str, index: int, elements) -> Parsed | None:
+def _element_line(verb, verb_raw, verb_word, rest, raw, index, elements, elements_only=False):
     """`press #N`, `click #N`, `type #N "text"`, `focus #N`, `point #N "label"`."""
 
     def bad(reason: str) -> Rejected:
@@ -333,18 +515,29 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
         if not (len(tail) >= 2 and tail[0] in "\"'" and tail[-1] == tail[0]):
             return bad('type #N needs quoted text: type #N "text"')
         text = _unquote(tail)
+        if _ambiguous_path(text):
+            return Rejected(raw="type #N [private]", reason=PATH_HINT, index=index)
         if not text:
             return bad("type needs text")
         if len(text) > MAX_TYPE_CHARS:
             return bad(f"type text longer than {MAX_TYPE_CHARS} chars")
         kind = "el_type"
     if elements is None:
+        if elements_only:
+            return bad(
+                "no element table this turn, and coordinates are refused in this mode; "
+                "say with say that no control is available"
+            )
         return bad("no element table this turn; use coordinates")
     el = elements.get(n)
     if not isinstance(el, dict):
         return bad(f"no element #{n} in the table")
-    if kind not in {"el_focus", "el_point"} and el.get("enabled") is False:
+    if el.get("enabled") is False and (kind not in {"el_focus", "el_point"} or el.get("source") == "page"):
         return bad(f"element #{n} is disabled")
+    if el.get("source") == "text" and kind not in {"el_press", "el_point"}:
+        return bad(f"element #{n} is OCR text. It cannot be focused or typed into.")
+    if kind == "el_type" and el.get("can_type") is False:
+        return bad(f"type #{n} is unavailable: the client cannot insert text in this element")
     args: dict[str, Any] = {"el": n, "element": el, "table": getattr(elements, "table", None)}
     if kind == "el_point":
         args["label"] = label or element_name(el)[:MAX_LABEL_CHARS]
@@ -358,18 +551,96 @@ def _element_line(verb: str, verb_raw: str, verb_word: str, rest: str, raw: str,
     return Command(kind, args, line, index, source=raw if raw != line else None)
 
 
+def _unquoted_line_break(text: str) -> bool:
+    """Return whether a line break occurs outside a quoted argument."""
+    quote = ""
+    escaped = False
+    for ch in text:
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch in LINE_BREAKS:
+            return True
+    return False
+
+
+def _unique_keys(pairs: list) -> dict:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("duplicate key")
+    return out
+
+
+def _bad_constant(name: str):
+    raise ValueError(name)
+
+
+def _call_line(verb_word: str, rest: str, raw: str, index: int) -> Parsed | None:
+    """`call SERVER.TOOL {json}`. The arguments must be one JSON object (none:
+    `{}`). `raw` becomes the line with the JSON written compactly: what a
+    confirmation shows is exactly what is sent. Whether the tool exists and
+    is allowed is the brain's check, not the parser's."""
+
+    def bad(reason: str) -> Rejected:
+        return Rejected(raw=raw, reason=reason, index=index)
+
+    m = _CALL.match(rest)
+    if not m:
+        # "Call the bank about the rate." is prose.
+        return (
+            None if verb_word[0].isupper() else bad('call needs SERVER.TOOL and a JSON object: call fx.rate {"a": 1}')
+        )
+    server, tool, text = m.group(1), m.group(2), (m.group(3) or "{}").strip()
+    if len(text) > MAX_CALL_CHARS:
+        return bad(f"call arguments longer than {MAX_CALL_CHARS} chars")
+    try:
+        arguments = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_bad_constant)
+    except (ValueError, RecursionError):
+        arguments = None
+    if not isinstance(arguments, dict):
+        return bad("call arguments must be one JSON object on the same line, each key once")
+    try:
+        sent = json.dumps(arguments, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except ValueError:  # 1e999 parses to inf: shown as Infinity, sent as null
+        return bad("call arguments hold a number that is too large")
+    line = f"call {server}.{tool} " + sent
+    if not line.isprintable():
+        return bad("call arguments contain invisible characters")
+    args = {"server": server, "tool": tool, "arguments": arguments}
+    return Command("call", args, line, index, source=raw if raw != line else None)
+
+
 def parse_line(
-    line: str, *, width: int | None = None, height: int | None = None, index: int = 0, elements=None
+    line: str,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    index: int = 0,
+    elements=None,
+    elements_only: bool = False,
+    calls: bool = False,
 ) -> Parsed | None:
     """Parse one line. Returns None for blank lines and prose.
 
     `elements`: the element table the model was shown this turn (anything
     with `.get(n) -> dict`, optionally `.table` for its id). Without it,
-    element lines are rejected so the model falls back to coordinates.
+    element lines are rejected so the model falls back to coordinates,
+    unless `elements_only` (Linux Background), where it is told to say so.
+    `calls`: the brain offers tools this turn (tool lane). Without it a line
+    that starts with `call` is prose, as it was before the lane existed.
     """
     s = _clean(line)
     if not s or s.startswith("#") or s.startswith("//"):
         return None
+    if _unquoted_line_break(s):
+        return Rejected(raw=s, reason=LINE_BREAK_REASON, index=index)
+    # Keep the single-line match so direct callers also drop quoted LF.
     m = re.match(r"([A-Za-z_]+)\b(.*)$", s)
     if not m:
         return None
@@ -377,6 +648,12 @@ def parse_line(
     rest = m.group(2).strip()
     verb_raw = verb
     verb = VERB_ALIASES.get(verb, verb)
+    if getattr(elements, "page_only", False) and (
+        verb not in {"say", "wait", "done"} and not (verb in {"focus", "press", "click", "type"} and rest.startswith("#"))
+    ):
+        return Rejected(raw=verb, reason="browser: use an enabled page #N only, or say what is missing", index=index)
+    if verb == "call" and calls:
+        return _call_line(m.group(1), rest, s, index)
     if verb not in VERBS:
         return None
     # A capitalised prose sentence like "Move the mouse to..." has no numbers;
@@ -385,6 +662,13 @@ def parse_line(
 
     def bad(reason: str) -> Rejected:
         return Rejected(raw=raw, reason=reason, index=index)
+
+    def extra(tokens: list[str]) -> Rejected | None:
+        # "Press Enter to submit the form" is prose, like "Type the query...";
+        # a line with numbers ("Move 10 20 click 30 40") is a command.
+        if verb in {"press", "hold", "release"} and m.group(1)[0].isupper():
+            return None
+        return bad(_extra(tokens))
 
     def in_bounds(x: int, y: int) -> bool:
         if width is None or height is None:
@@ -400,7 +684,7 @@ def parse_line(
         verb, rest = sub_verb, sub.group(2).strip()
 
     if verb == "focus" or (verb in {"press", "click", "type", "point"} and rest.startswith("#")):
-        return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements)
+        return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements, elements_only)
 
     if verb == "point" and re.match(_NUM, rest):
         # Guide mode: show a place (the pointer overlay flies there with a label).
@@ -418,6 +702,25 @@ def parse_line(
     if verb in INK_VERBS:
         return draw.parse(verb, verb_word, rest, raw, index, in_bounds, (width, height), elements, Command)
 
+    if verb == "data":
+        # data csv "a,b\n1,2": a format tag, then the data as one quoted string.
+        dm = re.match(r"([A-Za-z]+)\s*:?\s*(.*)$", rest, re.S)
+        fmt = extract.normalize_format(dm.group(1)) if dm else None
+        if fmt is None:
+            return None if verb_word[0].isupper() else bad('data needs a format: data csv|json|markdown "..."')
+        body = dm.group(2).strip()
+        if _unterminated_quote(body):
+            return bad("data line cut off (unterminated quote): write fewer rows per data line")
+        if not (len(body) >= 2 and body[0] in "\"'" and body[-1] == body[0]):
+            return bad(f'data needs the data in quotes: data {fmt} "..." (\\n between rows)')
+        text = _unquote(body)
+        if not text.strip():
+            return bad("data needs text")
+        if len(text) > extract.MAX_DATA_CHARS:
+            return bad(f"data line longer than {extract.MAX_DATA_CHARS} chars: write more data lines")
+        # The full text belongs to the result only, never the command journal.
+        return Command("data", {"format": fmt, "text": text}, f"data {fmt} [private]", index)
+
     if verb in STRING_VERBS:
         quoted = len(rest) >= 2 and rest[0] in "\"'" and rest[-1] == rest[0]
         if not quoted and m.group(1)[0].isupper():
@@ -426,7 +729,13 @@ def parse_line(
             rest = rest[1:].strip()
         if _unterminated_quote(rest):
             return bad("unterminated quoted string")
+        if verb == "open" and _trailing_after_quote(rest):
+            return bad("open takes one quoted name and nothing after it: send one command per line")
+        if _text_after_quote(rest):
+            return bad(EXTRA_QUOTED)
         text = _unquote(rest)
+        if verb == "type" and _ambiguous_path(text):
+            return Rejected(raw="type [private]", reason=PATH_HINT, index=index)
         if verb in {"type"} and not text:
             return bad("type needs text")
         if verb == "type" and len(text) > MAX_TYPE_CHARS:
@@ -440,14 +749,26 @@ def parse_line(
                 return bad(error)
         if verb == "type":
             remember_typed(text)  # written down only as its length (typed_text.py)
+        if verb == "menu":
+            path = menu_path(text)
+            if path is None:
+                return bad(
+                    f'menu needs a path: menu "File > Export as PDF…" (2-{MAX_MENU_DEPTH} items, up to {MAX_MENU_CHARS} chars)'
+                )
+            return Command(verb, {"text": text, "path": path}, raw, index)
         return Command(verb, {"text": text}, raw, index)
 
+    # A quoted suffix cannot hide a break in a command that takes no text.
+    if verb != "task" and any(ch in LINE_BREAKS for ch in rest):
+        return bad(LINE_BREAK_REASON)
     tokens = [t for t in re.split(r"[\s,]+", rest) if t]
 
     if verb in {"move", "double"}:
         xy = _nums(tokens, 2)
         if xy is None:
             return bad(f"{verb} needs X Y") if tokens and re.match(_NUM, tokens[0]) else None
+        if tokens[2:]:
+            return extra(tokens[2:])
         if not in_bounds(*xy):
             return bad(f"point {xy[0]},{xy[1]} outside screenshot")
         return Command(verb, {"x": xy[0], "y": xy[1]}, raw, index)
@@ -466,6 +787,8 @@ def parse_line(
                 button = tl
             elif re.fullmatch(r"x[1-3]", tl):
                 count = int(tl[1:])
+            elif VERB_ALIASES.get(tl, tl) in VERBS:
+                return extra(tokens[tokens.index(t) :])
             else:
                 return bad(f"unknown click option {t!r}")
         if not 1 <= count <= 3:
@@ -476,6 +799,8 @@ def parse_line(
         v = _nums(tokens, 4)
         if v is None:
             return bad("drag needs X1 Y1 X2 Y2")
+        if tokens[4:]:
+            return extra(tokens[4:])
         if not (in_bounds(v[0], v[1]) and in_bounds(v[2], v[3])):
             return bad("drag point outside screenshot")
         return Command("drag", {"x1": v[0], "y1": v[1], "x2": v[2], "y2": v[3]}, raw, index)
@@ -484,14 +809,22 @@ def parse_line(
         v = _nums(tokens, 4)
         if v is None:
             return bad("scroll needs X Y DX DY")
+        if tokens[4:]:
+            return extra(tokens[4:])
         if not in_bounds(v[0], v[1]):
             return bad("scroll point outside screenshot")
         return Command("scroll", {"x": v[0], "y": v[1], "dx": v[2], "dy": v[3]}, raw, index)
+
+    if verb == "inspect" and [t.lower() for t in tokens] == ["menu"]:
+        # Internal verb menu_list; the wire line stays `inspect menu`.
+        return Command("menu_list", {}, "inspect menu", index, source=raw if raw != "inspect menu" else None)
 
     if verb == "inspect":
         v = _nums(tokens, 4)
         if v is None:
             return bad("inspect needs X Y W H")
+        if tokens[4:]:
+            return extra(tokens[4:])
         if v[2] <= 0 or v[3] <= 0:
             return bad("inspect needs positive W H")
         return Command("inspect", {"x": v[0], "y": v[1], "w": v[2], "h": v[3]}, raw, index)
@@ -500,6 +833,8 @@ def parse_line(
         v = _nums(tokens, 4)
         if v is None:
             return bad("copy needs X Y W H")
+        if tokens[4:]:
+            return extra(tokens[4:])
         if v[2] < MIN_COPY_PX or v[3] < MIN_COPY_PX:
             return bad(f"copy needs W and H of at least {MIN_COPY_PX}")
         if not in_bounds(v[0], v[1]):
@@ -512,6 +847,8 @@ def parse_line(
         combo = parse_combo(rest.replace(" ", "")) if "+" in rest else parse_combo(tokens[0])
         if combo is None:
             return bad(f"unknown key in {rest!r}")
+        if "+" not in rest and tokens[1:]:
+            return extra(tokens[1:])
         return Command("press", {"keys": combo}, raw, index)
 
     if verb in {"hold", "release"}:
@@ -523,8 +860,12 @@ def parse_line(
             button = tokens[1].lower() if len(tokens) > 1 else "left"
             if button not in {"left", "right", "middle"}:
                 return bad(f"unknown mouse button {tokens[1]!r}")
+            if tokens[2:]:
+                return extra(tokens[2:])
             return Command(verb, {"key": "mouse", "button": button, "modifier": False}, raw, index)
         key = normalize_key(tokens[0])
+        if tokens[1:] and (key is not None or tokens[0].lower() == "all"):
+            return extra(tokens[1:])
         if key is None:
             if verb == "release" and tokens[0].lower() == "all":
                 return Command("release", {"key": "all"}, raw, index)
@@ -535,6 +876,8 @@ def parse_line(
         v = _nums(tokens, 1)
         if v is None:
             return bad("wait needs MS")
+        if tokens[1:] and [t.lower() for t in tokens[1:]] != ["ms"]:
+            return extra(tokens[1:])
         if not 0 <= v[0] <= MAX_WAIT_MS:
             return bad(f"wait must be 0-{MAX_WAIT_MS} ms")
         return Command("wait", {"ms": v[0]}, raw, index)
@@ -545,6 +888,8 @@ def parse_line(
         if sub == "add":
             if _unterminated_quote(tail):
                 return bad("unterminated quoted string")
+            if _text_after_quote(tail):
+                return bad(EXTRA_QUOTED)
             text = _unquote(tail)
             if not text:
                 return bad("task add needs text")
@@ -668,6 +1013,9 @@ class LineParser:
     prose: list[str] = field(default_factory=list)
     space: str = PIXELS
     elements: Any = None  # the element table shown to the model this turn
+    elements_only: bool = False  # coordinates refused too (Linux Background)
+    calls: bool = False  # `call SERVER.TOOL {json}` is a command (the brain offers tools this turn)
+    displays: dict[int, tuple[int, int]] | None = None  # multi-display: index -> frame (w, h)
 
     def __post_init__(self) -> None:
         if self.space not in COORDINATE_SPACES:
@@ -714,13 +1062,49 @@ class LineParser:
             if not rest or re.fullmatch(r"[A-Za-z0-9_-]+", rest) and rest.lower() not in VERBS:
                 return []
             line = rest
+        display: int | None = None
+        dm = re.match(r"^d(\d{1,2})[:\s]+(.+)$", line.strip(), re.I)
+        if dm:
+            after = dm.group(2)
+            first = re.match(r"([A-Za-z_]+)\b", after)
+            v = first.group(1).lower() if first else ""
+            v = VERB_ALIASES.get(v, v)
+            if v in VERBS or v in INK_VERBS:
+                display = int(dm.group(1))
+                if not self.displays or display not in self.displays or not 1 <= display <= 8:
+                    self.count += 1
+                    return [
+                        Rejected(raw=line.strip(), reason=f"no display {display} in this turn", index=self.count - 1)
+                    ]
+                line = after
+        if display is not None:
+            w, h = self.displays[display]
+        else:
+            w, h = self.width, self.height
         if self.space == NORM1000:
             # Validate on the grid (0..1000 inclusive), then convert.
-            p = parse_line(line, width=GRID + 1, height=GRID + 1, index=self.count, elements=self.elements)
+            p = parse_line(
+                line,
+                width=GRID + 1,
+                height=GRID + 1,
+                index=self.count,
+                elements=self.elements,
+                elements_only=self.elements_only, calls=self.calls,
+            )
             if isinstance(p, Command):
-                p = grid_to_frame(p, self.width, self.height)
+                p = grid_to_frame(p, w, h)
         else:
-            p = parse_line(line, width=self.width, height=self.height, index=self.count, elements=self.elements)
+            p = parse_line(
+                line,
+                width=w,
+                height=h,
+                index=self.count,
+                elements=self.elements,
+                elements_only=self.elements_only, calls=self.calls,
+            )
+        if isinstance(p, Command) and display is not None:
+            p.args["display"] = display
+            p.source = f"d{display} {p.as_written}"
         if p is None:
             if stripped:
                 self.prose.append(stripped)

@@ -71,6 +71,11 @@ class FileTests(unittest.TestCase):
 @unittest.skipUnless(local_speech, "Requires Freefall companion")
 class VoiceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(draft.Path, "home", return_value=self.home))
+        self.enterContext(patch.dict(draft.os.environ, {"FREEFALL_STT_LANGUAGE": "", "FREEFALL_STT_CUSTOM_WORDS": ""}))
+        draft.os.environ.pop("FREEFALL_STT_LANGUAGE")
+        draft.os.environ.pop("FREEFALL_STT_CUSTOM_WORDS")
         self.guard = self.enterContext(patch("socket.create_connection",side_effect=AssertionError))
         self.mic = self.enterContext(patch.object(sources,"mic_chunks",side_effect=AssertionError))
         self.health = self.enterContext(patch.object(local_speech,"problem",return_value=None))
@@ -81,6 +86,27 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.guard.assert_not_called()
         self.mic.assert_not_called()
+
+    async def test_only_trusted_vocabulary_and_language_reach_the_selected_local_stt(self):
+        profile = self.home / ".config" / "freefall" / "config.toml"
+        profile.parent.mkdir(parents=True)
+        profile.write_text('stt="hosted:test"\nstt-language="de-AT"\nstt_custom_words=["SkyUse", "skyuse", "Beispiel"]',
+                           encoding="utf-8-sig")
+        with patch.object(utterance, "heard_speech", return_value=True):
+            await draft.transcribe("whisper:small", "test.wav")
+        local_speech.LocalTranscription.assert_called_once_with(
+            "whisper:small", "de", custom_words=("SkyUse", "Beispiel"))
+        with patch.dict(draft.os.environ, {"FREEFALL_STT_LANGUAGE": "en-US", "FREEFALL_STT_CUSTOM_WORDS": "First, Second"}):
+            self.assertEqual(draft.speech_settings(), ("en", ("First", "Second")))
+
+    async def test_malformed_vocabulary_stops_before_capture_without_reporting_its_contents(self):
+        profile = self.home / ".config" / "freefall" / "config.toml"
+        profile.parent.mkdir(parents=True)
+        profile.write_text('stt_custom_words="example-private"', encoding="utf-8")
+        with self.assertRaisesRegex(draft.DictationError, "^dictation_model$"):
+            await draft.transcribe("parakeet:v3")
+        self.wav.assert_not_called()
+        self.stt.transcribe.assert_not_called()
 
     async def test_no_model_or_invalid_provider_never_opens_the_microphone(self):
         self.health.return_value = "missing"

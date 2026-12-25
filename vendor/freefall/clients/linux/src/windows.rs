@@ -46,6 +46,21 @@ pub fn owned(windows: &[X11Window], probe: &dyn ProcessProbe) -> Vec<Owned> {
         .collect()
 }
 
+/// Pick a window's title: EWMH `_NET_WM_NAME` first, else legacy `WM_NAME`.
+/// Trims trailing NUL bytes that some X11 toolkits include; an empty or
+/// NUL-only `_NET_WM_NAME` falls back to `WM_NAME`.
+pub fn pick_title(net_wm_name: Option<&[u8]>, wm_name: Option<&[u8]>) -> String {
+    let decode = |bytes: &[u8]| {
+        let s = String::from_utf8_lossy(bytes);
+        let trimmed = s.trim_end_matches('\0');
+        (!trimmed.is_empty()).then(|| trimmed.to_string())
+    };
+    net_wm_name
+        .and_then(decode)
+        .or_else(|| wm_name.and_then(decode))
+        .unwrap_or_default()
+}
+
 /// The visible parts of mapped, not minimized password manager windows
 /// (privacy::is_password_manager), by the names their app goes by (`names`:
 /// /proc name, executable, WM_CLASS) and the window title. `windows` is in
@@ -260,10 +275,32 @@ impl PaintTracker {
     }
 }
 
+/// Remove the decoration shadow described by _GTK_FRAME_EXTENTS before
+/// comparing X11 root coordinates to window-relative AT-SPI positions.
+pub fn without_shadow(rect: [i32; 4], extents: &[u32]) -> [i32; 4] {
+    let [l, r, t, b] = extents else { return rect };
+    let [left, right, top, bottom] = [*l, *r, *t, *b].map(|v| i32::try_from(v).unwrap_or(i32::MAX));
+    [
+        rect[0].saturating_add(left),
+        rect[1].saturating_add(top),
+        rect[2].saturating_sub(left).saturating_sub(right),
+        rect[3].saturating_sub(top).saturating_sub(bottom),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn gtk_shadow_is_outside_the_window_relative_extent() {
+        assert_eq!(
+            without_shadow([500, 200, 428, 329], &[14, 14, 12, 17]),
+            [514, 212, 400, 300]
+        );
+        assert_eq!(without_shadow([500, 200, 400, 300], &[]), [500, 200, 400, 300]);
+    }
 
     #[test]
     fn password_manager_windows_are_listed_by_app_name_and_title() {
@@ -340,6 +377,36 @@ mod tests {
         assert_eq!(
             password_manager_rects(&list, &names, &title, &opaque),
             vec![[0.0, 0.0, 200.0, 300.0]]
+        );
+    }
+
+    #[test]
+    fn pick_title_prefers_net_wm_name_and_falls_back_to_wm_name() {
+        assert_eq!(pick_title(Some(b"KDE Wallet"), Some(b"old")), "KDE Wallet");
+        assert_eq!(pick_title(Some(b"KDE Wallet\0"), None), "KDE Wallet");
+        assert_eq!(pick_title(Some(b""), Some(b"Passwords and Keys")), "Passwords and Keys");
+        assert_eq!(pick_title(Some(b"\0\0"), Some(b"KDE Wallet\0")), "KDE Wallet");
+        assert_eq!(pick_title(None, Some(b"Passwords and Keys")), "Passwords and Keys");
+        assert_eq!(pick_title(None, None), "");
+
+        // A KDE Wallet window that sets only _NET_WM_NAME is still hidden.
+        let w = X11Window {
+            id: 1,
+            frame: 1,
+            pid: Some(12),
+            rect: [0, 0, 300, 200],
+            offset: [0, 0],
+            viewable: true,
+            hidden: false,
+        };
+        assert_eq!(
+            password_manager_rects(
+                &[w],
+                &|_| vec!["kwalletd6".into()],
+                &|_| pick_title(Some(b"KDE Wallet"), None),
+                &|_| true,
+            ),
+            vec![[0.0, 0.0, 300.0, 200.0]]
         );
     }
 

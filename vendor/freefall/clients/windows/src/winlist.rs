@@ -199,6 +199,33 @@ pub fn paint_order(windows: &[(isize, WindowInfo)], binding: TargetBinding) -> V
         .collect()
 }
 
+/// Describe a WGC refusal without window titles, executable paths, IDs,
+/// or translated OS messages. A single HWND can have several clipped areas.
+#[cfg(any(windows, test))]
+pub(crate) fn window_item_error(live: &[isize], failed: isize, foreground: isize, code: u32) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut position = 0;
+    for &window in live {
+        if seen.insert(window) && window == failed {
+            position = seen.len();
+        }
+    }
+    let focus = match foreground {
+        0 => "unknown",
+        h if h == failed => "yes",
+        _ => "no",
+    };
+    let hint = if code == 0x80070057 && seen.len() > 1 {
+        " A secondary popup may be unavailable to Windows capture. Close it and retry."
+    } else {
+        ""
+    };
+    format!(
+        "capture: window item (target {position} of {}, foreground {focus}, 0x{code:08X}).{hint}",
+        seen.len()
+    )
+}
+
 /// The first non-null window of `candidates` (focus, caret, active), else
 /// `fallback` (the target's topmost window). Background keys go there.
 pub fn first_window(candidates: &[isize], fallback: isize) -> isize {
@@ -383,6 +410,17 @@ mod tests {
             bounds,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn capture_errors_report_window_position_and_foreground_without_identifiers() {
+        let windows = [12345, 12345, 6789, 12345];
+        let popup = window_item_error(&windows, 6789, 12345, 0x80070057);
+        assert!(popup.contains("target 2 of 2, foreground no, 0x80070057"));
+        assert!(popup.contains("secondary popup") && !popup.contains("12345") && !popup.contains("6789"));
+        let denied = window_item_error(&windows, 12345, 12345, 0x80070005);
+        assert!(denied.contains("foreground yes") && !denied.contains("popup"));
+        assert!(window_item_error(&windows, 12345, 0, 1).contains("foreground unknown"));
     }
 
     #[test]

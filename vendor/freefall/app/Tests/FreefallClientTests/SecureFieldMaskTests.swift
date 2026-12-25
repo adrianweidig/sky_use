@@ -10,6 +10,16 @@ import Testing
 /// Password fields are blacked out before a frame is encoded; when the
 /// focused one cannot be checked or hidden, the frame is held.
 @Suite struct SecureFieldMaskTests {
+    @Test func ownTreeRequiresAMainThreadProbeAndExpiredWorkIsSkipped() {
+        let own = ProcessInfo.processInfo.processIdentifier
+        #expect(SecureFieldMask.ownProbePid(.app(own)) == own)
+        #expect(SecureFieldMask.ownProbePid(.screen(front: own)) == own)
+        #expect(SecureFieldMask.ownProbePid(.app(own + 1)) == nil)
+        #expect(SecureFieldMask.ownProbePid(.screen(front: own + 1)) == nil)
+        let answer = SecureFieldMask.onMain(limit: 0, fallback: -1) { 42 }
+        #expect(answer == -1)
+    }
+
     typealias Read = SecureFieldMask.AXRead
     /// A white 160x120 pixel frame of an 80x60 pt area at (-240, 40), scale 2.
     static let area = DisplayGeometry(id: 1, x: -240, y: 40, widthPt: 80, heightPt: 60, scale: 2)
@@ -318,6 +328,28 @@ import Testing
         _ = m.verdict(.screen(front: 42))
         box.queued.removeFirst()()
         #expect(logs.count == 1 && logs[0].contains("stopped at its limit"))
+    }
+
+    // MARK: Manual accessibility lifetime
+
+    @Test func aFlippedAppLeftIdleIsTakenBackAndAskedAgainLater() {
+        typealias Ledger = SecureFieldMask.ManualLedger
+        let left = ProcessIdentity(pid: 41, startSec: 1, startUsec: 0)
+        let front = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
+        var ledger = Ledger()
+        #expect(ledger.record(left, .flipped, now: 0))
+        #expect(ledger.record(front, .flipped, now: 0))
+        // Still checked recently: nothing is taken back yet.
+        ledger.touch(front, now: Ledger.idleRestoreAfter)
+        #expect(ledger.takeIdle(except: front, now: Ledger.idleRestoreAfter - 1).isEmpty)
+        // Left idle past the limit while another app is checked: taken back.
+        #expect(ledger.takeIdle(except: front, now: Ledger.idleRestoreAfter) == [left])
+        #expect(ledger.flipped == [front])
+        // Forgotten, so capture asks again if it returns to that app.
+        #expect(ledger.due(left, now: Ledger.idleRestoreAfter))
+        // The app being checked is never taken back however long it runs.
+        #expect(ledger.takeIdle(except: front, now: Ledger.idleRestoreAfter * 100).isEmpty)
+        #expect(ledger.flipped == [front])
     }
 
     // MARK: A hung app

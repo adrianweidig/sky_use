@@ -1,0 +1,29 @@
+{
+  "comment": "Estimated standard uncached USD per million planner tokens. Provider bills, audio, taxes, tools, subscriptions, gateways, and regional charges can differ. The cap applies to measured priced tasks only.",
+  "models": {
+    "google/gemini-3.1-flash-lite": {
+      "in": 0.25,
+      "out": 1.5,
+      "date": "2026-12-25",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite"
+    },
+    "gemini-3.1-flash-lite": {
+      "in": 0.25,
+      "out": 1.5,
+      "date": "2026-12-25",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite"
+    },
+    "gemini-3.5-flash-lite": {
+      "in": 0.3,
+      "out": 2.5,
+      "date": "2026-12-25",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite"
+    },
+    "gpt-6-luna": {
+      "in": 0.1,
+      "out": 0.5,
+      "date": "2026-12-25",
+      "source": "https://developers.openai.com/api/docs/models/gpt-6-luna"
+    }
+  }
+}

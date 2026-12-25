@@ -24,6 +24,10 @@ public final class BrainProcess {
     public private(set) var lastCommand: BrainLaunch.Command?
     private(set) var keysPrint: Int?
     private var stdinPipe: Pipe?
+    private var childIdentity: ProcessIdentity?
+    private let stopLock = NSLock()
+    private var stopsPending = 0
+    private var stopping: Bool { stopLock.withLock { stopsPending > 0 } }
     /// The owner token of the brain this object started, and where it
     /// listens (public #958). Behind a lock: start() runs on `queue` and can
     /// take seconds, while sessions read the token on the main thread.
@@ -155,7 +159,18 @@ public final class BrainProcess {
             if running {
                 let k = keys()
                 current = k
-                if spec != providerSpec || args != arguments || keysPrint != BrainLaunch.fingerprint(k) { stopNow() }
+                if spec != providerSpec || args != arguments || keysPrint != BrainLaunch.fingerprint(k) {
+                    let port = listeningPort
+                    stopNow()
+                    if port == ep.port {
+                        // Allow the previous child's listener to disappear before
+                        // classifying a response as a separately managed server.
+                        for _ in 0..<10 {
+                            guard !stopping, Self.listening(host: ep.host, port: ep.port) else { break }
+                            Thread.sleep(forTimeInterval: 0.05)
+                        }
+                    }
+                }
             }
             // The brain URL changed (another port) while our brain runs, maybe
             // on the port it moved to: it is not the brain for this URL, and a
@@ -227,8 +242,24 @@ public final class BrainProcess {
         return lock.withLock { answer }
     }
 
+    /// Queue the one short line before starting the process. The read end
+    /// still belongs to this process, so a failed launch cannot race a write.
+    /// Keeping the write end open preserves the exit-with-app EOF signal.
+    static func ownerPipe(_ token: String) throws -> Pipe {
+        guard token.utf8.count == 64, token.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw CocoaError(.fileWriteUnknown) }
+        let pipe = Pipe()
+        try pipe.fileHandleForWriting.write(contentsOf: Data((token + "\n").utf8))
+        return pipe
+    }
+
     func start(host: String, port: Int, requested: Int? = nil, providerSpec: String, arguments: [String] = [],
                keys: [String: String]) -> Outcome {
+        guard !stopping else { return .failed("Local brain startup cancelled.") }
+        if providerSpec.hasPrefix("azure:"),
+           keys["AZURE_OPENAI_API_KEY"]?.isEmpty != false || keys["FREEFALL_AZURE_BASE_URL"]?.isEmpty != false {
+            return .failed("Check the selected Azure profile and save its resource key in Settings > Models.")
+        }
         let cmd: BrainLaunch.Command
         do {
             cmd = try BrainLaunch.command(
@@ -243,7 +274,7 @@ public final class BrainProcess {
         p.executableURL = URL(fileURLWithPath: cmd.executable)
         p.arguments = cmd.arguments
         let token = BrainLaunch.newOwnerToken()
-        p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys, ownerToken: token)
+        p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys)
         let log = logURL
         // Owner-only log (0600): it never holds keys, but it holds what the brain said.
         // The last run's log moves to brain.1.log first, so a restart after the
@@ -253,7 +284,9 @@ public final class BrainProcess {
             p.standardOutput = h
             p.standardError = h
         }
-        let pipe = Pipe()  // we keep the write end; it closes when this app exits
+        guard let pipe = try? Self.ownerPipe(token) else {
+            return .failed("Could not prepare the local connection. No service was started.")
+        }
         p.standardInput = pipe
         do {
             try p.run()
@@ -261,6 +294,7 @@ public final class BrainProcess {
             return .failed("Could not start the brain (\(cmd.executable)): \(error.localizedDescription)")
         }
         process = p
+        childIdentity = ProcessIdentity.of(p.processIdentifier)
         setOwner((token, host, port, requested ?? port))
         spec = providerSpec
         args = arguments
@@ -268,11 +302,15 @@ public final class BrainProcess {
         stdinPipe = pipe
         let deadline = Date().addingTimeInterval(startTimeout)
         while Date() < deadline {
+            if stopping {
+                stopNow()
+                return .failed("Local brain startup cancelled.")
+            }
             if Self.listening(host: host, port: port) { return .started }
             if !p.isRunning { break }
             Thread.sleep(forTimeInterval: 0.2)
         }
-        let tail = BrainLaunch.redact(logTail(), secrets: Array(keys.values))
+        let tail = BrainLaunch.redact(logTail(), secrets: Array(keys.values) + [token])
         stopNow()
         return .failed(BrainLaunch.explain(logTail: tail, port: port, bundled: cmd.bundled))
     }
@@ -291,21 +329,55 @@ public final class BrainProcess {
 
     func stopNow() {
         guard let p = process else { return }
-        if p.isRunning {
-            p.terminate()
-            let deadline = Date().addingTimeInterval(3)
-            while p.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-            if p.isRunning { kill(p.processIdentifier, SIGKILL) }
-        }
-        try? stdinPipe?.fileHandleForWriting.close()
-        stdinPipe = nil
-        process = nil
         setOwner(nil)
+        Self.stopChild(identity: childIdentity, running: { p.isRunning },
+                       current: { ProcessIdentity.of(p.processIdentifier) },
+                       signal: { _ = Darwin.kill(p.processIdentifier, $0) },
+                       closeInput: { try? self.stdinPipe?.fileHandleForWriting.close() },
+                       wait: { Thread.sleep(forTimeInterval: 0.05) })
+        stdinPipe = nil
+        childIdentity = nil
+        process = nil
         spec = nil
         args = []
         keysPrint = nil
     }
 
+    /// Ask asyncio to unwind before closing the parent pipe. Older brains
+    /// translate EOF to SIGTERM immediately. Give the child at most 60 ticks
+    /// (three seconds), checking its process identity before every signal.
+    static func stopChild(identity: ProcessIdentity?, running: () -> Bool, current: () -> ProcessIdentity?,
+                          signal: (Int32) -> Void, closeInput: () -> Void, wait: () -> Void) {
+        func bound() -> Bool {
+            guard let identity, identity.pid > 1, running() else { return false }
+            return ProcessIdentity.stillBound(identity, current: current())
+        }
+        func waitForExit(_ ticks: Int) {
+            for _ in 0..<ticks {
+                guard running() else { return }
+                wait()
+            }
+        }
+        if bound() {
+            signal(SIGINT)
+            waitForExit(40)
+        }
+        closeInput()
+        waitForExit(8)
+        if bound() {
+            signal(SIGTERM)
+            waitForExit(10)
+        }
+        if bound() {
+            signal(SIGKILL)
+            waitForExit(2)
+        }
+    }
+
     /// Stop the brain we started (no-op for a brain someone else runs).
-    public func stop() { queue.sync { stopNow() } }
+    public func stop() {
+        stopLock.withLock { stopsPending += 1 }
+        defer { stopLock.withLock { stopsPending -= 1 } }
+        queue.sync { stopNow() }
+    }
 }

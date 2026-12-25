@@ -22,6 +22,7 @@ import Testing
         "/Applications": ["Safari.app", "Visual Studio Code.app", "Notes.txt"],
         "/System/Applications": ["System Settings.app", "Notes.app"],
         "/System/Applications/Utilities": ["Terminal.app"],
+        "/Homes/me/Applications": ["Local.app"],
     ]
 
     func resolve(_ name: String) -> OpenTarget? {
@@ -40,9 +41,18 @@ import Testing
         #expect(resolve("System Settings") == .app(path: "/System/Applications/System Settings.app"))
         #expect(resolve("terminal.app") == .app(path: "/System/Applications/Utilities/Terminal.app"))
         #expect(resolve("Notes") == .app(path: "/System/Applications/Notes.app"))  // never Notes.txt
+        #expect(resolve("/System/Applications/Notes.app") == .app(path: "/System/Applications/Notes.app"))
+        #expect(resolve("/applications/safari.app") == .app(path: "/Applications/Safari.app"))
+        #expect(resolve("~/Applications/Local.app") == .app(path: "/Homes/me/Applications/Local.app"))
     }
 
     @Test func refusesFilesMissingThingsAndTraversal() {
+        #expect(resolve("/tmp/../Applications/Safari.app") == nil)
+        #expect(resolve("/Applications/Safari.app/Contents/MacOS") == nil)
+        #expect(resolve("//server/Applications/Safari.app") == nil)
+        let ambiguous = OpenTarget.resolve("/Applications/Utility.app", home: home, isFolder: { _ in false },
+                                           list: { _ in ["Utility.app", "utility.app"] })
+        #expect(ambiguous == nil)
         #expect(resolve("Nonexistent") == nil)
         #expect(resolve("") == nil)
         #expect(resolve("~/Projects/../../../etc") == nil)  // standardized, not a known folder
@@ -50,5 +60,9 @@ import Testing
         #expect(resolve("~/Downloads/../Desktop") == .folder(path: "/Homes/me/Desktop"))
         #expect(resolve("Utilities/Terminal") == nil)  // app names have no slash
         #expect(resolve("~someone") == nil)
+        #expect(resolve("/tmp/Notes.app") == nil)  // app paths only inside the usual folders
+        #expect(resolve("/Applications/Notes.txt") == nil)
+        #expect(resolve("/Applications/Missing.app") == nil)
+        #expect(resolve("/Applications/Safari.app/Contents") == nil)
     }
 }

@@ -82,6 +82,11 @@ def main():
     for w in (name, password, button, counter):
         box.pack_start(w, False, False, 0)
     win.connect("destroy", Gtk.main_quit)
+    if a.name == "freefall-fixture" and os.getenv("FREEFALL_E2E_WINDOW") == "1":
+        sibling = Gtk.Window(title="Another document")
+        sibling.move(590, 150)
+        sibling.add(Gtk.Button(label="Other same-process button"))
+        sibling.show_all()
     win.show_all()
     save()
     print("READY", flush=True)

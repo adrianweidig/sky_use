@@ -1,0 +1,68 @@
+# Check for SkyUse updates
+
+Run the [installed launcher](getting-started.md) from the installation you want to check. The same commands work on portable and managed ASUS installations.
+
+```sh
+skyuse update --check
+skyuse update --check --json
+```
+
+The check compares your local SkyUse version with GitHub’s [latest stable SkyUse release](https://github.com/adrianweidig/sky_use/releases/latest). It leaves the installation, models and running sessions untouched. It never downloads or starts an installer.
+
+| `status` | Meaning | Next step |
+|---|---|---|
+| `available` | GitHub lists a newer stable version. | Review the release notes and [verify the download](distribution.md#check-before-opening). |
+| `current` | Both versions have equal precedence. | Keep the installed version. |
+| `ahead` | The local version is newer. | Keep the installed version to avoid a downgrade. |
+| `error` | The release or installed version could not be verified. | Read the error message. If GitHub is unavailable or rate-limiting requests, try again later. |
+
+For a manual update, use the SkyUse installer from the release you verified. Select the same installation folder, features and clients. If you use the native Mac menu bar app, quit it before updating and run `skyuse app build` afterward.
+
+## What goes over the network
+
+The metadata check makes one anonymous HTTPS request to [GitHub’s latest release endpoint](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) for `adrianweidig/sky_use`. It sends no local version, credentials, screenshots or configuration. Redirects and compressed responses are rejected. The metadata limit is 512 KiB, socket timeout is four seconds and the caller waits up to eight seconds. An outstanding request blocks additional checks in the same process until it finishes.
+
+Only stable published tags with a valid [semantic version](https://semver.org/#spec-item-11) are accepted. A leading `v` is optional. Build metadata does not change precedence. A local pre-release sorts below the final release with the same major, minor and patch numbers.
+
+## Managed Windows installations
+
+The managed Windows installer offers opt-in updates. A portable setup always keeps its own installation method. Use `skyuse update --status --json` to see which installation you have, whether updates are enabled and the result of the last attempt. The [companion and model selection](getting-started.md#optional-models) remain separate.
+
+```powershell
+skyuse update --auto on
+skyuse update --status
+skyuse update --apply
+skyuse update --auto off
+```
+
+These commands enable automatic checks, read state, request a one-time application and disable automatic checks, respectively. They are separate examples. The default on a new installation is off. Both automatic and one-time application require PowerShell 7 and an installed [GitHub CLI](https://cli.github.com/) with release and attestation access. Use `gh auth status` separately to diagnose account access.
+
+A real MCP tool call or a Studio launch can trigger a hidden worker. Merely listing the tool schemas does not trigger a network check. Checks run at most once per 15 minutes under normal use. When another client controls or reads the desktop the update is deferred and can be retried on use after 30 seconds. Updates do not wake the machine, create scheduled tasks, start models or terminate clients. An idle PC receives its next check on use.
+
+| Result | What to do |
+| --- | --- |
+| `deferred` or `busy` | Leave the active session alone. A later request can retry. |
+| `installed` | Already connected clients can keep their previous Python process. Reopen them when their work is complete. |
+| `restart` | Reopen the old client. A different worker already changed the on-disk version. |
+| `error` | Inspect the local error code. Missing provenance, digest or tools stops the automatic installation. Retain the verified installation and check [manual downloads](distribution.md). |
+
+The worker uses a temporary folder, downloads the named stable ZIP with the GitHub CLI, checks its size and SHA-256 digest, and verifies a build attestation against the official repository, workflow, main branch and archive commit. Archive entries must remain inside a single extraction root. Three internal version declarations must agree. The installer then acquires exclusive access, rechecks whether the user disabled updates and preserves the managed profile. A later installation failure can require running the installer again. Keep any application containing unsaved work open until its task finishes.
+
+## Preparing an official release
+
+The [compatibility workflow](../.github/workflows/compatibility.yml) runs a clean install on Windows and Linux plus Apple silicon and Intel macOS. Its provenance job runs only after those checks succeed for a push to main. Before tagging, run `python -I -B tools/release_check.py RUN_ID` in a clean checkout. This read-only check rejects a different head, a failed or skipped job and a build from a different workflow. Verify the downloaded artifacts as described in the [distribution guide](distribution.md#check-before-opening). This is a maintainer release procedure. It does not impose a GitHub organization rule on unrelated forks.
+
+## Machine-readable results for the metadata check
+
+Use `--check --json` for a single JSON object. A completed check exits with `0`, including when a newer version is available. The process exits with `1` on a failed check and `2` for invalid arguments.
+
+The Python entry point `skyuse_update.check_update()` returns the same success object. Supply `current="4.1.0"` to compare an explicit version. Exceptions of type `UpdateError` expose a short `code` and a display-safe message.
+
+| Field | Contract |
+|---|---|
+| `ok`, `status`, `update_available` | On success, `ok` is true and only `available` sets `update_available` to true. |
+| `current`, `version`, `tag`, `release_url` | Installed version, published version, original GitHub tag and the exact SkyUse release page. |
+| `assets` | Each uploaded asset has `name`, `size` in bytes, `url` for that tag and `digest` as `sha256:` followed by 64 lowercase hexadecimal digits, or `null` if unavailable. |
+| `error` | On failure, `ok` is false, `status` is `error` and this object contains `code` and `message`. |
+
+A consumer should proceed only on `available` and match the expected file name, byte count and SHA-256 digest. If the digest is missing, stop. A checksum verifies the bytes against GitHub’s [release asset metadata](https://docs.github.com/en/rest/releases/assets#get-a-release-asset). It cannot establish the publisher’s identity.

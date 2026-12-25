@@ -1,7 +1,8 @@
 //! The owner proof between a launcher-started brain and this client, the
 //! same handshake as the Mac app (`BrainLaunch.ownerProof`) and the brain
 //! (`server/__init__.py`): whoever starts the brain gives it a fresh random
-//! token in `FREEFALL_OWNER_TOKEN`. The client sends a fresh nonce and
+//! token through a private pipe (older launchers used an environment
+//! variable). The client sends a fresh nonce and
 //! HMAC-SHA256(token, "freefall owner app\n" + nonce) in `session.create`;
 //! the brain answers HMAC-SHA256(token, "freefall owner brain\n" + nonce) in
 //! `session.created`. The token itself never crosses the socket, and a
@@ -9,6 +10,8 @@
 
 /// The variable the brain reads its token from (and the launcher sets).
 pub const TOKEN_ENV: &str = "FREEFALL_OWNER_TOKEN";
+/// A pipe number, never the token. StdIn remains the user's consent prompt.
+pub const PIPE_ENV: &str = "FREEFALL_OWNER_PIPE";
 /// The brain URL the launcher started that brain on: the token only proves
 /// a brain at this address.
 pub const BRAIN_ENV: &str = "FREEFALL_OWNER_BRAIN";
@@ -60,6 +63,76 @@ pub fn from_env(brain: &str) -> Option<String> {
     let token = std::env::var(TOKEN_ENV).ok().filter(|t| t.len() >= 32)?;
     let url = std::env::var(BRAIN_ENV).ok()?;
     (url == brain).then_some(token)
+}
+
+const BAD_PIPE: &str = "private launch proof missing or invalid; no screen sent";
+
+/// Read a dedicated, one-use pipe only for the endpoint this launch selected.
+/// A malformed pipe is an error, never a request for an unverified session.
+pub fn from_launcher(brain: &str) -> Result<Option<String>, String> {
+    let Some(value) = std::env::var_os(PIPE_ENV) else {
+        return Ok(from_env(brain));
+    };
+    if std::env::var(BRAIN_ENV).as_deref() != Ok(brain) || std::env::var_os(TOKEN_ENV).is_some() {
+        return Err(BAD_PIPE.into());
+    }
+    let number = value
+        .to_str()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&n| n > 2)
+        .ok_or(BAD_PIPE)?;
+    let mut line = [0u8; 65];
+    read_pipe(number, &mut line)?;
+    parse_pipe_line(&line).map(Some)
+}
+
+fn parse_pipe_line(line: &[u8; 65]) -> Result<String, String> {
+    if line[64] != b'\n'
+        || !line[..64]
+            .iter()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+    {
+        return Err(BAD_PIPE.into());
+    }
+    String::from_utf8(line[..64].to_vec()).map_err(|_| BAD_PIPE.into())
+}
+
+#[cfg(unix)]
+fn read_pipe(number: usize, line: &mut [u8; 65]) -> Result<(), String> {
+    use std::io::Read;
+    use std::os::unix::fs::FileTypeExt;
+    let path = format!("/dev/fd/{number}");
+    if !std::fs::metadata(&path).is_ok_and(|m| m.file_type().is_fifo()) {
+        return Err(BAD_PIPE.into());
+    }
+    let mut pipe = std::fs::File::open(path).map_err(|_| BAD_PIPE)?;
+    pipe.read_exact(line).map_err(|_| BAD_PIPE.into())
+}
+
+#[cfg(windows)]
+fn read_pipe(number: usize, line: &mut [u8; 65]) -> Result<(), String> {
+    use std::ffi::c_void;
+    type Handle = *mut c_void;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileType(handle: Handle) -> u32;
+        fn ReadFile(handle: Handle, buffer: *mut u8, size: u32, read: *mut u32, overlapped: *mut c_void) -> i32;
+    }
+    let handle = number as Handle;
+    let mut read = 0;
+    // SAFETY: the OS validates the opaque handle. Accept only the launcher's
+    // pipe type. No Rust ownership is inferred from an environment value.
+    // The launcher writes one line and closes its writer before spawn.
+    if unsafe { GetFileType(handle) } != 3 {
+        return Err(BAD_PIPE.into());
+    }
+    // SAFETY: synchronous read into a fixed, writable buffer, with an
+    // independent byte count. Both outlive the call.
+    let ok = unsafe { ReadFile(handle, line.as_mut_ptr(), 65, &mut read, std::ptr::null_mut()) };
+    if ok == 0 || read != 65 {
+        return Err(BAD_PIPE.into());
+    }
+    Ok(())
 }
 
 /// What listens at a brain address.
@@ -248,6 +321,56 @@ fn sha256(data: &[u8]) -> [u8; 32] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synthetic_owner_pipe_delivers_only_one_launch_line() {
+        use std::io::Write;
+        const MARK: &str = "SKYUSE_SYNTHETIC_LAUNCH_FIXTURE";
+        if std::env::var_os(MARK).as_deref() == Some("1".as_ref()) {
+            #[cfg(unix)]
+            let pipe = 0;
+            #[cfg(windows)]
+            let pipe = {
+                use std::os::windows::io::AsRawHandle;
+                std::io::stdin().as_raw_handle() as usize
+            };
+            let mut line = [0; 65];
+            read_pipe(pipe, &mut line).unwrap();
+            assert_eq!(parse_pipe_line(&line).unwrap(), "a".repeat(64));
+            return;
+        }
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.env_clear();
+        if let Some(value) = std::env::var_os("SystemRoot") {
+            cmd.env("SystemRoot", value);
+        }
+        let mut child = cmd
+            .args([
+                "--exact",
+                "owner::tests::synthetic_owner_pipe_delivers_only_one_launch_line",
+            ])
+            .env(MARK, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{}", "a".repeat(64)).unwrap();
+        let result = child.wait_with_output().unwrap();
+        let summary = String::from_utf8_lossy(&result.stdout);
+        assert!(result.status.success() && summary.contains("1 passed"), "{summary}");
+    }
+
+    #[test]
+    fn launcher_line_is_bounded_and_errors_reveal_nothing() {
+        let mut line = [b'a'; 65];
+        line[64] = b'\n';
+        assert_eq!(parse_pipe_line(&line).unwrap(), "a".repeat(64));
+        for (index, bad) in [(0, b'A'), (2, 0), (12, 0xff), (63, b' '), (64, b'b')] {
+            let mut corrupted = line;
+            corrupted[index] = bad;
+            assert_eq!(parse_pipe_line(&corrupted).unwrap_err(), BAD_PIPE);
+        }
+    }
 
     #[test]
     fn sha256_and_hmac_match_the_standard_vectors() {

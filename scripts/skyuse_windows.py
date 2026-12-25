@@ -15,7 +15,7 @@ def _for_app(app_id, invoke):
         return {"windows": [], "reason": "index_changed"}
     if not matches:
         return {"windows": [], "reason": reason}
-    data = invoke("skydive_windows", {"query": "", "titles": False})
+    data = invoke("skyuse_windows", {"query": "", "titles": False})
     if data.get("error"):
         return {"windows": [], "error": "Die sichtbaren Fenster konnten nicht ermittelt werden."}
     found = []
@@ -51,7 +51,7 @@ def after_launch(receipt, app_id, timeout_ms, invoke, *, session=None):
             # The window query runs outside the worker. A stop during launch
             # must take precedence over a successful discovery.
             if session:
-                status = invoke("skydive_status", {"session": session})
+                status = invoke("skyuse_status", {"session": session})
                 if status.get("error") or status.get("stopped") or status.get("requires_user_resume"):
                     result.update(window_state="interrupted", check_effect_before_retry=True,
                                   next="Session interrupted. Do not focus, send input or repeat the launch.")
@@ -94,7 +94,7 @@ def main(argv=None):
     if args.app_id:
         data = _for_app(args.app_id, skytools.invoke)
     else:
-        data = skytools.invoke("skydive_windows", {"query": args.query or "", "titles": args.titles})
+        data = skytools.invoke("skyuse_windows", {"query": args.query or "", "titles": args.titles})
     print(json.dumps(data, ensure_ascii=False, indent=2))
     return int("error" in data)
 

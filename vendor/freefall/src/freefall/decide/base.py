@@ -3,7 +3,8 @@
 Backends: OpenAI Decisions API (`openai:<model>`), Google's Gemini Decisions
 API (`gemini-decision[:<model>]`), structured output on any
 provider (`structured:<provider spec>`), TypeSafe Jev (`jev:...`), Nemotron
-Decision on your own server (`nemotron[:<model>]`), and the
+Decision on your own server (`nemotron[:<model>]`), single-forward-pass
+Sing VL S1 on loopback, first-token logprobs on Ollama (`ollama:<model>`), and the
 offline `local` heuristic decider in `decide/local.py`.
 
 Adapter convention: each backend module exposes
@@ -26,10 +27,14 @@ __all__ = [
     "Frame",
     "addressed_to_agent",
     "target",
+    "target_confident",
     "step_done",
     "risk",
     "needs_replan",
+    "target_matches",
     "MalformedDecision",
+    "decision_cost",
+    "answer_confidence",
 ]
 
 
@@ -39,6 +44,12 @@ class MalformedDecision(ValueError):
     value. Unlike a backend that cannot be reached, this fails closed: the
     safety gate asks instead of falling back to the offline check. The
     message never carries the reply body or the URL."""
+
+
+def decision_cost(counter: dict) -> float:
+    """Benchmark estimate for the Decisions API, in USD. Assumes ~300 text
+    tokens per call and ~1,600 per 1280 px screenshot at $0.10 per 1M input."""
+    return (counter["calls"] * 300 + counter["images"] * 1600) * 0.10 / 1e6
 
 
 @dataclass
@@ -61,6 +72,31 @@ class Answer:
     latency_ms: float = 0.0
     backend: str = ""
     confidence: float | None = None  # choice confidence when the backend reports it (Decisions API)
+
+
+def answer_confidence(a: Answer) -> float | None:
+    """The confidence the backend reported for this answer, 0..1 when known.
+
+    A choice answer may carry `confidence` or per-choice `probabilities`; a
+    predicate answer carries a `probability` (its probability of "yes").
+    Malformed values are ignored rather than trusted as a score.
+    """
+    value: object = None
+    if a.confidence is not None:
+        value = a.confidence
+    elif a.kind == "choice" or a.choice is not None:
+        if a.choice is not None and a.probabilities and a.choice in a.probabilities:
+            value = a.probabilities[a.choice]
+        else:
+            return None
+    elif a.kind == "predicate" or a.probability is not None:
+        value = a.probability
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    if value != value or not 0.0 <= value <= 1.0:  # NaN or out of range
+        return None
+    return value
 
 
 @runtime_checkable
@@ -105,6 +141,14 @@ def target(options: list[str]) -> Question:
     )
 
 
+def target_confident(label: str, where: str) -> Question:
+    return Question(
+        name="target_confident",
+        kind="predicate",
+        instructions=f"Is the pointer targeting the right element for: {label} ({where})?",
+    )
+
+
 def step_done() -> Question:
     return Question(
         name="step_done",
@@ -137,5 +181,28 @@ def needs_replan() -> Question:
             "Given the latest screenshot and the plan in the text, is the plan stale "
             "(the screen changed in a way that makes the remaining steps wrong, e.g. a "
             "dialog, error, login wall or a different app appeared)?"
+        ),
+    )
+
+
+def target_matches() -> Question:
+    """Is the visible target the entity the task named?
+
+    Asked before a consequential line (send, submit, delete, purchase), so the
+    wrong chat, record or recipient stops before it happens instead of after.
+    The caller puts what the task named and what is visible in `state`
+    (`entity`, `visible`); a backend that reads the screenshot can judge the
+    title and header itself. The offline heuristic in `decide/local.py` answers
+    it from those two strings.
+    """
+    return Question(
+        name="target_matches",
+        kind="predicate",
+        instructions=(
+            "Is the target of this action the one the text names? The text names the entity "
+            "the user meant (a person, a chat, a record, a file); the latest screenshot shows "
+            "the window title, the chat or record header and the recipient field the action "
+            "would land on. Answer yes only when the visible target is that entity, no when it "
+            "is another one, and low confidence when the screen does not show enough to tell."
         ),
     )

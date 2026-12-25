@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import array
 import asyncio
+from collections import deque
 import os
+import threading
 import wave
 from pathlib import Path
 from time import monotonic
@@ -16,6 +18,13 @@ CHUNK_MS = 30
 
 def read_wav(path: str | Path) -> tuple[bytes, int]:
     """Return (mono PCM16LE bytes, sample_rate). Reject incomplete frames before transcription."""
+    try:
+        return _read_wav(path)
+    except (wave.Error, EOFError) as exc:
+        raise ValueError("invalid or truncated PCM WAV") from exc
+
+
+def _read_wav(path: str | Path) -> tuple[bytes, int]:
     with wave.open(str(path), "rb") as w:
         if w.getsampwidth() != 2:
             raise ValueError("only 16-bit PCM WAV is supported")
@@ -34,15 +43,22 @@ def read_wav(path: str | Path) -> tuple[bytes, int]:
         return data, rate
     samples = array.array("h")
     samples.frombytes(data)
-    mono = array.array("h", (sum(samples[i : i + ch]) // ch for i in range(0, len(samples), ch)))
+    if ch == 2:
+        pairs = iter(samples)
+        mono = array.array("h", ((left + right) // 2 for left, right in zip(pairs, pairs, strict=True)))
+    else:
+        mono = array.array("h", (sum(samples[i : i + ch]) // ch for i in range(0, len(samples), ch)))
     return mono.tobytes(), rate
 
 
 def write_wav(path: str | Path, pcm: bytes, rate: int) -> None:
-    if rate <= 0:
+    if type(rate) is not int or rate <= 0:
         raise ValueError("WAV sample rate must be positive")
     if len(pcm) % 2:
         raise ValueError("PCM16 audio must contain whole samples")
+    # Validate both unsigned RIFF fields before opening an existing path for writing.
+    if rate > 0xFFFFFFFF // 2 or len(pcm) > 0xFFFFFFFF - 36:
+        raise ValueError("WAV byte rate or data size exceeds the RIFF limit")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -52,6 +68,10 @@ def write_wav(path: str | Path, pcm: bytes, rate: int) -> None:
 
 def resample(pcm: bytes, src: int, dst: int) -> bytes:
     """Linear resampling of mono PCM16, good enough for speech."""
+    if len(pcm) % 2:
+        raise ValueError("PCM16 audio must contain whole samples")
+    if src <= 0 or dst <= 0:
+        raise ValueError("PCM sample rate must be positive")
     if src == dst:
         return pcm
     s = array.array("h")
@@ -109,12 +129,47 @@ async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterat
     except ImportError as exc:  # pragma: no cover - optional
         raise RuntimeError("live mic needs the voice extra: pip install 'freefall[voice]'") from exc
     loop = asyncio.get_running_loop()
-    q: asyncio.Queue[bytes] = asyncio.Queue()
+    if not 1 <= chunk_ms <= 1000 or rate <= 0:
+        raise ValueError("invalid microphone chunk or sample rate")
+    pending: deque[bytes] = deque()
+    limit = max(2, 2000 // chunk_ms)
+    ready = asyncio.Event()
+    lock = threading.Lock()
+    error = ""
+    closed = False
 
-    def cb(indata, frames, t, status):  # pragma: no cover - needs hardware
-        loop.call_soon_threadsafe(q.put_nowait, bytes(indata))
+    def cb(indata, frames, t, status):
+        nonlocal error
+        # Bound the producer, including callbacks scheduled while asyncio is
+        # stalled. After any gap the prefix is unsafe as a complete command.
+        with lock:
+            if closed or error:
+                return
+            notify = not pending
+            if status or frames <= 0 or len(indata) != 2 * frames or len(pending) >= limit:
+                error = "microphone input interrupted or overflowed"
+                pending.clear()
+            else:
+                pending.append(bytes(indata))
+            if notify:
+                loop.call_soon_threadsafe(ready.set)
 
-    blocksize = rate * chunk_ms // 1000
-    with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb):
-        while True:
-            yield await q.get(), rate
+    blocksize = max(1, rate * chunk_ms // 1000)
+    try:
+        with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb):
+            while True:
+                try:
+                    await asyncio.wait_for(ready.wait(), timeout=max(2.5, 4 * chunk_ms / 1000))
+                except TimeoutError:
+                    raise RuntimeError("microphone stopped delivering audio") from None
+                with lock:
+                    if error:
+                        raise RuntimeError(error)
+                    chunk = pending.popleft()
+                    if not pending:
+                        ready.clear()
+                yield chunk, rate
+    finally:
+        with lock:
+            closed = True
+            pending.clear()

@@ -1,6 +1,6 @@
 # Freefall source in SkyUse
 
-[Freefall](https://github.com/walidboulanouar/freefall/tree/88548c8f4d5e2bd84ec94f2fb47c63e7241db218) 0.3.1, © 2026 Freefall contributors, is redistributed under the accompanying [MIT license](LICENSE). SkyUse is an independent integration. The [upstream README](README.md) and release workflow definitions here describe the upstream project. The upstream update command checks or downloads Freefall releases. Use the [SkyUse installer](../../docs/getting-started.md) to update SkyUse.
+[Freefall](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209) 0.3.1, © 2026 Freefall contributors, is redistributed under the accompanying [MIT license](LICENSE). SkyUse is an independent integration. The [upstream README](README.md) and release workflow definitions here describe the upstream project. The upstream update command checks or downloads Freefall releases. Use the [SkyUse installer](../../docs/getting-started.md) to update SkyUse.
 
 The snapshot includes all application, client, protocol, test, build and benchmark sources. Only text fixtures required by the upstream tests are needed from the website and CI definitions. The original sponsor artwork, marketing images, site deployment metadata, ownership files and unrelated repository workflows are not part of the installed runtime.
 

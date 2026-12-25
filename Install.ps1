@@ -1,8 +1,14 @@
 #Requires -Version 7.0
-# Windows ARM64. Install the two local plugin adapters, skills and shared runtime on this ASUS.
+# Managed Windows ARM64 install. Older workers keep their private runtime
+# until they exit. New launchers, tools and registrations all use SkyUse.
 param([switch]$WithFreefall, [switch]$LocalSpeech, [switch]$Shortcut, [switch]$Commands)
 $ErrorActionPreference='Stop'
-$root=Join-Path $env:LOCALAPPDATA 'SkydiveLocal'
+$root=Join-Path $env:LOCALAPPDATA 'SkyUse'
+$legacyRoot=Join-Path $env:LOCALAPPDATA 'SkydiveLocal'
+$marker=Join-Path $root 'managed-install.json'
+$legacyMarker=Join-Path $legacyRoot 'install.json'
+if(Test-Path -LiteralPath "$root\install.json"){throw 'Vorhandene portable SkyUse-Installation bleibt erhalten.'}
+if((Test-Path -LiteralPath $root) -and (Get-Item -LiteralPath $root).LinkType){throw 'Umgeleiteter Installationsordner bleibt erhalten.'}
 $hermes=Join-Path $env:LOCALAPPDATA 'hermes'
 $codex=if($env:CODEX_HOME){$env:CODEX_HOME}else{Join-Path $env:USERPROFILE '.codex'}
 $py=Join-Path $env:LOCALAPPDATA 'ASUS-Qwen4\venv\Scripts\python.exe'
@@ -15,7 +21,11 @@ $null=Get-Command codex -ErrorAction Stop
 $catalog=Join-Path $root 'catalog'
 $market=(codex plugin marketplace list --json | ConvertFrom-Json).marketplaces | Where-Object name -eq 'asus-local'
 if($LASTEXITCODE -ne 0){throw 'Codex-Katalog nicht lesbar.'}
-if($market -and $market.root -ne $catalog){throw 'asus-local existiert bereits an einem anderen Ort.'}
+if($market -and $market.root -eq "$legacyRoot\catalog" -and (Test-Path -LiteralPath $legacyMarker)){
+    # Keep the existing marketplace location. Re-registering the whole
+    # marketplace could unload other entries or connected clients.
+    $catalog="$legacyRoot\catalog"
+}elseif($market -and $market.root -ne $catalog){throw 'asus-local existiert bereits an einem anderen Ort.'}
 $files=@{}
 foreach($item in Get-ChildItem -LiteralPath "$PSScriptRoot\scripts" -Filter 'skyuse_*.py' -File){
     $name="scripts\$($item.Name)"
@@ -56,7 +66,7 @@ foreach($item in Get-ChildItem -LiteralPath "$PSScriptRoot\benchmarks\fixtures" 
 }
 foreach($item in Get-ChildItem -LiteralPath "$PSScriptRoot\catalog" -File -Recurse -Force){
     $name=[IO.Path]::GetRelativePath($PSScriptRoot, $item.FullName)
-    $files[(Join-Path $root $name)]=$name
+    $files[(Join-Path $catalog ([IO.Path]::GetRelativePath("$PSScriptRoot\catalog",$item.FullName)))]=$name
 }
 $homes=@($hermes)
 foreach($profileName in 'complex','routine','standard','model-test'){
@@ -65,19 +75,24 @@ foreach($profileName in 'complex','routine','standard','model-test'){
 }
 foreach($hp in $homes){
     foreach($name in 'plugin.yaml','__init__.py'){
-        $files["$hp\plugins\skydivelocal\$name"]="hermes\$name"
+        $files["$hp\plugins\skyuse\$name"]="hermes\$name"
     }
 }
-$files["$codex\skills\skydivelocal\SKILL.md"]='SKILL.md'
-$files["$codex\skills\skydivelocal\agents\openai.yaml"]='agents\openai.yaml'
-$files["$hermes\skills\skydivelocal\SKILL.md"]='SKILL.md'
+$files["$codex\skills\skyuse\SKILL.md"]='SKILL.md'
+$files["$codex\skills\skyuse\agents\openai.yaml"]='agents\openai.yaml'
+$files["$hermes\skills\skyuse\SKILL.md"]='SKILL.md'
 $files["$hermes\bin\skydivelocal.cmd"]='skydivelocal.cmd'
 $files["$root\sky_use.cmd"]='sky_use.cmd'
 $files["$hermes\bin\sky_use.cmd"]='sky_use.cmd'
-$marker=Join-Path $root 'install.json'
 $previous=@{}
 if(Test-Path -LiteralPath $marker){
     $previous=Get-Content -LiteralPath $marker -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+}elseif(Test-Path -LiteralPath $legacyMarker){
+    $previous=Get-Content -LiteralPath $legacyMarker -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+    $config=Join-Path $legacyRoot 'scripts\config.yaml'
+    if((Test-Path -LiteralPath $config) -and (Get-FileHash -LiteralPath $config).Hash -ne $previous[$config]){
+        throw 'Die bisherige Konfiguration wurde angepasst. Die alte Installation bleibt unverändert.'
+    }
 }
 foreach($name in 'skyuse','freefall'){
     $dest=Join-Path $hermes "bin\$name.cmd"
@@ -93,6 +108,17 @@ foreach($name in 'skyuse','freefall'){
 $next=@{}
 $updates=@()
 $retired=@()
+$renamed=@()
+foreach($dest in $files.Keys){
+    if($dest -notmatch '\\(plugins|skills)\\skyuse\\'){continue}
+    $item=$dest -replace '\\(plugins|skills)\\skyuse\\','\$1\skydivelocal\'
+    if(!$previous.ContainsKey($item) -or !(Test-Path -LiteralPath $item -PathType Leaf)){continue}
+    if((Get-Item -LiteralPath $item).LinkType -or (Get-Item -LiteralPath (Split-Path -Parent $item)).LinkType -or
+       (Get-FileHash -LiteralPath $item).Hash -ne $previous[$item]){
+        throw "Geänderte bisherige Registrierung bleibt erhalten. $item"
+    }
+    $renamed+=$item
+}
 # Retire only unchanged executables owned by the previous installer.
 foreach($relative in 'scripts\skydive_pipeline\service.py','benchmarks\run_spark_benchmark.py',
                       'benchmarks\fetch_spark_models.py','benchmarks\serve_spark.py'){
@@ -115,12 +141,19 @@ foreach($dest in $files.Keys){
     $updates+=$dest
 }
 $pipelinePython=Join-Path $root 'pipeline-venv\Scripts\python.exe'
+$needPackages=!(Test-Path -LiteralPath $pipelinePython) -or ($updates -contains "$root\requirements-pipeline.txt")
 if(!(Test-Path -LiteralPath $pipelinePython)){
     & $py -m venv (Join-Path $root 'pipeline-venv')
     if($LASTEXITCODE){throw 'Isolierte Pipeline-Umgebung konnte nicht erstellt werden.'}
 }
-& $pipelinePython -m pip install --disable-pip-version-check --no-input --only-binary=:all: -r "$PSScriptRoot\requirements-pipeline.txt"
-if($LASTEXITCODE){throw 'Pipeline-Abhängigkeiten konnten nicht installiert werden.'}
+if(!$needPackages){
+    & $pipelinePython -I -B -c "from importlib.metadata import version;from pathlib import Path;import sys;sys.exit(any(version(p)!=v for p,v in (s.split('==') for s in Path(sys.argv[1]).read_text().splitlines() if s.strip())))" "$PSScriptRoot\requirements-pipeline.txt"
+    $needPackages=$LASTEXITCODE -ne 0
+}
+if($needPackages){
+    & $pipelinePython -I -B -m pip install --disable-pip-version-check --no-input --only-binary=:all: -r "$PSScriptRoot\requirements-pipeline.txt"
+    if($LASTEXITCODE){throw 'Pipeline-Abhängigkeiten konnten nicht installiert werden.'}
+}
 function Install-SkyUseLibrary([string]$Source,[string]$Destination) {
     # A running client can have this exact managed DLL mapped. Windows permits
     # renaming a mapped image without unloading it from that client.
@@ -150,7 +183,23 @@ foreach($dest in ($updates | Sort-Object -Property { [IO.Path]::GetExtension($_)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
     $source=Join-Path $PSScriptRoot $files[$dest]
     if([IO.Path]::GetExtension($dest) -eq '.dll'){Install-SkyUseLibrary $source $dest}
-    else {Copy-Item -LiteralPath $source -Destination $dest -Force}
+    else {
+        # Already running readers see a whole old file or a whole new file.
+        $stage=$dest+'.'+[guid]::NewGuid().ToString('N')+'.next'
+        [IO.File]::Copy($source,$stage)
+        try {
+            if((Get-FileHash -LiteralPath $stage).Hash -ne $next[$dest]){
+                throw "Quelle während der Installation geändert. $source"
+            }
+            if((Test-Path -LiteralPath $dest) -and ((Get-Item -LiteralPath $dest).LinkType -or
+               (Get-FileHash -LiteralPath $dest).Hash -ne $previous[$dest])){
+                throw "Datei während der Installation geändert. $dest"
+            }
+            [IO.File]::Move($stage,$dest,$true)
+        } finally {
+            if([IO.File]::Exists($stage)){[IO.File]::Delete($stage)}
+        }
+    }
 }
 foreach($item in $retired){
     if((Get-Item -LiteralPath $item).LinkType -or (Get-FileHash -LiteralPath $item).Hash -ne $previous[$item]){
@@ -158,15 +207,33 @@ foreach($item in $retired){
     }
     Remove-Item -LiteralPath $item -ErrorAction Stop
 }
-if($updates.Count -or $retired.Count -or !(Test-Path -LiteralPath $marker)){
-    $next | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8NoBOM
+function Write-SkyUseReceipt([Collections.IDictionary]$Values){
+    $receipt=$marker+'.'+[guid]::NewGuid().ToString('N')+'.next'
+    $Values | ConvertTo-Json | Set-Content -LiteralPath $receipt -Encoding utf8NoBOM
+    [IO.File]::Move($receipt,$marker,$true)
+}
+$changed=($updates.Count -or $retired.Count -or $renamed.Count -or !(Test-Path -LiteralPath $marker))
+if($changed){
+    # Keep ownership of every pending old entry so an interrupted
+    # registration is resumable without touching any modified files.
+    $pending=$next.Clone()
+    foreach($item in $renamed){$pending[$item]=$previous[$item]}
+    Write-SkyUseReceipt $pending
 }
 $companion=Join-Path $root 'companion\current.json'
-if($WithFreefall -or $LocalSpeech -or ((Test-Path -LiteralPath $companion) -and (Get-Content -LiteralPath $companion -Raw | ConvertFrom-Json).enabled)){
+$existingCompanion=if(Test-Path -LiteralPath $companion){Get-Content -LiteralPath $companion -Raw | ConvertFrom-Json}
+elseif(Test-Path -LiteralPath "$legacyRoot\companion\current.json"){Get-Content -LiteralPath "$legacyRoot\companion\current.json" -Raw | ConvertFrom-Json}
+if($WithFreefall -or $LocalSpeech -or $existingCompanion.enabled){
     $extra=@()
-    if($LocalSpeech){$extra+='--local-stt'}
-    & $pipelinePython -I -B -X utf8 "$root\scripts\skyuse_companion.py" companion install @extra
-    if($LASTEXITCODE -ne 0){throw 'Freefall-Integration konnte nicht eingerichtet werden.'}
+    if($LocalSpeech -or $existingCompanion.local_stt){$extra+='--local-stt'}
+    if(!(Test-Path -LiteralPath $companion) -or !$existingCompanion.enabled -or
+       ($LocalSpeech -and !$existingCompanion.local_stt) -or
+       $existingCompanion.snapshot -ne $next["$root\vendor\freefall\skyuse-runtime.json"] -or
+       $existingCompanion.venv -notmatch '^[0-9a-f]{16}$' -or
+       !(Test-Path -LiteralPath "$root\companion\$($existingCompanion.venv)\Scripts\python.exe")){
+        & $pipelinePython -I -B -X utf8 "$root\scripts\skyuse_companion.py" companion install @extra
+        if($LASTEXITCODE -ne 0){throw 'Freefall-Integration konnte nicht eingerichtet werden.'}
+    }
 }
 if($Shortcut){
     & $pipelinePython -I -B -X utf8 "$root\scripts\skyuse_companion.py" shortcut install
@@ -178,14 +245,29 @@ if(!$market){
     codex plugin marketplace add $catalog
     if($LASTEXITCODE -ne 0){throw 'Lokaler Codex-Katalog konnte nicht registriert werden.'}
 }
-$id='skydivelocal@asus-local'
-$expected=(Get-Content -LiteralPath "$catalog\plugins\skydivelocal\.codex-plugin\plugin.json" -Raw | ConvertFrom-Json).version
-$installed=(codex plugin list -m asus-local --json | ConvertFrom-Json).installed | Where-Object pluginId -eq $id
+$id='skyuse@asus-local'
+$expected=(Get-Content -LiteralPath "$catalog\plugins\skyuse\.codex-plugin\plugin.json" -Raw | ConvertFrom-Json).version
+$allPlugins=(codex plugin list -m asus-local --json | ConvertFrom-Json).installed
+$installed=$allPlugins | Where-Object pluginId -eq $id
 if($LASTEXITCODE -ne 0){throw 'Codex-Pluginliste nicht lesbar.'}
 if(!$installed -or $installed.version -ne $expected -or ($updates | Where-Object { $_.StartsWith($catalog) })){
     codex plugin add $id
-    if($LASTEXITCODE -ne 0){throw 'SkydiveLocal konnte nicht in Codex installiert werden.'}
+    if($LASTEXITCODE -ne 0){throw 'SkyUse konnte nicht in Codex installiert werden.'}
     $active=(codex plugin list -m asus-local --json | ConvertFrom-Json).installed | Where-Object pluginId -eq $id
     if($LASTEXITCODE -ne 0 -or $active.version -ne $expected){throw 'Codex hat das Plugin noch nicht aktualisiert.'}
 }
-[pscustomobject]@{Updated=$updates.Count;Retired=$retired.Count;Runtime=$root;Codex='skydivelocal@asus-local';Hermes=$homes.Count}
+if(Select-String -Quiet -SimpleMatch -LiteralPath "$codex\config.toml" -Pattern '[plugins."skydivelocal@asus-local"]' -ErrorAction SilentlyContinue){
+    # Windows refuses removal when a long-lived client uses the plugin
+    # directory as its working directory. Retire only the exact old switch.
+    # The per-version cache is owned by Codex and can remain open.
+    & $pipelinePython -I -B -X utf8 "$PSScriptRoot\distribution\retire_codex.py" $codex
+    if($LASTEXITCODE -ne 0){throw 'Vorherige Codex-Registrierung konnte nicht abgelöst werden.'}
+}
+foreach($item in $renamed){
+    if((Get-Item -LiteralPath $item).LinkType -or (Get-FileHash -LiteralPath $item).Hash -ne $previous[$item]){
+        throw "Datei während der Installation geändert. $item"
+    }
+    Remove-Item -LiteralPath $item -ErrorAction Stop
+}
+if($renamed.Count){Write-SkyUseReceipt $next}
+[pscustomobject]@{Updated=$updates.Count;Retired=($retired.Count + $renamed.Count);Runtime=$root;Codex=$id;Hermes=$homes.Count}

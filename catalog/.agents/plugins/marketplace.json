@@ -5,10 +5,10 @@
   },
   "plugins": [
     {
-      "name": "skydivelocal",
+      "name": "skyuse",
       "source": {
         "source": "local",
-        "path": "./plugins/skydivelocal"
+        "path": "./plugins/skyuse"
       },
       "policy": {
         "installation": "AVAILABLE",

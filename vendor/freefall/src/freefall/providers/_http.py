@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
+from typing import Any, AsyncGenerator, AsyncIterator
+from urllib.request import getproxies
 
 import httpx
 
 from ..config import _is_loopback
 from ..redact import redact_provider_text
-from .base import ProviderError, StreamTiming, parse_retry_after
+from .base import ProviderError, StreamTiming, parse_retry_after, retryable_status
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 # A model server on this computer (Ollama, LM Studio, vLLM...) may need well
@@ -32,11 +35,89 @@ def timeout_for(url: str) -> httpx.Timeout:
 
 USER_AGENT = "freefall/0.1"
 
-# base URL -> (event loop, pooled client). An httpx.AsyncClient belongs to
-# the loop that first used it (its pool holds loop-owned sockets and locks),
-# so a client from a finished loop must never be handed to the next one: the
-# CLI runs several asyncio.run() blocks in one process.
-_clients: dict[str, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] = {}
+
+@dataclass
+class _Pool:
+    http: httpx.AsyncClient
+    route: int | None
+    users: int = 0
+
+
+def _proxy_fingerprint() -> int:
+    # HTTPX snapshots these settings at construction, including OS proxies on
+    # macOS. Keep a process-local change detector, never the proxy credentials.
+    proxies = getproxies()
+    return hash(tuple(proxies.get(k) for k in ("http", "https", "all", "no")))
+
+
+_closing: set[asyncio.Task[None]] = set()
+
+
+def _retire(http: httpx.AsyncClient) -> None:
+    # Cleanup belongs to the pool, not to the last caller. A canceled request
+    # or a close error must not mask a result or affect the next request.
+    async def close() -> None:
+        with suppress(Exception):
+            await http.aclose()
+
+    task = asyncio.create_task(close())
+    _closing.add(task)
+    task.add_done_callback(_closing.discard)
+
+
+class _PooledClient:
+    """Share a client until the proxy settings change. Let existing requests finish on the old client."""
+
+    def __init__(self, base_url: str):
+        self.trust_env = not _is_loopback(httpx.URL(base_url).host)
+        self.timeout = timeout_for(base_url)
+        self._pool: _Pool | None = None
+
+    @asynccontextmanager
+    async def _borrow(self) -> AsyncIterator[httpx.AsyncClient]:
+        route = _proxy_fingerprint() if self.trust_env else None
+        old = self._pool
+        if old is None or old.route != route or old.http.is_closed:
+            try:
+                http = httpx.AsyncClient(
+                    timeout=self.timeout, headers={"user-agent": USER_AGENT}, trust_env=self.trust_env
+                )
+            except (ValueError, httpx.InvalidURL):
+                raise ProviderError("Invalid HTTP client configuration") from None
+            self._pool = pool = _Pool(http, route)
+        else:
+            pool = old
+        pool.users += 1
+        try:
+            if old is not None and old is not pool and not old.users:
+                _retire(old.http)
+            yield pool.http
+        finally:
+            pool.users -= 1
+            if pool is not self._pool and not pool.users:
+                _retire(pool.http)
+
+    async def get(self, url: str, **kwargs: Any) -> httpx.Response:
+        async with self._borrow() as c:
+            return await c.get(url, **kwargs)
+
+    async def post(self, url: str, **kwargs: Any) -> httpx.Response:
+        async with self._borrow() as c:
+            return await c.post(url, **kwargs)
+
+    @asynccontextmanager
+    async def stream(self, method: str, url: str, **kwargs: Any) -> AsyncIterator[httpx.Response]:
+        # Keep the lease through the last event, including cancellation.
+        async with self._borrow() as c, c.stream(method, url, **kwargs) as response:
+            yield response
+
+    async def aclose(self) -> None:
+        pool, self._pool = self._pool, None
+        if pool and not pool.users:
+            await pool.http.aclose()
+
+
+_clients: dict[str, tuple[asyncio.AbstractEventLoop, _PooledClient]] = {}
 
 
 def _origin(url: str) -> str:
@@ -45,21 +126,13 @@ def _origin(url: str) -> str:
     return f"{target.scheme}://{target.netloc.decode('ascii')}"
 
 
-def client(base_url: str = "") -> httpx.AsyncClient:
-    """One pooled client per base URL and event loop so TLS sessions are reused."""
+def client(base_url: str = "") -> _PooledClient:
+    """Never hand a client from a finished event loop to a later asyncio.run()."""
     loop = asyncio.get_running_loop()
     entry = _clients.get(base_url)
-    if entry is None or entry[0] is not loop or entry[1].is_closed:
-        # Match doctor: a local model should not require NO_PROXY to be reachable.
-        c = httpx.AsyncClient(
-            timeout=timeout_for(base_url),
-            headers={"user-agent": USER_AGENT},
-            trust_env=not _is_loopback(httpx.URL(base_url).host),
-        )
-        _clients[base_url] = (loop, c)
-    else:
-        c = entry[1]
-    return c
+    if entry is None or entry[0] is not loop:
+        entry = _clients[base_url] = (loop, _PooledClient(base_url))
+    return entry[1]
 
 
 async def aclose_all() -> None:
@@ -68,6 +141,9 @@ async def aclose_all() -> None:
     loop = asyncio.get_running_loop()
     for key in [k for k, (owner, _) in _clients.items() if owner is loop]:
         await _clients.pop(key)[1].aclose()
+    closing = [task for task in _closing if task.get_loop() is loop]
+    if closing:
+        await asyncio.gather(*(asyncio.shield(task) for task in closing))
 
 
 def _safe_error_text(body: bytes, limit: int = 400) -> str:
@@ -133,7 +209,7 @@ async def sse_json(
     timing: StreamTiming | None = None,
     base_url: str = "",
     model_spec: str = "",
-) -> AsyncIterator[dict[str, Any]]:
+) -> AsyncGenerator[dict[str, Any], None]:
     """POST `payload` and yield each SSE `data:` JSON object as it arrives.
     `model_spec` ("ollama:qwen2.5vl:7b") is named when the server answers 404."""
     c = client(base_url or _origin(url))
@@ -149,6 +225,7 @@ async def sse_json(
                 text,
                 status=resp.status_code,
                 retry_after=parse_retry_after(resp.headers.get("retry-after")),
+                retryable=retryable_status(resp.status_code),
             )
         pending: list[str] = []
         async for data in _sse_data(resp):
@@ -184,5 +261,6 @@ async def post_json(
             f"HTTP {resp.status_code} from {httpx.URL(url).host}: {_safe_error_text(resp.content)}",
             status=resp.status_code,
             retry_after=parse_retry_after(resp.headers.get("retry-after")),
+            retryable=retryable_status(resp.status_code),
         )
     return resp.json()

@@ -35,15 +35,15 @@ def exercise(directory):
         def receipts():
             return [json.loads(row)["event"] for row in events.read_text(encoding="utf-8").splitlines()]
         with Desktop() as app:
-            windows=app.invoke("skydive_windows", query=TITLE, titles=True)["windows"]
+            windows=app.invoke("skyuse_windows", query=TITLE, titles=True)["windows"]
             targets=[x["window"] for x in windows if x["window"].endswith("."+owner)
                      and x["title"]==TITLE and x["app"].lower() in ("python.exe","pythonw.exe")]
             if len(targets)!=1:
                 raise RuntimeError("The test panel could not be uniquely identified.")
-            token=app.invoke("skydive_start",window=targets[0],activate=True,
+            token=app.invoke("skyuse_start",window=targets[0],activate=True,
                 goal="Im Testfeld Steuerbefehle abweisen und nur den Testtext schreiben.")["session"]
             def run(step):
-                return app.invoke("skydive_run",session=token,plan=[step],apply=True)
+                return app.invoke("skyuse_run",session=token,plan=[step],apply=True)
             result=run(dict(action="click",via="uia",target="Eingabe"))
             time.sleep(.14)
             if result.get("error") or receipts()!=["Eingabe"]:

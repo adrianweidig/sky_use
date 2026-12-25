@@ -9,6 +9,7 @@ import subprocess
 import threading
 
 from skyuse_companion import FLAGS, TOOLS, python_path, ready
+from skydive_pipeline import __version__
 
 NAMES = frozenset("freefall_" + s for s in TOOLS)
 MAX_REPLY = 24 * 1024 * 1024
@@ -103,7 +104,7 @@ class Client:
         self.replies = queue.Queue(4)
         threading.Thread(target=self._read, args=(self.proc.stdout, self.replies), daemon=True).start()
         info = self._rpc("initialize", dict(protocolVersion="2025-11-25", capabilities={},
-                         clientInfo=dict(name="skyuse", version="4.0.0")), 25)
+                         clientInfo=dict(name="skyuse", version=__version__)), 25)
         if not info.get("serverInfo", {}).get("name") == "freefall" or "tools" not in info.get("capabilities", {}):
             raise RuntimeError("Unexpected companion server.")
         self._rpc("notifications/initialized", {}, 0, notification=True)

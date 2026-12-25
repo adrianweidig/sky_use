@@ -50,7 +50,7 @@ class GoalTests(unittest.TestCase):
 
     def test_same_session_cannot_replace_goal(self):
         with self.assertRaises(ValueError):
-            skytools.invoke("skydive_pipeline",{"session":"0"*24,"goal":"Replace task"})
+            skytools.invoke("skyuse_pipeline",{"session":"0"*24,"goal":"Replace task"})
 
 
 if __name__=="__main__":

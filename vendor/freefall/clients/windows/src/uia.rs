@@ -63,6 +63,7 @@ pub mod property {
     pub const IS_ENABLED: i32 = 30010;
     pub const AUTOMATION_ID: i32 = 30011;
     pub const HELP_TEXT: i32 = 30013;
+    pub const LABELED_BY: i32 = 30018;
     pub const IS_PASSWORD: i32 = 30019;
     pub const CLASS_NAME: i32 = 30012;
     /// WindowPattern.IsModal.
@@ -139,6 +140,8 @@ pub struct UiaElement {
     pub name: String,
     pub automation_id: String,
     pub help_text: String,
+    /// Name of the cached non-password label owned by this process, if available.
+    pub labeled_by: String,
     /// ValuePattern.Value; never read for password fields.
     pub value: Option<String>,
     pub is_enabled: bool,
@@ -172,11 +175,16 @@ pub fn to_ax(e: &UiaElement, start_time: &dyn Fn(u32) -> Option<u64>) -> AxNode 
     AxNode {
         role: role(e.control_type).to_string(),
         title: non_empty(&e.name),
-        label: non_empty(&e.help_text),
+        label: if e.is_password {
+            None
+        } else {
+            non_empty(&e.labeled_by).or_else(|| non_empty(&e.help_text))
+        },
         placeholder: None,
         id: non_empty(&e.automation_id),
         value: if e.is_password { None } else { e.value.clone() },
         enabled: e.is_enabled,
+        can_type: None,
         secure: e.is_password,
         focused: e.has_keyboard_focus,
         owner: start_time(e.process_id).map(|start_time| TargetBinding {
@@ -223,48 +231,51 @@ pub fn frame_rect(screen: [f64; 4], region: [f64; 4], frame: [u32; 2]) -> [i64; 
 /// The live element the session picked from the table: walked with the same
 /// rules as the table (other processes and password subtrees skipped), same
 /// role and names, rect within a pixel. A password field is found by its
-/// role and rect only, as the table lists it. None when it is gone.
+/// role and rect only, as the table lists it. None when gone or ambiguous,
+/// even if an extra matching row fell outside the bounded element table.
 pub fn locate<'a>(
     roots: &'a [UiaElement],
     el: &AxElement,
     start_time: &dyn Fn(u32) -> Option<u64>,
     target: TargetBinding,
 ) -> Option<&'a UiaElement> {
-    fn walk<'a>(
-        e: &'a UiaElement,
-        el: &AxElement,
-        start_time: &dyn Fn(u32) -> Option<u64>,
-        target: TargetBinding,
-    ) -> Option<&'a UiaElement> {
-        if start_time(e.process_id) != Some(target.start_time) || e.process_id != target.pid {
+    fn named(s: &str) -> Option<&str> {
+        (!s.trim().is_empty()).then_some(s)
+    }
+    if start_time(target.pid) != Some(target.start_time) {
+        return None;
+    }
+    let mut found = None;
+    let mut stack = roots.iter().collect::<Vec<_>>();
+    while let Some(e) = stack.pop() {
+        if e.process_id != target.pid {
+            continue;
+        }
+        if !e.is_password {
+            stack.extend(e.children.iter());
+        }
+        if e.rect
+            .iter()
+            .zip([el.x, el.y, el.w, el.h])
+            .any(|(a, b)| a.abs_diff(b) > 1)
+        {
+            continue;
+        }
+        // Compare borrowed labels. Building a new AX node by cloning
+        // every subtree at each step costs quadratic time on a deep tree.
+        let matches = if e.is_password {
+            el.role == SECURE_ROLE
+        } else {
+            role(e.control_type) == el.role
+                && named(&e.name) == el.title.as_deref()
+                && named(&e.labeled_by).or_else(|| named(&e.help_text)) == el.label.as_deref()
+                && named(&e.automation_id) == el.id.as_deref()
+        };
+        if matches && found.replace(e).is_some() {
             return None;
         }
-        let close = |a: i64, b: i64| (a - b).abs() <= 1;
-        let rect_close = |r: [i64; 4]| close(r[0], el.x) && close(r[1], el.y) && close(r[2], el.w) && close(r[3], el.h);
-        if e.is_password {
-            // Never anything under it.
-            return (el.role == SECURE_ROLE && rect_close(e.rect)).then_some(e);
-        }
-        let n = to_ax(
-            &UiaElement {
-                children: Vec::new(),
-                ..e.clone()
-            },
-            start_time,
-        );
-        if n.role == el.role
-            && (n.title.as_ref(), n.label.as_ref(), n.id.as_ref())
-                == (el.title.as_ref(), el.label.as_ref(), el.id.as_ref())
-            && close(n.rect[0], el.x)
-            && close(n.rect[1], el.y)
-            && close(n.rect[2], el.w)
-            && close(n.rect[3], el.h)
-        {
-            return Some(e);
-        }
-        e.children.iter().find_map(|c| walk(c, el, start_time, target))
     }
-    roots.iter().find_map(|r| walk(r, el, start_time, target))
+    found
 }
 
 /// What the backend does through UI Automation for one action.
@@ -300,10 +311,8 @@ impl UiaAct {
 /// steal foreground focus (#747), so actions whose whole point is focusing
 /// (a password field's too) are refused with a recoverable
 /// `background_focus` error the planner can work around (invoke by
-/// coordinate, or switch modes). Invoke/SetValue still run: refusing
-/// them would break background element work entirely, and whether the
-/// target window incidentally activates is the app's doing, reported
-/// honestly in the issue thread for the maintainer's call.
+/// coordinate, or switch modes). Invoke/SetValue run with UIA automatic
+/// focus disabled. A foreground switch during an action aborts the batch.
 pub fn plan_act(e: &UiaElement, action: &AxAction, current: Option<&str>, background: bool) -> Result<UiaAct, String> {
     if background && e.is_password {
         // Every action on it would focus it: click it, then type.
@@ -358,6 +367,23 @@ mod tests {
         // Document is a whole web page or document.
         assert_eq!(role(control::DOCUMENT), "document");
         assert_eq!(role(control::EDIT), "field");
+    }
+
+    #[test]
+    fn a_cached_label_precedes_help_and_a_password_gets_neither() {
+        let mut field = UiaElement {
+            process_id: 7,
+            control_type: control::EDIT,
+            help_text: "Fallback".to_owned(),
+            labeled_by: "Fixture label".to_owned(),
+            ..Default::default()
+        };
+        let start = |pid| (pid == 7).then_some(9);
+        assert_eq!(to_ax(&field, &start).label.as_deref(), Some("Fixture label"));
+        field.labeled_by = " ".into();
+        assert_eq!(to_ax(&field, &start).label.as_deref(), Some("Fallback"));
+        field.is_password = true;
+        assert!(to_ax(&field, &start).label.is_none());
     }
 
     #[test]
@@ -553,6 +579,25 @@ mod tests {
         let pw = table.iter().find(|e| e.role == "password").unwrap();
         assert_eq!(pw.title, None);
         assert_eq!(locate(std::slice::from_ref(&window), pw, &start, me).unwrap().handle, 3);
+    }
+
+    #[test]
+    fn locate_checks_one_owner_and_refuses_hidden_duplicates_without_rect_overflow() {
+        let (mut window, me) = fixture();
+        let (table, _) = element_table(&[to_ax(&window, &|_| Some(99))], me, [400, 300]);
+        let button = table.iter().find(|e| e.role == "button").unwrap();
+        let reads = std::cell::Cell::new(0);
+        let start = |_| {
+            reads.set(reads.get() + 1);
+            Some(99)
+        };
+        let mut duplicate = window.children.iter().find(|e| e.handle == 2).unwrap().clone();
+        duplicate.handle = 9;
+        window.children.push(duplicate);
+        assert!(locate(std::slice::from_ref(&window), button, &start, me).is_none());
+        assert_eq!(reads.get(), 1);
+        window.children.last_mut().unwrap().rect[0] = i64::MIN;
+        assert_eq!(locate(&[window], button, &start, me).unwrap().handle, 2);
     }
 
     #[test]

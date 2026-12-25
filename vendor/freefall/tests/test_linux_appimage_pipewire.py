@@ -134,3 +134,25 @@ def test_stop_runs_the_client_stop_command_and_starts_no_brain(appdir):
 def test_the_build_marks_a_pipewire_client():
     script = (ROOT / "clients/linux/packaging/build-appimage.sh").read_text()
     assert 'usr/share/freefall/needs-libpipewire"' in script
+
+
+def test_stay_never_starts_a_server_even_on_the_default_port(appdir):
+    args = ("--brain", "ws://127.0.0.1:8765/v1/session", "--stay", "90", "--private", "Sample")
+    done = run(appdir, *args, pipewire=True)
+    assert done.returncode == 0
+    assert (appdir / "client.args").read_text().splitlines() == list(args)
+    assert not (appdir / "brain.probed").exists()
+    assert not (appdir / "brain.started").exists()
+
+
+@pytest.mark.parametrize("args", [["mcp"], ["--version"]])
+def test_python_only_entrypoints_preserve_stdio_without_desktop_setup(appdir, args):
+    py = appdir / "python/bin/python3"
+    py.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\ncat\n')
+    done = subprocess.run(
+        [appdir / "AppRun", *args], env={**os.environ, "TEST_DIR": str(appdir)},
+        input="probe\n", capture_output=True, text=True, timeout=10,
+    )
+    assert done.returncode == 0
+    assert done.stdout.splitlines() == ["-I", "-m", "freefall.cli", *args, "probe"]
+    assert not (appdir / "client.started").exists()

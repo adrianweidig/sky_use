@@ -35,9 +35,13 @@ LIVE_VENDORS = {
     "gemini-duplex": "interactions",
     "openai-realtime": "openai",
     "realtime": "openai",
+    "local-realtime": "local_realtime",
+    "xai-realtime": "hosted_realtime",
+    "openrouter-realtime": "hosted_realtime",
     "openai": "openai",
     "qwen": "qwen",
     "qwen-omni": "qwen",
+    "qwen-realtime": "qwen",
     "dashscope": "qwen",
     "fake": "fake",
 }
@@ -48,6 +52,20 @@ def make_backend(spec: str | None, config, **kw) -> LiveBackend:
     mod = LIVE_VENDORS.get(vendor)
     if mod is None:
         raise ValueError(f"unknown live provider {vendor!r}; known: {', '.join(sorted(LIVE_VENDORS))}")
+    if mod != "fake" and kw.get("speak") is True:
+        voice = getattr(config, "live_voice", "")
+        if voice:
+            if not isinstance(voice, str) or not voice.isprintable() or not voice.strip() or len(voice) > 128:
+                raise ValueError("live_voice must be a short printable voice preset name.")
+            kw.setdefault("voice", voice.strip())
+    if mod == "hosted_realtime":
+        from .hosted_realtime import create
+
+        return create(vendor, model, config, **kw)
+    # OpenAI-compatible endpoints and Qwen select modalities on connect.
+    # Gemini emits audio unconditionally. LiveAgent owns its playback gate.
+    if mod not in {"openai", "qwen", "local_realtime"}:
+        kw.pop("speak", None)
     module = importlib.import_module(f"{__name__}.{mod}")
     return module.create(model, config, **kw)
 
@@ -64,4 +82,9 @@ FALLBACKS: dict[tuple[str, str], tuple[str, ...]] = {
 def fallbacks(spec: str | None) -> tuple[str, ...]:
     """Specs to try, in order, after `spec` fails to connect."""
     vendor, model = split_spec(spec or DEFAULT_LIVE)
-    return FALLBACKS.get((LIVE_VENDORS.get(vendor, ""), model), ())
+    family = LIVE_VENDORS.get(vendor, "")
+    if family in {"gemini", "interactions"}:
+        model = (model or ("gemini-live-1" if family == "gemini" else "gemini-live-duplex-1")).removeprefix(
+            "models/"
+        )
+    return FALLBACKS.get((family, model), ())

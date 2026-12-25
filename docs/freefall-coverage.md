@@ -1,6 +1,6 @@
 # Freefall inside SkyUse
 
-SkyUse includes the [Freefall 0.3.1 source tree at 88548c8](https://github.com/walidboulanouar/freefall/tree/88548c8f4d5e2bd84ec94f2fb47c63e7241db218) under the [Freefall contributors' MIT license](../vendor/freefall/LICENSE). Its Python planner, native clients and protocol remain available alongside SkyUse's original window controls. Run `skyuse companion install` to enable it after installing SkyUse. For on-device speech on Python 3.12 or 3.13, use `skyuse companion install --local-stt`. Model weights and hosted accounts are separate.
+SkyUse includes the [Freefall 0.3.1 source tree at 3e3ff81](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209) under the [Freefall contributors' MIT license](../vendor/freefall/LICENSE). Its Python planner, native clients and protocol remain available alongside SkyUse's original window controls. Run `skyuse companion install` to enable it after installing SkyUse. For on-device speech on Python 3.12 or 3.13, use `skyuse companion install --local-stt`. Model weights and hosted accounts are separate.
 
 ## Choose a way to work
 
@@ -12,7 +12,7 @@ SkyUse includes the [Freefall 0.3.1 source tree at 88548c8](https://github.com/w
 | Try a fixture on Windows or Linux | `skyuse native --fake --text "demo"` | Uses a synthetic window, simulated input and a scripted local planner. Leave `--brain` unset for this test. |
 | Use the Mac menu bar, voice or visual guidance | `skyuse app build`, then `skyuse app open` | Builds the Swift app for this Mac and starts onboarding. Pick Demo for a first look. |
 | Connect an MCP host to Freefall | `skyuse freefall mcp` | Exposes the nine `freefall_*` tools. The connected app determines which actions are available. |
-| Let an agent control a window toward a goal | [SkyUse desktop controls](getting-started.md#delegate-a-task) | Use the `skydive_*` tools for scoped actions, OCR, image regions and feedback. Keep a single active controller on each target. |
+| Let an agent control a window toward a goal | [SkyUse desktop controls](getting-started.md#delegate-a-task) | Use the `skyuse_*` tools for scoped actions, OCR, image regions and feedback. Keep a single active controller on each target. |
 
 **Dry-run controls input. It can still capture the screen and contact the configured models.** For a screen-free first check, use a help command, the fixture above or the first-look demo on the Mac. The native clients disclose recipients before their first real frame. A terminal session without `--text` on Windows or Linux only checks the connection.
 
@@ -52,7 +52,7 @@ Use the [installed launchers](getting-started.md) from their own directory. Each
 | `freefall client --fake --mode dry-run --text hi` | In a second terminal, connects to the selected local server on port 8765. Check for `ok=true`. Press Ctrl+C in the first terminal when done. |
 | `freefall stop` | Linux stop request. On Windows, press Esc twice. |
 
-These are compatible with the [upstream Linux entry points](https://github.com/walidboulanouar/freefall/blob/88548c8f4d5e2bd84ec94f2fb47c63e7241db218/clients/linux/packaging/AppRun) with one deliberate difference. A normal one-shot run creates a private connection even if another service is listening on port 8765. Use `client` or an explicit `--brain ws://127.0.0.1:8765/v1/session` to attach to a server you control. The aliases leave the native client's consent and mode restrictions in place. On macOS use `skyuse app client` for the Swift client.
+These are compatible with the [upstream Linux entry points](https://github.com/walidboulanouar/freefall/blob/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209/clients/linux/packaging/AppRun) with one deliberate difference. A normal one-shot run creates a private connection even if another service is listening on port 8765. Use `client` or an explicit `--brain ws://127.0.0.1:8765/v1/session` to attach to a server you control. The aliases leave the native client's consent and mode restrictions in place. On macOS use `skyuse app client` for the Swift client.
 
 ## Capability map
 
@@ -96,7 +96,7 @@ The [safety gate](../vendor/freefall/src/freefall/safety) checks actions, destin
 
 ## Scope of the source comparison
 
-The pinned tree has 818 tracked paths. This snapshot carries 774 of them, including all upstream files in `src/` (111), `app/` (221), `clients/` (121), `protocol/` (2), `scripts/` (16) and `benchmarks/` (15). It retains 259 of the 275 files in `tests/`. Sixteen optional voice recordings are [excluded from redistribution](../LICENSES.md). The remaining omissions are promotional assets, site deployment metadata and repository administration. Website text and build definitions used as test fixtures are included. The [provenance check](../benchmarks/freefall_manifest.py) compares the snapshot with the pinned checkout. The release packaging targets in the [upstream changelog](../vendor/freefall/docs/release-notes/v0.3.1.md) are distinct from SkyUse's own installers.
+The pinned tree has 854 tracked paths. This snapshot carries 810 of them, including all upstream files in `src/` (112), `app/` (223), `clients/` (122), `protocol/` (2), `scripts/` (16) and `benchmarks/` (20). It retains 286 of the 302 files in `tests/`. Sixteen optional voice recordings are [excluded from redistribution](../LICENSES.md). The remaining omissions are promotional assets, site deployment metadata and repository administration. Website text and build definitions used as test fixtures are included. The [provenance check](../benchmarks/freefall_manifest.py) compares the snapshot with the pinned checkout. The release packaging targets in the [upstream changelog](../vendor/freefall/docs/release-notes/v0.3.1.md) are distinct from SkyUse's own installers.
 
 The [Mac integration tests](../test/test_mac_app.py) exercise source staging, interpreter binding, app selection, fixture paths and failure handling with mocked native tools. The [hosted compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) exercises Swift compilation and ad-hoc signing. Permission prompts, live microphone sessions and background input still need a physical Mac.
 

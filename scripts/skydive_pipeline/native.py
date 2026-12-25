@@ -8,6 +8,14 @@ import threading
 from .motion import library
 
 
+def stream_error(cmd, result):
+    """Keep capture consent distinct from an input or UI Automation refusal."""
+    if cmd in ("open","switch") and result.get("hresult") in (-2147024891,0x80070005):
+        return ("Windows hat die Fensteraufnahme verweigert (0x80070005). "
+                "Datenschutzeinstellungen für die Bildschirmaufnahme, Richtlinien und Fensterschutz prüfen.")
+    return result["error"]
+
+
 class Native:
     def __init__(self,appearance=None):
         self.appearance=appearance
@@ -31,7 +39,7 @@ class Native:
     def call(self, cmd, **args):
         r = json.loads(self.dll.sky_call(json.dumps(dict(cmd=cmd, **args), allow_nan=False)))
         if "error" in r:
-            raise RuntimeError(r["error"])
+            raise RuntimeError(stream_error(cmd,r))
         if cmd=="send":
             point=r.pop("pointer",None)
             if self.hud and point:self.hud.pointer.show(args["kind"],point)
@@ -39,6 +47,8 @@ class Native:
         return r
 
     def open(self, window, activate=False):
+        from .session_access import check_update_lock
+        check_update_lock()
         if not re.fullmatch(r"[1-9]\d{0,9}\.[1-9]\d{0,9}", window):
             raise ValueError("Ungültige Fensterkennung.")
         hwnd, pid = map(int, window.split("."))
@@ -49,8 +59,9 @@ class Native:
         if C.get_last_error() == 183:
             self.k.CloseHandle(self.event)
             self.event = None
-            raise RuntimeError("Eine andere Skydive-Sitzung ist aktiv.")
+            raise RuntimeError("Steuerung belegt. Keine fremde Sitzung beenden.")
         try:
+            check_update_lock()
             if self.call("desktop")["desktop"] != "interactive":
                 raise RuntimeError("Desktop ist gesperrt oder inaktiv.")
             # Reuse the existing non-activating status pill.

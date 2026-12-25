@@ -3,6 +3,9 @@ import Foundation
 import FreefallCore
 
 public struct SessionConfig {
+    public var discloseEndpoints = false
+    public var displayShare: DisplayShare?
+    public var queueKey: String?
     public var brainURL = URL(string: Freefall.defaultBrainURL)!
     /// Background (acting, pointer untouched) by default; Dry-run on request.
     public var mode: InputMode = .background
@@ -16,6 +19,7 @@ public struct SessionConfig {
     public var targetApp: String?
     /// `screen` (default): stream the whole display. `app`: Private mode.
     public var captureMode: CaptureMode = .defaultMode
+    public var neverTouchBundleIDs: Set<String> = []
     /// Ask before sending, deleting, paying or entering credentials. Off: ask
     /// only before quitting an app or closing a window or tab.
     public var confirmations = true
@@ -23,11 +27,26 @@ public struct SessionConfig {
     /// countdown is a backstop (it keeps the request open longer); Settings
     /// picks this shorter one. 10 matches the old hard cap.
     public var confirmCountdown: Double = 10
+    /// Point and ask instead of acting when target confidence is below this (0..1).
+    public var actMinConfidence: Double? = nil
     public var capture = CaptureOptions()
     /// Private mode with a target app: frames, element tables, AX answers and
     /// the reported frontmost app stay limited to that app.
     public var isPrivate: Bool { captureMode.guardsFrames(targetApp: targetApp) }
     public var captureEnabled = true
+    /// Only the app with a visible indicator, cancel control and notification surface opts in.
+    public var watchUI = false
+    /// Only the app's own, verified local brain gets the private catalog.
+    public var routinesEnabled = false
+    public var routineTarget: String? {
+        guard routinesEnabled, isPrivate, captureEnabled, !blankFrames, mode != .guide,
+              ownerToken?.isEmpty == false, let targetApp, RoutineRules.line(targetApp, limit: 256),
+              !NeverTouchApps.blocksTarget(targetApp: targetApp, bundleID: nil, ids: neverTouchBundleIDs),
+              brainURL.scheme == "ws", brainURL.user == nil, brainURL.password == nil,
+              brainURL.query == nil, brainURL.fragment == nil, brainURL.path == "/v1/session",
+              BrainLaunch.localEndpoint(brainURL.absoluteString) != nil else { return nil }
+        return targetApp
+    }
     /// Without an overlay (freefall-client), confirmations are answered by this policy.
     public var autoConfirm: Bool? = nil
     public var staleMs: Double = 1500
@@ -97,19 +116,29 @@ public struct SessionEvents {
     public var connected: (SessionCreated) -> Void = { _ in }
     public var disconnected: (String) -> Void = { _ in }
     public var label: (LabelUpdated) -> Void = { _ in }
+    public var queueUpdated: (QueueUpdated) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
+    /// Data read off the screen, checked by the brain (Copy and Save).
+    public var data: (DataResultEvent) -> Void = { _ in }
+    public var routineDraft: (RoutinePlan?) -> Void = { _ in }
     public var error: (ErrorEvent) -> Void = { _ in }
     public var commandDone: (WireCommand, ExecOutcome) -> Void = { _, _ in }
     public var safety: (SafetyEvent, Bool) -> Void = { _, _ in }  // (event, finished)
+    public var confirmationRequested: (ConfirmRequest) -> Void = { _ in }
+    public var confirmationAnswered: (String, Bool) -> Void = { _, _ in }
+    public var cancelTalk: () -> Bool = { false }
     public var frame: (CapturedFrame) -> Void = { _ in }
     public var liveState: (LiveState) -> Void = { _ in }
+    public var watchState: (WatchState) -> Void = { _ in }
+    public var dismissAttachments: () -> Void = {}
     public var liveTranscript: (LiveTranscript) -> Void = { _ in }
     public var liveActivity: (LiveActivity) -> Void = { _ in }
     public var axQuery: (AXQuery, Int, Double) -> Void = { _, _, _ in }  // (query, elements, ms)
     /// A point or ink line was shown on the overlay.
     public var guide: (GuideMark) -> Void = { _ in }
+    public var tutorial: (TutorialState?) -> Void = { _ in }
     public init() {}
 }
 
@@ -130,7 +159,10 @@ public final class ClientSession {
     public let overlay: OverlayController?
     public private(set) var sessionID: String?
     public private(set) var busy = false
-    public private(set) var stopped = false
+    public private(set) var stopped = false {
+        didSet { if !stopped { announcedStopHint = false } }
+    }
+    private var announcedStopHint = false
     /// `close()` ran. Unlike `stopped`, which the user's Stop and Escape set
     /// too, it never clears.
     private(set) var closed = false
@@ -141,11 +173,22 @@ public final class ClientSession {
             (planning || busy || !executor.held.isEmpty)
     }
     var capturer: ScreenCapturer?
+    var displayStreams = DisplayStreams()
+    var currentDisplayShare: () -> DisplayShare? = { DisplayShare.current() }
+    var recovery = CaptureRecovery()
+    var captureStartTimeout: DispatchWorkItem?
+    var startStream: @MainActor (ScreenCapturer) async throws -> Void = { try await $0.start() }
+    private var captureEpoch = UUID()
     var tap: UserInputTap?
     /// Replaced in tests, so no real input tap is needed.
     var makeTap: (SessionClock) -> UserInputTap = { UserInputTap(clock: $0) }
+    var mayPostInput: () -> Bool = { CGEventPoster.canPost }
     var history: FrameHistory
     var frames: [UInt32: Mapping] = [:]
+    // Frozen crops have a separate, bounded sequence space. A stale crop must
+    // never fall back to the dimensions of a live display.
+    var regionMappings: [UInt32: Mapping] = [:]
+    private var regionSeq: UInt32 = 0x8000_0000
     var latest: Mapping?
     /// Runs dry-run commands. Internal so tests can read what it recorded.
     let simulation = Executor(mode: .dryRun)
@@ -175,15 +218,25 @@ public final class ClientSession {
     let work = DispatchQueue(label: "freefall.exec")
     let axWork = DispatchQueue(label: "freefall.ax")
     public private(set) var live: LiveState?
+    public private(set) var supportsTutorial = false
+    public private(set) var supportsRoutines = false
+    public private(set) var supportsTeaching = false
+    var pendingRequests = PendingRequests()
+    private var registeredRoutines: [NamedRoutine] = []
+    private var lesson: (id: UUID, scope: RoutineScope, request: RoutineTeach)?
+    var tutorialID: String?
+    var tutorialTicket: UUID?
+    var activeWatchID: String?
     /// Whether the app's microphone is capturing right now (push to talk
     /// held, or Live on). The app owns the microphone, so it answers; nil
     /// counts Live alone. Read on the main thread, where brain events land.
     public var microphoneOpen: (() -> Bool)?
     lazy var voice = VoicePlayer()
-    var lastState: ClientState?
+    private var reports = ClientStateReports()
     var lastFocus: (role: String, title: String, context: String)?
     var lastFocusAfter: String?  // the last command run when `lastFocus` was read
-    var lastRanCmd: String?  // cmd_id of the last command this client finished
+    private var focusIdentity: ProcessIdentity?
+    private var focusEpoch: UUID?
     var seenCmds = SeenCommands()  // each cmd_id runs once per session
     var readingFocus = false
     var stateTimer: Timer?
@@ -205,11 +258,16 @@ public final class ClientSession {
     /// For a drawing at a point: the window under it (the drawing follows it)
     /// and the password fields of the app to check (frames only). Tests
     /// replace it so they never read the real screen.
-    public var drawLookup: (_ at: CGPoint, _ pid: pid_t?, _ window: Bool) -> (window: (id: UInt32, origin: CGPoint, pid: pid_t)?, fields: [CGRect]) = { p, pid, window in
-        let win = window ? DrawOverlayController.window(at: p) : nil
-        let owner = pid ?? win?.pid
-        return (win, owner.map { SecureFields.rects(pid: $0) } ?? [])
+    public var drawLookup: (_ at: CGPoint, _ pid: pid_t?, _ window: Bool) -> (window: (id: UInt32, origin: CGPoint, pid: pid_t)?, fields: [CGRect]) = { _, _, _ in (nil, []) }
+    /// Window under a draw point (CGWindowList, no AX). Replaceable in tests.
+    var drawWindowAt: (CGPoint) -> (id: UInt32, origin: CGPoint, pid: pid_t)? = {
+        DrawOverlayController.window(at: $0)
     }
+    /// Password-field geometry read through the Accessibility tree.
+    /// Replaceable in tests.
+    var secureFieldRects: (pid_t) -> [CGRect] = { SecureFields.rects(pid: $0) }
+    /// Bundle id of the process under a pid. Replaceable in tests.
+    var bundleIDForPID: (pid_t) -> String? = { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
 
     public init(config: SessionConfig, overlay: OverlayController? = nil) {
         self.config = config
@@ -218,9 +276,30 @@ public final class ClientSession {
         self.overlay = overlay
         executor = Executor(mode: config.mode, targetApp: config.targetApp, clock: clock)
         executor.restrictClicksToTarget = config.captureMode.restrictsClicks(targetApp: config.targetApp)
+        executor.neverTouchBundleIDs = config.neverTouchBundleIDs
         simulation.targetApp = config.targetApp  // element commands check the target even in dry-run
+        simulation.neverTouchBundleIDs = config.neverTouchBundleIDs
         connection = BrainConnection(url: config.brainURL)
         history = FrameHistory(staleMs: config.staleMs)
+        drawLookup = { [weak self] p, pid, window in
+            guard let self else { return (nil, []) }
+            let win = window ? self.drawWindowAt(p) : nil
+            let owner = pid ?? win?.pid
+            guard let owner else { return (win, []) }
+            if NeverTouchApps.isActive(self.config.neverTouchBundleIDs) {
+                // Never read the AX tree of a never-touch app (or an app we
+                // cannot identify while the list is active). Return no field
+                // geometry so draw_secure_field cannot leak a blacked-out
+                // app's password-field rectangles.
+                let owners = [pid, win?.pid].compactMap { $0 }
+                let readable = !owners.isEmpty && owners.allSatisfy { ownerPID in
+                    guard let id = self.bundleIDForPID(ownerPID), !NeverTouchApps.normalize(id).isEmpty else { return false }
+                    return !NeverTouchApps.matches(bundleID: id, ids: self.config.neverTouchBundleIDs)
+                }
+                guard readable else { return (win, []) }
+            }
+            return (win, self.secureFieldRects(owner))
+        }
         let browser: () -> URL? = { [weak self] in
             guard let self, let target = self.config.targetApp else { return nil }
             let bound = self.capturer?.bound
@@ -240,6 +319,9 @@ public final class ClientSession {
             guard let self, self.config.isPrivate else { return nil }
             return self.capturer?.bound
         }
+        simulation.boundTarget = executor.boundTarget
+        executor.menuRequiresCapture = config.isPrivate
+        simulation.menuRequiresCapture = config.isPrivate
         simulation.targetBrowser = browser
         if let s = config.speech { setSpeech(s, key: config.speechKey) }
     }
@@ -259,6 +341,10 @@ public final class ClientSession {
     /// One Esc: stop talking and wipe the drawings (the brain hears it).
     /// Esc twice still stops everything.
     func escapePressed() {
+        // A cancelled push-to-talk recording may already have sent chunks.
+        // NACK it, without submitting a partial request.
+        if events.cancelTalk(), !stopped { userStop(); return }
+        tutorialAction("stop")
         stopSpeaking()
         overlay?.model.clearInk()
         overlay?.drawing.store.clear(byUser: true)
@@ -267,8 +353,19 @@ public final class ClientSession {
     /// What this client tells the brain it can do.
     var capabilities: [String] {
         var c = Freefall.capabilities
+        if config.discloseEndpoints { c.append("disclosure.endpoints") }
+        let shared = config.captureEnabled && !config.blankFrames && (config.captureMode == .screen || config.targetApp != nil)
+        if !shared || config.mode == .guide { c.removeAll { $0 == "menu" } }
+        if config.routineTarget != nil { c += ["routines", "routines.teach"] }
+        if config.localQueueKey != nil { c.append("task.queue") }
+        if config.permitsAllDisplays { c.append("display.all") }
+        if config.requestedDisplays != nil { c.removeAll { $0 == "live" } }
+        if config.watchUI && shared && config.requestedDisplays == nil { c.append("watch") }
         if overlay != nil {
             c.append("draw")
+            if config.mode == .guide && shared && config.requestedDisplays == nil {
+                c.append("tutorial")
+            }
             if config.drawingsVisible && config.captureMode == .screen && !config.isPrivate { c.append("draw.visible") }
         }
         return c
@@ -276,7 +373,20 @@ public final class ClientSession {
 
     // MARK: - Lifecycle
 
+    public static let driveNeedsInputTap =
+        "Drive could not listen for Esc and manual takeover. Check Freefall in System Settings > Privacy & Security > \(ControlPermission.page()) or Input Monitoring."
+    public static let driveNeedsPostAccess =
+        "Drive cannot send mouse or keyboard events. Check Freefall in System Settings > Privacy & Security > \(ControlPermission.page()), then retry."
+
     public func start() {
+        if let target = config.targetApp, !config.neverTouchBundleIDs.isEmpty {
+            let bundle = ScreenCapturer.targetProcess(target)?.bundleIdentifier
+            if NeverTouchApps.blocksTarget(targetApp: target, bundleID: bundle, ids: config.neverTouchBundleIDs)
+                || NeverTouchApps.blocksApp(bundleID: bundle, ids: config.neverTouchBundleIDs) {
+                events.disconnected("Never touch is enabled. Choose a running app outside the protected list.")
+                return
+            }
+        }
         KeyboardLayout.shared.warmUp()
         connection.onOpen = { [weak self] in self?.opened() }
         connection.onEvent = { [weak self] in self?.handle($0) }
@@ -284,10 +394,7 @@ public final class ClientSession {
             guard let self, self.mayTalk, m.kind == .voice, self.speakLive, !self.stopped else { return }
             self.voice.play(m.payload)
         }
-        connection.onClose = { [weak self] why in
-            self?.events.disconnected(why)
-            self?.close()
-        }
+        connection.onClose = { [weak self] why in self?.connectionClosed(why) }
         // Connect only after the takeover tap is installed in drive mode.
         if config.inputTap || config.mode == .drive {
             let t = makeTap(clock)
@@ -301,10 +408,15 @@ public final class ClientSession {
             }
             if !t.start() {
                 if config.mode == .drive {
-                    events.disconnected("Drive requires Input Monitoring")
+                    events.disconnected(Self.driveNeedsInputTap)
                     return
                 }
                 events.log("input tap unavailable; user takeover detection is off")
+            }
+            if config.mode == .drive && !mayPostInput() {
+                t.stop()
+                events.disconnected(Self.driveNeedsPostAccess)
+                return
             }
             tap = t
         } else {
@@ -315,6 +427,7 @@ public final class ClientSession {
         overlay?.model.onLog = { [weak self] line in self?.events.log(line) }
         overlay?.model.onConfirm = { [weak self] id, ok in
             self?.send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: ok))
+            self?.events.confirmationAnswered(id, ok)
         }
         overlay?.drawing.store.onEvent = { [weak self] e in
             guard let self, !self.stopped else { return }
@@ -323,9 +436,26 @@ public final class ClientSession {
         installCrashRelease()
     }
 
+    func connectionClosed(_ why: String) {
+        clearTutorial()
+        events.disconnected(why)
+        close()
+    }
+
     public func close() {
+        pauseQueue()
+        pendingRequests = PendingRequests()
+        clearTutorial()
+        supportsRoutines = false
+        supportsTeaching = false
+        registeredRoutines.removeAll()
+        lesson = nil
+        regionMappings.removeAll()
+        activeWatchID = nil
         stopped = true
         closed = true
+        captureEpoch = UUID()
+        talk.invalidate()
         connection.onEvent = nil
         connection.onOpen = nil
         connection.onClose = nil
@@ -338,6 +468,8 @@ public final class ClientSession {
         capturing = true  // no more retries
         cancelCaptureRestart()
         capturer?.stop()
+        for source in displayStreams.sources.dropFirst() { source.stop() }
+        displayStreams.sources.removeAll()
         // Electron apps and browsers asked for their accessibility tree go
         // back as they were: here, not on a capture restart inside the session.
         if capturer != nil { SecureFieldMask.restoreManualAccessibility() }
@@ -348,9 +480,15 @@ public final class ClientSession {
     }
 
     func opened() {
-        let displays = Displays.all().map(Displays.info)
-        let create = SessionCreate(displays: displays, mode: config.mode, inputBackend: executor.inputBackend, targetApp: config.targetApp,
-                                   capture: config.captureMode, confirmations: config.confirmations, capabilities: capabilities)
+        if let share = config.requestedDisplays {
+            guard config.permitsAllDisplays else { return revokeDisplays(Self.unsupportedDisplays) }
+            guard currentDisplayShare() == share else { return revokeDisplays() }
+        }
+        let displays = (config.requestedDisplays?.displays ?? Displays.all()).map(Displays.info)
+        var create = SessionCreate(displays: displays, mode: config.mode, inputBackend: executor.inputBackend, targetApp: config.targetApp,
+                                   capture: config.captureMode, confirmations: config.confirmations, capabilities: capabilities,
+                                   actMinConfidence: config.actMinConfidence)
+        create.queue_key = config.localQueueKey
         var data = (try? JSONValue.from(create)) ?? [:]
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
@@ -392,14 +530,28 @@ public final class ClientSession {
                 return false
             }
         }
+        guard acceptsDisplayEcho(c.display_all) else {
+            revokeDisplays(c.display_all == true ? Self.newDisplayConsent : Self.unsupportedDisplays)
+            return false
+        }
+        if let share = config.requestedDisplays {
+            executor.displayInputAllowed = { [currentDisplayShare] in currentDisplayShare() == share }
+        }
         brainVerified = true
+        if !config.discloseEndpoints { startApprovedCapture() }
+        return !closed
+    }
+
+    /// The app first compares endpoint disclosures against its saved consent.
+    private func startApprovedCapture() {
+        guard !closed, brainVerified else { return }
         if config.captureEnabled {
             startCapture()
         } else if config.blankFrames {
             startBlankFrames()
         }
+        guard !closed else { return }
         stateTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.publishState() }
-        return true
     }
 
     public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Freefall started. Nothing was sent to it."
@@ -408,10 +560,21 @@ public final class ClientSession {
     /// the numbering: the brain refuses a frame whose seq is not above the
     /// last one it has.
     func newCapturer() -> ScreenCapturer {
+        captureEpoch = UUID()
+        let epoch = captureEpoch
         let c = ScreenCapturer(options: configCapture(), clock: clock) { [weak self] f in
             DispatchQueue.main.async {
-                self?.noteScreenFrame()
-                self?.sendFrame(f)
+                guard let self, self.captureEpoch == epoch, !self.closed, !self.sharingStoppedByUser,
+                      self.captureStartTimeout == nil, self.capturer?.canSendFrames == true else { return }
+                self.noteScreenFrame(f)
+                self.sendFrame(f)
+            }
+        }
+        c.requiredProcess = recovery.requiredProcess
+        c.onStop = { [weak self, weak c] error in
+            DispatchQueue.main.async {
+                guard let self, let c else { return }
+                self.captureStopped(c, error: error)
             }
         }
         c.seq = max(c.seq, lastFrameSeq)
@@ -419,38 +582,50 @@ public final class ClientSession {
     }
 
     func startCapture() {
-        guard !sharingStoppedByUser else { return }  // the user stopped sharing: only a new session shares again
+        guard !closed, !sharingStoppedByUser, !recovery.blocked else { return }
+        if let share = config.requestedDisplays { return startDisplays(share) }
+        if capturer != nil { captureContextEnded() }
+        permissionFrames.reset(at: clock.now())
         let c = newCapturer()
         c.onLog = { [weak self] m in DispatchQueue.main.async { self?.events.log(m) } }
-        c.onHold = { [weak self] why, since in
-            DispatchQueue.main.async { self?.heldFrames(why, since: since) }
-        }
-        c.onError = { [weak self] e in
+        c.onHold = { [weak self, weak c] why, since in
             DispatchQueue.main.async {
-                self?.events.log(e)
-                if e.contains("target app exited") { self?.capturing = false }
-                if e == ScreenCapturer.needsAccessibility {
-                    self?.overlay?.model.showError("Allow Accessibility to share the screen")
-                    self?.events.error(ErrorEvent(code: "accessibility", message: e))
-                }
+                guard let self, let c, self.capturer === c, !self.closed, c.canSendFrames else { return }
+                self.heldFrames(why, since: since)
             }
         }
-        c.onStop = { [weak self, weak c] error in
+        c.onError = { [weak self, weak c] e in
             DispatchQueue.main.async {
-                guard let self, let c else { return }
-                self.captureStopped(c, error: error)
+                guard let owner = self, let c, owner.capturer === c, !owner.closed,
+                      !owner.sharingStoppedByUser, !owner.recovery.blocked else { return }
+                owner.events.log(e)
+                if e.contains("target app exited") {
+                    owner.capturing = false
+                    owner.captureContextEnded()
+                }
+                if e == ScreenCapturer.needsAccessibility {
+                    owner.overlay?.model.showError("Allow Accessibility to share the screen")
+                    owner.events.error(ErrorEvent(code: "accessibility", message: e))
+                }
             }
         }
         cancelCaptureRestart()  // this start replaces it (Private mode's own retry)
         capturer = c
         capturing = true
-        Task {
-            do { try await c.start() } catch {
-                await MainActor.run {
-                    self.captureStartFailed(c, error: error, permitted: ScreenCapturer.hasPermission)
-                }
+        let epoch = captureEpoch
+        let task = Task { @MainActor [weak self, startStream] in
+            guard !c.stopped else { return }
+            do {
+                try await startStream(c)
+                guard let self, self.captureEpoch == epoch else { return }
+                self.cancelCaptureStartTimeout()
+            } catch {
+                guard let self, self.captureEpoch == epoch, !c.stopped else { return }
+                self.cancelCaptureStartTimeout()
+                self.captureStartFailed(c, error: error, permitted: ScreenCapturer.hasPermission)
             }
         }
+        if captureRestarts > 0 { watchCaptureStart(c, task: task) }
         watchTargetApp()
         watchScreens()
     }
@@ -484,8 +659,37 @@ public final class ClientSession {
             userStoppedSharing(source)
             return
         }
-        guard restartsCapture(source), captureRestart == nil else { return }
-        scheduleCaptureRestart(of: source, why: "capture: stopped by the system")
+        guard restartsCapture(source), !recovery.blocked, captureRestart == nil else { return }
+        cancelCaptureStartTimeout()
+        recovery.requiredProcess = source.bound ?? recovery.requiredProcess
+        recovery.previousDisplay = latest?.display.id ?? source.options.displayID
+        captureContextEnded()
+        lastScreenFrameAt = nil
+        recovery.waitingSince = recovery.waitingSince ?? clock.now()
+        invalidateCapture()
+        if connection.isOpen { publishState(force: true) }
+        if let reason = error as? CaptureInterruption {
+            retireStalledCapture(source, reason: reason)
+        } else {
+            scheduleCaptureRestart(of: source, why: "capture: stopped by the system")
+        }
+    }
+
+    /// Do not forward late frames or let an opt-in activity follow another
+    /// instance of the same app when the capture layer retries automatically.
+    func captureContextEnded() {
+        pauseQueue()
+        permissionFrames.reset(at: clock.now())
+        captureEpoch = UUID()
+        lesson = nil
+        lastTable = nil
+        lastPublishedTableSeq = nil
+        regionMappings.removeAll()
+        if activeWatchID != nil || tutorialID != nil {
+            userStop()
+        } else {
+            events.dismissAttachments()
+        }
     }
 
     /// The user stopped this session's sharing. Never cleared: a new session
@@ -493,7 +697,7 @@ public final class ClientSession {
     private(set) var sharingStoppedByUser = false
 
     func userStoppedSharing(_ source: ScreenCapturer) {
-        guard capturer === source, !closed, !sharingStoppedByUser else { return }
+        guard capturer === source, !closed, !sharingStoppedByUser, recovery.phase != .failed else { return }
         sharingStoppedByUser = true
         cancelCaptureRestart()
         source.stop()
@@ -514,6 +718,7 @@ public final class ClientSession {
     }
 
     func cancelCaptureRestart() {
+        cancelCaptureStartTimeout()
         captureRestart?.cancel()
         captureRestart = nil
     }
@@ -523,7 +728,13 @@ public final class ClientSession {
     /// while a restart waits: that frame is the stopped stream's last one,
     /// and forgetting the stop would make a failed restart give up.
     func captureRecovered() {
-        guard captureRestart == nil else { return }
+        guard captureRestart == nil, captureStartTimeout == nil, !recovery.blocked else { return }
+        if recovery.waitingSince != nil {
+            recovery.waitingSince = nil
+            recovery.requiredProcess = nil
+            recovery.previousDisplay = nil
+            if connection.isOpen { publishState(force: true) }
+        }
         captureRestarts = 0
         lastCaptureFailure = nil
     }
@@ -532,7 +743,7 @@ public final class ClientSession {
     /// the user is on then. Each try in a row waits longer, unless `delay`
     /// says otherwise; a newer schedule replaces a waiting one.
     func scheduleCaptureRestart(of source: ScreenCapturer, after delay: TimeInterval? = nil, why: String) {
-        guard !closed, !sharingStoppedByUser else { return }
+        guard !closed, !sharingStoppedByUser, !recovery.blocked else { return }
         cancelCaptureRestart()
         let wait = delay ?? Self.captureRestartDelay(after: captureRestarts)
         captureRestarts += 1
@@ -583,6 +794,12 @@ public final class ClientSession {
     /// starts again after a second, not after its next wait.
     func screensWoke(why: String = "capture: the displays woke") {
         screensAsleep = false
+        if recovery.phase == .waitingForWake {
+            guard !closed, !sharingStoppedByUser, connection.isOpen else { return }
+            recovery.phase = .ready
+            startCapture()
+            return
+        }
         guard !sharingStoppedByUser, captureRestarts > 0, captureRestart != nil || !capturing, let c = capturer else { return }
         scheduleCaptureRestart(of: c, after: 1, why: why)
     }
@@ -592,12 +809,14 @@ public final class ClientSession {
     /// The socket can be healthy even when capture never produced a frame.
     /// Keep system error text and private app names out of the overlay.
     func captureStartFailed(_ source: ScreenCapturer, error: Error, permitted: Bool) {
-        guard capturer === source, !source.stopped else { return }
+        guard capturer === source, !source.stopped, !recovery.blocked else { return }
         capturing = false
         let cause = error as NSError
         let message: String
         if !permitted {
             message = "Check Screen Recording permission"
+        } else if cause.domain == "Freefall", cause.code == ScreenCapturer.neverTouchErrorCode {
+            message = "This app is on your Never touch list. Turn it off there to share it."
         } else if cause.domain == "Freefall", cause.code == 2 {
             message = source.options.targetApp == nil ? "Choose an app to share" : "Show the shared app's window"
         } else {
@@ -635,7 +854,7 @@ public final class ClientSession {
         let ws = NSWorkspace.shared.notificationCenter
         let retry: (Notification) -> Void = { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                guard let self, self.connection.isOpen, !self.capturing, !self.sharingStoppedByUser else { return }
+                guard let self, self.connection.isOpen, !self.capturing, !self.sharingStoppedByUser, !self.recovery.blocked else { return }
                 self.capturer?.stop()
                 self.events.log("capture: retrying target app")
                 self.startCapture()
@@ -651,8 +870,13 @@ public final class ClientSession {
         var o = config.capture
         if o.targetApp == nil { o.targetApp = config.targetApp }
         o.mode = config.captureMode
+        o.neverTouchBundleIDs = config.neverTouchBundleIDs
         // Screen mode: the display the user is working on (the pointer's).
-        if o.mode == .screen, let d = Displays.containing(Displays.pointer) { o.displayID = d.id }
+        if o.mode == .screen, !o.displayPinned {
+            o.displayID = recovery.selectDisplay(Displays.all(), pointer: Displays.pointer) ?? o.displayID
+        }
+        executor.capturedDisplayID = o.mode == .screen && !config.isPrivate && o.targetApp == nil
+            && config.requestedDisplays == nil ? o.displayID : nil
         return o
     }
 
@@ -664,15 +888,146 @@ public final class ClientSession {
     }
 
     public func resumeInput() {
+        if stopped { permissionFrames.reset(at: clock.now()) }
         stopped = false
         tap?.resetKillSwitch()
     }
 
     /// `replay: true` (History's replay) asks the brain to start it as a
     /// model task: the title may be model text, so it is never remembered.
-    public func sendText(_ text: String, replay: Bool = false) {
+    public func sendText(_ text: String, replay: Bool = false, selection: Selection? = nil) {
+        talk.invalidate()
         resumeInput()
-        send(EventType.inputTextAppend, InputTextAppend(text: text, replay: replay ? true : nil))
+        send(EventType.inputTextAppend, InputTextAppend(text: text, replay: replay ? true : nil,
+                                                        selection: replay ? nil : selection))
+    }
+
+    // MARK: - Routines for one shared app
+
+    public struct RoutineScope: Equatable {
+        let session: String
+        let epoch: UUID
+        let process: ProcessIdentity
+        public let target: String
+    }
+
+    public var routineScope: RoutineScope? {
+        guard supportsRoutines, brainVerified, expectedBrainProof != nil, let sessionID,
+              !busy, !planning, !takeoverPending, !inputUnfinished, !microphoneCapturing,
+              activeWatchID == nil, tutorialID == nil, canUseSharedFrame, let target = config.routineTarget,
+              let process = capturer?.bound, !executor.pidIsNeverTouch(process.pid) else { return nil }
+        return RoutineScope(session: sessionID, epoch: captureEpoch, process: process, target: target)
+    }
+
+    public func setRoutines(_ rows: [NamedRoutine]) {
+        guard supportsRoutines, brainVerified, expectedBrainProof != nil, !closed, connection.isOpen,
+              let target = config.routineTarget else { return }
+        let permitted = rows.filter { $0.plan.target == target && RoutineRules.valid($0.plan) }
+        registeredRoutines = permitted.count <= RoutineRules.maxRoutines ? permitted : []
+        send(EventType.routinesSet, ["routines": registeredRoutines])
+    }
+
+    @discardableResult
+    public func runRoutine(_ row: NamedRoutine) -> Bool {
+        guard let scope = routineScope, scope.target == row.plan.target, lesson == nil,
+              registeredRoutines.contains(row) else { return false }
+        var request = InputTextAppend(text: "run " + row.name)
+        request.routine_only = true
+        talk.invalidate()
+        resumeInput()
+        send(EventType.inputTextAppend, request)
+        return true
+    }
+
+    /// Return a filtered snapshot of a table already captured for this
+    /// session. This method does no capture and installs no event monitors.
+    public func examples(for scope: RoutineScope) -> [RoutineExample] {
+        guard supportsTeaching, !stopped, scope == routineScope, let table = lastTable,
+              lastPublishedTableSeq == lastFrameSeq, !table.truncated else { return [] }
+        return RoutineRules.examples(table.entries.compactMap { entry in
+            guard entry.actionable, entry.snapshot.pid == scope.process.pid, entry.snapshot.enabled else { return nil }
+            return entry.info
+        })
+    }
+
+    public func requestDraft(_ request: RoutineTeach, for scope: RoutineScope) -> Bool {
+        guard supportsTeaching, !stopped, scope == routineScope, request.target == scope.target,
+              lesson == nil, RoutineRules.matches(
+                RoutinePlan(request: request.request, target: request.target, steps: request.steps.map {
+                    RoutineStep(action: "press", role: $0.role, label: $0.label)
+                }), lesson: request
+              ) else { return false }
+        let ticket = UUID()
+        lesson = (ticket, scope, request)
+        send(EventType.routinesTeach, request)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let self, self.lesson?.id == ticket else { return }
+            self.lesson = nil
+            self.events.routineDraft(nil)
+        }
+        return true
+    }
+
+    public func discardLesson() { lesson = nil }
+
+    /// An authorization for a one-off crop is short lived. A restart of capture,
+    /// a stop, a different process instance or a new connection invalidates it.
+    public struct RegionScope: Equatable {
+        let sessionID: String
+        let generation: UUID
+        let source: UUID
+        public let bound: ProcessIdentity?
+    }
+
+    var canUseSharedFrame: Bool {
+        guard config.captureEnabled, !config.blankFrames, !closed, mayTalk, connection.isOpen,
+              !sharingStoppedByUser, framesHeld == nil, captureRestart == nil,
+              capturing, let capturer, !capturer.stopped else { return false }
+        if config.captureMode == .app {
+            guard config.targetApp != nil, let bound = capturer.bound,
+                  ProcessIdentity.stillBound(bound, current: ProcessIdentity.of(bound.pid)) else { return false }
+        }
+        return true
+    }
+
+    public var regionScope: RegionScope? {
+        guard config.requestedDisplays == nil, config.mode == .guide, canUseSharedFrame, !busy, !planning, !takeoverPending,
+              activeWatchID == nil, tutorialID == nil, live == nil, let sessionID, let capturer else { return nil }
+        return RegionScope(sessionID: sessionID, generation: generation, source: captureEpoch,
+                           bound: config.captureMode == .app ? capturer.bound : nil)
+    }
+
+    @discardableResult
+    public func sendRegionRequest(text: String, crop: RegionCrop.Rendered, scope: RegionScope) -> UInt32? {
+        guard regionScope == scope, !crop.jpeg.isEmpty, crop.jpeg.count <= 15_000_000,
+              crop.width > 0, crop.height > 0, !text.isEmpty else { return nil }
+        talk.invalidate()
+        resumeInput()
+        let seq = rememberRegion(crop.mapping)
+        send(EventType.inputTextAppend, InputTextAppend(text: text, region: crop.requestRegion(frameSeq: seq)))
+        return seq
+    }
+
+    func rememberRegion(_ mapping: Mapping) -> UInt32 {
+        if regionSeq == UInt32.max {
+            regionMappings.removeAll()
+            regionSeq = 0x8000_0000
+        }
+        regionSeq += 1
+        regionMappings[regionSeq] = mapping
+        if regionMappings.count > 16, let oldest = regionMappings.keys.min() { regionMappings[oldest] = nil }
+        return regionSeq
+    }
+
+    func mapping(for seq: UInt32?) -> Mapping? {
+        if let share = config.requestedDisplays {
+            guard let seq, let map = frames[seq], displayStreams.complete(share),
+                  share.displays.contains(map.display), !recovery.rejects(seq) else { return nil }
+            return map
+        }
+        guard let seq else { return latest }
+        if seq > 0x8000_0000 { return regionMappings[seq] }
+        return frames[seq] ?? latest
     }
 
     public func sendAudio(_ chunk: Data, seq: UInt32) {
@@ -689,15 +1044,31 @@ public final class ClientSession {
         private var pcm = Data()
         private var keeping = false
 
-        func begin(keeping on: Bool) { lock.withLock { pcm = Data(); keeping = on } }
+        private var token = UUID()
+        func begin(keeping on: Bool) { lock.withLock { token = UUID(); pcm = Data(); keeping = on } }
+        func invalidate() { begin(keeping: false) }
         func end() { lock.withLock { keeping = false } }
         func keep(_ chunk: Data) {
             lock.withLock {
                 if keeping, pcm.count + chunk.count <= SpeechFallback.maxBytes { pcm.append(chunk) }
             }
         }
-        /// The recording, emptied: used once.
-        func take() -> Data { lock.withLock { defer { pcm = Data() }; return pcm } }
+        /// A delayed error for the previous request must never take an active recording.
+        func takeFinished() -> (Data, UUID)? {
+            lock.withLock {
+                guard !keeping, !pcm.isEmpty else { return nil }
+                defer { pcm = Data() }
+                return (pcm, token)
+            }
+        }
+        func current(_ id: UUID) -> Bool { lock.withLock { token == id } }
+        func claim(_ id: UUID) -> Bool {
+            lock.withLock {
+                guard token == id else { return false }
+                token = UUID()
+                return true
+            }
+        }
         var copy: Data { lock.withLock { pcm } }
     }
 
@@ -710,20 +1081,23 @@ public final class ClientSession {
     /// Apple's on-device speech tries the copy kept on this Mac. The text goes
     /// to the brain like a typed request; when nothing on this Mac can
     /// transcribe it, the brain's message (which says what to set up) shows.
-    func transcribeOnDevice(_ pcm: Data, after e: ErrorEvent) async {
+    func transcribeOnDevice(_ pcm: Data, after e: ErrorEvent, token: UUID) async {
+        guard talk.current(token) else { return }
         let recognizer = config.onDeviceSpeech
         let locale = config.speechLocale
         let choice = await SpeechFallback.choose(brainAsked: e.speech_fallback == true, recognizer: recognizer,
                                                  locale: locale, hasAudio: !pcm.isEmpty)
         var text: String?
+        guard talk.current(token) else { return }
         if choice == .appleOnDevice, let recognizer {
             text = try? await recognizer.transcribe(pcm, locale: locale)
         }
         let heard = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        await MainActor.run { self.finishOnDevice(heard, after: e) }
+        await MainActor.run { self.finishOnDevice(heard, after: e, token: token) }
     }
 
-    func finishOnDevice(_ text: String, after e: ErrorEvent) {
+    func finishOnDevice(_ text: String, after e: ErrorEvent, token: UUID) {
+        guard !closed, !stopped, talk.claim(token) else { return }
         guard !text.isEmpty else {
             overlay?.model.showError(CompanionNotice.error(code: e.code, message: e.message).short)
             events.error(e)
@@ -736,7 +1110,6 @@ public final class ClientSession {
             saidOnDeviceNotice = true
             overlay?.model.say(SpeechFallback.notice)
         }
-        resumeInput()
         send(EventType.inputTextAppend, InputTextAppend(text: text, spoken: true))
     }
 
@@ -748,13 +1121,31 @@ public final class ClientSession {
     /// Push to talk released. Carries the pointer at that moment, so a spoken
     /// "click" (an instant command) lands where the user points. Typed text
     /// carries none: the pointer is then on the popover, not on the app.
-    public func endAudio() {
+    public func endAudio(selection: Selection? = nil) {
         talk.end()
         let p = Displays.pointer
-        send(EventType.inputAudioEnd, ["pointer": ClientState.Point(x: Double(p.x).rounded(), y: Double(p.y).rounded())])
+        let pointer = ClientState.Point(x: Double(p.x).rounded(), y: Double(p.y).rounded())
+        send(EventType.inputAudioEnd, InputAudioEnd(pointer: pointer, selection: selection))
     }
 
     public func taskAction(_ type: String, id: String) { send(type, ["task_id": id]) }
+
+    @discardableResult
+    public func controlWatch(_ request: WatchControl) -> Bool {
+        guard config.requestedDisplays == nil, config.watchUI, config.captureEnabled, !closed, mayTalk, connection.isOpen,
+              !config.isPrivate || config.targetApp != nil else { return false }
+        switch request.action {
+        case "start":
+            guard canUseSharedFrame, activeWatchID == nil, tutorialID == nil, !busy, live == nil else { return false }
+            activeWatchID = request.id
+            if request.follow_up != nil { resumeInput() }
+        case "cancel":
+            guard request.id == activeWatchID else { return false }
+        default: return false
+        }
+        send(EventType.watchControl, request)
+        return true
+    }
 
     /// Planner context from the local memory ("" clears it on the brain).
     public func setMemory(_ text: String) {
@@ -782,8 +1173,8 @@ public final class ClientSession {
 
     func targetFrontmost() -> Bool {
         if let check = targetFrontmostCheck { return check() }
-        guard let t = config.targetApp, let pid = Apps.find(t)?.processIdentifier else { return false }
-        return Apps.frontmost?.processIdentifier == pid
+        guard let t = config.targetApp, let pid = Apps.pid(of: Apps.find(t)) else { return false }
+        return Apps.pid(of: Apps.frontmost) == pid
     }
 
     /// Private mode: Insert types only into the shared app. Background mode
@@ -797,6 +1188,8 @@ public final class ClientSession {
     /// Start the always-on live session (voice + screen). Audio then goes to
     /// the live model continuously via `sendAudio`; no `endAudio` needed.
     public func startLive(provider: String? = nil) {
+        guard config.requestedDisplays == nil else { return }
+        talk.invalidate()
         stopped = false
         tap?.resetKillSwitch()
         send(EventType.liveStart, LiveStart(provider: provider, speak: speakLive))
@@ -807,20 +1200,29 @@ public final class ClientSession {
         voice.flush()
     }
 
+    /// The app an ax.query answer may read. The session target decides alone.
+    /// A query naming another app does not widen the read. No session target
+    /// means nil here and AXSearch then falls back to the frontmost app.
+    static func axTarget(sessionTarget: String?, queryApp: String?) -> String? {
+        _ = queryApp
+        return sessionTarget
+    }
+
     func answerAX(_ q: AXQuery) {
         // A session with a target app answers about that target only (in
         // Private mode, the process the capture is bound to); the query's own
         // `app` is ignored.
-        let target = config.targetApp ?? q.app
+        let target = Self.axTarget(sessionTarget: config.targetApp, queryApp: q.app)
+        let neverTouch = config.neverTouchBundleIDs
         let bound = config.isPrivate ? capturer?.bound : nil
         let mapping = latest
         let t0 = Date()
         axWork.async { [weak self] in
             let app = AXSearch.app(target: target, bound: bound)
-            let (name, els) = AXSearch.elements(of: app, mapping: mapping)
-            let wins = AXSearch.windowRects(of: app, mapping: mapping)
+            let (name, els) = AXSearch.elements(of: app, mapping: mapping, neverTouchBundleIDs: neverTouch)
+            let wins = AXSearch.windowRects(of: app, mapping: mapping, neverTouchBundleIDs: neverTouch)
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, !self.closed else { return }
                 self.send(EventType.axResult, AXResult(queryID: q.query_id, app: name, elements: els, windows: wins,
                                                           frame: mapping.map { [$0.shotW, $0.shotH] }))
                 self.events.axQuery(q, els.count, Date().timeIntervalSince(t0) * 1000)
@@ -861,15 +1263,21 @@ public final class ClientSession {
     }
 
     func sendFrame(_ f: CapturedFrame) {
-        guard connection.isOpen, mayTalk else { return }
+        guard connection.isOpen, mayTalk, !recovery.blocked, captureRestart == nil, captureStartTimeout == nil else { return }
+        if config.requestedDisplays == nil, let latest, latest.display.id != f.display.id { invalidateCapture() }
         captureRecovered()
+        if tutorialID != nil, let latest, latest != f.mapping {
+            tutorialTicket = nil
+            overlay?.model.clearTutorialPoint()
+        }
         lastFrameSeq = max(lastFrameSeq, f.seq)
         // A frame goes out: whatever held frames before (even a capture that
         // was restarted while holding) is over.
         if framesHeld != nil { heldFrames(nil, since: 0) }
         connection.send(media: MediaFrame(kind: .jpeg, ts: f.ts, seq: f.seq, payload: f.jpeg))
         send(EventType.mediaFrameMeta, f.meta)
-        history.record(seq: f.seq, ts: f.ts, changedRect: f.changedRect)
+        history.record(seq: f.seq, ts: f.ts, changedRect: f.changedRect,
+                       display: f.displayIndex == nil ? nil : f.display.id)
         frames[f.seq] = f.mapping
         if frames.count > 64, let oldest = frames.keys.min() { frames[oldest] = nil }
         latest = f.mapping
@@ -880,7 +1288,8 @@ public final class ClientSession {
     // MARK: element tables (ax.elements)
 
     var tables = ElementTableStore<AXNode>()
-    var lastTable: (id: String, entries: [ElementEntry<AXNode>], size: [Int])?
+    var lastTable: (id: String, entries: [ElementEntry<AXNode>], size: [Int], truncated: Bool)?
+    private var lastPublishedTableSeq: UInt32?
     var readingElements = false
     var pendingElements: (seq: UInt32, mapping: Mapping)?
     public private(set) var elementReads: [Double] = []  // ms per table read, for logs and benches
@@ -900,18 +1309,23 @@ public final class ClientSession {
             return
         }
         readingElements = true
+        let epoch = captureEpoch
         let target = config.targetApp
+        let neverTouch = config.neverTouchBundleIDs
         axWork.async { [weak self] in
             let t0 = Date()
             let app = AXSearch.app(target: target, bound: bound)
-            let (entries, truncated) = ElementReader.table(of: app, mapping: mapping)
+            let (entries, truncated) = ElementReader.table(of: app, mapping: mapping, neverTouchBundleIDs: neverTouch)
             let ms = Date().timeIntervalSince(t0) * 1000
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.readingElements = false
                 self.elementReads.append(ms)
                 if self.elementReads.count > 200 { self.elementReads.removeFirst(100) }
-                self.publishTable(seq: seq, mapping: mapping, entries: entries, truncated: truncated)
+                if self.captureEpoch == epoch, !self.closed, !self.stopped,
+                   !self.config.isPrivate || self.capturer?.bound == bound {
+                    self.publishTable(seq: seq, mapping: mapping, entries: entries, truncated: truncated)
+                }
                 if let next = self.pendingElements {
                     self.pendingElements = nil
                     self.refreshElements(seq: next.seq, mapping: next.mapping)
@@ -921,14 +1335,17 @@ public final class ClientSession {
     }
 
     func publishTable(seq: UInt32, mapping: Mapping, entries: [ElementEntry<AXNode>], truncated: Bool) {
-        guard connection.isOpen else { return }
+        guard connection.isOpen, !recovery.rejects(seq) else { return }
+        lastPublishedTableSeq = seq
         let size = [mapping.shotW, mapping.shotH]
-        if let last = lastTable, last.size == size, ElementOrdering.sameTable(last.entries, entries) {
+        // Adding or removing a row beyond the limit can change only the truncation flag.
+        if let last = lastTable, last.size == size, last.truncated == truncated,
+           ElementOrdering.sameTable(last.entries, entries) {
             send(EventType.axElements, AXElements(table: last.id, frameSeq: seq, frame: size, elements: nil, unchanged: true))
             return
         }
         let id = tables.add(entries)
-        lastTable = (id, entries, size)
+        lastTable = (id, entries, size, truncated)
         send(EventType.axElements, AXElements(table: id, frameSeq: seq, frame: size, elements: entries.map(\.info),
                                               truncated: truncated ? true : nil))
     }
@@ -950,8 +1367,14 @@ public final class ClientSession {
 
     /// The frontmost app name the brain may see (it goes into the planner's
     /// context): in Private mode only the target's own name, never another
-    /// app's; on the whole screen, whichever app is in front.
-    static func reportedFrontmost(name: String?, pid: pid_t?, hasTarget: Bool, targetPID: pid_t?) -> String? {
+    /// app's; on the whole screen, whichever app is in front, except a
+    /// Never touch app (whose name is hidden too, including helpers).
+    static func reportedFrontmost(name: String?, pid: pid_t?, hasTarget: Bool, targetPID: pid_t?,
+                                  bundleID: String? = nil, neverTouch: Set<String> = []) -> String? {
+        if NeverTouchApps.isActive(neverTouch),
+           NeverTouchApps.blocksApp(bundleID: bundleID, ids: neverTouch) {
+            return nil
+        }
         guard hasTarget else { return name }
         guard let pid, let targetPID, pid == targetPID else { return nil }
         return name
@@ -978,12 +1401,29 @@ public final class ClientSession {
     /// `CGPreflightScreenCaptureAccess()` says it does not.
     public private(set) var lastScreenFrameAt: Date?
 
+    private var permissionFrames = PermissionFrameEvidence()
+
+    func noteScreenFrame(_ frame: CapturedFrame) {
+        let received = Date()
+        noteScreenFrame(at: received)
+        permissionFrames.record(seq: frame.seq, captured: frame.captured ?? frame.ts, received: received)
+    }
+
+    /// Only for the permission UI. Task readiness keeps its existing checks.
+    public var screenFrameForPermissionUI: Date? {
+        permissionFrames.recent(now: clock.now(), date: Date(), connected: connection.isOpen && brainVerified,
+                                capturing: config.captureEnabled && capturing && capturer?.stopped == false,
+                                stopped: stopped, held: framesHeld != nil, bound: !config.isPrivate || capturer?.bound != nil,
+                                frame: history.latest, seq: lastFrameSeq, display: latest?.display.id)
+    }
+
     /// Called on the main queue for every captured screen frame.
     public func noteScreenFrame(at date: Date = Date()) {
         lastScreenFrameAt = date
     }
 
     func heldFrames(_ why: SecureFieldMask.Hold?, since: Double) {
+        if why != nil { permissionFrames.reset(at: clock.now()) }
         framesHeld = why.map { ($0, since) }
         if let why {
             events.log("frames held for \(Int(clock.now() - since)) s: \(why.rawValue)")
@@ -991,18 +1431,23 @@ public final class ClientSession {
         } else {
             events.log("frames flow again")
         }
-        lastState = nil  // report the change now
+        reports.last = nil  // report the change now
         publishState(force: true)
     }
 
     func publishState(force: Bool = false) {
         guard mayTalk else { return }
+        if let share = config.requestedDisplays, share != currentDisplayShare() {
+            return revokeDisplays()
+        }
         let front = Apps.frontmost
         let p = Displays.pointer
         guard !busy || force else { return }
-        let targetPID = config.targetApp.flatMap { t in capturer?.bound?.pid ?? ScreenCapturer.targetProcess(t)?.processIdentifier }
-        let frontName = Self.reportedFrontmost(name: front?.localizedName, pid: front?.processIdentifier,
-                                               hasTarget: config.isPrivate, targetPID: targetPID)
+        let targetPID = config.targetApp.flatMap { t in capturer?.bound?.pid ?? Apps.pid(of: ScreenCapturer.targetProcess(t)) }
+        let frontPID = Apps.pid(of: front)
+        let frontName = Self.reportedFrontmost(name: front?.localizedName, pid: frontPID,
+                                               hasTarget: config.isPrivate, targetPID: targetPID,
+                                               bundleID: front?.bundleIdentifier, neverTouch: config.neverTouchBundleIDs)
         // What Space or Return would press, for the brain's safety gate: read
         // only from the app AX may read (the target, else the frontmost app),
         // off the main thread so an app that hangs cannot stall the client;
@@ -1010,20 +1455,46 @@ public final class ClientSession {
         // Each read carries the last command that had run when it started
         // (`after_cmd`): the brain discards a read that a later focus-moving
         // command may have made stale, however late the read arrives.
-        if AXPermission.trusted, !readingFocus {
+        let keysPID = executor.targetPID(at: nil)
+        let mayRead = AXPermission.trusted && !stopped && !closed && !takeoverPending && !busy
+            && framesHeld == nil && recovery.waitingSince == nil && recovery.phase != .failed
+        let app = mayRead ? AXSearch.app(target: config.targetApp, bound: capturer?.bound) : nil
+        let blocked = NeverTouchApps.blocksApp(bundleID: app?.bundleIdentifier, ids: config.neverTouchBundleIDs)
+        let receiver = ClientStateReports.receiver(
+            blocked ? nil : app.flatMap { ProcessIdentity.of($0.processIdentifier) }, keysPID: keysPID,
+            bound: config.isPrivate ? capturer?.bound : nil, frontPID: frontPID, drive: config.mode == .drive)
+        if receiver == nil || focusIdentity != receiver || focusEpoch != captureEpoch || lastFocusAfter != reports.command {
+            discardFocus()
+        }
+        if let receiver, !readingFocus {
             readingFocus = true
-            let app = AXSearch.app(target: config.targetApp, bound: capturer?.bound)
-            let after = lastRanCmd
+            let requireOwner = config.isPrivate || !config.neverTouchBundleIDs.isEmpty
+            let after = reports.command
+            let began = clock.now()
+            let ticket = generation
+            let session = sessionID
+            let epoch = captureEpoch
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                let f = AXSearch.focus(of: app)
+                let f = AXSearch.focus(of: app, requireOwner: requireOwner)
                 DispatchQueue.main.async {
-                    self?.lastFocus = f
-                    self?.lastFocusAfter = after
-                    self?.readingFocus = false
+                    guard let self else { return }
+                    self.readingFocus = false
+                    guard self.generation == ticket, self.sessionID == session,
+                          self.captureEpoch == epoch, self.reports.command == after,
+                          !self.stopped, !self.closed, !self.busy, !self.takeoverPending, self.framesHeld == nil,
+                          ProcessIdentity.stillBound(receiver, current: ProcessIdentity.of(receiver.pid)) else {
+                        self.discardFocus()
+                        return
+                    }
+                    self.focusIdentity = receiver
+                    self.focusEpoch = epoch
+                    self.lastFocus = f
+                    self.lastFocusAfter = after
+                    self.reports.read(started: began, app: receiver)
                 }
             }
         }
-        let focus = lastFocus
+        let focus = frontName == nil && !config.neverTouchBundleIDs.isEmpty ? nil : lastFocus
         var s = ClientState(held: executor.held.names, frontmostApp: frontName, pointerX: p.x.rounded(), pointerY: p.y.rounded(),
                             axFocus: focus.map { ($0.role, $0.title) }, focusContext: focus?.context,
                             focusAfterCmd: lastFocusAfter)
@@ -1031,22 +1502,31 @@ public final class ClientSession {
         // the safety gate lets Return in a text area run only in a short list
         // of editor apps it names.
         s.frontmost_bundle = Self.reportedBundle(
-            Self.reportedFrontmost(name: front?.bundleIdentifier, pid: front?.processIdentifier,
-                                   hasTarget: config.isPrivate, targetPID: targetPID),
-            frontPID: front?.processIdentifier, keysPID: executor.targetPID(at: nil))
-        s.frames_held = framesHeld?.why.rawValue
-        s.frames_held_since = framesHeld?.since
+            Self.reportedFrontmost(name: front?.bundleIdentifier, pid: frontPID,
+                                   hasTarget: config.isPrivate, targetPID: targetPID,
+                                   bundleID: front?.bundleIdentifier, neverTouch: config.neverTouchBundleIDs),
+            frontPID: frontPID, keysPID: keysPID)
+        let interruption = recovery.waitingSince == nil ? nil : "Screen capture interrupted"
+        s.frames_held = recovery.phase == .failed ? "Screen capture stopped" : (framesHeld?.why.rawValue ?? interruption)
+        s.frames_held_since = framesHeld?.since ?? recovery.waitingSince
         // Only on change, and the pointer only coarsely, to keep traffic low.
         var coarse = s
         coarse.pointer = .init(x: (p.x / 50).rounded() * 50, y: (p.y / 50).rounded() * 50)
-        guard coarse != lastState else { return }
-        lastState = coarse
+        guard reports.shouldSend(coarse, focusApp: receiver) else { return }
         var data = (try? JSONValue.from(s)) ?? [:]
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
             data = .object(o)
         }
         connection.send(Envelope(type: EventType.clientState, session: sessionID, ts: clock.now(), data: data))
+    }
+
+    private func discardFocus() {
+        lastFocus = nil
+        lastFocusAfter = nil
+        focusIdentity = nil
+        focusEpoch = nil
+        reports.discardRead()
     }
 
     // MARK: - Incoming
@@ -1060,19 +1540,30 @@ public final class ClientSession {
             guard !brainVerified else { return }  // one per session
             if let c = try? env.payload(SessionCreated.self), created(c) {
                 sessionID = c.session
+                reports = ClientStateReports()
+                discardFocus()
+                supportsTutorial = capabilities.contains("tutorial") && c.tutorial == true
+                supportsRoutines = expectedBrainProof != nil && config.routineTarget != nil && c.routines == true
+                supportsTeaching = supportsRoutines && c.teach == true
                 seenCmds.reset()  // a new session numbers its commands from 1 again
                 events.connected(c)
+                if config.discloseEndpoints { startApprovedCapture() }
             }
         case EventType.labelUpdated:
             if let l = try? env.payload(LabelUpdated.self) {
                 // The first response can take seconds. A confirmation
                 // is waiting for the user to click or type.
                 planning = l.label == "Thinking" || l.label == "Working"
+                if l.label == "Paused" { talk.invalidate() }
                 if l.label == "Paused" || l.label == "Listening" {
                     takeoverPending = false
                     halt(nack: nil)
                 }
-                overlay?.model.setLabel(Self.shownLabel(l.label, microphoneOpen: microphoneCapturing), detail: l.detail)
+                if stopped && l.label == "Paused" {
+                    showStoppedHint()
+                } else {
+                    overlay?.model.setLabel(Self.shownLabel(l.label, microphoneOpen: microphoneCapturing), detail: l.detail)
+                }
                 events.label(l)
             }
         case EventType.commands:
@@ -1098,19 +1589,51 @@ public final class ClientSession {
                 if s.outcome == "block" { overlay?.model.showError(s.reason ?? "Blocked for safety") }  // showError fits it in 40
             }
         case EventType.confirmRequest:
+            readingAnswerID = nil
             guard !takeoverPending else { return }
             if let r = try? env.payload(ConfirmRequest.self) { confirm(r) }
         case EventType.inkDraw:
             if let i = try? env.payload(InkDraw.self) { ink(i) }
+        case EventType.tutorialState:
+            if let update = try? env.payload(TutorialState.self) { showTutorial(update) }
         case EventType.say:
+            readingAnswerID = nil
             if let s = try? env.payload(SayEvent.self) { say(s.text) }
+        case EventType.dataResult:
+            if !stopped, !closed, !takeoverPending, env.session == nil || env.session == sessionID,
+               let d = try? env.payload(DataResultEvent.self), d.isValid {
+                events.data(d)
+            }
+        case EventType.routinesDraft:
+            guard let pending = lesson, env.session == sessionID else { return }
+            lesson = nil
+            guard supportsTeaching, !stopped, pending.scope == routineScope,
+                  let draft = try? env.payload(RoutineDraft.self),
+                  RoutineRules.matches(draft.plan, lesson: pending.request) else {
+                events.routineDraft(nil)
+                return
+            }
+            events.routineDraft(draft.plan)
+        case EventType.queueUpdated:
+            receiveRequests(env)
         case EventType.taskUpdated:
-            if let t = try? env.payload(TaskUpdated.self) {
+            readingAnswerID = nil
+            if var t = try? env.payload(TaskUpdated.self) {
+                if t.state == "active" { activeTaskID = t.task_id }
+                else if activeTaskID == t.task_id { activeTaskID = nil }
+                if !supportsRoutines || env.session != sessionID || t.routine?.target != config.routineTarget {
+                    t.routine = nil
+                }
                 if t.state == "done", overlay?.model.state != .error { overlay?.model.set(state: .done) }
                 events.task(t)
             }
         case EventType.axQuery:
             if let q = try? env.payload(AXQuery.self) { answerAX(q) }
+        case EventType.watchState:
+            if config.watchUI, let state = try? env.payload(WatchState.self), state.id == activeWatchID {
+                if ["matched", "cancelled", "expired", "error"].contains(state.state) { activeWatchID = nil }
+                events.watchState(state)
+            }
         case EventType.liveState:
             if let l = try? env.payload(LiveState.self) {
                 live = l.on ? l : nil
@@ -1134,10 +1657,31 @@ public final class ClientSession {
             if let c = try? env.payload(ClockReport.self) { events.clock(c) }
         case EventType.error:
             if let e = try? env.payload(ErrorEvent.self) {
+                if e.code == "queue" {
+                    if queueVerified, env.session == sessionID, pendingRequests.record(at: env.ts) {
+                        let stop = pendingRequests.pausing
+                        pendingRequests.cancelChange()
+                        if stop {
+                            pendingRequests = PendingRequests()
+                            userStop()
+                        }
+                        events.error(e)
+                    }
+                    return
+                }
+                if e.code == "routine", lesson != nil {
+                    lesson = nil
+                    events.routineDraft(nil)
+                }
+                if e.code == "audio_busy" || e.code == "audio_empty" {
+                    // This protocol has no per-recording error ID. Prefer losing an
+                    // ambiguous fallback over replaying a recording the server refused.
+                    talk.invalidate()
+                }
                 if e.code == "audio", e.speech_fallback == true, config.onDeviceSpeech != nil {
-                    let pcm = talk.take()
-                    if !pcm.isEmpty {
-                        Task { await self.transcribeOnDevice(pcm, after: e) }
+                    guard !stopped, !closed else { return }
+                    if let (pcm, token) = talk.takeFinished() {
+                        Task { [weak self] in await self?.transcribeOnDevice(pcm, after: e, token: token) }
                         return
                     }
                 }
@@ -1159,7 +1703,7 @@ public final class ClientSession {
     /// (`BuddyModel.cancelPreview`).
     func preview(_ s: SafetyEvent) {
         guard !takeoverPending, !stopped, config.flyToTargets, let o = overlay,
-              let p = Self.previewPoint(s, mapping: s.frame_seq.flatMap { frames[$0] } ?? latest) else { return }
+              let p = Self.previewPoint(s, mapping: mapping(for: s.frame_seq)) else { return }
         o.model.preview(to: p)
     }
 
@@ -1179,9 +1723,11 @@ public final class ClientSession {
     }
 
     func confirm(_ r: ConfirmRequest) {
+        events.confirmationRequested(r)
         if let o = overlay {
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
-                                   countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
+                                   countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown),
+                                   requestWindow: r.countdown_s)
         } else {
             let ok = config.autoConfirm ?? false
             events.log("confirmation \(ok ? "approved" : "denied") by --confirm policy")
@@ -1190,7 +1736,7 @@ public final class ClientSession {
     }
 
     func ink(_ i: InkDraw) {
-        guard let o = overlay, let m = latest else { return }
+        guard let o = overlay, let m = mapping(for: i.frame_seq) else { return }
         let x = i.params["x"]?.double ?? 0, y = i.params["y"]?.double ?? 0
         let w = i.params["w"]?.double ?? i.params["r"].map { ($0.double ?? 10) * 2 } ?? 40
         let h = i.params["h"]?.double ?? w
@@ -1277,6 +1823,9 @@ public final class ClientSession {
         }
     }
 
+    private var activeTaskID: String?
+    private var readingAnswerID: String?
+
     /// A draw line: place it, check it (drawing paused, password fields,
     /// limits), show it, then acknowledge. A refusal is an ordinary error
     /// (draw_secure_field, draw_limit, draw_paused); the brain only tells the
@@ -1320,12 +1869,13 @@ public final class ClientSession {
         }
         let target = config.targetApp
         let free = spec.shape == .answer && spec.nums.isEmpty && element == nil
+        let task = activeTaskID
         let center = CGPoint(x: place.rect.midX, y: place.rect.midY)
         axWork.async { [weak self] in
             // The window it sits on (it follows that window), and that app's
             // password fields: frames only, never values, never sent.
             guard let self else { return }
-            let pid = target.flatMap { Apps.find($0)?.processIdentifier } ?? element?.node.pid
+            let pid = target.flatMap { Apps.pid(of: Apps.find($0)) } ?? element?.node.pid
             let found = free ? (window: nil, fields: []) : self.drawLookup(center, pid, element == nil)
             let win = found.window
             let covers = SecureFields.covers(place, shape: spec.shape, fields: found.fields)
@@ -1345,7 +1895,14 @@ public final class ClientSession {
                 let item = DrawItem(spec: spec, place: place, start: start, drawTime: drawTime, window: win?.id,
                                     onElement: element != nil)
                 do {
-                    try store.add(item, element: element?.node)
+                    if free, spec.id == nil, let task, task == self.activeTaskID {
+                        self.readingAnswerID = try store.showAnswer(item, previous: self.readingAnswerID) { rect in
+                            o.drawing.panels.contains { $0.isVisible && OverlayGeometry.frame(of: $0.display).intersects(rect) }
+                        }
+                    } else {
+                        self.readingAnswerID = nil
+                        try store.add(item, element: element?.node)
+                    }
                 } catch DrawError.limit(let why) {
                     done(ExecOutcome(ok: false, error: why, via: "none"))
                     return
@@ -1383,8 +1940,21 @@ public final class ClientSession {
             finish(cmd, ExecOutcome(ok: false, error: "mode_unavailable", via: "none"))
             return
         }
+        if recovery.rejects(cmd.frame_seq) || capturer?.canSendFrames == false {
+            finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))
+            return
+        }
         let ticket = generation
-        let mapping = cmd.frame_seq.flatMap { frames[$0] } ?? latest
+        let mapping = self.mapping(for: cmd.frame_seq)
+        if let share = config.requestedDisplays {
+            guard currentDisplayShare() == share, displayStreams.sources.allSatisfy(\.canSendFrames) else {
+                return revokeDisplays()
+            }
+        }
+        if mapping == nil && (config.requestedDisplays != nil || (cmd.frame_seq ?? 0) > 0x8000_0000) {
+            finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))
+            return
+        }
         let parsed = CommandParser.parse(cmd.line, width: mapping?.shotW, height: mapping?.shotH)
         guard let p = parsed, let command = p.command else {
             var reason = "unparsed"
@@ -1392,6 +1962,14 @@ public final class ClientSession {
             finish(cmd, ExecOutcome(ok: false, error: "bad_command: \(reason)", via: "none"))
             return
         }
+        if command == .inspectMenu || command.verb == "menu" {
+            guard capabilities.contains("menu"), canUseSharedFrame else {
+                let why = config.mode == .guide ? Executor.guideRefusal : "no_target_app"
+                finish(cmd, ExecOutcome(ok: false, error: why, via: "none"))
+                return
+            }
+        }
+        if command.verb != "answer" && command.verb != "done" { readingAnswerID = nil }
         if command.element != nil {
             runElement(cmd, command, backend: backend, ticket: ticket)
             return
@@ -1438,7 +2016,19 @@ public final class ClientSession {
         work.async { [weak self] in
             // Stopped while this waited on the queue: post nothing.
             guard let self, self.generation == ticket else { return }
-            let out = backend.execute(command, mapping: mapping, confirmed: cmd.confirmed == true)
+            if !backend.displayInputAllowed() {
+                DispatchQueue.main.async { self.revokeDisplays() }
+                return
+            }
+            let inputAllowed = backend.displayInputAllowed
+            if self.config.requestedDisplays != nil {
+                backend.displayInputAllowed = { [weak self] in
+                    self?.generation == ticket && inputAllowed()
+                }
+            }
+            defer { backend.displayInputAllowed = inputAllowed }
+            let out = backend.execute(command, mapping: mapping, confirmed: cmd.confirmed == true,
+                                      stillCurrent: { self.generation == ticket && backend.displayInputAllowed() })
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 self.finish(cmd, out)
@@ -1490,7 +2080,8 @@ public final class ClientSession {
         guard inFlight?.cmd_id == cmd.cmd_id else { return }  // NACKed meanwhile
         inFlight = nil
         busy = !queue.isEmpty
-        lastRanCmd = cmd.cmd_id
+        reports.finished(cmd.cmd_id, at: clock.now())
+        discardFocus()
         send(EventType.commandResults, CommandResults(results: [commandResult(cmd, out)]))
         // The local note may name another app: log and show it, never send it.
         // While the model may see Freefall the pill can land in a frame, so
@@ -1507,37 +2098,56 @@ public final class ClientSession {
 
     // MARK: - Stop paths
 
+    private func showStoppedHint() {
+        guard let model = overlay?.model else { return }
+        let announce = !announcedStopHint
+        announcedStopHint = true
+        model.showStoppedHint(announce: announce)
+    }
+
     func userInput(_ d: InputArbiter.Decision) {
         switch d {
         case .ignore: return
         case .interrupt: halt(nack: .userInput)
-        case .killAll:
-            halt(nack: .escape)
-            stopped = true
-            overlay?.model.set(state: .paused, text: "Stopped")
+        case .killAll: userStop()
         }
     }
 
     public func userStop() {
         stopped = true
         halt(nack: .escape)
+        showStoppedHint()
     }
 
     /// Cancel pending work, release held input, tell the brain.
     func halt(nack scope: NackScope?) {
+        readingAnswerID = nil
+        activeTaskID = nil
+        if scope != nil { pauseQueue() }
+        if scope != nil, lesson != nil {
+            lesson = nil
+            events.routineDraft(nil)
+        }
+        if scope != nil { talk.invalidate() }
         let interruptPlan = scope == .userInput && config.interruptsOnInput && planning && !takeoverPending
         planning = false
+        if scope == nil { overlay?.drawing.store.endDrawingRun() }
         overlay?.model.cancelPreview()  // nothing previewed runs after a stop
         let ids = ([inFlight] + queue.map { Optional($0) }).compactMap { $0?.cmd_id }
         queue.removeAll()
         insertPending = false
         if scope == .escape {
+            if let id = activeWatchID { controlWatch(WatchControl(id: id, action: "cancel")) }
+            regionMappings.removeAll()
+            events.dismissAttachments()
+            clearTutorial()
             voice.flush()
             escapePressed()
         }
         inFlight = nil
         busy = false
         generation = UUID()
+        discardFocus()
         let released = work.sync {
             simulation.releaseAll()
             return executor.releaseAll()
@@ -1564,4 +2174,30 @@ public final class ClientSession {
     }
 
     nonisolated(unsafe) static weak var current: ClientSession?
+}
+
+/// Keeps a recent capture separate from the system's permission result.
+/// A retry, a hold or a resumed session must supply its own frame.
+struct PermissionFrameEvidence {
+    private var started = Double.infinity
+    private var sample: (seq: UInt32, captured: Double, received: Date)?
+
+    mutating func reset(at time: Double) {
+        started = time
+        sample = nil
+    }
+
+    mutating func record(seq: UInt32, captured: Double, received: Date) {
+        sample = (seq, captured, received)
+    }
+
+    func recent(now: Double, date: Date, connected: Bool, capturing: Bool, stopped: Bool, held: Bool,
+                bound: Bool, frame: FrameHistory.Entry?, seq: UInt32, display: UInt32?) -> Date? {
+        guard connected, capturing, !stopped, !held, bound, display != nil,
+              let sample, let frame, frame.seq == seq, sample.seq == seq,
+              sample.captured > started, sample.captured <= frame.ts, frame.ts <= now,
+              now - sample.captured <= InputReadiness.framesSeenWindow,
+              InputReadiness.framesSeen(lastFrame: sample.received, now: date) else { return nil }
+        return sample.received
+    }
 }

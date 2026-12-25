@@ -4,6 +4,16 @@ __pycache__/
 pipeline-venv/
 companion/
 learning/apps.json
+# Private, per-device SkyUse memory and SQLite transaction files
+/.skyuse/
+/memory/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+*.sqlite3.*
 vendor/freefall/clients/target/
 vendor/freefall/app/.build/
 vendor/freefall/tests/fixtures/voice/*.wav
@@ -18,6 +28,11 @@ scripts/libskyuse_vision.dylib
 *.lib
 .env
 install.json
+managed-install.json
+update-policy.json
+update-result.json
+.update.lock
+.studio-shortcut.json
 *.log
 scripts/stream.dll
 paper/*.aux

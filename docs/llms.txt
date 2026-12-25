@@ -1,0 +1,97 @@
+# SkyUse
+
+> Use SkyUse to inspect a selected window, carry out authorized desktop actions and check the result.
+
+## Pages
+
+- [SkyUse Studio · Desktop control](https://adrianweidig.github.io/sky_use/)
+- [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
+- [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
+
+## Install and update
+
+- [Start with SkyUse](https://github.com/adrianweidig/sky_use/blob/main/docs/getting-started.md)
+- [SkyUse downloads](https://github.com/adrianweidig/sky_use/blob/main/docs/distribution.md)
+- [Check for SkyUse updates](https://github.com/adrianweidig/sky_use/blob/main/docs/updates.md)
+- [Windows · SkyUse Studio launcher](https://github.com/adrianweidig/sky_use/blob/main/docs/windows-setup.md)
+- [SkyUse 4.1.0 on macOS](https://github.com/adrianweidig/sky_use/blob/main/docs/mac-release-issues.md)
+
+## Use SkyUse
+
+- [SkyUse Studio](https://github.com/adrianweidig/sky_use/blob/main/docs/studio.md)
+- [Test and measure visual control (German)](https://github.com/adrianweidig/sky_use/blob/main/docs/control.md)
+- [Learn local application names](https://github.com/adrianweidig/sky_use/blob/main/docs/learning.md)
+- [Sharing a desktop with SkyUse](https://github.com/adrianweidig/sky_use/blob/main/docs/sessions.md)
+- [Memory on this device](https://github.com/adrianweidig/sky_use/blob/main/docs/memory.md)
+- [Give Guide a local reference](https://github.com/adrianweidig/sky_use/blob/main/docs/guide-references.md)
+- [Numbered previews and target tables](https://github.com/adrianweidig/sky_use/blob/main/docs/vision-marks.md)
+- [A private browser task in SkyUse](https://github.com/adrianweidig/sky_use/blob/main/docs/browser.md)
+
+## Connect clients and models
+
+- [Connect SkyUse to another MCP client](https://github.com/adrianweidig/sky_use/blob/main/docs/mcp-clients.md)
+- [Let one MCP host use one private app](https://github.com/adrianweidig/sky_use/blob/main/docs/local-mcp.md)
+- [Provider support and limits](https://github.com/adrianweidig/sky_use/blob/main/docs/provider-issues.md)
+- [Planner accounts and API access](https://github.com/adrianweidig/sky_use/blob/main/docs/account-issues.md)
+- [Local decision models in SkyUse](https://github.com/adrianweidig/sky_use/blob/main/docs/decision-issues.md)
+
+## Voice and companion
+
+- [SkyUse Live](https://github.com/adrianweidig/sky_use/blob/main/docs/live.md)
+- [Phone status during Live](https://github.com/adrianweidig/sky_use/blob/main/docs/phone-link.md)
+- [SkyUse Companion on Windows](https://github.com/adrianweidig/sky_use/blob/main/docs/companion.md)
+- [Freefall inside SkyUse](https://github.com/adrianweidig/sky_use/blob/main/docs/freefall-coverage.md)
+
+## Privacy and safety
+
+- [SkyUse security and privacy review](https://github.com/adrianweidig/sky_use/blob/main/docs/security-review.md)
+- [Who receives a native session?](https://github.com/adrianweidig/sky_use/blob/main/docs/client-privacy-issues.md)
+
+## Measurements and costs
+
+- [What does one hour of SkyUse cost?](https://github.com/adrianweidig/sky_use/blob/main/docs/costs.md)
+- [SkyUse Live in 32 seconds](https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md)
+- [SkyUse 4.0 validation notes](https://github.com/adrianweidig/sky_use/blob/main/docs/validation-v4.md)
+- [Benchmark methods and evidence](https://github.com/adrianweidig/sky_use/blob/main/docs/benchmark-issues.md)
+
+## Platform and issue notes
+
+- [Windows input and evidence in the native client](https://github.com/adrianweidig/sky_use/blob/main/docs/windows-issues.md)
+- [macOS source review](https://github.com/adrianweidig/sky_use/blob/main/docs/mac-issues.md)
+- [Linux client coverage](https://github.com/adrianweidig/sky_use/blob/main/docs/linux-issues.md)
+- [Linux native client and D-Bus](https://github.com/adrianweidig/sky_use/blob/main/docs/linux-dbus.md)
+- [Windows and Linux native clients](https://github.com/adrianweidig/sky_use/blob/main/docs/native-issues.md)
+- [Input bridge compatibility notes](https://github.com/adrianweidig/sky_use/blob/main/docs/input-issues.md)
+- [Planner and input changes](https://github.com/adrianweidig/sky_use/blob/main/docs/planner-issues.md)
+- [Voice and Live integration](https://github.com/adrianweidig/sky_use/blob/main/docs/voice-issues.md)
+- [Engineering evidence for the Freefall import](https://github.com/adrianweidig/sky_use/blob/main/docs/engineering-issues.md)
+- [Reproducing reports with incomplete evidence](https://github.com/adrianweidig/sky_use/blob/main/docs/reproduction-issues.md)
+
+## Contribute
+
+- [SkyUse contributor roadmap](https://github.com/adrianweidig/sky_use/blob/main/docs/roadmap.md)
+- [Updating the optional Freefall source](https://github.com/adrianweidig/sky_use/blob/main/docs/upstream.md)
+
+## German guides
+
+- [Install SkyUse on Windows](https://github.com/adrianweidig/sky_use/blob/main/docs/installation.md)
+- [SkyUse Studio](https://github.com/adrianweidig/sky_use/blob/main/docs/studio.de.md)
+- [Memory on this device](https://github.com/adrianweidig/sky_use/blob/main/docs/memory.de.md)
+- [Connect your decision model](https://github.com/adrianweidig/sky_use/blob/main/docs/models.md)
+- [Windows, macOS and Linux](https://github.com/adrianweidig/sky_use/blob/main/docs/platforms.md)
+- [Choose a level of parallelism](https://github.com/adrianweidig/sky_use/blob/main/docs/performance.md)
+- [Record a SkyUse session](https://github.com/adrianweidig/sky_use/blob/main/docs/video.md)
+
+## More guides
+
+- [SkyUse · Handbuch und Messungen](https://github.com/adrianweidig/sky_use/blob/main/docs/handbook.de.md)
+- [SkyUse reliability checks](https://github.com/adrianweidig/sky_use/blob/main/docs/reliability-issues.md)
+
+## Repository
+
+- [Project overview](https://github.com/adrianweidig/sky_use/blob/main/README.md)
+- [Project overview in German](https://github.com/adrianweidig/sky_use/blob/main/README.de.md)
+- [Research paper and data](https://github.com/adrianweidig/sky_use/blob/main/paper/README.md)
+- [Parallel request experiments](https://github.com/adrianweidig/sky_use/blob/main/paper/v41/README.md)
+- [Contributor guide](https://github.com/adrianweidig/sky_use/blob/main/CONTRIBUTING.md)
+- [Third-party notices](https://github.com/adrianweidig/sky_use/blob/main/LICENSES.md)

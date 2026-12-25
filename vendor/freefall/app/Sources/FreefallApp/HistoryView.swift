@@ -1,12 +1,29 @@
 import FreefallClient
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// History: tasks by day, each action with its six clocks
-/// (See, Send, Think, Act, App, Check). 780 x 520.
+/// (See, Send, Think, Act, App, Check).
 struct HistoryView: View {
+    static let defaultSize = NSSize(width: 780, height: 520)
+    static let minimumSize = NSSize(width: 680, height: 420)
     @ObservedObject var state: AppState
     @ViewState var selection: String?
     @ViewState var query = ""
+
+    /// Unknown state/mode values can be server text. A task without steps
+    /// contributes only a fixed label and its elapsed time (#2091).
+    static func copyText(_ task: TaskRecord) -> String {
+        guard task.steps.isEmpty else {
+            return task.steps.map { "\($0.persisted.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }
+                .joined(separator: "\n")
+        }
+        let state = ["active", "queued", "stopped", "done"].contains(task.state) ? "Task " + task.state : "Task"
+        let mode = ["drive", "dry-run", "guide", "background"].contains(task.mode) ? task.mode + " mode" : "mode unknown"
+        let elapsed = task.duration
+        let time = elapsed.isFinite && elapsed >= 0 ? String(format: "%.1f s", locale: Locale(identifier: "en_US_POSIX"), elapsed) : "time unknown"
+        return "\(state) · \(mode) · 0 actions · \(time)"
+    }
 
     var filtered: [TaskRecord] {
         Self.filter(state.tasks, matching: query)
@@ -39,22 +56,23 @@ struct HistoryView: View {
         NavigationSplitView {
             List(selection: $selection) {
                 ForEach(groups, id: \.0) { g in
-                    Section(g.0) {
+                    Section(state.uiLabel(g.0)) {
                         ForEach(g.1) { t in row(t).tag(t.id) }
                     }
                 }
             }
             .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
-            .navigationSplitViewColumnWidth(230)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
         } detail: {
             if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
                 detail(t)
             } else {
-                Text(Self.searchTerm(query).isEmpty ? "No tasks yet" : "No tasks match your search").font(T.body).foregroundStyle(P.ink2)
+                Text(Self.searchTerm(query).isEmpty ? state.uiLabel("No tasks yet") : state.uiLabel("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
             }
         }
         .tint(P.canopy)
-        .frame(width: 780, height: 520)
+        .toolbar { RoutineMenu(state: state) }
+        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .onAppear {
             if selection == nil { selection = Self.detailTask(from: state.tasks, matching: query, selection: nil)?.id }
         }
@@ -88,6 +106,24 @@ struct HistoryView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.card).fill(P.surfaceSunken))
                 }
+                if let receipt = t.receipt {
+                    Text("Configured model · \(receipt.model)").font(T.caption).foregroundStyle(P.ink2)
+                    if receipt.before != nil || receipt.after != nil {
+                        HStack {
+                            preview(receipt.before, "First frame")
+                            preview(receipt.after, "Last frame")
+                        }
+                    }
+                    ForEach(receipt.decisions, id: \.command) { decision in
+                        if let index = t.steps.firstIndex(where: { $0.id == decision.command }) {
+                            if decision.verdict != "allow" || decision.approved != nil {
+                                Text("Action \(index + 1) · \(decision.label)").font(T.caption)
+                            }
+                        } else {
+                            Text("\(decision.label) · No recorded result").font(T.caption)
+                        }
+                    }
+                }
                 legend
                 VStack(spacing: 0) {
                     ForEach(Array(t.steps.enumerated()), id: \.1.id) { i, s in
@@ -95,15 +131,19 @@ struct HistoryView: View {
                         if i < t.steps.count - 1 { Divider().overlay(P.hairline) }
                     }
                 }
+                if t.landed, let plan = t.routine {
+                    SaveRoutineButton(state: state, plan: plan)
+                }
                 HStack(spacing: 8) {
-                    Button("Replay in Dry-run") {
+                    Button("Export receipt…") { exportReceipt(t) }.buttonStyle(SecondaryButton())
+                    Button(state.uiLabel("Replay in Dry-run")) {
                         state.mode = .dryRun
                         state.ask(t.title, replay: true)  // never remembered: the title may be model text
                     }.buttonStyle(SecondaryButton())
                         // A typing request saved as its length: nothing to replay.
                         .disabled(t.titleIsRedacted)
-                    Button("Copy log") {
-                        let log = t.steps.map { "\($0.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }.joined(separator: "\n")
+                    Button(state.uiLabel(t.steps.isEmpty ? "Copy summary" : "Copy log")) {
+                        let log = Self.copyText(t)
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(log, forType: .string)
                     }.buttonStyle(SecondaryButton())
@@ -113,6 +153,40 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(P.surface)
+    }
+
+    @ViewBuilder
+    private func preview(_ data: Data?, _ label: String) -> some View {
+        if let data, let image = NSImage(data: data) {
+            VStack(alignment: .leading) {
+                Text(label).font(T.caption)
+                Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 140)
+            }
+        }
+    }
+
+    private func exportReceipt(_ task: TaskRecord) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = "Freefall receipt.html"
+        panel.message = "Exports actions, decisions and timings. Private text and images are excluded unless selected below."
+        let text = NSButton(checkboxWithTitle: "Include request, model, notes and command text", target: nil, action: nil)
+        let images = NSButton(checkboxWithTitle: "Include images (may show private text)", target: nil, action: nil)
+        text.state = .off
+        images.state = .off
+        images.isEnabled = task.receipt?.before != nil || task.receipt?.after != nil
+        let choices = NSStackView(views: [text, images])
+        choices.orientation = .vertical
+        choices.alignment = .leading
+        choices.setFrameSize(choices.fittingSize)
+        panel.accessoryView = choices
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let html = RunReceipt.html(task, includeText: text.state == .on, includeImages: images.state == .on)
+        do {
+            try HistoryStore.writePrivate(Data(html.utf8), to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
     }
 
     func meta(_ t: TaskRecord, waited: Double) -> String {
@@ -137,47 +211,113 @@ struct HistoryView: View {
             }
             HStack(spacing: 4) {
                 Hatch().frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2))
-                Text("Waited for you").font(T.caption).foregroundStyle(P.ink2)
+                Text(state.uiLabel("Waited for you")).font(T.caption).foregroundStyle(P.ink2)
             }
         }
         .accessibilityHidden(true)
     }
 
+    static let timingSegmentSpacing: Double = 1
+    static let timingSegmentMinWidth: Double = 1.5
+
+    /// Budget segment widths so every non-zero clock (plus inter-segment gaps
+    /// and minimum widths) fits inside `trackWidth` without clipping the tail.
+    static func timingSegmentWidths(
+        values: [Double],
+        scale: Double,
+        trackWidth: Double,
+        spacing: Double = timingSegmentSpacing,
+        minSegmentWidth: Double = timingSegmentMinWidth
+    ) -> [Double] {
+        var widths = Array(repeating: 0.0, count: values.count)
+        guard scale > 0, trackWidth > 0 else { return widths }
+        let active = values.indices.filter { values[$0] > 0 }
+        guard !active.isEmpty else { return widths }
+
+        let gaps = Double(active.count - 1) * spacing
+        let usable = max(0, trackWidth - gaps)
+        guard usable > 0 else { return widths }
+
+        let floorWidth = min(minSegmentWidth, usable / Double(active.count))
+        for i in active {
+            widths[i] = max(floorWidth, values[i] / scale * usable)
+        }
+
+        let total = active.reduce(0.0) { $0 + widths[$1] }
+        let excess = total - usable
+        if excess > 0 {
+            let slack = active.reduce(0.0) { $0 + max(0, widths[$1] - floorWidth) }
+            if slack > 0 {
+                for i in active {
+                    let s = max(0, widths[i] - floorWidth)
+                    widths[i] -= excess * (s / slack)
+                }
+            }
+        }
+        return widths
+    }
+
+    /// Split the Act segment into active + waited sub-widths whose sum equals `segmentWidth`.
+    static func actSegmentSplit(segmentWidth: Double, actMs: Double, waitedMs: Double) -> (active: Double, waited: Double) {
+        guard segmentWidth > 0 else { return (0, 0) }
+        guard actMs > 0, waitedMs > 0 else { return (segmentWidth, 0) }
+        let waitRatio = min(1, waitedMs / actMs)
+        if waitRatio >= 1 { return (0, segmentWidth) }
+        let rawActive = segmentWidth * (1 - waitRatio)
+        let active = min(segmentWidth, max(1, rawActive))
+        return (active, max(0, segmentWidth - active))
+    }
+
     func actionRow(_ n: Int, _ s: Step, scale: Double) -> some View {
         let values = [s.see, s.send, s.think, s.act, s.app, s.check].map { $0 ?? 0 }
-        let width: Double = 230
         return HStack(spacing: 10) {
             Text("\(n)").font(T.mono).foregroundStyle(P.ink3).frame(width: 16, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.line).font(T.mono).foregroundStyle(P.ink).lineLimit(1)
-                Text(s.text).font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(s.text).font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
+                    if let confidence = s.confidenceLabel {
+                        Text(confidence).font(T.caption).foregroundStyle(P.hold).lineLimit(1)
+                    }
+                }
             }
             .frame(width: 170, alignment: .leading)
             Image(systemName: s.ok ? "checkmark" : "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(s.ok ? P.canopy : P.cutaway)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 1) {
-                    ForEach(0..<6) { i in
-                        let w = max(0, values[i] / scale * width)
-                        if w > 0 {
-                            if i == 3, let waited = s.waitedMs, waited > 0 {
-                                let ww = min(w, waited / scale * width)
-                                HStack(spacing: 0) {
-                                    RoundedRectangle(cornerRadius: 2).fill(Self.clockColors[3]).frame(width: max(1, w - ww))
-                                    Hatch().frame(width: ww).clipShape(RoundedRectangle(cornerRadius: 2))
+                GeometryReader { geo in
+                    let width = max(0, geo.size.width)
+                    let widths = Self.timingSegmentWidths(values: values, scale: scale, trackWidth: width)
+                    HStack(spacing: Self.timingSegmentSpacing) {
+                        ForEach(0..<6) { i in
+                            let w = widths[i]
+                            if w > 0 {
+                                if i == 3, let waited = s.waitedMs, waited > 0 {
+                                    let split = Self.actSegmentSplit(segmentWidth: w, actMs: values[3], waitedMs: waited)
+                                    HStack(spacing: 0) {
+                                        if split.active > 0 {
+                                            RoundedRectangle(cornerRadius: 2).fill(Self.clockColors[3]).frame(width: split.active)
+                                        }
+                                        if split.waited > 0 {
+                                            Hatch().frame(width: split.waited).clipShape(RoundedRectangle(cornerRadius: 2))
+                                        }
+                                    }
+                                } else {
+                                    RoundedRectangle(cornerRadius: 2).fill(Self.clockColors[i]).frame(width: w)
                                 }
-                            } else {
-                                RoundedRectangle(cornerRadius: 2).fill(Self.clockColors[i]).frame(width: max(1.5, w))
                             }
                         }
                     }
+                    .frame(width: width, height: 10, alignment: .leading)
+                    .clipped()
                 }
-                .frame(width: width, height: 10, alignment: .leading)
+                .frame(minWidth: 80, maxWidth: .infinity)
+                .frame(height: 10)
                 if let waited = s.waitedMs, waited > 0 {
                     Text(String(format: "waited %.1f s for you", waited / 1000)).font(.system(size: 9.5)).foregroundStyle(P.hold)
+                        .lineLimit(1)
                 }
             }
             .help(zip(Self.clockNames, values).map { "\($0) \(Int($1)) ms" }.joined(separator: "  "))
-            Spacer()
             Text(String(format: "%.2f s", s.totalMs / 1000)).font(T.monoStrong.monospacedDigit()).foregroundStyle(P.ink)
                 .fixedSize().frame(width: 58, alignment: .trailing)
         }

@@ -1,0 +1,35 @@
+name: Feature request
+description: Describe a task that SkyUse could support or make easier.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. [Report a security issue privately](https://github.com/adrianweidig/sky_use/security/advisories/new).
+        Use invented examples. Omit personal data, tokens, private URLs, screenshots of real work, recordings and raw logs.
+        Check [issues](https://github.com/adrianweidig/sky_use/issues?q=is%3Aissue), [pull requests](https://github.com/adrianweidig/sky_use/pulls?q=is%3Apr) and the [roadmap](https://github.com/adrianweidig/sky_use/blob/main/docs/roadmap.md) first.
+  - type: checkboxes
+    id: related
+    attributes:
+      label: Related work
+      options:
+        - label: I checked existing issues, pull requests and the roadmap for overlaps.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Explain the current obstacle and where it happens. Include a workaround if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should change?
+      description: Describe the desired behavior and how someone could verify it with a sample app.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and permissions
+      description: Which platforms or clients would benefit? Would the change need more access to the screen, input, microphone or a service?

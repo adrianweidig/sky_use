@@ -1,11 +1,11 @@
 """Freefall launcher routing only. No Cargo, child processes, network or devices."""
 import io
-from contextlib import redirect_stderr
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -38,6 +38,37 @@ class FreefallAliases(unittest.TestCase):
     def cli(self, *args):
         return [self.python, *companion.FLAGS, "-m", "freefall", *args]
 
+    def test_private_mcp_session_is_a_separate_explicit_command(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        fake = SimpleNamespace(run=Mock(return_value=6))
+        argv = ["--private", "Example", "--share-app-with-mcp", "--seconds", "300"]
+        self.assertIn("local-mcp", companion.ACTIONS)
+        with patch.dict(sys.modules, {"skyuse_local_mcp": fake}):
+            self.assertEqual(companion.command(self.home, "local-mcp", argv), 6)
+        fake.run.assert_called_once_with(argv, home=self.home, python=self.python,
+                                       source=companion.source_dir(self.home))
+        self.launch.assert_not_called()
+        self.binary.assert_not_called()
+
+    def test_references_stay_on_the_companion_cli(self):
+        self.route("linux", ["references", "list"], self.cli("references", "list"))
+        self.launch.reset_mock()
+        self.assertEqual(companion.command(self.home, "references", ["list"]), 3)
+        self.launch.assert_called_once_with(self.cli("references", "list"))
+        self.binary.assert_not_called()
+
+    def test_explicit_native_output_options_do_not_change_permissions(self):
+        for system in ("linux", "win32"):
+            self.route(system, ["--tts", "system", "--brain", URL, "--text", "Demo"],
+                       [str(self.exe), "--brain", URL, "--text", "Demo", "--tts", "system"])
+            self.route(system, ["--show-data", "--brain", URL, "--text", "Demo"],
+                       [str(self.exe), "--brain", URL, "--text", "Demo", "--show-data"])
+            with patch.object(sys, "platform", system):
+                for args in (["--tts", "external"], ["--tts", "system", "--fake"], ["stop", "--tts", "off"]):
+                    with self.assertRaises(SystemExit):
+                        native._args(args)
+
     def test_upstream_two_terminal_example_and_custom_port(self):
         flags = ["--provider", "fake:demo", "--decider", "local"]
         for system in ("linux", "win32"):
@@ -49,6 +80,28 @@ class FreefallAliases(unittest.TestCase):
                        [str(self.exe), "--brain", OTHER, "--text", "--brain"])
             self.route(system, ["--text", "test", "--brain=" + OTHER],
                        [str(self.exe), "--brain", OTHER, "--text", "test"])
+
+    def test_external_driver_needs_a_scoped_explicit_connection(self):
+        opts = ["--brain", OTHER, "--private", "Sample"]
+        for system in ("linux", "win32"):
+            for prefix in ([], ["client"]):
+                self.route(system, [*prefix, "--stay", "120", *opts],
+                           [str(self.exe), *opts, "--stay", "120"])
+            with patch.object(sys, "platform", system):
+                for args in (["--private", "Sample"], ["--brain", OTHER], [*opts, "--text", "test"],
+                             [*opts, "--seconds", "120"], [*opts, "--show-password-managers"],
+                             [*opts, "--mode", "drive"], [*opts, "--private", "a" * 257]):
+                    with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                        native._args(["--stay", "120", *args])
+
+    def test_linux_window_title_only_routes_controls_without_pixels(self):
+        opts = ["--brain", OTHER, "--private", "Sample", "--window-title", "Test Window", "--stay", "90"]
+        self.route("linux", ["--window-title", "Test Window", "--brain", OTHER, "--private", "Sample", "--stay", "90"],
+                   [str(self.exe), *opts])
+        for system, extra in (("win32", []), ("linux", ["--fake"]), ("linux", ["--mode", "guide"]),
+                              ("linux", ["--max-width", "980"])):
+            with patch.object(sys, "platform", system), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                native._args([*opts, *extra])
 
     def test_direct_flags_and_bare_launch_stay_private(self):
         private = [str(self.python), *companion.FLAGS, str(Path(native.__file__).resolve()), str(self.exe)]

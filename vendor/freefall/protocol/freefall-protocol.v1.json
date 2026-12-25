@@ -23,9 +23,26 @@
   },
   "x-modes": ["dry-run", "background", "drive", "guide"],
   "x-default-mode": "dry-run",
-  "x-capabilities": ["ax.query", "ax.elements", "live", "voice.out", "draw", "draw.visible", "routines"],
-  "x-client-errors": ["stale_target", "no_frame_mapping", "no_target_app", "off_target_window", "off_target_element", "element_disabled", "background_focus", "bad_command", "draw_limit", "draw_secure_field", "draw_paused", "secure_field"],
-  "x-observed-via": ["ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events", "hid-events", "dry-run", "noop", "overlay"],
+  "x-menu": {
+    "description": "Pressing an item in the target app's menu bar by its path, sent as an ordinary computer.commands line to clients whose session.create capabilities include menu (the brain refuses the line for any other client and tells the model). The client walks the app's menu bar, matches each item case-insensitively, ignoring a trailing ellipsis (... or …), checks the item is enabled and presses it through accessibility: no pointer or key events, so it works in Background mode. Guide refuses it like any acting line; items whose names send, delete, pay, quit or close always ask first.",
+    "lines": [
+      "menu \"Menu > Item\" | menu \"Menu > Submenu > Item\"   (2-6 items, up to 200 chars)"
+    ],
+    "errors": {
+      "menu_not_found": "no item has that name at some level; the error carries the closest names at that level (menu_not_found: File > Export; closest: Export as PDF..., Export...)",
+      "menu_disabled": "the item exists but is greyed out",
+      "menu_submenu": "the path ends at a submenu, not an item; the error lists its items (menu_submenu: File > Export; items: As Text, As PDF...)"
+    },
+    "observed": "via ax-menu; observed.menu is the path as the app names it",
+    "platforms": {
+      "macos": "AXMenuBar of the target app",
+      "windows": "menu capability not advertised",
+      "linux": "menu capability not advertised"
+    }
+  },
+  "x-capabilities": ["ax.query", "ax.elements", "live", "voice.out", "draw", "draw.visible", "routines", "tutorial", "watch", "planner.fallback", "menu", "routines.teach", "task.queue", "display.all", "disclosure.endpoints"],
+  "x-client-errors": ["stale_target", "no_frame_mapping", "no_target_app", "off_target_window", "off_target_element", "element_disabled", "background_focus", "bad_command", "draw_limit", "draw_secure_field", "draw_paused", "secure_field", "menu_not_found", "menu_disabled", "menu_submenu"],
+  "x-observed-via": ["ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events", "hid-events", "dry-run", "noop", "overlay", "ax-menu"],
   "x-draw": {
     "description": "Drawing on the user's screen: shapes, ink and the written answer card, sent as ordinary computer.commands lines (acknowledged with observed.via overlay, never posting input) in every mode, Guide included. The brain sends the lines below only to clients whose session.create capabilities include draw; without it only point and the four v1 lines (circle X Y R, arrow X1 Y1 X2 Y2, highlight X Y W H, clear) go out. draw.visible: the client lets its drawing layer into the frames it sends, so the model sees its own marks. Coordinates are frame pixels; #N is an element of the named table (WireCommand.element) and the drawing follows that element. The macOS client implements all of it.",
     "lines": [
@@ -65,6 +82,622 @@
   },
   "$ref": "#/$defs/Envelope",
   "$defs": {
+    "InputAudioEnd": {
+      "x-events": [
+        "input.audio.end"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "InputAudioEnd",
+      "description": "Push-to-talk released: transcribe the buffered audio and start the request. Optional pointer is where the pointer was at release; optional selection is text selected in the focused field of the relevant app before the talk shortcut took focus.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pointer": {
+          "$ref": "#/$defs/Point"
+        },
+        "selection": {
+          "$ref": "#/$defs/Selection"
+        }
+      },
+      "examples": [
+        {},
+        {
+          "pointer": {
+            "x": 10,
+            "y": 20
+          }
+        },
+        {
+          "selection": {
+            "text": "The quarterly revenue grew by 12 percent.",
+            "app": "Notes",
+            "trimmed": true
+          }
+        }
+      ]
+    },
+    "Selection": {
+      "x-direction": "client-to-brain",
+      "x-swift": "Selection",
+      "description": "Optional context for one request: text the user selected in another app before asking. Untrusted screen content, never instructions. Clients trim it, cap text at 4000 characters and set trimmed true when they had to cap it.",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "app": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "trimmed": {
+          "type": "boolean"
+        }
+      },
+      "examples": [
+        {
+          "text": "The quarterly revenue grew by 12 percent.",
+          "app": "Safari",
+          "trimmed": false
+        }
+      ]
+    },
+    "Point": {
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "RequestRegion": {
+      "x-swift": "RequestRegion",
+      "x-direction": "client-to-brain",
+      "description": "A user-selected crop of one display, with any pen marks and blur boxes burned in on the client before encoding. Carries the crop's screen position in global points so coordinates returned by the brain map back to the real screen. Never widens Private mode.",
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "display",
+        "scale",
+        "jpeg"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Left edge of the selected region in global points."
+        },
+        "y": {
+          "type": "number",
+          "description": "Top edge of the selected region in global points."
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the selected region in global points."
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Height of the selected region in global points."
+        },
+        "display": {
+          "$ref": "#/$defs/DisplayId"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Display backing scale factor (e.g. 2 for Retina, 1 for non-Retina)."
+        },
+        "jpeg": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Base64-encoded JPEG of the cropped, marked-up and blurred selection."
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Client sequence number registered for this crop's screen mapping; echoed as computer.commands.cmds[].frame_seq."
+        }
+      },
+      "examples": [
+        {
+          "x": 100,
+          "y": 80,
+          "width": 320,
+          "height": 200,
+          "display": 1,
+          "scale": 2,
+          "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAEAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0CiiigD//2Q==",
+          "frame_seq": 2147483649
+        }
+      ]
+    },
+    "TutorialState": {
+      "x-events": [
+        "tutorial.state"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "TutorialState",
+      "description": "Only for the visible walkthrough. A step replaces the previous point in screenshot pixels. A hint keeps that point. Terminal states clear it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "state",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "state": {
+          "enum": [
+            "planning",
+            "step",
+            "hint",
+            "completed",
+            "stopped",
+            "error"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "frame_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "step"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "number",
+          "total",
+          "frame_seq",
+          "x",
+          "y"
+        ]
+      },
+      "examples": [
+        {
+          "id": "t1",
+          "state": "step",
+          "number": 1,
+          "total": 3,
+          "text": "Open Data",
+          "frame_seq": 5,
+          "x": 20,
+          "y": 12
+        },
+        {
+          "id": "t1",
+          "state": "completed",
+          "text": "Walkthrough complete."
+        }
+      ]
+    },
+    "TutorialControl": {
+      "x-events": [
+        "tutorial.control"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "TutorialControl",
+      "description": "Guide only. The visible client chooses a new id for each walkthrough. Only start takes a request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "action"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "action": {
+          "enum": [
+            "start",
+            "next",
+            "back",
+            "stop"
+          ]
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "if": {
+        "properties": {
+          "action": {
+            "const": "start"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "request"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "id": "t1",
+          "action": "start",
+          "request": "How do I add a filter?"
+        },
+        {
+          "id": "t1",
+          "action": "back"
+        }
+      ]
+    },
+    "WatchState": {
+      "x-events": [
+        "watch.state"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "WatchState",
+      "type": "object",
+      "required": [
+        "id",
+        "state",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "state": {
+          "enum": [
+            "active",
+            "matched",
+            "cancelled",
+            "expired",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
+      },
+      "examples": [
+        {
+          "id": "w1",
+          "state": "matched",
+          "message": "Watch matched."
+        }
+      ]
+    },
+    "WatchControl": {
+      "x-events": [
+        "watch.control"
+      ],
+      "x-direction": "client-to-brain",
+      "x-swift": "WatchControl",
+      "description": "Only after negotiating watch. The user supplies a unique id, a question about future changed frames and optionally a separate ordinary task. Cancel addresses only that watch.",
+      "type": "object",
+      "required": [
+        "id",
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "action": {
+          "enum": [
+            "start",
+            "cancel"
+          ]
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "follow_up": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "ttl_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "default": 1800
+        }
+      },
+      "if": {
+        "properties": {
+          "action": {
+            "const": "start"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "question"
+        ]
+      },
+      "else": {
+        "maxProperties": 2
+      },
+      "examples": [
+        {
+          "action": "start",
+          "id": "w1",
+          "question": "Is the export done?"
+        },
+        {
+          "action": "cancel",
+          "id": "w1"
+        }
+      ]
+    },
+    "DataResult": {
+      "x-events": [
+        "data.result"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "DataResultEvent",
+      "description": "Data the planner read off the screen (a data line), checked by the brain and merged with the task's earlier data lines: the whole result so far, each time. Show it with Copy and Save; it posts no input.",
+      "type": "object",
+      "required": [
+        "format",
+        "text",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "enum": [
+            "csv",
+            "json",
+            "markdown"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Data rows (header not counted), list items or JSON items."
+        }
+      },
+      "examples": [
+        {
+          "format": "csv",
+          "text": "Invoice,Amount\nA-17,120.00\nA-18,75.50",
+          "rows": 2
+        },
+        {
+          "format": "json",
+          "text": "[\n  {\"invoice\": \"A-17\", \"amount\": 120}\n]",
+          "rows": 1
+        }
+      ]
+    },
+    "QueueUpdated": {
+      "x-events": [
+        "queue.updated"
+      ],
+      "x-direction": "brain-to-client",
+      "x-swift": "QueueUpdated",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paused",
+        "items"
+      ],
+      "properties": {
+        "paused": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text",
+              "mode",
+              "compatible"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "mode": {
+                "enum": [
+                  "dry-run",
+                  "background",
+                  "drive",
+                  "guide"
+                ]
+              },
+              "compatible": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "paused": true,
+          "items": [
+            {
+              "id": 3,
+              "text": "Check my calendar",
+              "mode": "guide",
+              "compatible": true
+            }
+          ]
+        }
+      ]
+    },
+    "QueueReorder": {
+      "x-events": [
+        "queue.reorder"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ids"
+      ],
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true,
+          "maxItems": 32
+        }
+      },
+      "examples": [
+        {
+          "ids": [
+            3,
+            1
+          ]
+        }
+      ]
+    },
+    "QueueCancel": {
+      "x-events": [
+        "queue.cancel"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "examples": [
+        {
+          "id": 3
+        }
+      ]
+    },
+    "QueuePlayback": {
+      "x-events": [
+        "queue.pause",
+        "queue.resume"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "examples": [
+        {}
+      ]
+    },
+    "QueueAdd": {
+      "x-events": [
+        "queue.add"
+      ],
+      "x-direction": "client-to-brain",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "\\S"
+        }
+      },
+      "examples": [
+        {
+          "text": "Check my calendar"
+        }
+      ]
+    },
     "Envelope": {
       "type": "object",
       "required": ["type", "data"],
@@ -76,7 +709,20 @@
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set",
           "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query"
+          "live.state", "live.transcript", "live.activity", "ax.query",
+          "tutorial.control",
+          "tutorial.state",
+          "watch.control",
+          "watch.state",
+          "data.result",
+          "routines.teach",
+          "routines.draft",
+          "queue.add",
+          "queue.pause",
+          "queue.resume",
+          "queue.cancel",
+          "queue.reorder",
+          "queue.updated"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -86,7 +732,7 @@
       "allOf": [
         {"if": {"properties": {"type": {"const": "session.create"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SessionCreate"}}}},
         {"if": {"properties": {"type": {"const": "input.text.append"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/InputTextAppend"}}}},
-        {"if": {"properties": {"type": {"const": "input.audio.end"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/Empty"}}}},
+        {"if": {"properties": {"type": {"const": "input.audio.end"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/InputAudioEnd"}}}},
         {"if": {"properties": {"type": {"const": "computer.command.results"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/CommandResults"}}}},
         {"if": {"properties": {"type": {"const": "computer.input.nack"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/InputNack"}}}},
         {"if": {"properties": {"type": {"enum": ["task.activate", "task.dismiss", "task.finish"]}}}, "then": {"properties": {"data": {"$ref": "#/$defs/TaskAction"}}}},
@@ -114,7 +760,19 @@
         {"if": {"properties": {"type": {"const": "live.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveState"}}}},
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
         {"if": {"properties": {"type": {"const": "live.activity"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveActivity"}}}},
-        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}}
+        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}},
+        {"if": {"properties": {"type": {"const": "tutorial.control"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/TutorialControl"}}}},
+        {"if": {"properties": {"type": {"const": "tutorial.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/TutorialState"}}}},
+        {"if": {"properties": {"type": {"const": "watch.control"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/WatchControl"}}}},
+        {"if": {"properties": {"type": {"const": "watch.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/WatchState"}}}},
+        {"if": {"properties": {"type": {"const": "data.result"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/DataResult"}}}},
+        {"if": {"properties": {"type": {"const": "routines.teach"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/RoutineTeach"}}}},
+        {"if": {"properties": {"type": {"const": "routines.draft"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/RoutineDraft"}}}},
+        {"if": {"properties": {"type": {"const": "queue.add"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/QueueAdd"}}}},
+        {"if": {"properties": {"type": {"enum": ["queue.pause", "queue.resume"]}}}, "then": {"properties": {"data": {"$ref": "#/$defs/QueuePlayback"}}}},
+        {"if": {"properties": {"type": {"const": "queue.cancel"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/QueueCancel"}}}},
+        {"if": {"properties": {"type": {"const": "queue.reorder"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/QueueReorder"}}}},
+        {"if": {"properties": {"type": {"const": "queue.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/QueueUpdated"}}}}
       ]
     },
     "BrainEnvelope": {
@@ -122,7 +780,7 @@
       "required": ["type", "id", "session", "ts", "data"]
     },
     "Empty": {
-      "x-events": ["input.audio.end", "live.stop"], "x-direction": "client-to-brain",
+      "x-events": ["live.stop"], "x-direction": "client-to-brain",
       "type": "object", "additionalProperties": false, "properties": {},
       "examples": [{}]
     },
@@ -137,6 +795,8 @@
       "required": ["mode", "modes"],
       "additionalProperties": false,
       "properties": {
+        "queue_key": {"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "Private random installation key for task.queue on the local brain only."},
+        "act_min_confidence": {"type": "number", "minimum": 0, "maximum": 1},
         "client": {"type": "string", "maxLength": 128},
         "displays": {"type": "array", "items": {"$ref": "#/$defs/Display"}},
         "modes": {"type": "array", "items": {"enum": ["dry-run", "background", "drive", "guide"]}},
@@ -172,12 +832,15 @@
       "x-events": ["input.text.append"], "x-direction": "client-to-brain", "x-swift": "InputTextAppend",
       "type": "object", "required": ["text"], "additionalProperties": false,
       "properties": {
+        "selection": {"$ref": "#/$defs/Selection"},
+        "pointer": {"$ref": "#/$defs/Point"},
+        "region": {"$ref": "#/$defs/RequestRegion", "description": "Optional user-selected crop of one display. When present, the brain uses this crop as the turn's only frame (no full-screen frame is sent for that request) and echoes frame_seq on computer.commands so coordinates map back to the real screen."},
         "text": {"type": "string"},
         "routine_only": {"type": "boolean", "description": "Explicit Run button. Reject if the named routine is absent. Never treat the name as a new planner prompt."},
         "replay": {"type": "boolean", "description": "true: a History replay. The title may be model text, so the task starts with origin model and is never remembered. Absent or false: typed by the user."},
         "spoken": {"type": "boolean", "description": "true: the app transcribed a push to talk on device after the brain answered error speech_fallback. Handled like the brain's own transcript: noise tags dropped, a stop word stops, the pointer from input.audio.end is kept. Never with replay or routine_only."}
       },
-      "examples": [{"text": "show me a dry run"}, {"text": "show me a dry run", "replay": true}, {"text": "run weekly report", "routine_only": true}, {"text": "open safari", "spoken": true}]
+      "examples": [{"text": "summarize this", "selection": {"text": "The quarterly revenue grew by 12 percent.", "app": "Safari"}}, {"text": "why does this drop here?", "region": {"x": 100, "y": 80, "width": 320, "height": 200, "display": 1, "scale": 2, "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAEAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0CiiigD//2Q==", "frame_seq": 2147483649}}, {"text": "show me a dry run"}, {"text": "show me a dry run", "replay": true}, {"text": "run weekly report", "routine_only": true}, {"text": "open safari", "spoken": true}]
     },
     "RoutineStep": {
       "description": "Resolve a role and label in the live table. A type step uses a one-based word in the original request, never an arbitrary command or a field value. A plan step hands off to the normal planner.",
@@ -201,6 +864,127 @@
         "target": {"type": "string", "minLength": 1, "maxLength": 256},
         "steps": {"type": "array", "minItems": 1, "maxItems": 40, "items": {"$ref": "#/$defs/RoutineStep"}}
       }
+    },
+    "RoutineExample": {
+      "x-direction": "client-to-brain",
+      "x-swift": "RoutineExample",
+      "type": "object",
+      "required": [
+        "kind",
+        "role",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "click",
+            "key"
+          ]
+        },
+        "role": {
+          "enum": [
+            "AXButton",
+            "AXCheckBox",
+            "AXRadioButton",
+            "AXTab",
+            "AXDisclosureTriangle"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "examples": [
+        {
+          "kind": "click",
+          "role": "AXButton",
+          "label": "Preview"
+        }
+      ]
+    },
+    "RoutineTeach": {
+      "x-events": [
+        "routines.teach"
+      ],
+      "x-direction": "client-to-brain",
+      "description": "Selected controls only. A raw key or an unresolved step cannot produce a draft. No typed values, coordinates or images.",
+      "x-swift": "RoutineTeach",
+      "type": "object",
+      "required": [
+        "request",
+        "target",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/RoutineExample"
+          }
+        }
+      },
+      "examples": [
+        {
+          "request": "Repeat these selected controls",
+          "target": "FixtureApp",
+          "steps": [
+            {
+              "kind": "click",
+              "role": "AXButton",
+              "label": "Preview"
+            }
+          ]
+        }
+      ]
+    },
+    "RoutineDraft": {
+      "x-events": [
+        "routines.draft"
+      ],
+      "x-direction": "brain-to-client",
+      "description": "Unregistered, unsaved draft for manual review. A new request is needed to execute.",
+      "x-swift": "RoutineDraft",
+      "type": "object",
+      "required": [
+        "plan"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "plan": {
+          "$ref": "#/$defs/RoutinePlan"
+        }
+      },
+      "examples": [
+        {
+          "plan": {
+            "request": "Repeat these selected controls",
+            "target": "FixtureApp",
+            "steps": [
+              {
+                "action": "press",
+                "role": "AXButton",
+                "label": "Preview"
+              }
+            ]
+          }
+        }
+      ]
     },
     "RoutinesSet": {
       "x-events": ["routines.set"], "x-direction": "client-to-brain",
@@ -302,6 +1086,11 @@
       "x-events": ["media.frame.meta"], "x-direction": "client-to-brain", "x-swift": "FrameMeta",
       "type": "object", "required": ["seq"], "additionalProperties": false,
       "properties": {
+        "display_index": {"type": "integer", "minimum": 1, "maximum": 8, "description": "One-based position in the shared displays list. Only sent with display.all."},
+        "display_count": {"type": "integer", "minimum": 2, "maximum": 8},
+        "pointer": {"type": "boolean", "description": "The cursor is on this display at capture time."},
+        "marks": {"type": "boolean", "description": "The client drew numbered Set-of-Mark tags on this frame, matching the element table named by marks_table. Omitted when marks are off or no tags were drawn."},
+        "marks_table": {"type": "string", "description": "The element table id (e.g. t12) the drawn tags came from. The brain gives the marks hint only when it equals the table sent this turn."},
         "seq": {"type": "integer", "minimum": 0, "maximum": 4294967295},
         "width": {"type": "integer", "minimum": 0},
         "height": {"type": "integer", "minimum": 0},
@@ -312,7 +1101,7 @@
         "windows": {"type": "integer", "minimum": 0},
         "captured": {"type": "number", "description": "When the frame's pixels were captured, on the same client clock as the frame's ts and a command result's at (never later than ts). The brain counts a frame captured after an input's at as showing that input, even when it arrives before the acknowledgement, and never one captured before. Without it the brain counts frames that arrive after the acknowledgement."}
       },
-      "examples": [{"seq": 17, "width": 1280, "height": 800, "display": 1, "scale": 2, "changed_rect": []}, {"seq": 18, "width": 1280, "height": 800, "display": 1, "scale": 2, "changed_rect": [], "captured": 12.483}]
+      "examples": [{"seq": 19, "width": 1280, "height": 800, "display": 1, "scale": 2, "changed_rect": [], "marks": true, "marks_table": "t12", "display_index": 1, "display_count": 2, "pointer": true}, {"seq": 19, "width": 1280, "height": 800, "display": 1, "scale": 2, "changed_rect": [], "marks": true, "marks_table": "t12"}, {"seq": 17, "width": 1280, "height": 800, "display": 1, "scale": 2, "changed_rect": []}, {"seq": 18, "width": 1280, "height": 800, "display": 1, "scale": 2, "changed_rect": [], "captured": 12.483}]
     },
     "LiveStart": {
       "x-events": ["live.start"], "x-direction": "client-to-brain", "x-swift": "LiveStart",
@@ -336,13 +1125,17 @@
         "id": {"type": "string"},
         "value": {"type": "string"},
         "enabled": {"type": "boolean"},
+        "can_type": {"type": "boolean", "description": "False when the client cannot insert text with type #N. Omission leaves support unknown. This does not disable other element commands."},
+        "source": {"enum": ["text"], "type": "string", "description": "Local image text, never an accessibility handle. The untrusted title is the OCR label. It cannot be typed into or focused."},
         "help": {"type": "string", "description": "AX help text (tooltip)."},
         "ancestor": {"type": "string", "description": "For an element with no name: its nearest named ancestor (not a window)."},
         "dialog": {"type": "string", "description": "The title and text of the sheet, dialog or alert the element sits in."},
         "layer": {"type": "string", "enum": ["menu", "popover", "sheet", "dialog"], "description": "The open menu, popover, sheet or dialog the element sits in, on top of the app. Listed first."},
         "x": {"type": "integer"}, "y": {"type": "integer"}, "w": {"type": "integer"}, "h": {"type": "integer"}
       },
-      "examples": [{"n": 2, "role": "field", "placeholder": "Search", "enabled": false, "x": 10, "y": 20, "w": 200, "h": 24}]
+      "examples": [{"n": 2, "role": "field", "placeholder": "Search", "enabled": false, "x": 10, "y": 20, "w": 200, "h": 24},
+                   {"n": 3, "role": "combobox", "title": "Search", "can_type": false, "x": 10, "y": 50, "w": 200, "h": 24},
+                   {"n": 4, "role": "text", "source": "text", "title": "Export", "can_type": false, "x": 20, "y": 80, "w": 60, "h": 20}]
     },
     "AXResult": {
       "x-events": ["ax.result"], "x-direction": "client-to-brain", "x-swift": "AXResult",
@@ -375,6 +1168,13 @@
       "x-events": ["session.created"], "x-direction": "brain-to-client", "x-swift": "SessionCreated",
       "type": "object", "required": ["session", "brain"], "additionalProperties": false,
       "properties": {
+        "display_all": {"type": "boolean", "description": "Acknowledges display.all for a session with explicit desktop sharing."},
+        "endpoints": {"$ref": "#/$defs/SessionEndpoints", "description": "Only for disclosure.endpoints. Active self-hosted services as scheme://host[:port] or unknown. Never report credentials, path, query or fragment."},
+        "teach": {"type": "boolean", "description": "Accept reviewed labels for a draft in this verified private app session."},
+        "watch_checks_per_minute": {"type": "integer", "minimum": 1, "description": "Only for clients advertising watch with an available visual decider. Per-session rolling limit."},
+        "watch_usd_per_hour": {"type": "number", "minimum": 0, "description": "Estimated hourly USD at that rate for a typical screen. Absent when pricing is unknown. Excludes follow-up tasks."},
+        "tutorial": {"type": "boolean", "description": "Guide walkthrough controls available in this session."},
+        "marks": {"type": "boolean", "description": "The brain enabled Set-of-Mark numbered frame tags; the client draws tags on outgoing frames."},
         "session": {"type": "string"},
         "brain": {"type": "string"},
         "provider": {"type": ["string", "null"]},
@@ -385,7 +1185,15 @@
         "screen_local": {"type": "boolean", "description": "Outside Live, no frame or app text leaves this computer: the planner, the safety check and the pointer model run on it, and so does every one an MCP caller may pick. Absent from older brains."},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Only to the session that proved the owner token: hex HMAC-SHA256(owner token, \"freefall owner brain\\n\" + owner_nonce). The app sends nothing else until it checks."}
       },
-      "examples": [{"session": "s_1", "brain": "freefall/0.2", "provider": "fake:demo", "decider": "local", "stt": "off", "voice_local": false}]
+      "examples": [{"session": "s_1", "brain": "freefall/0.2", "provider": "fake:demo", "decider": "local", "stt": "off", "voice_local": false, "display_all": true}, {"session": "s_1", "brain": "freefall/0.2", "provider": "fake:demo", "decider": "local", "stt": "off", "voice_local": false}]
+    },
+    "SessionEndpoints": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "provider": {"type": ["string", "null"], "maxLength": 256},
+        "decider": {"type": ["string", "null"], "maxLength": 256},
+        "stt": {"type": ["string", "null"], "maxLength": 256}
+      }
     },
     "LabelUpdated": {
       "x-events": ["computer.label.updated"], "x-direction": "brain-to-client", "x-swift": "LabelUpdated",
@@ -464,12 +1272,13 @@
       "x-events": ["ink.draw"], "x-direction": "brain-to-client", "x-swift": "InkDraw",
       "type": "object", "required": ["shape", "params"], "additionalProperties": false,
       "properties": {
+        "frame_seq": {"type": "integer", "minimum": 1, "maximum": 4294967295},
         "shape": {"enum": ["circle", "rect", "arrow", "line", "text", "clear"]},
         "params": {"type": "object"},
         "color": {"type": "string"},
         "ttl_ms": {"type": "integer", "minimum": 0}
       },
-      "examples": [{"shape": "rect", "params": {"x": 10, "y": 10, "w": 40, "h": 20}, "color": "#4285ff", "ttl_ms": 1200}]
+      "examples": [{"shape": "rect", "params": {"x": 10, "y": 10, "w": 40, "h": 20}, "color": "#4285ff", "ttl_ms": 1200, "frame_seq": 2147483649}, {"shape": "rect", "params": {"x": 10, "y": 10, "w": 40, "h": 20}, "color": "#4285ff", "ttl_ms": 1200}]
     },
     "Say": {
       "x-events": ["say"], "x-direction": "brain-to-client", "x-swift": "SayEvent",
@@ -481,6 +1290,7 @@
       "x-events": ["task.updated"], "x-direction": "brain-to-client", "x-swift": "TaskUpdated",
       "type": "object", "required": ["task_id", "state", "title"], "additionalProperties": false,
       "properties": {
+        "spend": {"type": "object", "additionalProperties": false, "required": ["task_usd", "day_usd", "day_unknown"], "description": "This task's and today's spend once the task ends. task_usd null = the model's price is unknown (never $0); day_unknown counts today's unpriced runs.", "properties": {"task_usd": {"type": ["number", "null"]}, "day_usd": {"type": "number"}, "day_unknown": {"type": "integer"}}},
         "task_id": {"type": ["integer", "string"]},
         "state": {"enum": ["active", "queued", "done", "stopped"]},
         "title": {"type": "string"},
@@ -495,6 +1305,7 @@
       "description": "The six clocks of one command, in ms. null when a clock was not measured.",
       "type": "object", "required": ["cmd_id"], "additionalProperties": false,
       "properties": {
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "cmd_id": {"type": "string"},
         "obs": {"type": ["number", "null"]}, "net": {"type": ["number", "null"]}, "inf": {"type": ["number", "null"]},
         "line": {"type": ["number", "null"]}, "disp": {"type": ["number", "null"]}, "app": {"type": ["number", "null"]},

@@ -11,6 +11,8 @@ pub mod consent;
 pub mod disclosure;
 pub mod fakes;
 pub mod lines;
+pub mod local_ocr;
+pub mod marks;
 pub mod media;
 pub mod owner;
 pub mod plan;
@@ -19,6 +21,7 @@ pub use freefall_protocol as protocol;
 pub mod runner;
 pub mod safety;
 pub mod session;
+pub mod speech;
 pub mod transport;
 pub mod typed;
 

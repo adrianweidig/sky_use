@@ -24,6 +24,8 @@ never replaced by another backend.
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from urllib.parse import urlsplit
 
 from ..config import Config, _is_loopback, split_spec
@@ -34,7 +36,9 @@ OFFLINE_DECIDERS = frozenset({"local", "heuristic", "none", "fake"})
 OFFLINE_PROVIDERS = frozenset({"fake"})
 # Vendors that talk to a server the user runs: local only when its configured
 # address is loopback (Config.base_url, which the user config sets).
-SELF_HOSTED = frozenset({"openai-compatible", "ollama", "lmstudio", "vllm", "nemotron"})
+SELF_HOSTED = frozenset({"openai-compatible", "ollama", "omlx", "lmstudio", "vllm", "nemotron"})
+UNKNOWN_ENDPOINT = "unknown"
+NEMOTRON_DEFAULT_URL = "http://127.0.0.1:8000/v1"
 
 
 def _loopback_server(cfg: Config, vendor: str) -> bool:
@@ -43,8 +47,60 @@ def _loopback_server(cfg: Config, vendor: str) -> bool:
     except ValueError:
         return False
     if not url and vendor == "nemotron":
-        url = "http://127.0.0.1:8000/v1"  # decide/nemotron.py's default
+        url = NEMOTRON_DEFAULT_URL
     return _is_loopback(urlsplit(url).hostname)
+
+
+def sanitize_endpoint(url: str) -> str:
+    """Only the HTTP(S) origin. Never forward a path, credentials or control characters."""
+    if not isinstance(url, str) or not url.isprintable() or "\\" in url or any(c.isspace() for c in url):
+        return UNKNOWN_ENDPOINT
+    try:
+        parts = urlsplit(url)
+        host, port = parts.hostname or "", parts.port
+    except ValueError:
+        return UNKNOWN_ENDPOINT
+    if parts.scheme not in ("http", "https") or not host.isascii() or not host or port == 0:
+        return UNKNOWN_ENDPOINT
+    if ":" in host:
+        try:
+            ipaddress.IPv6Address(host)
+        except ValueError:
+            return UNKNOWN_ENDPOINT
+        if "%" in host:
+            return UNKNOWN_ENDPOINT
+        host = f"[{host}]"
+    elif not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in host.split(".")):
+        return UNKNOWN_ENDPOINT
+    authority = host + (f":{port}" if port else "")
+    if parts.netloc.rsplit("@", 1)[-1].lower() != authority:
+        return UNKNOWN_ENDPOINT
+    result = f"{parts.scheme}://{authority}"
+    return result if len(result) <= 256 else UNKNOWN_ENDPOINT
+
+
+def self_hosted_endpoints(cfg: Config, *, voice_local: bool = False) -> dict[str, str]:
+    """Resolve the actual brain settings, independent of the client's environment (#2286)."""
+    endpoints = {}
+    for job, spec in (("provider", cfg.provider), ("decider", cfg.decider), ("stt", None if voice_local else cfg.stt)):
+        if not spec:
+            continue
+        vendor, rest = split_spec(spec)
+        while job == "decider" and vendor == "structured" and rest:
+            vendor, rest = split_spec(rest)
+        if job == "decider" and vendor == "http":
+            from ..decide.http_endpoint import resolve
+
+            try:
+                endpoints[job] = sanitize_endpoint(resolve(rest, cfg).url)
+            except (ValueError, TypeError):
+                endpoints[job] = UNKNOWN_ENDPOINT
+        elif vendor in SELF_HOSTED or vendor in {"sglang", "whisper-http"}:
+            url = cfg.base_url_unchecked(vendor)
+            if not url and vendor == "nemotron":
+                url = NEMOTRON_DEFAULT_URL
+            endpoints[job] = sanitize_endpoint(url)
+    return endpoints
 
 
 def is_local(kind: str, spec: str, cfg: Config) -> bool:
@@ -54,15 +110,37 @@ def is_local(kind: str, spec: str, cfg: Config) -> bool:
     if _ollama_cloud(spec):
         return False
     vendor, rest = split_spec(spec)
+    if vendor == "local-realtime":
+        if kind != "live provider" or spec != cfg.live_provider:
+            return False
+        from ..live.local_realtime import validate_local_realtime
+
+        try:
+            validate_local_realtime(spec, cfg)
+        except (TypeError, ValueError):
+            return False
+        return True
     if kind == "decider":
         if vendor in OFFLINE_DECIDERS:
             return True
+        if vendor == "http":
+            from ..decide.http_endpoint import allowed
+
+            return allowed(spec, cfg)
         if vendor == "skyuse":
             # The bridge is loopback-only, but may use a credential for its
             # pinned service. MCP callers cannot opt the owner into using it.
             return not rest and any(
                 isinstance(s, str) and s.strip().lower() == "skyuse" for s in configured(kind, cfg)
             )
+        if vendor == "singvl":
+            from ..decide.singvl import server_url
+
+            try:
+                server_url(cfg)
+            except ValueError:
+                return False
+            return not rest
         if vendor == "structured":  # structured:<provider spec>
             return bool(rest) and is_local("provider", rest, cfg)
         return vendor in SELF_HOSTED and _loopback_server(cfg, vendor)
@@ -114,7 +192,8 @@ def screen_stays_local(cfg: Config) -> bool:
     address may come from the shell it was started in. Unsure means False.
     It only reports: it changes nothing in `cfg` and no gate reads it."""
     try:
-        planners = [s for s in configured("provider", cfg) if isinstance(s, str) and s.strip()]
+        planners = [s for s in (*configured("provider", cfg), *getattr(cfg, "fallback", ()))
+                    if isinstance(s, str) and s.strip()]
         deciders = [s for s in configured("decider", cfg) if isinstance(s, str) and s.strip()]
         return (
             bool(planners)
@@ -122,9 +201,39 @@ def screen_stays_local(cfg: Config) -> bool:
             and all(is_local("provider", s, cfg) for s in planners)
             and all(is_local("decider", s, cfg) for s in deciders)
             and _pointer_is_local(cfg)
+            # Even a local tool process may contact a second service. Its
+            # data handling cannot be attested by the planner connection.
+            and not getattr(cfg, "mcp_servers", None)
         )
     except Exception:  # unsure: say the screen may leave
         return False
+
+
+def require_local_realtime(spec: str, cfg: Config) -> None:
+    """Keep delegated actions, grounding and speech inside the same local-only boundary."""
+    if not is_local("live provider", spec, cfg):
+        raise ValueError("Select the exact local-realtime model and its explicit loopback service.")
+    if not screen_stays_local(cfg):
+        raise ValueError("Local Live requires local planners, backups, pointers and decision models.")
+    if cfg.grounder and not is_local("provider", cfg.grounder, cfg):
+        raise ValueError("Local Live requires a local grounder or an empty grounder setting.")
+    if not stt_is_local(cfg.stt, cfg):
+        raise ValueError("Local Live requires local speech recognition or stt = 'off'.")
+
+
+def require_hosted_realtime(spec: str, cfg: Config) -> None:
+    """An API key, an ordinary text model or a wildcard grant cannot enable hosted Live."""
+    from ..audio.stt import voice_stays_local
+
+    if cfg.live_provider != spec:
+        raise ValueError("Select the exact hosted Live provider and model in live_provider.")
+    if voice_stays_local(cfg):
+        raise ValueError("Hosted Live is off while voice stays on this computer.")
+    if not screen_stays_local(cfg) or (cfg.grounder and not is_local("provider", cfg.grounder, cfg)):
+        raise ValueError(
+            "This Live provider requires local planners, backups, pointers and decision models, "
+            "and a local or empty grounder. No additional image destinations are allowed."
+        )
 
 
 def keep_local(cfg: Config) -> list[str]:
@@ -199,6 +308,14 @@ def check(kind: str, spec: object, cfg: Config) -> str:
     if not isinstance(spec, str) or not spec.strip() or len(spec) > 256:
         raise ValueError(f"invalid {kind}")
     spec = spec.strip()
+    if kind == "live provider" and split_spec(spec)[0] in {"xai-realtime", "openrouter-realtime"}:
+        require_hosted_realtime(spec, cfg)
+        return spec
+    if kind == "decider" and split_spec(spec)[0] == "http":
+        # URL-bearing deciders are never implied by a vendor grant or '*'.
+        if not is_local(kind, spec, cfg):
+            raise ValueError("This local decision endpoint was not explicitly selected for the session.")
+        return spec
     allowed = [s for s in configured(kind, cfg) if isinstance(s, str) and s.strip()]
     if any(_same(spec, a) for a in allowed) or is_local(kind, spec, cfg):
         return spec

@@ -144,5 +144,5 @@ def require_input(settings,mode):
     if mode not in capabilities(ep):
         if mode=="image":
             raise ValueError("Der aktive Dienst nimmt keine Bilder an. Textmerkmale sind möglich, wenn die nötigen Beobachtungen vorliegen.")
-        raise ValueError("Der aktive Dienst unterstützt diese Eingabe nicht. Fähigkeiten in skydive_status prüfen.")
+        raise ValueError("Der aktive Dienst unterstützt diese Eingabe nicht. Fähigkeiten in skyuse_status prüfen.")
     return ep

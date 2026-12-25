@@ -30,7 +30,14 @@ pub fn role(name: &str) -> (&'static str, bool) {
         "menu item" | "check menu item" | "radio menu item" => ("menuitem", false),
         "table cell" => ("cell", false),
         "list item" | "table row" | "tree item" => ("row", false),
-        "check box" => ("checkbox", false),
+        "check box" | "switch" => ("checkbox", false),
+        "document"
+        | "document frame"
+        | "document web"
+        | "document text"
+        | "document spreadsheet"
+        | "document presentation"
+        | "document email" => ("document", false),
         "radio button" => ("radio", false),
         "combo box" => ("combobox", false),
         "slider" | "spin button" => ("slider", false),
@@ -87,6 +94,7 @@ pub struct Accessible {
     pub text: Option<String>,
     /// STATE_ENABLED / STATE_SENSITIVE.
     pub enabled: bool,
+    pub can_type: Option<bool>,
     /// STATE_FOCUSED.
     pub focused: bool,
     /// Component.GetExtents mapped to frame pixels by the backend.
@@ -110,6 +118,7 @@ pub fn to_ax(a: &Accessible, app: TargetBinding) -> AxNode {
         id: None,
         value: if secure { None } else { a.text.clone() },
         enabled: a.enabled,
+        can_type: a.can_type,
         secure,
         focused: a.focused,
         owner: Some(app),
@@ -169,6 +178,19 @@ pub trait Source {
     fn pid(&mut self, bus: &str) -> Option<u32>;
     fn info(&mut self, obj: &ObjRef) -> Result<NodeInfo, String>;
     fn children(&mut self, obj: &ObjRef) -> Result<Vec<ObjRef>, String>;
+    fn parent(&mut self, _obj: &ObjRef) -> Option<ObjRef> {
+        None
+    }
+    /// Whether this application reports positions inside its windows only
+    /// (see [`window_relative`]).
+    fn window_relative(&mut self, _app: &ObjRef) -> bool {
+        false
+    }
+    /// Fetch positions in one coordinate system per object. A backend
+    /// without window-relative geometry keeps the normal screen query.
+    fn info_in(&mut self, obj: &ObjRef, _window: bool) -> Result<NodeInfo, String> {
+        self.info(obj)
+    }
     /// Text interface contents, at most `max` characters.
     fn text(&mut self, obj: &ObjRef, max: i32) -> Option<String>;
     /// Application name (the root accessible's Name), for `--private`.
@@ -178,6 +200,10 @@ pub trait Source {
     /// Action.DoAction on the first action named in `preferred`. An element
     /// with none of them is refused: action 0 could be anything.
     fn do_action(&mut self, obj: &ObjRef, preferred: &[&str]) -> Result<(), String>;
+    /// Only used to disambiguate otherwise identical GTK wrapper controls.
+    fn action_count(&mut self, _obj: &ObjRef) -> Option<usize> {
+        None
+    }
     fn grab_focus(&mut self, obj: &ObjRef) -> Result<(), String>;
     /// EditableText.InsertText at the caret (the end when there is none).
     fn insert_text(&mut self, obj: &ObjRef, text: &str) -> Result<(), String>;
@@ -188,6 +214,28 @@ pub const MAX_DEPTH: usize = 48;
 pub const MAX_TEXT: i32 = 500;
 /// Actions tried in order for `press #N`.
 pub const PRESS_ACTIONS: [&str; 6] = ["click", "press", "activate", "toggle", "jump", "open"];
+
+/// Chromium exposes doDefault even on plain text or images. Only a
+/// recognized control can use it, and only if a normal press is absent.
+pub fn press_actions(role: &str) -> &'static [&'static str] {
+    match role {
+        "button" | "link" | "tab" | "menuitem" | "checkbox" | "radio" => &[
+            "click",
+            "press",
+            "activate",
+            "toggle",
+            "jump",
+            "open",
+            "check",
+            "uncheck",
+            "dodefault",
+        ],
+        "row" | "cell" => &[
+            "click", "press", "activate", "toggle", "jump", "open", "check", "uncheck",
+        ],
+        _ => &PRESS_ACTIONS,
+    }
+}
 
 /// Index of the first `preferred` action of an element with `count`
 /// actions, matched on each action's untranslated name (Action.GetName).
@@ -219,6 +267,7 @@ pub fn press_action_index(
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
     pub role: String,
+    pub editable: bool,
     pub title: Option<String>,
     pub label: Option<String>,
     pub rect: [i64; 4],
@@ -237,6 +286,85 @@ pub fn to_frame(e: [i32; 4], region: [f64; 4], frame: [u32; 2]) -> [i64; 4] {
     ]
 }
 
+// ------------------------------------------------- window-relative positions
+
+/// GTK 4 does not know where its windows are on the screen: asked for screen
+/// extents, every object answers x = 0, y = 0. Only the extents relative to
+/// the window mean anything, so they are placed with the window list.
+pub fn window_relative(toolkit: &str, version: &str) -> bool {
+    let major = version.split('.').next().and_then(|v| v.trim().parse::<u32>().ok());
+    toolkit.trim().eq_ignore_ascii_case("gtk") && major.is_some_and(|m| m >= 4)
+}
+
+/// One of the target's windows on the screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScreenWindow {
+    pub title: String,
+    /// In root pixels, without the shadow a client-side decorated window draws.
+    pub rect: [i32; 4],
+    /// Not managed by the window manager: a menu, a popover, a tooltip.
+    pub popup: bool,
+    /// False for a minimized window: nothing in it is listed.
+    pub visible: bool,
+}
+
+/// Where window-relative extents sit on the screen: `origin + scale * extents`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Place {
+    origin: [i32; 2],
+    /// Root pixels per toolkit unit (GDK_SCALE).
+    scale: i32,
+    /// The size of the node right above when it is a control, not a container.
+    control: Option<[i32; 2]>,
+}
+
+impl Place {
+    fn on_screen(self, e: [i32; 4]) -> Option<[i32; 4]> {
+        let s = self.scale;
+        Some([
+            self.origin[0].checked_add(s.checked_mul(e[0])?)?,
+            self.origin[1].checked_add(s.checked_mul(e[1])?)?,
+            s.checked_mul(e[2])?,
+            s.checked_mul(e[3])?,
+        ])
+    }
+
+    /// The place that puts `extents` exactly on `window`.
+    fn covering(window: &ScreenWindow, extents: [i32; 4], scale: i32) -> Option<Place> {
+        Some(Place {
+            origin: [
+                window.rect[0].checked_sub(scale.checked_mul(extents[0])?)?,
+                window.rect[1].checked_sub(scale.checked_mul(extents[1])?)?,
+            ],
+            scale,
+            control: None,
+        })
+    }
+}
+
+const MAX_SCALE: i32 = 4;
+
+fn same_size(window: &ScreenWindow, extents: [i32; 4], scale: i32) -> bool {
+    extents[2] > 0
+        && extents[3] > 0
+        && scale.checked_mul(extents[2]) == Some(window.rect[2])
+        && scale.checked_mul(extents[3]) == Some(window.rect[3])
+}
+
+/// The window a top-level accessible is, with its scale: the one with its
+/// size (at a whole scale) and its title. A top-level without a name takes
+/// the only window of its size. None when no window or several fit: an
+/// element in the wrong place is worse than none.
+fn find_toplevel(name: &str, extents: [i32; 4], windows: &[ScreenWindow]) -> Option<(usize, i32)> {
+    let mut fits = windows
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| !w.popup && (name.is_empty() || w.title == name))
+        .filter_map(|(i, w)| (1..=MAX_SCALE).find(|s| same_size(w, extents, *s)).map(|s| (i, s)));
+    let found = fits.next()?;
+    fits.next().is_none().then_some(found)
+}
+
 /// The bound target's application roots: only connections whose pid is the
 /// target and whose process start time still matches.
 pub fn target_apps(
@@ -253,6 +381,87 @@ pub fn target_apps(
     Ok(out)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowTarget {
+    pub owner: TargetBinding,
+    app: ObjRef,
+    root: ObjRef,
+    title: String,
+    relative: bool,
+}
+
+impl WindowTarget {
+    pub fn select(
+        src: &mut dyn Source,
+        owner: TargetBinding,
+        probe: &dyn ProcessProbe,
+        title: &str,
+    ) -> Result<Self, String> {
+        let mut found = None;
+        for app in target_apps(src, owner, probe)? {
+            let relative = src.window_relative(&app);
+            for root in src.children(&app)? {
+                if root.bus != app.bus {
+                    continue;
+                }
+                let info = src.info_in(&root, relative)?;
+                if window_bounds(&info).is_none() || info.name != title {
+                    continue;
+                }
+                let candidate = Self {
+                    owner,
+                    app: app.clone(),
+                    root,
+                    title: title.to_owned(),
+                    relative,
+                };
+                if found.as_ref().is_some_and(|previous| previous != &candidate) {
+                    return Err("more than one visible window matches --window-title".into());
+                }
+                found = Some(candidate);
+            }
+        }
+        found.ok_or_else(|| "no visible accessibility window matches --window-title".into())
+    }
+
+    pub fn bounds(&self, src: &mut dyn Source, probe: &dyn ProcessProbe) -> Result<[f64; 4], String> {
+        if src.pid(&self.app.bus) != Some(self.owner.pid)
+            || probe.start_time(self.owner.pid) != Some(self.owner.start_time)
+            || !src.apps()?.contains(&self.app)
+            || !src.children(&self.app)?.contains(&self.root)
+        {
+            return Err("stale_target: selected window is gone".into());
+        }
+        let info = src.info_in(&self.root, self.relative)?;
+        window_bounds(&info)
+            .filter(|_| info.name == self.title)
+            .ok_or_else(|| "stale_target: selected window is unavailable or renamed".into())
+    }
+
+    pub fn check_element(&self, src: &mut dyn Source, probe: &dyn ProcessProbe, obj: &ObjRef) -> Result<(), String> {
+        self.bounds(src, probe)?;
+        let mut current = obj.clone();
+        for _ in 0..=MAX_DEPTH {
+            if current == self.root {
+                return Ok(());
+            }
+            let Some(parent) = src.parent(&current) else { break };
+            if parent == self.app || (parent.bus != current.bus && src.pid(&parent.bus) != Some(self.owner.pid)) {
+                break;
+            }
+            current = parent;
+        }
+        Err("stale_target: element is outside the selected window".into())
+    }
+}
+
+fn window_bounds(info: &NodeInfo) -> Option<[f64; 4]> {
+    // AT-SPI roles FRAME and WINDOW, plus top-level dialogs.
+    let window = matches!(info.role, 23 | 69) || is_dialog(info.role, &info.role_name);
+    let rect = info.extents?;
+    (window && has_state(&info.states, state::SHOWING) && rect[2] > 0 && rect[3] > 0).then(|| rect.map(f64::from))
+}
+
 struct Walk<'a> {
     src: &'a mut dyn Source,
     target: TargetBinding,
@@ -261,8 +470,22 @@ struct Walk<'a> {
     buses: HashMap<String, bool>,
     region: [f64; 4],
     frame: [u32; 2],
+    /// The target's windows that no node was matched with yet.
+    windows: Vec<ScreenWindow>,
+    selected: bool,
     nodes: usize,
+    cut: bool,
     listed: Vec<Listed>,
+}
+
+/// How the extents of the nodes being walked are read.
+#[derive(Debug, Clone, Copy)]
+enum Extents {
+    Screen,
+    /// Window-only control tables map relative coordinates onto a blank image.
+    Local,
+    /// Window-relative; None above the top-level window.
+    Window(Option<Place>),
 }
 
 impl Walk<'_> {
@@ -279,20 +502,62 @@ impl Walk<'_> {
         ok
     }
 
-    fn node(&mut self, obj: &ObjRef, depth: usize) -> Option<Accessible> {
+    /// Where a node with these window-relative extents, and what is under
+    /// it, sits on the screen; `above` is its parent's place. None when that
+    /// is not known: nothing under the node is listed. A window is used once.
+    fn place(&mut self, info: &NodeInfo, extents: Option<[i32; 4]>, above: Option<Place>) -> Option<Place> {
+        let Some(above) = above else {
+            let e = extents?;
+            let (i, scale) = find_toplevel(&info.name, e, &self.windows)?;
+            let w = self.windows.remove(i);
+            return w.visible.then_some(w).and_then(|w| Place::covering(&w, e, scale));
+        };
+        // A popover is a window of its own, yet its extents are relative to
+        // the widget that opened it.
+        if let Some(e) = extents
+            && role(&info.role_name).0 == "group"
+        {
+            let fits = |w: &ScreenWindow| w.popup && same_size(w, e, above.scale);
+            match self.windows.iter().filter(|w| fits(w)).count() {
+                // Larger than the button it belongs to: a popover whose
+                // window is not in the list, opened after it was read.
+                0 if above.control.is_some_and(|c| e[2] > c[0] || e[3] > c[1]) => return None,
+                0 => {}
+                1 => {
+                    let i = self.windows.iter().position(fits)?;
+                    return Place::covering(&self.windows.remove(i), e, above.scale);
+                }
+                _ => return None,
+            }
+        }
+        Some(above)
+    }
+
+    fn node(&mut self, obj: &ObjRef, depth: usize, extents: Extents) -> Option<Accessible> {
         if depth > MAX_DEPTH || self.nodes >= MAX_NODES {
+            self.cut = true;
             return None;
         }
         self.nodes += 1;
-        let info = self.src.info(obj).ok()?;
+        let relative = matches!(extents, Extents::Local) || depth > 0 && matches!(extents, Extents::Window(_));
+        let info = self.src.info_in(obj, relative).ok()?;
         // The application root has no SHOWING state; below it, hidden
         // subtrees (other tabs, closed menus) are skipped.
         if depth > 0 && !has_state(&info.states, state::SHOWING) {
             return None;
         }
         let secure = info.secure();
-        let rect = info
-            .extents
+        let (on_screen, below) = match extents {
+            Extents::Window(above) if depth > 0 && info.has("Component") => {
+                let e = info.extents;
+                let mut place = self.place(&info, e, above)?;
+                let container = matches!(role(&info.role_name).0, "group" | "window");
+                place.control = e.filter(|_| !container).map(|e| [e[2], e[3]]);
+                (e.and_then(|e| place.on_screen(e)), Extents::Window(Some(place)))
+            }
+            other => (info.extents, other),
+        };
+        let rect = on_screen
             .map(|e| to_frame(e, self.region, self.frame))
             .unwrap_or([0, 0, 0, 0]);
         let role_name = if secure {
@@ -314,6 +579,8 @@ impl Walk<'_> {
             description: info.description.clone(),
             text,
             enabled,
+            can_type: (!secure && matches!(norm, "field" | "combobox" | "document") && !info.has("EditableText"))
+                .then_some(false),
             focused: has_state(&info.states, state::FOCUSED),
             rect,
             dialog: !secure && is_dialog(info.role, &info.role_name),
@@ -324,6 +591,7 @@ impl Walk<'_> {
             // type #N); its children are never asked for.
             self.listed.push(Listed {
                 role: SECURE_ROLE.to_string(),
+                editable: false,
                 title: None,
                 label: None,
                 rect,
@@ -331,27 +599,56 @@ impl Walk<'_> {
             });
             return Some(a);
         }
+        let parent = self.listed.len();
         self.listed.push(Listed {
             role: norm.to_string(),
+            editable: info.has("EditableText"),
             title: some(&a.name),
             label: some(&a.description),
             rect,
             obj: obj.clone(),
         });
         for child in self.src.children(obj).unwrap_or_default() {
+            if self.nodes >= MAX_NODES || depth >= MAX_DEPTH {
+                self.cut = true;
+                break;
+            }
             if child.bus != obj.bus && !self.owned_by_target(&child.bus) {
                 continue;
             }
-            if let Some(c) = self.node(&child, depth + 1) {
+            if self.selected && self.src.parent(&child).as_ref() != Some(obj) {
+                self.cut = true;
+                continue;
+            }
+            if let Some(c) = self.node(&child, depth + 1, below) {
                 a.children.push(c);
             }
+        }
+        // GTK 4 menu buttons expose a wrapper with the very same role,
+        // label and bounds as their sole toggle child. Ignore the wrapper
+        // only if AT-SPI confirms it cannot act. Other duplicates stay
+        // ambiguous and are refused by the client.
+        if matches!(extents, Extents::Window(_))
+            && a.role_name == "button"
+            && let [child] = &a.children[..]
+            && child.role_name == "toggle button"
+            && (a.name.as_str(), a.description.as_str(), a.rect, a.enabled)
+                == (
+                    child.name.as_str(),
+                    child.description.as_str(),
+                    child.rect,
+                    child.enabled,
+                )
+            && self.src.action_count(obj) == Some(0)
+        {
+            self.listed.remove(parent);
+            return a.children.pop();
         }
         Some(a)
     }
 }
 
-/// Walk the target's applications into nodes (rects in frame pixels), and
-/// the objects behind every listable node.
+/// Walk the target's applications using native screen coordinates.
 pub fn read_tree(
     src: &mut dyn Source,
     target: TargetBinding,
@@ -359,8 +656,33 @@ pub fn read_tree(
     region: [f64; 4],
     frame: [u32; 2],
 ) -> Result<(Vec<AxNode>, Vec<Listed>), String> {
+    read_tree_with_windows(src, target, probe, region, frame, None)
+}
+
+/// Only fetch the X11 window list if a bound tree needs GTK 4 geometry.
+/// Wayland exposes no such list and retains the native screen coordinates.
+pub fn read_tree_with_windows(
+    src: &mut dyn Source,
+    target: TargetBinding,
+    probe: &dyn ProcessProbe,
+    region: [f64; 4],
+    frame: [u32; 2],
+    windows: Option<&dyn Fn(TargetBinding) -> Vec<ScreenWindow>>,
+) -> Result<(Vec<AxNode>, Vec<Listed>), String> {
+    read_bounded(src, target, probe, region, frame, windows).map(|(roots, listed, _)| (roots, listed))
+}
+
+pub(crate) fn read_bounded(
+    src: &mut dyn Source,
+    target: TargetBinding,
+    probe: &dyn ProcessProbe,
+    region: [f64; 4],
+    frame: [u32; 2],
+    mut windows: Option<&dyn Fn(TargetBinding) -> Vec<ScreenWindow>>,
+) -> Result<(Vec<AxNode>, Vec<Listed>, bool), String> {
     let apps = target_apps(src, target, probe)?;
     let buses = apps.iter().map(|a| (a.bus.clone(), true)).collect();
+    let has_windows = windows.is_some();
     let mut w = Walk {
         src,
         target,
@@ -368,16 +690,63 @@ pub fn read_tree(
         buses,
         region,
         frame,
+        windows: Vec::new(),
+        selected: false,
         nodes: 0,
+        cut: false,
         listed: Vec::new(),
     };
     let mut roots = Vec::new();
     for app in &apps {
-        if let Some(a) = w.node(app, 0) {
+        let extents = if has_windows && w.src.window_relative(app) {
+            if let Some(list) = windows.take() {
+                w.windows = list(target);
+            }
+            Extents::Window(None)
+        } else {
+            Extents::Screen
+        };
+        if let Some(a) = w.node(app, 0, extents) {
             roots.push(to_ax(&a, target));
         }
     }
-    Ok((roots, w.listed))
+    Ok((roots, w.listed, w.cut))
+}
+
+pub(crate) fn read_window(
+    src: &mut dyn Source,
+    window: &WindowTarget,
+    probe: &dyn ProcessProbe,
+    frame: [u32; 2],
+) -> Result<(Vec<AxNode>, Vec<Listed>, bool), String> {
+    let region = window.bounds(src, probe)?;
+    let mut walk = Walk {
+        src,
+        target: window.owner,
+        probe,
+        buses: HashMap::from([(window.app.bus.clone(), true)]),
+        region,
+        frame,
+        windows: Vec::new(),
+        selected: true,
+        nodes: 0,
+        cut: false,
+        listed: Vec::new(),
+    };
+    let extents = if window.relative {
+        Extents::Local
+    } else {
+        Extents::Screen
+    };
+    let root = walk
+        .node(&window.root, 0, extents)
+        .ok_or("stale_target: selected window is gone")?;
+    // Revalidate after the walk so a closed or moved window cannot publish
+    // a table with elements resolved against the previous window geometry.
+    if window.bounds(walk.src, probe)? != region {
+        return Err("stale_target: selected window moved".into());
+    }
+    Ok((vec![to_ax(&root, window.owner)], walk.listed, walk.cut))
 }
 
 /// The listed object an element of the table refers to (same role, title,
@@ -389,9 +758,11 @@ pub fn find<'a>(
     label: Option<&String>,
     rect: [i64; 4],
 ) -> Option<&'a Listed> {
-    listed
+    let mut matching = listed
         .iter()
-        .find(|l| l.role == role && l.title.as_ref() == title && l.label.as_ref() == label && l.rect == rect)
+        .filter(|l| l.role == role && l.title.as_ref() == title && l.label.as_ref() == label && l.rect == rect);
+    let first = matching.next()?;
+    matching.next().is_none().then_some(first)
 }
 
 #[cfg(test)]
@@ -414,6 +785,26 @@ pub mod tests {
         let names = ["toggle", "click"];
         let untranslated = |i: i32| names.get(i as usize).map(|n| n.to_string());
         assert_eq!(press_action_index(2, &localized, untranslated, &PRESS_ACTIONS), Some(1));
+    }
+
+    #[test]
+    fn browser_default_action_requires_a_control_and_never_uses_context_menu() {
+        let which = |role: &str, action: &str| {
+            let names = ["showContextMenu", action];
+            press_action_index(2, &[], |i| Some(names[i as usize].to_string()), press_actions(role))
+        };
+        for role in ["button", "link", "tab", "menuitem", "checkbox", "radio"] {
+            assert_eq!(which(role, "doDefault"), Some(1));
+            assert_eq!(which(role, "check"), Some(1));
+            assert_eq!(which(role, "uncheck"), Some(1));
+            assert_eq!(which(role, "delete"), None);
+            assert!(press_actions(role).starts_with(&PRESS_ACTIONS));
+        }
+        for role in ["image", "text", "terminal", "group", "document", "field"] {
+            assert_eq!(which(role, "doDefault"), None);
+        }
+        assert_eq!(role("switch"), ("checkbox", false));
+        assert_eq!(role("document web"), ("document", false));
     }
 
     #[test]
@@ -533,6 +924,9 @@ pub mod tests {
         pub text_reads: Vec<ObjRef>,
         pub info_reads: Vec<ObjRef>,
         pub acted: Vec<(String, ObjRef)>,
+        /// Connections of GTK 4 applications, and extents in their windows.
+        pub relative: Vec<String>,
+        pub in_window: HashMap<ObjRef, [i32; 4]>,
     }
 
     pub fn obj(bus: &str, path: &str) -> ObjRef {
@@ -724,8 +1118,24 @@ pub mod tests {
             self.info_reads.push(o.clone());
             self.nodes.get(o).map(|n| n.0.clone()).ok_or("gone".into())
         }
+        fn window_relative(&mut self, app: &ObjRef) -> bool {
+            self.relative.contains(&app.bus)
+        }
+        fn info_in(&mut self, o: &ObjRef, window: bool) -> Result<NodeInfo, String> {
+            let mut info = self.info(o)?;
+            if window {
+                info.extents = self.in_window.get(o).copied();
+            }
+            Ok(info)
+        }
         fn children(&mut self, o: &ObjRef) -> Result<Vec<ObjRef>, String> {
             self.nodes.get(o).map(|n| n.1.clone()).ok_or("gone".into())
+        }
+        fn parent(&mut self, o: &ObjRef) -> Option<ObjRef> {
+            self.nodes
+                .iter()
+                .find(|(_, value)| value.1.contains(o))
+                .map(|(key, _)| key.clone())
         }
         fn text(&mut self, o: &ObjRef, _max: i32) -> Option<String> {
             self.text_reads.push(o.clone());
@@ -834,6 +1244,23 @@ pub mod tests {
     }
 
     #[test]
+    fn a_walk_that_reaches_its_limit_says_so() {
+        let mut bus = FakeBus::fixture();
+        let rows: Vec<ObjRef> = (0..MAX_NODES).map(|i| obj(":1.5", &format!("/row{i}"))).collect();
+        for r in &rows {
+            bus.add(r.clone(), "list item", 32, "Row", [150, 150, 200, 20], vec![], None);
+        }
+        bus.nodes.get_mut(&obj(":1.5", "/w")).unwrap().1.splice(0..0, rows);
+        let target = TargetBinding { pid: 10, start_time: 7 };
+        let probe = Alive(HashMap::from([(10, 7)]));
+        let (roots, _, cut) =
+            read_bounded(&mut bus, target, &probe, [100.0, 100.0, 400.0, 300.0], [400, 300], None).unwrap();
+        let (table, _) = element_table(&roots, target, [400, 300]);
+        assert!(cut && !table.iter().any(|e| e.title.as_deref() == Some("Go")));
+        assert!(bus.info_reads.len() <= MAX_NODES);
+    }
+
+    #[test]
     fn the_walk_marks_a_dialog_by_its_numeric_role() {
         // A translated role name: the numeric role still makes it a dialog.
         let mut bus = FakeBus::fixture();
@@ -883,6 +1310,179 @@ pub mod tests {
         };
         assert_eq!(dialog("OK").as_deref(), Some("Delete report? This cannot be undone."));
         assert_eq!(dialog("Go"), None);
+    }
+
+    /// A GTK 4 application as GTK 4.14 reports it: a window, a button in it,
+    /// and a menu button whose popover holds another button.
+    fn gtk4_bus() -> FakeBus {
+        let mut b = FakeBus::default();
+        b.pids.insert(":1.5".into(), 10);
+        b.relative.push(":1.5".into());
+        let o = |p: &str| obj(":1.5", p);
+        let root = "/org/a11y/atspi/accessible/root";
+        let mut add = |p: &str, role: &str, name: &str, e: [i32; 4], kids: &[&str]| {
+            // The screen extents GTK 4 answers: the size, at 0,0.
+            let kids = kids.iter().map(|k| o(k)).collect();
+            b.add(o(p), role, 0, name, [0, 0, e[2], e[3]], kids, None);
+            b.in_window.insert(o(p), e);
+        };
+        add(root, "application", "app", [0, 0, 0, 0], &["/w"]);
+        add("/w", "frame", "Notes", [0, 0, 400, 300], &["/save", "/menu"]);
+        add("/save", "push button", "Save", [16, 63, 368, 34], &[]);
+        add("/menu", "push button", "Menu", [6, 6, 78, 34], &["/pop"]);
+        add("/pop", "panel", "", [6, 6, 127, 82], &["/del"]);
+        add("/del", "push button", "Delete", [29, 34, 103, 34], &[]);
+        b
+    }
+
+    fn window(title: &str, rect: [i32; 4], popup: bool) -> ScreenWindow {
+        ScreenWindow {
+            title: title.into(),
+            rect,
+            popup,
+            visible: true,
+        }
+    }
+
+    /// Titles and rects of the buttons listed for the whole 1280x800 screen.
+    fn buttons(windows: Option<Vec<ScreenWindow>>) -> Vec<(String, [i64; 4])> {
+        let target = TargetBinding { pid: 10, start_time: 7 };
+        let probe = Alive(HashMap::from([(10, 7)]));
+        let region = [0.0, 0.0, 1280.0, 800.0];
+        let (roots, _) = if let Some(windows) = windows {
+            read_tree_with_windows(
+                &mut gtk4_bus(),
+                target,
+                &probe,
+                region,
+                [1280, 800],
+                Some(&|_| windows.clone()),
+            )
+        } else {
+            read_tree(&mut gtk4_bus(), target, &probe, region, [1280, 800])
+        }
+        .unwrap();
+        let (table, _) = element_table(&roots, target, [1280, 800]);
+        table
+            .into_iter()
+            .map(|e| (e.title.unwrap(), [e.x, e.y, e.w, e.h]))
+            .collect()
+    }
+
+    fn save(windows: Option<Vec<ScreenWindow>>) -> Option<[i64; 4]> {
+        buttons(windows).into_iter().find(|(t, _)| t == "Save").map(|(_, r)| r)
+    }
+
+    #[test]
+    fn window_relative_positions_are_placed_with_the_window_list() {
+        assert_eq!(
+            buttons(Some(vec![
+                window("Notes", [514, 212, 400, 300], false),
+                window("", [496, 250, 127, 82], true),
+            ])),
+            [
+                ("Menu".to_string(), [520, 218, 78, 34]),
+                ("Save".to_string(), [530, 275, 368, 34]),
+                // In its popover, not where the menu button's extents put it.
+                ("Delete".to_string(), [519, 278, 103, 34]),
+            ]
+        );
+        // GDK_SCALE=2: the window is twice its extents.
+        assert_eq!(
+            save(Some(vec![window("Notes", [480, 200, 800, 600], false)])),
+            Some([512, 326, 736, 68])
+        );
+    }
+
+    #[test]
+    fn a_window_that_can_not_be_told_apart_lists_nothing() {
+        let notes = window("Notes", [514, 212, 400, 300], false);
+        let twin = window("Notes", [0, 0, 400, 300], false);
+        let other = window("Other", [0, 0, 400, 300], false);
+        let resized = window("Notes", [514, 212, 410, 300], false);
+        assert!(
+            save(Some(vec![notes.clone(), other.clone()])).is_some(),
+            "told apart by title"
+        );
+        assert_eq!(save(Some(vec![other.clone()])), None, "another window of its size");
+        assert_eq!(save(Some(vec![notes.clone(), twin.clone()])), None, "two windows fit");
+        let by_title = save(Some(vec![twin.clone(), other, resized.clone()]));
+        assert_eq!(by_title, Some([16, 63, 368, 34]));
+        assert_eq!(save(Some(vec![resized])), None, "no window fits");
+        assert_eq!(save(Some(vec![])), None);
+        let minimized = ScreenWindow { visible: false, ..twin };
+        assert_eq!(save(Some(vec![minimized.clone()])), None, "not on the screen");
+        assert_eq!(save(Some(vec![minimized, notes])), None, "either could be it");
+    }
+
+    #[test]
+    fn a_popover_that_can_not_be_told_apart_lists_nothing() {
+        let notes = window("Notes", [514, 212, 400, 300], false);
+        let menu = |x: i32| window("", [x, 250, 127, 82], true);
+        let titles = |w: Vec<ScreenWindow>| buttons(Some(w)).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
+        assert_eq!(titles(vec![notes.clone(), menu(496)]), ["Menu", "Save", "Delete"]);
+        assert_eq!(titles(vec![notes.clone(), menu(496), menu(700)]), ["Menu", "Save"]);
+        assert_eq!(
+            titles(vec![notes.clone()]),
+            ["Menu", "Save"],
+            "opened after the list was read"
+        );
+        // A popup of a button's size is not that button.
+        let tooltip = window("", [900, 600, 368, 34], true);
+        assert_eq!(save(Some(vec![notes, tooltip])), Some([530, 275, 368, 34]));
+    }
+
+    #[test]
+    fn a_node_without_an_answer_keeps_its_children() {
+        let mut bus = gtk4_bus();
+        bus.in_window.remove(&obj(":1.5", "/menu"));
+        let target = TargetBinding { pid: 10, start_time: 7 };
+        let probe = Alive(HashMap::from([(10, 7)]));
+        let windows = vec![
+            window("Notes", [514, 212, 400, 300], false),
+            window("", [496, 250, 127, 82], true),
+        ];
+        let region = [0.0, 0.0, 1280.0, 800.0];
+        let (_, listed) = read_tree_with_windows(
+            &mut bus,
+            target,
+            &probe,
+            region,
+            [1280, 800],
+            Some(&|_| windows.clone()),
+        )
+        .unwrap();
+        let delete = listed.iter().find(|l| l.title.as_deref() == Some("Delete")).unwrap();
+        assert_eq!(delete.rect, [519, 278, 103, 34]);
+    }
+
+    #[test]
+    fn a_screen_relative_toolkit_needs_no_x11_window_list() {
+        let target = TargetBinding { pid: 10, start_time: 7 };
+        let probe = Alive(HashMap::from([(10, 7)]));
+        let mut bus = FakeBus::fixture();
+        let (roots, _) = read_tree_with_windows(
+            &mut bus,
+            target,
+            &probe,
+            [100.0, 100.0, 400.0, 300.0],
+            [800, 600],
+            Some(&|_| panic!("unexpected X11 window lookup")),
+        )
+        .unwrap();
+        assert!(!roots.is_empty());
+    }
+
+    #[test]
+    fn without_a_window_list_the_screen_extents_are_kept() {
+        assert_eq!(save(None), Some([0, 0, 368, 34]));
+    }
+
+    #[test]
+    fn only_gtk_4_and_later_report_window_relative_positions() {
+        assert!(window_relative("GTK", "4.14.5") && window_relative("gtk", "5.0"));
+        assert!(!window_relative("gtk", "3.24.41"));
+        assert!(!window_relative("Qt", "6.4.2") && !window_relative("GTK", ""));
     }
 
     #[test]

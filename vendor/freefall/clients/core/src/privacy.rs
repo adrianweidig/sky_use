@@ -365,6 +365,8 @@ pub struct AxNode {
     pub id: Option<String>,
     pub value: Option<String>,
     pub enabled: bool,
+    /// False means that this backend cannot perform element text insertion.
+    pub can_type: Option<bool>,
     /// Password or other protected text: listed by role (`SECURE_ROLE`) and
     /// frame only, never a name or value, and nothing under it is listed.
     pub secure: bool,
@@ -458,7 +460,10 @@ pub fn element_table(roots: &[AxNode], binding: TargetBinding, frame: [u32; 2]) 
         if n.owner != Some(binding) {
             return; // the whole subtree
         }
-        let (cx, cy) = (n.rect[0] + n.rect[2] / 2, n.rect[1] + n.rect[3] / 2);
+        let (cx, cy) = (
+            n.rect[0].saturating_add(n.rect[2] / 2),
+            n.rect[1].saturating_add(n.rect[3] / 2),
+        );
         let inside = cx >= 0 && cy >= 0 && cx < frame[0] as i64 && cy < frame[1] as i64;
         if n.secure {
             if inside && n.rect[2] > 1 && n.rect[3] > 1 {
@@ -513,6 +518,8 @@ pub fn element_table(roots: &[AxNode], binding: TargetBinding, frame: [u32; 2]) 
                     id: n.id.clone(),
                     value: n.value.clone(),
                     enabled: (!n.enabled).then_some(false),
+                    can_type: n.can_type,
+                    source: None,
                     dialog,
                     x: n.rect[0],
                     y: n.rect[1],

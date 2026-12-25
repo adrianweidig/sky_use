@@ -113,7 +113,7 @@ def exercise(folder, model, scripts, paired=False):
         nonlocal num
         num+=1
         if session:args["session"]=session
-        req=dict(jsonrpc="2.0",id=num,method="tools/call",params=dict(name="skydive_"+name,arguments=args))
+        req=dict(jsonrpc="2.0",id=num,method="tools/call",params=dict(name="skyuse_"+name,arguments=args))
         server.stdin.write(json.dumps(req)+"\n")
         server.stdin.flush()
         result=json.loads(server.stdout.readline())["result"]

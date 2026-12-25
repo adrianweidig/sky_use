@@ -4,17 +4,17 @@ Der Nutzerauftrag bestimmt das Ziel, das sichtbare Fenster und die zulässigen E
 
 ## Was während einer Sitzung geschieht
 
-1. `skydive_windows` liefert die Kennung eines sichtbaren Fensters. Starte `skydive_start` mit dieser Kennung, `goal` und optional `success_label`. Ein z. B. bereits angezeigter Text eignet sich nicht als Beleg für eine neu ausgeführte Aktion.
+1. `skyuse_windows` liefert die Kennung eines sichtbaren Fensters. Starte `skyuse_start` mit dieser Kennung, `goal` und optional `success_label`. Ein z. B. bereits angezeigter Text eignet sich nicht als Beleg für eine neu ausgeführte Aktion.
 2. Der lokale Bildstrom läuft über Windows Graphics Capture und Direct3D. Die Quelle hält den aktuellen Bildstand bereit. Ausgefallene Bilder werden nicht nachträglich in einer Warteschlange abgearbeitet.
-3. Für eine Bewertung ohne Eingabe eignen sich `model_watch` für einen Schritt oder `assessments` für bis zu 16 Vorschläge mit `model_region`. Bei einem Wechsel des Fensters pausiert die an den Ausschnitt gebundene Bewertung. Für aktive Tastenentscheidungen verwende `skydive_control`. Eine laufende Hintergrundbewertung pausiert während dieser Zeit.
+3. Für eine Bewertung ohne Eingabe eignen sich `model_watch` für einen Schritt oder `assessments` für bis zu 16 Vorschläge mit `model_region`. Bei einem Wechsel des Fensters pausiert die an den Ausschnitt gebundene Bewertung. Für aktive Tastenentscheidungen verwende `skyuse_control`. Eine laufende Hintergrundbewertung pausiert während dieser Zeit.
 4. Eine Modellanfrage enthält das jüngste verfügbare Bild als JPEG und einen kurzen Kontext. Bei `control` wird das Modellbild auf maximal 448 × 320 verkleinert. Während die Antwort aussteht, läuft die lokale Bildanalyse weiter. Bei der laufenden Beobachtung und bei der Tastensteuerung können lokal bis zu 16 Anfragen parallel laufen. [Beispiele und Messungen zur Parallelität](performance.md) erläutern die Auswahl. Der Dienst verarbeitet einzelne Auswertungen und hat keinen dauerhaften Videodecoder. Ein langsames Modell sieht deshalb weniger Bilder als die native Analyse.
-5. Überprüfe das Ergebnis in derselben Sitzung mit `skydive_observe` und `verify_goal=true`. Beende die eigene Sitzung mit `skydive_stop`.
+5. Überprüfe das Ergebnis in derselben Sitzung mit `skyuse_observe` und `verify_goal=true`. Beende die eigene Sitzung mit `skyuse_stop`.
 
 ## Tastaturziel und Unterbrechungen
 
 Ein aktives Fenster kann mehrere Tastaturziele haben. In einem Browser kann etwa die Adressleiste den Fokus behalten, obwohl die Seite sichtbar ist. Prüfe deshalb zuerst die gewünschte Fläche. Ein Klick zum Fokussieren kann zugleich die Aktion auslösen. Lies den neuen Zustand, bevor du eine weitere Taste sendest.
 
-SkyUse prüft vor der Eingabe den Tastaturfokus. Es liest dafür über Windows UI Automation die Rolle und den Passwortschutz des fokussierten Elements. Dieser Prüfschritt liest weder Feldinhalt noch Namen. Bei einem gemeldeten Textfeld oder Kombinationsfeld blockiert die Laufzeit einzelne Buchstaben, Ziffern und Leerzeichen als Steuertaste sowie alle Haltebefehle einschließlich `skydive_control`. Für angeforderten Text in einem überprüften Feld gibt es `type`. Navigations- und Tastenkürzel wie Strg+L bleiben möglich. In Passwortfeldern sind auch Texteingaben gesperrt. Die Prüfung hängt von der korrekten Rollenmeldung der Anwendung ab. Eine Anwendung kann eigene Editoren als Dokument oder Grafik melden.
+SkyUse prüft vor der Eingabe den Tastaturfokus. Es liest dafür über Windows UI Automation die Rolle und den Passwortschutz des fokussierten Elements. Dieser Prüfschritt liest weder Feldinhalt noch Namen. Bei einem gemeldeten Textfeld oder Kombinationsfeld blockiert die Laufzeit einzelne Buchstaben, Ziffern und Leerzeichen als Steuertaste sowie alle Haltebefehle einschließlich `skyuse_control`. Für angeforderten Text in einem überprüften Feld gibt es `type`. Navigations- und Tastenkürzel wie Strg+L bleiben möglich. In Passwortfeldern sind auch Texteingaben gesperrt. Die Prüfung hängt von der korrekten Rollenmeldung der Anwendung ab. Eine Anwendung kann eigene Editoren als Dokument oder Grafik melden.
 
 | Antwort | Nächster Schritt |
 |---|---|
@@ -28,11 +28,11 @@ Der sichtbare Test `python -I -B test/focus_guard_windows.py --apply` öffnet ei
 
 ## Beschriftung finden oder Bildausschnitt ansehen
 
-`skydive_windows` listet sichtbare, nicht minimierte Fenster auf. Ein Hintergrundprozess kann weiterlaufen, obwohl die Liste leer ist. Wenn der Auftrag es umfasst, die App normal öffnen und die Suche wiederholen.
+`skyuse_windows` listet sichtbare, nicht minimierte Fenster auf. Ein Hintergrundprozess kann weiterlaufen, obwohl die Liste leer ist. Wenn der Auftrag es umfasst, die App normal öffnen und die Suche wiederholen.
 
-Für Namen und Positionen ist `skydive_inspect` der erste Schritt. Die `region` wird in physischen Pixeln vom oberen linken Fensterrand aus gemessen. Die Mitte eines Bedienelements muss innerhalb der Region liegen. Linker und oberer Rand zählen dazu, rechter und unterer Rand sind ausgeschlossen. `match` sucht einen Teil der Beschriftung. Für einen Klick über `via="uia"` die vollständige Beschriftung und denselben Ausschnitt verwenden. `source` zeigt, ob die Fundstelle aus Windows oder aus der Texterkennung stammt.
+Für Namen und Positionen ist `skyuse_inspect` der erste Schritt. Die `region` wird in physischen Pixeln vom oberen linken Fensterrand aus gemessen. Die Mitte eines Bedienelements muss innerhalb der Region liegen. Linker und oberer Rand zählen dazu, rechter und unterer Rand sind ausgeschlossen. `match` sucht einen Teil der Beschriftung. Für einen Klick über `via="uia"` die vollständige Beschriftung und denselben Ausschnitt verwenden. `source` zeigt, ob die Fundstelle aus Windows oder aus der Texterkennung stammt.
 
-Eine `anchor`-Referenz aus `skydive_inspect` lässt sich mit der exakten `target`-Beschriftung in einem Mausschritt angeben. SkyUse merkt sich höchstens 128 dieser Referenzen für je 45 Sekunden. Vor der Eingabe prüft es erneut Fenster, Streamgeneration, Quelle, Bereich, Rolle, Text und Geometrie. Bei einem Konflikt neu inspizieren. Gleichnamige, voneinander getrennte Ziele bleiben mehrdeutig. Auf macOS und X11 heißt die Quelle `accessibility`. Deren Koordinaten und Grenzen sind [plattformabhängig](platforms.md).
+Eine `anchor`-Referenz aus `skyuse_inspect` lässt sich mit der exakten `target`-Beschriftung in einem Mausschritt angeben. SkyUse merkt sich höchstens 128 dieser Referenzen für je 45 Sekunden. Vor der Eingabe prüft es erneut Fenster, Streamgeneration, Quelle, Bereich, Rolle, Text und Geometrie. Bei einem Konflikt neu inspizieren. Gleichnamige, voneinander getrennte Ziele bleiben mehrdeutig. Auf macOS und X11 heißt die Quelle `accessibility`. Deren Koordinaten und Grenzen sind [plattformabhängig](platforms.md).
 
 SkyUse fasst mehrere Windows-Einträge mit derselben normalisierten Beschriftung, derselben Rolle und bis zu zwei Pixeln Abweichung an jeder Kante zusammen. Verschiedene Ziele bleiben getrennt. Das Feld `count` zählt alle Treffer. `truncated` weist auf weitere Treffer außerhalb der gekürzten Liste hin. Mehrdeutige oder unvollständige Windows-Ergebnisse erlauben keinen UIA-Klick. Bei einer Zeitüberschreitung mit `ocr=true` im engen Bereich prüfen. Bei `via="auto"` kann die Texterkennung selbstständig übernehmen.
 
@@ -42,7 +42,7 @@ Mit `native_only=true` unter Windows läuft die Fensteraufnahme ohne den zusätz
 
 ### Einmalige Vorschau für den Client
 
-Ohne Zusatzoptionen liefert `skydive_observe` Informationen zum Bildstrom. Eine ausdrücklich freigegebene visuelle Prüfung etwa eines Symbols ist mit folgendem separaten Aufruf möglich. Ersetze die Kennung und den Beispielbereich durch den tatsächlich benötigten Ausschnitt.
+Ohne Zusatzoptionen liefert `skyuse_observe` Informationen zum Bildstrom. Eine ausdrücklich freigegebene visuelle Prüfung etwa eines Symbols ist mit folgendem separaten Aufruf möglich. Ersetze die Kennung und den Beispielbereich durch den tatsächlich benötigten Ausschnitt.
 
 ```json
 {
@@ -58,7 +58,7 @@ Nur das aktive Sitzungsfenster ist zulässig. Der Ausschnitt muss mindestens 8 �
 
 ### Eingabe und Prüfung in einem Aufruf
 
-Wenn der nächste Schritt vom Ergebnis abhängt, gib bei `skydive_run` **einen** Bereich auf der Ebene des Plans an. Das spart eine zweite Anfrage des Agenten. Bündele nur Schritte, deren Ziele bereits feststehen. Eine abhängige Auswahl folgt erst nach Prüfung des Ergebnisses.
+Wenn der nächste Schritt vom Ergebnis abhängt, gib bei `skyuse_run` **einen** Bereich auf der Ebene des Plans an. Das spart eine zweite Anfrage des Agenten. Bündele nur Schritte, deren Ziele bereits feststehen. Eine abhängige Auswahl folgt erst nach Prüfung des Ergebnisses.
 
 **Text lokal prüfen.** Im Beispiel wurde beim Start `success_label="Farbmodus"` gesetzt. SkyUse klickt auf „Darstellung“ und sucht danach im Zielbereich nach der exakten Beschriftung.
 
@@ -182,9 +182,9 @@ Bei bekanntem Endziel genügt häufig `goal_region`. Wenn sich eine Zahl erst au
 
 Der Agent übernimmt das Ziel, die Grenzen und Freigaben aus der aktuellen Nutzernachricht. Er prüft das sichtbare Ergebnis und entscheidet selbst über den nächsten nötigen Schritt. Ein Plan umfasst bis zu 32 Schritte. Für die Sitzung gibt es keine feste Zahl an Schritten oder aktive Höchstdauer. Die Leerlaufabschaltung greift standardmäßig nach 600 Sekunden ohne Aufruf. Bei ausdrücklich beauftragten längeren Pausen ist `idle_seconds=0` möglich. Esc und eine manuelle Übernahme haben Vorrang.
 
-Für bekannte Verzweigungen nutzt `skydive_run` mit `route_by_label=true` eine Liste von Alternativen. In einer engen `goal_region` prüft SkyUse zuerst die `success_label` und dann die angezeigten Klickziele. Es wählt nur einen eindeutigen Treffer und überprüft ihn direkt vor der Eingabe erneut. Pro Aufruf wird jede Alternative höchstens einmal verwendet. Bei Unklarheit, einem Zyklus oder fehlendem Fortschritt prüft der Agent die bisherigen Schritte und den sichtbaren Zustand. Bei `goal_reached=true` die Sitzung schließen. [Vollständige Beispiele](getting-started.md#visible-branches)
+Für bekannte Verzweigungen nutzt `skyuse_run` mit `route_by_label=true` eine Liste von Alternativen. In einer engen `goal_region` prüft SkyUse zuerst die `success_label` und dann die angezeigten Klickziele. Es wählt nur einen eindeutigen Treffer und überprüft ihn direkt vor der Eingabe erneut. Pro Aufruf wird jede Alternative höchstens einmal verwendet. Bei Unklarheit, einem Zyklus oder fehlendem Fortschritt prüft der Agent die bisherigen Schritte und den sichtbaren Zustand. Bei `goal_reached=true` die Sitzung schließen. [Vollständige Beispiele](getting-started.md#visible-branches)
 
-Ein vertrauenswürdiger Client kann bei `skydive_start` ausdrückliche Nutzerfreigaben als `task_permissions` strukturieren. Bei einer isolierten Übung bezeichnet `scope="local_simulation"` die erlaubten virtuellen Effekte in der gewählten App. Für genau bezeichnete reale `send`- oder `delete`-Schritte bindet `scope="exact_actions"` jeden Klick an die freigegebene Schaltfläche und eine zweite Beschriftung, standardmäßig einmal pro Paar. Echte Zahlungen und Systemaktionen sind ausgeschlossen. Für beauftragte Klicks `task_click=true` mit `context` nutzen oder im Zielpfad den `context` pro Alternative setzen. [Regeln und Beispiele](getting-started.md#delegate-a-task)
+Ein vertrauenswürdiger Client kann bei `skyuse_start` ausdrückliche Nutzerfreigaben als `task_permissions` strukturieren. Bei einer isolierten Übung bezeichnet `scope="local_simulation"` die erlaubten virtuellen Effekte in der gewählten App. Für genau bezeichnete reale `send`- oder `delete`-Schritte bindet `scope="exact_actions"` jeden Klick an die freigegebene Schaltfläche und eine zweite Beschriftung, standardmäßig einmal pro Paar. Echte Zahlungen und Systemaktionen sind ausgeschlossen. Für beauftragte Klicks `task_click=true` mit `context` nutzen oder im Zielpfad den `context` pro Alternative setzen. [Regeln und Beispiele](getting-started.md#delegate-a-task)
 
 Der Server sieht die Chatnachricht nicht. Der Client muss die ursprüngliche Autorisierung prüfen. Ein Auftrag, ein Modellvorschlag oder Bildschirminhalt allein erteilt keine zusätzlichen Rechte. Fehlt die Freigabe oder deckt der Auftrag eine Wirkung nicht ab, bleiben die bestehenden Bestätigungswege maßgeblich. Eine einmal beendete Freigabe lässt sich durch einen weiteren Eingabeaufruf nicht wieder aktivieren.
 
@@ -193,7 +193,7 @@ Der Server sieht die Chatnachricht nicht. Der Client muss die ursprüngliche Aut
 Eine lokale Übungsanwendung kann Wörter wie „Purchase“ oder „Post“ für simulierte Vorgänge verwenden. Alternativ zu `task_permissions` lässt sich ein lokaler Dialog per `simulation_rules` anfordern. Für einen ausdrücklich beauftragten, isolierten Versuch ohne echte Käufe, Kommunikation, Kontoaktionen oder Datenverluste kann die Person am Rechner einen engen Testbereich bestätigen. Diese Funktion schafft **keine Sandbox**. Die Person muss die Anwendung und ihre Auswirkungen kennen. Fensterinformationen und Texterkennung können sich irren. Insbesondere können reale Transaktionen in einer Spieloberfläche vorkommen.
 
 1. Vor dem Start die sichtbaren Texte feststellen. Für unbekannte Anzeigen zunächst nur beobachten. Die Testfreigabe lässt sich einer laufenden Sitzung nicht nachträglich hinzufügen.
-2. In `skydive_start` neben `window` und `goal` die exakten Paare angeben. Ein optionaler Dialog auf dem Gerät zeigt Anwendung, Fensterkennung, Schaltfläche, zweite Textzeile und Anzahl. Ohne aktives Zielfenster, ohne Tk, bei Ablehnung oder nach Ablauf des Dialogs kommt die freigegebene Sitzung nicht zustande. Der Agent darf diesen Dialog niemals selbst bedienen.
+2. In `skyuse_start` neben `window` und `goal` die exakten Paare angeben. Ein optionaler Dialog auf dem Gerät zeigt Anwendung, Fensterkennung, Schaltfläche, zweite Textzeile und Anzahl. Ohne aktives Zielfenster, ohne Tk, bei Ablehnung oder nach Ablauf des Dialogs kommt die freigegebene Sitzung nicht zustande. Der Agent darf diesen Dialog niemals selbst bedienen.
 
 ```json
 {
@@ -206,8 +206,8 @@ Eine lokale Übungsanwendung kann Wörter wie „Purchase“ oder „Post“ fü
 }
 ```
 
-3. Vor jedem Klick einmal mit `skydive_inspect(session=…, ocr=true, region=[25,15,554,250])` die Texte lesen. Beide müssen vollständig, eindeutig und getrennt im selben Ausschnitt von höchstens einer Million Pixeln vorkommen. Für den Klick nur die gerade ausgegebene Referenz der Schaltfläche verwenden.
-4. Eine einzelne Eingabe über `skydive_run` senden. Ersetze beide Beispielkennungen durch die tatsächlichen Werte.
+3. Vor jedem Klick einmal mit `skyuse_inspect(session=…, ocr=true, region=[25,15,554,250])` die Texte lesen. Beide müssen vollständig, eindeutig und getrennt im selben Ausschnitt von höchstens einer Million Pixeln vorkommen. Für den Klick nur die gerade ausgegebene Referenz der Schaltfläche verwenden.
+4. Eine einzelne Eingabe über `skyuse_run` senden. Ersetze beide Beispielkennungen durch die tatsächlichen Werte.
 
 ```json
 {
@@ -220,7 +220,7 @@ Eine lokale Übungsanwendung kann Wörter wie „Purchase“ oder „Post“ fü
 }
 ```
 
-5. Den sichtbaren Effekt prüfen. `skydive_status` mit der Sitzungskennung liefert `simulation.active`, `remaining` und `consumed`. `remaining=null` bedeutet eine über die Sitzung gültige Freigabe ohne Mengenlimit. Diese Werte und die Regeln werden nicht für eine neue Sitzung gespeichert.
+5. Den sichtbaren Effekt prüfen. `skyuse_status` mit der Sitzungskennung liefert `simulation.active`, `remaining` und `consumed`. `remaining=null` bedeutet eine über die Sitzung gültige Freigabe ohne Mengenlimit. Diese Werte und die Regeln werden nicht für eine neue Sitzung gespeichert.
 
 Der lokale Dialog unterstützt bis zu acht verschiedene Paare. Das optionale `limit` gilt je Paar. Ohne `limit` kann die Aktion im laufenden Auftrag so oft ausgeführt werden, wie das Ziel es erfordert. Eine Regel gilt nur für die bestätigte Anwendung, den Fenstertitel, die Kennung, Geometrie und Aufnahmegeneration. Bei Wechsel, Übernahme oder Esc endet die Nutzung. Vor jedem Klick werden die beiden Texte, die Zielposition und die aktuellen Pixel erneut geprüft. Bei einem Sendefehler ist der Versuch verbraucht. Neue Vorschauen, ein anderer Betrag, eine Bildposition, Tasten, Texte, ein zweiter Schritt oder ein Entscheidungsmodell können die Freigabe nicht erweitern. Ein normaler Aufruf ohne `simulation_click=true` nutzt die regulären Schutzregeln. Das Portal unter Wayland bleibt lesend.
 
@@ -228,9 +228,9 @@ Die positive Freigabe wurde in einem isolierten Test mit einer nur für dieses F
 
 ### Ein Symbol im Bild ansteuern
 
-Eine Vorschau aus `skydive_observe` oder `skydive_run` liefert auf Desktops mit Eingabe eine kurzlebige `preview.anchor`-Referenz. Wähle einen Punkt innerhalb des sichtbaren Symbols. Miss ab der linken oberen Ecke des **gelieferten JPEG**. `preview.width` und `preview.height` sind seine Pixelmaße. Die Fensterposition, die DPI-Skalierung und eine mögliche Verkleinerung rechnet SkyUse ein.
+Eine Vorschau aus `skyuse_observe` oder `skyuse_run` liefert auf Desktops mit Eingabe eine kurzlebige `preview.anchor`-Referenz. Wähle einen Punkt innerhalb des sichtbaren Symbols. Miss ab der linken oberen Ecke des **gelieferten JPEG**. `preview.width` und `preview.height` sind seine Pixelmaße. Die Fensterposition, die DPI-Skalierung und eine mögliche Verkleinerung rechnet SkyUse ein.
 
-Beispiel für einen Schritt in `skydive_run.plan`, nachdem ein Kreis im zuletzt gelieferten Bild an dieser Position identifiziert wurde. Die Beispielwerte durch die echte Referenz und die beobachtete Bildposition ersetzen.
+Beispiel für einen Schritt in `skyuse_run.plan`, nachdem ein Kreis im zuletzt gelieferten Bild an dieser Position identifiziert wurde. Die Beispielwerte durch die echte Referenz und die beobachtete Bildposition ersetzen.
 
 ```json
 {"action":"click","via":"preview","anchor":"0123456789abcdef","target":"Gelber Kreis","point":[218,86]}
@@ -245,12 +245,12 @@ In einem neutralen Windows-Test traf ein Klick das Ziel. Der separate X11-Test b
 | Rückmeldung | Nächster Schritt |
 |---|---|
 | `preflight=true` | SkyUse hat schon im Auftrag einen kritischen Schritt erkannt. Die Positionen in `critical_steps` beginnen bei 1. Bei leeren `steps` fand auch kein Fokuswechsel statt. |
-| `goal_reached=true` | Ziel bestätigt. Keine weiteren Eingaben. Sitzung mit `skydive_stop` schließen. |
+| `goal_reached=true` | Ziel bestätigt. Keine weiteren Eingaben. Sitzung mit `skyuse_stop` schließen. |
 | `route_no_progress`, `route_cycle`, `route_changed`, `route_ambiguous`, `route_uncertain` | Bisherige Eingaben über `steps` und `route_choice` prüfen. Aktuellen Zustand lesen und bei einem eindeutigen nächsten Schritt neu planen. |
 | `label_timeout`, `label_ambiguous`, `label_uncertain`, `label_unavailable` | Der lokale Prüfschritt mit der Nummer `failed_step` hat die Folge angehalten. Vorherige Eingaben prüfen, einen zweiten Treffer eingrenzen und die Folge keinesfalls automatisch wiederholen. |
 | `preview_changed` | SkyUse hat den betroffenen Schritt vor der Eingabe gestoppt. Überprüfe, welche früheren Schritte gewirkt haben. Falls `suggested_region` vorhanden ist, liegt der Vorschlag vollständig im bisherigen Ausschnitt. Bei Bedarf und Freigabe mit `preview=true` neu ansehen und das Ziel erneut bestimmen. |
 | `partial_input` | Beim Ziehen ist die letzte abgeschlossene Phase bekannt. `press_requested` lässt offen, ob die Taste bereits unten war. Bei `pressed` oder `moving` enthält `last_sent_point` den letzten von SkyUse bestätigten Sendepunkt in physischen Fensterpixeln und `moves` die Zahl der bestätigten Bewegungsschritte. Worauf die Anwendung reagiert hat, zeigt erst das Folgebild. |
-| `manual_stop` | Bei Esc oder menschlicher Übernahme alle Eingaben aussetzen. Erst nach erneuter Freigabe mit `skydive_windows` und dem sichtbaren Zustand fortfahren. |
+| `manual_stop` | Bei Esc oder menschlicher Übernahme alle Eingaben aussetzen. Erst nach erneuter Freigabe mit `skyuse_windows` und dem sichtbaren Zustand fortfahren. |
 | `confirmation_required` unter Windows | `effect` bezeichnet die erkannte Kategorie. `source` unterscheidet den Vorschlag (`request`) von einer gefundenen Beschriftung (`visible_label`). Bei bereits erteiltem Auftrag genügt die erforderliche lokale Bestätigung. Für isolierte Tests mit zuvor erteilter [Testfreigabe](#freigabe-für-eine-isolierte-simulation) ist ein gebundener Einzelklick möglich. |
 | `preview_only=true` | `apply=false` meldet bereits im Auftrag erkennbare kritische Schritte in `critical_steps` mit Position ab 1 und Kategorie. Bei einem erst während der Zielsuche erkannten kritischen Text endet die Windows-Prüfung dort. Die Vorschau gibt keine Aktion frei. |
 | `manual_action_required` | Die reguläre Prüfung unter X11 und macOS meldet kritische Aktionen zur manuellen Ausführung. Das Portal unter Wayland bleibt auf Beobachtung beschränkt. |
@@ -259,7 +259,7 @@ Ein Abbruch kann mitten in einer Folge auftreten. `steps` enthält die abgeschlo
 
 ### Erst das Folgebild bewerten
 
-Bei einer ausgeführten Aktion liefert `skydive_run` in der jeweiligen Antwort unter `steps` die Nummer `input_frame`. Übernimm sie im selben Bildstrom als `after_frame`. Im Beispiel steht `81` für die Nummer aus der letzten Antwort.
+Bei einer ausgeführten Aktion liefert `skyuse_run` in der jeweiligen Antwort unter `steps` die Nummer `input_frame`. Übernimm sie im selben Bildstrom als `after_frame`. Im Beispiel steht `81` für die Nummer aus der letzten Antwort.
 
 ```json
 {
@@ -284,7 +284,7 @@ Als zusätzlicher Test für eingebettete Browser eignet sich `scripts/build.ps1 
 
 `model_choices` zählt die vom Modell vorgeschlagenen Optionen, `votes` die nach der Prüfung zulässigen Optionen einschließlich `WAIT`. Unter `decisions` sind unter anderem `model_wait`, `expired`, `low_confidence`, `small_margin` und `approved` getrennt aufgeführt. Eine Freigabe erfordert noch ein gültiges Bild und ein aktives Zielfenster. Nur `applied` zählt tatsächlich ausgeführte Wechsel zu belegten Tasten. `samples` enthält höchstens zwölf Entscheidungen mit Optionsnummer, Zeit und Wahrscheinlichkeiten.
 
-In einem geeigneten Übungsfenster mit einer horizontal verschiebbaren Markierung sind die Pfeiltasten zur Bewegung vorgesehen. Ersetze die Kennung und die Abmessungen entsprechend der tatsächlich sichtbaren Oberfläche. Das folgende Objekt ist der Argumentblock für `skydive_control`.
+In einem geeigneten Übungsfenster mit einer horizontal verschiebbaren Markierung sind die Pfeiltasten zur Bewegung vorgesehen. Ersetze die Kennung und die Abmessungen entsprechend der tatsächlich sichtbaren Oberfläche. Das folgende Objekt ist der Argumentblock für `skyuse_control`.
 
 ```json
 {
@@ -301,7 +301,7 @@ In einem geeigneten Übungsfenster mit einer horizontal verschiebbaren Markierun
 }
 ```
 
-Mit `apply=false` wird die Entscheidung protokolliert, ohne eine Taste zu senden. Nur bei autorisierten, unkritischen Bewegungen kann `apply=true` eine Eingabe auslösen. Keine Kombination aus dieser Schnittstelle eignet sich als Bestätigung eines kritischen Vorgangs. Dafür ist der Bestätigungsschritt in `skydive_pipeline` vorgesehen.
+Mit `apply=false` wird die Entscheidung protokolliert, ohne eine Taste zu senden. Nur bei autorisierten, unkritischen Bewegungen kann `apply=true` eine Eingabe auslösen. Keine Kombination aus dieser Schnittstelle eignet sich als Bestätigung eines kritischen Vorgangs. Dafür ist der Bestätigungsschritt in `skyuse_pipeline` vorgesehen.
 
 ### Ziel, Beobachtung und erlaubte Antworten
 
@@ -336,7 +336,7 @@ SkyUse nutzt den [aktiven lokalen Entscheidungsdienst](models.md#bewegungsmerkma
 
 Die Steuerung sendet das Ziel, die sichtbare Achse, die Sichtbarkeit der beiden Merkmale, deren relative Lage, eine mögliche Überlappung und die Auswahltexte an das lokale Modell. Sie liefert keine Bildschirmbilder an diesen Dienst. Der laufende Bildstrom im Fenster versorgt weiterhin die Merkmalsanalyse und OCR. Das Modell darf aus der Liste wählen. Ein unsichtbarer Marker oder ein fehlendes Ziel sperrt die zugehörige Entscheidung. Bei `motion_facts` fordert die aktuelle Fassung zusätzlich beide Merkmale im jüngsten Bild. Dieser letzte Schritt kam nach der gefilmten Runde hinzu. `anticipate` ist hier nicht verfügbar.
 
-Die unabhängige Texterkennung sucht im angegebenen Ausschnitt nach sichtbaren End- und Stopptexten. Nach mindestens 200 ms ohne bestätigte Marke, auch bei einer Aufnahmelücke, wartet die Steuerung beim Wiedererscheinen auf eine neue Modellauswertung und bei aktivierter OCR zusätzlich auf eine neue Textprüfung. `ocr.reacquisitions` zählt diese Fälle. Bei unklarer Zuordnung oder unbekannten Dialogen den Lauf beenden und die Ansicht über `skydive_inspect` oder eine ausdrückliche Vorschau prüfen.
+Die unabhängige Texterkennung sucht im angegebenen Ausschnitt nach sichtbaren End- und Stopptexten. Nach mindestens 200 ms ohne bestätigte Marke, auch bei einer Aufnahmelücke, wartet die Steuerung beim Wiedererscheinen auf eine neue Modellauswertung und bei aktivierter OCR zusätzlich auf eine neue Textprüfung. `ocr.reacquisitions` zählt diese Fälle. Bei unklarer Zuordnung oder unbekannten Dialogen den Lauf beenden und die Ansicht über `skyuse_inspect` oder eine ausdrückliche Vorschau prüfen.
 
 **Optionale Betriebsanzeige.** Verwende `active_label` nur, wenn während der gesamten Bedienung genau eine passende Textzeile sichtbar ist. SkyUse prüft sie vor der ersten Eingabe und zusammen mit den nächsten OCR-Prüfungen. Ohne `active_region` gilt der Bereich von `stop_region` oder ersatzweise `region`. Identische Ausschnitte teilen sich einen Lesevorgang. Im selben Bereich haben Stopp und Ziel Vorrang. Ein fehlender Treffer (`active_label_missing`), mehrere Treffer (`ambiguous_active_label`) oder eine über eine Sekunde alte Freigabe (`active_label_timeout`) beenden die Steuerung. Eine Änderung zwischen zwei Lesungen kann bis zur nächsten Auswertung unbemerkt bleiben. Die optionale Bindung wurde nach der gefilmten Runde ergänzt.
 

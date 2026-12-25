@@ -52,6 +52,29 @@ def test_command_preserves_codex_and_busy_timings(report, start, busy):
     assert words[words.index("--busy-ms") + 1] == busy
 
 
+def test_exact_fractional_timings_and_launch_deadline_survive_round_trip(report):
+    value = 0.12345678912345678
+    words = report.command(dict(ttft_ms=value, jitter=value, timeout=value)).split()
+    assert all(float(words[words.index(key) + 1]) == value for key in ("--ttft-ms", "--jitter", "--timeout"))
+    launch = report.command(dict(launch=True, runs=3, timeout=value)).split()
+    assert float(launch[launch.index("--timeout") + 1]) == value
+
+
+def test_unmeasured_frame_counts_remain_unknown(report):
+    def data(rows):
+        return {"results": {"search": rows}}
+
+    step = report.Step("test", "", "", watch=(("search", "model_frames"),))
+    empty = data([{}, {"model_frames": None}])
+    mixed = data([{}, {"model_frames": 0}, {"model_frames": 4}])
+    assert "unavailable before, 2.0 now" in report.changes(step, mixed, empty)[0]
+    assert "2.0 before, unavailable now" in report.changes(step, empty, mixed)[0]
+    assert "0.0 before" in report.changes(step, empty, data([{"model_frames": 0}]))[0]
+    assert report.frame_average([]) is None
+    with pytest.raises(ValueError):
+        report.frame_average([{"model_frames": -1}])
+
+
 def test_every_step_has_its_raw_run_and_every_run_is_shown(report):
     shown = {s.run for sec in report.SECTIONS for s in sec.steps}
     on_disk = {p.stem for p in report.RUNS.glob("*.json")}
@@ -134,7 +157,8 @@ def test_every_shipped_speed_file_labels_itself_a_simulator_run(report):
     for p in sorted(report.RUNS.glob("*.json")):
         data = json.loads(p.read_text(encoding="utf-8"))
         assert data["kind"] == "simulator" and data["not_a_real_model_run"] is True, p.name
-        assert data["model"] == ("none" if data["args"].get("replay") else "stub"), p.name
+        no_model = data["args"].get("replay") or data["args"].get("launch")
+        assert data["model"] == ("none" if no_model else "stub"), p.name
         if data["model"] == "stub" and data["planner"] == "fake:scripted":
             assert data["stub_delay_ms"] == float(data["args"]["ttft_ms"]), p.name
     # The push-to-talk run with a fixed stub wait is the one most easily quoted as a model's speed.

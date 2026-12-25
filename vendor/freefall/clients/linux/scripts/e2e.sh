@@ -5,7 +5,7 @@
 # real screen is captured or touched: each run starts its own display.
 #
 # Ubuntu packages:
-#   sudo apt-get install -y xvfb at-spi2-core dbus dbus-x11 python3-gi gir1.2-gtk-3.0
+#   sudo apt-get install -y xvfb at-spi2-core dbus dbus-x11 python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0
 #
 # Set FREEFALL_PYTHON to a Python with the brain installed to also run the
 # whole client against the brain with the scripted fake model.
@@ -22,11 +22,10 @@ fi
 
 # Re-run inside a private D-Bus session so nothing reaches the user's bus.
 if [ -z "${FREEFALL_E2E_INNER:-}" ]; then
-  exec env FREEFALL_E2E_INNER=1 dbus-run-session -- "$0" "$@"
+  exec env FREEFALL_E2E_INNER=1 dbus-run-session -- bash "$0" "$@"
 fi
 
-mkdir -p "$ROOT/.scratch"
-SCRATCH=$(mktemp -d "$ROOT/.scratch/linux-e2e.XXXXXXXX")
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/linux-e2e.XXXXXXXX")
 PIDS=()
 cleanup() {
   local result=$?
@@ -56,6 +55,10 @@ if ! read -r DISPLAY_NUM <"$SCRATCH/display" || [[ ! "$DISPLAY_NUM" =~ ^[0-9]+$ 
 fi
 printf 'Xvfb ready on display :%s\n' "$DISPLAY_NUM"
 export DISPLAY=":$DISPLAY_NUM"
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 HOME="$SCRATCH/home"
+unset WAYLAND_DISPLAY
+mkdir -p "$HOME"
 
 # The accessibility bus (at-spi2-core). The registry daemon starts on demand.
 LAUNCHER=""
@@ -71,10 +74,10 @@ PIDS+=($!)
 export NO_AT_BRIDGE=0 GTK_A11Y=atspi
 sleep 0.5
 
-start_fixture() { # status name color x y
-  rm -f "$1"
-  "$FIXTURE_PYTHON" "$ROOT/clients/linux/fixtures/gtk_fixture.py" "$1" --name "$2" --color "$3" --at "$4" "$5" \
-    >"$1.log" 2>&1 &
+start_fixture() { # script status name [arguments]
+  local script=$1
+  shift
+  "$FIXTURE_PYTHON" "$ROOT/clients/linux/fixtures/$script" "$1" --name "$2" "${@:3}" >"$1.log" 2>&1 &
   PIDS+=($!)
   for _ in $(seq 200); do
     [ -s "$1" ] && return 0
@@ -85,11 +88,27 @@ start_fixture() { # status name color x y
   exit 1
 }
 
-start_fixture "$SCRATCH/target.json" freefall-fixture '#2050c0' 100 100
-start_fixture "$SCRATCH/other.json" freefall-other '#e02020' 300 200
+start_fixture gtk_fixture.py "$SCRATCH/target.json" freefall-fixture --color '#2050c0' --at 100 100
+start_fixture gtk_fixture.py "$SCRATCH/other.json" freefall-other --color '#e02020' --at 300 200
+unset FREEFALL_GTK4_STATUS
+if "$FIXTURE_PYTHON" -c 'import gi; gi.require_version("Gtk", "4.0")' 2>/dev/null; then
+  GSK_RENDERER=cairo start_fixture gtk4_fixture.py "$SCRATCH/gtk4.json" freefall-gtk4
+  export FREEFALL_GTK4_STATUS="$SCRATCH/gtk4.json"
+elif [ "${FREEFALL_REQUIRE_GTK4:-0}" = "1" ]; then
+  echo "GTK 4 check requires gir1.2-gtk-4.0" >&2
+  exit 2
+fi
 sleep 0.5
 
 export FREEFALL_LINUX_E2E=1
 export FREEFALL_FIXTURE_STATUS="$SCRATCH/target.json"
 export FREEFALL_OTHER_STATUS="$SCRATCH/other.json"
-cargo test --locked --manifest-path "$ROOT/clients/Cargo.toml" -p freefall-linux --test xvfb_e2e -- --nocapture
+if [ "${FREEFALL_E2E_STAY:-0}" = "1" ]; then
+  # Standalone case: never share state with the original client test.
+  : "${FREEFALL_PYTHON:?Specify a Python interpreter with the companion and MCP extra}"
+  cargo build --locked --manifest-path "$ROOT/clients/Cargo.toml" --bin freefall-linux
+  "$FREEFALL_PYTHON" -B "$ROOT/clients/linux/fixtures/stay_session.py" \
+    "${CARGO_TARGET_DIR:-$ROOT/clients/target}/debug/freefall-linux"
+  exit
+fi
+cargo test --locked --manifest-path "$ROOT/clients/Cargo.toml" -p freefall-linux --test xvfb_e2e -- --nocapture --test-threads=1 "$@"

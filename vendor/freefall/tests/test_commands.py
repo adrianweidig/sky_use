@@ -22,6 +22,22 @@ def test_cut_off_quoted_text_is_rejected():
     assert cmd("say don't stop").args == {"text": "don't stop"}
 
 
+def test_open_rejects_text_after_the_quoted_name():
+    for line in (
+        'open "Google Chrome"wait 1000',
+        'open "Google Chrome" wait 1000',
+        "open 'Google Chrome'wait 1000",
+        'open "Chrome" extra',
+    ):
+        p = parse_line(line)
+        assert isinstance(p, Rejected) and "one command per line" in p.reason, line
+    assert cmd('open "Google Chrome"').args == {"text": "Google Chrome"}
+    assert cmd("open Google Chrome").args == {"text": "Google Chrome"}
+    assert cmd("open 'don't'").args == {"text": "don't"}
+    out = parse_all('open "Google Chrome"\nwait 1000\n')
+    assert [c.verb for c in out] == ["open", "wait"]
+
+
 def test_basic_verbs():
     assert cmd("move 10 20").args == {"x": 10, "y": 20}
     assert cmd("click 5 6").args == {"x": 5, "y": 6, "button": "left", "count": 1}
@@ -90,3 +106,89 @@ def test_code_fences_and_flush():
     out = parse_all(text)
     assert [c.verb for c in out] == ["click", "press", "done"]
     assert [c.index for c in out] == [0, 1, 2]
+
+
+def test_prompt_documents_the_backslash_escape_and_it_parses():
+    # #1765: a Windows path is written with \\, and the prompt has to say so;
+    # without it the model writes C:\Users\me\notes.txt and gets a Return.
+    from freefall.brain.prompt import system_prompt
+
+    prompt = system_prompt()
+    assert "\\\\ for a literal backslash" in prompt
+    assert r'type "C:\\temp\\notes.txt"' in prompt
+    assert cmd(r'type "C:\\Users\\me\\notes.txt"').args["text"] == r"C:\Users\me\notes.txt"
+
+
+def test_curly_quotes_in_typed_text_are_kept():
+    # Only the quotes around the text are syntax; the text is typed as written.
+    assert cmd('type "It’s „gut“"').args == {"text": "It’s „gut“"}
+    assert cmd("type “It’s „gut“”").args == {"text": "It’s „gut“"}
+    assert cmd('type "It’s „gut“"').raw == 'type "It’s „gut“"'  # what the client parses again
+    assert cmd("type it’s Tom’s").args == {"text": "it’s Tom’s"}
+    assert cmd("say ‘it’s fine’").args == {"text": "it’s fine"}
+    assert cmd("done “Opened the “Downloads” folder”").args == {"text": "Opened the “Downloads” folder"}
+    assert cmd("task add “It’s „gut“”").args == {"op": "add", "text": "It’s „gut“"}
+    assert cmd("point 5 5 “Bob’s „x“”").args["label"] == "Bob’s „x“"
+    assert cmd("box 1 2 3 4 “It’s” color=red").args["label"] == "It’s"
+    # Still syntax: smart quotes around the text, an escaped smart quote, a
+    # cut-off string, and lines that carry no text.
+    assert cmd("type “smart quotes”").args == {"text": "smart quotes"}
+    assert cmd('type “say \\”hi\\""').args == {"text": 'say "hi"'}
+    assert "unterminated" in parse_line("type “abc").reason
+    assert cmd("press ’").args == {"keys": ["'"]}
+
+
+def test_curly_quotes_inside_typed_text_are_kept():
+    # #1768: only the delimiters are straightened, never the content.
+    assert cmd('type "It’s „gut“"').args["text"] == "It’s „gut“"
+    assert cmd('type "a „ b"').args["text"] == "a „ b"
+    assert cmd('type "l’été"').args["text"] == "l’été"
+    # A complete curly pair inside a straight-quoted argument stays intact: a
+    # straight delimiter closes only on itself (YichengQiao on #2444).
+    assert cmd('type "她说“你好”"').args["text"] == "她说“你好”"
+    assert cmd('type „gut“').args["text"] == "gut"
+
+
+def test_curly_quotes_still_work_as_delimiters():
+    assert cmd("type “smart quotes”").args["text"] == "smart quotes"
+    assert cmd("type ‘single’").args["text"] == "single"
+
+
+def test_a_second_command_on_the_same_line_is_rejected():
+    # Only the first command used to run while logs showed the whole line.
+    for line in (
+        "move 100 200 click 300 400",
+        "double 1 2 3",
+        "click 300 400 click 10 20",
+        "drag 1 2 3 4 press return",
+        "scroll 1 2 0 300 wait 500",
+        "inspect 1 2 30 40 50",
+        "copy 1 2 30 40 click 1 2",
+        "wait 500 click 10 20",
+        "press enter tab",
+        "press command shift t",
+        "hold shift click 10 20",
+        "release all press return",
+        "hold mouse left move 10 20",
+        'type "hello" press enter',
+        'done "summary";',
+        'task add "x" press return',
+    ):
+        p = parse_line(line)
+        assert isinstance(p, Rejected), line
+        assert "one command per line" in p.reason, (line, p.reason)
+    # Documented and lenient forms still parse.
+    assert cmd("press cmd+shift+t").args == {"keys": ["cmd", "shift", "t"]}
+    assert cmd("press cmd + l").args == {"keys": ["cmd", "l"]}
+    assert cmd("click 5 6 right x2").args["count"] == 2
+    assert cmd("wait 500 ms").args == {"ms": 500}
+    assert cmd("hold mouse right").args["button"] == "right"
+    assert cmd("say 'it's fine'").args == {"text": "it's fine"}
+    assert cmd("say don't stop").args == {"text": "don't stop"}
+    assert cmd('type: "x"').args == {"text": "x"}
+    assert cmd(r'type "say \"hi\" now"').args == {"text": 'say "hi" now'}
+    assert parse_line("Press Enter to submit the form") is None
+    assert isinstance(parse_line("Move 100 200 click 300 400"), Rejected)
+    assert isinstance(parse_line("Wait 500 click 10 20"), Rejected)
+    assert cmd("Press Enter").args == {"keys": ["return"]}
+    assert parse_line('Type "x" into the box') is None

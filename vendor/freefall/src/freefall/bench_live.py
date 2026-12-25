@@ -15,8 +15,11 @@ Clocks (all on the brain's session clock):
 For the first action the run also keeps where its time went:
   frame                the frame it was planned on reached the brain (capture)
   decided              the brain had the command (model response)
-  posted               the client posted the input (client clock, mapped)
+  posted               the client posted the input (estimated from a frame's clock offset)
   acked                the client's result reached the brain
+
+The decision and acknowledgement use the same clock. Frame delivery delay
+can shift the estimated input time, affecting both parts of that interval.
 
 `--clients headless,overlay` runs the same requests with the client's
 companion overlay on (the overlay the app shows) and without it.
@@ -33,6 +36,7 @@ import statistics
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 from contextlib import AsyncExitStack, suppress
@@ -43,6 +47,7 @@ from .audio.sources import resample
 from .config import Config
 from .console import pad
 from .typed_text import scrub, scrub_obj
+from .decide.base import decision_cost
 
 # A person pauses between the two instructions; `say` needs the pause spelled out.
 REQUEST = "Search for Jev, J E V. [[slnc 800]] Then open the second result."
@@ -53,6 +58,43 @@ HEADER = struct.Struct(">BdI")
 WIRE_RATE = 24_000
 CHUNK_S = 0.04
 CLIENTS = ("headless", "overlay")  # the headless client, and the same client with the app's companion overlay
+
+
+async def _close_client_log(stream) -> None:
+    # Submit now, even when cancellation is already unwinding startup. A
+    # second cancellation cannot drop the close while it waits for a worker.
+    closed = asyncio.get_running_loop().run_in_executor(None, stream.close)
+    try:
+        await asyncio.shield(closed)
+    except asyncio.CancelledError:
+        closed.add_done_callback(lambda f: None if f.cancelled() else f.exception())
+        raise
+
+
+async def _open_client_log(path: Path):
+    # Cancelling to_thread cannot stop an open already in progress. Transfer
+    # ownership under a short lock. Neither side holds the lock during I/O.
+    lock = threading.Lock()
+    cancelled = False
+    pending = None
+
+    def open_log():
+        nonlocal pending
+        stream = path.open("w", encoding="utf-8")
+        with lock:
+            if not cancelled:
+                pending = stream
+                return stream
+        stream.close()
+
+    try:
+        return await asyncio.to_thread(open_log)
+    except asyncio.CancelledError:
+        with lock:
+            cancelled = True
+        if pending is not None:
+            await _close_client_log(pending)
+        raise
 
 
 @dataclass
@@ -80,8 +122,8 @@ class RunResult:
     frames_to_model: int = 0
     active_s: float = 0.0
     frames_per_min: float = 0.0
-    cost_usd: float = 0.0
-    cost_per_min: float = 0.0
+    cost_usd: float | None = 0.0
+    cost_per_min: float | None = 0.0
     model_calls: int = 0
     decisions: int = 0
     grounder_calls: int = 0
@@ -92,8 +134,36 @@ class RunResult:
     actions: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
+    @property
+    def decided_to_acked_ms(self) -> int | None:
+        """Use the two recorded session timestamps without changing the raw run format."""
+        if self.first_decided is None or self.first_acked is None:
+            return None
+        return round((self.first_acked - self.first_decided) * 1000)
+
+
+async def _run(*args: str, check: bool = False) -> None:
+    proc = await asyncio.create_subprocess_exec(*args)
+    returncode = await proc.wait()
+    if check and returncode:
+        raise subprocess.CalledProcessError(returncode, args)
+
 
 # ------------------------------------------------------------------ audio
+def replay_packets(byte_count: int, rate: int, tail_s: float):
+    """Monotonic deadlines for already recorded PCM16 including a short last packet."""
+    if rate < 1 or byte_count < 0 or byte_count % 2:
+        raise ValueError("need whole PCM16 samples and a positive rate")
+    step = max(1, int(rate * CHUNK_S)) * 2
+    for start in range(0, byte_count, step):
+        end = min(start + step, byte_count)
+        yield start, end, end / (2 * rate), False
+    stop = byte_count + int(rate * tail_s) * 2
+    for start in range(byte_count, stop, step):
+        end = min(start + step, stop)
+        yield start, end, end / (2 * rate), True
+
+
 def make_wav(text: str, out: Path) -> Path:
     aiff = out.with_suffix(".aiff")
     subprocess.run(["say", "-o", str(aiff), text], check=True)
@@ -152,12 +222,6 @@ class CountingDecider:
         return await self.inner.decide(questions, **kw)
 
 
-def decision_cost(counter: dict) -> float:
-    # Decisions API: $0.10 per 1M input tokens, output free. ~300 text tokens
-    # per call plus ~1,600 per 1280 px screenshot (OpenAI image tiling).
-    return (counter["calls"] * 300 + counter["images"] * 1600) * 0.10 / 1e6
-
-
 # ------------------------------------------------------------------ bench
 class Bench:
     def __init__(self, cfg: Config, *, freefall: Path, fixture: Path, out_dir: Path, log=print):
@@ -183,6 +247,28 @@ class Bench:
         )
         out, _ = await p.communicate()
         return out.decode().strip()
+
+    async def _verify_labels(self, result: RunResult, clock, guard, timeout_s: float) -> None:
+        """Only observations completed within the same polling budget count (#2511)."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if guard.tripped:
+                raise GuardTripped(guard.tripped)
+            if result.search_done is None:
+                label = await self.read_label("result-label")
+                if time.monotonic() >= deadline:
+                    return
+                if label == EXPECT_SEARCH:
+                    result.search_done = clock.now()
+            opened = await self.read_label("opened-label")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            if opened == EXPECT_OPEN:
+                result.verified = clock.now()
+                result.ok = True
+                return
+            await asyncio.sleep(min(0.05, remaining))
 
     async def calibrate(self) -> list[str]:
         """Scripts for the offline planner (`fake:fixture`): the fake model
@@ -240,9 +326,9 @@ class Bench:
         self.port = self.server.sockets[0].getsockname()[1]
 
     async def fixture_up(self) -> None:
-        subprocess.run(["pkill", "-x", "FixtureApp"], check=False)
+        await _run("pkill", "-x", "FixtureApp")
         await asyncio.sleep(0.5)
-        subprocess.run(["open", "-g", "-n", str(self.fixture)], check=True)
+        await _run("open", "-g", "-n", str(self.fixture), check=True)
         for _ in range(40):
             await asyncio.sleep(0.25)
             if (await self.read_label("opened-label")) == "Nothing opened":
@@ -275,7 +361,8 @@ class Bench:
     async def client_up(self, log_path: Path, client: str = "headless"):
         before = set(self.hub.sessions)
         async with AsyncExitStack() as startup:
-            fh = startup.enter_context(log_path.open("w", encoding="utf-8"))
+            fh = await _open_client_log(log_path)
+            startup.push_async_callback(_close_client_log, fh)
             proc = await asyncio.create_subprocess_exec(
                 *self.client_args(client),
                 stdout=fh,
@@ -297,7 +384,8 @@ class Bench:
                         startup.pop_all()  # run_one now owns the client and log
                         return proc, s, fh
                     break
-        if "no capturable window" in log_path.read_text(encoding="utf-8", errors="replace"):
+        log = await asyncio.to_thread(log_path.read_text, encoding="utf-8", errors="replace")
+        if "no capturable window" in log:
             raise RuntimeError(
                 "FixtureApp is not on screen (another Space?): the client captures nothing, so the bench cannot run"
             )
@@ -305,20 +393,18 @@ class Bench:
 
     async def stream_audio(self, s, pcm: bytes, rate: int, *, tail_s: float, stop: asyncio.Event) -> None:
         """Send the WAV in 40 ms chunks at real-time pace, then silence."""
-        step = int(rate * CHUNK_S) * 2
-        seq = 0
         t0 = time.monotonic()
-        silence = b"\0" * step
-        n_tail = int(tail_s / CHUNK_S)
-        chunks = [pcm[i : i + step] for i in range(0, len(pcm), step)] + [silence] * n_tail
-        for i, c in enumerate(chunks):
-            if stop.is_set() and i * step >= len(pcm):
+        for seq, (start, end, due, in_tail) in enumerate(replay_packets(len(pcm), rate, tail_s), 1):
+            if stop.is_set():
                 return
-            seq += 1
-            s.media(HEADER.pack(2, s.clock.now(), seq) + c)
-            delay = t0 + (i + 1) * CHUNK_S - time.monotonic()
+            # A capture device cannot deliver a packet before the last sample exists.
+            delay = t0 + due - time.monotonic()
             if delay > 0:
                 await asyncio.sleep(delay)
+                if stop.is_set():
+                    return
+            chunk = bytes(end - start) if in_tail else pcm[start:end]
+            s.media(HEADER.pack(2, s.clock.now(), seq) + chunk)
 
     async def run_one(
         self,
@@ -346,10 +432,17 @@ class Bench:
             from .providers.fake import FakeProvider
 
             session_mod.get_provider = lambda spec, cfg: FakeProvider("fixture", script=self.planner_scripts)
+        original_planner = self.cfg.provider
         self.cfg.provider = planner
-        await self.fixture_up()
         tag = mode if client == "headless" else f"{mode}-{client}"
-        proc, s, fh = await self.client_up(self.out_dir / f"freefall-{tag}-{i}.log", client)
+        try:
+            await self.fixture_up()
+            proc, s, fh = await self.client_up(self.out_dir / f"freefall-{tag}-{i}.log", client)
+        except BaseException:
+            session_mod.get_decider = orig
+            session_mod.get_provider = orig_provider
+            self.cfg.provider = original_planner
+            raise
         tele = None
         guard = None
         watchdog = None
@@ -371,17 +464,7 @@ class Bench:
             if mode == "planner":
                 await audio
                 await s.receive(json.dumps({"type": "input.audio.end", "data": {}}))
-            deadline = time.monotonic() + timeout_s
-            while time.monotonic() < deadline:
-                if guard.tripped:
-                    raise GuardTripped(guard.tripped)
-                if r.search_done is None and (await self.read_label("result-label")) == EXPECT_SEARCH:
-                    r.search_done = s.clock.now()
-                if (await self.read_label("opened-label")) == EXPECT_OPEN:
-                    r.verified = s.clock.now()
-                    r.ok = True
-                    break
-                await asyncio.sleep(0.05)
+            await self._verify_labels(r, s.clock, guard, timeout_s)
             stop.set()
             if guard.tripped:
                 raise GuardTripped(guard.tripped)
@@ -400,7 +483,7 @@ class Bench:
                 g = agent.resolver.grounder
                 r.grounder_calls = g.calls if g else 0
                 r.cost_usd = summ["cost_usd"]
-                if g and g.calls:
+                if r.cost_usd is not None and g and g.calls:
                     from .live.base import PRICES
 
                     gm = PRICES.get(g.spec.split(":", 1)[-1], PRICES["gemini-3.5-flash-lite"])
@@ -435,9 +518,10 @@ class Bench:
                     r.notes.append(f"error {s.last_error}")
             r.decisions = counter["calls"]
             paid_decider = self.cfg.decider.split(":", 1)[0] in {"openai", "openai-decisions", "decisions"}
-            r.cost_usd = round(r.cost_usd + (decision_cost(counter) if paid_decider else 0.0), 5)
+            if r.cost_usd is not None:
+                r.cost_usd = round(r.cost_usd + (decision_cost(counter) if paid_decider else 0.0), 5)
             r.frames_per_min = round(r.frames_to_model / mins, 1)
-            r.cost_per_min = round(r.cost_usd / mins, 4)
+            r.cost_per_min = None if r.cost_usd is None else round(r.cost_usd / mins, 4)
             if r.first_action is not None:
                 r.end_to_first_ms = round((r.first_action - r.speech_end) * 1000)
                 r.start_to_first_ms = round((r.first_action - r.speech_start) * 1000)
@@ -449,32 +533,43 @@ class Bench:
             r.guard_tripped = str(exc)
             r.notes.append(f"GuardTripped: {exc}")
         finally:
-            if watchdog is not None:
-                watchdog.cancel()
-                await asyncio.gather(watchdog, return_exceptions=True)
             session_mod.get_decider = orig
             session_mod.get_provider = orig_provider
-            if s.live is not None:
-                await s.live_stop()
-            if guard is not None:
-                r.guard_passed, r.guard_blocked, r.guard_held = guard.passed, guard.blocked, guard.held
-                r.notes.append(
-                    f"guard passed={guard.passed} held={guard.held} blocked={guard.blocked} "
-                    f"worst={guard.worst:.3%} sizes={sorted(guard.by_size)}"
-                )
-                (self.out_dir / f"guard-{tag}-{i}.json").write_text(json.dumps(guard.log), encoding="utf-8")
-            await s.stop(False)
-            if proc.returncode is not None:
-                r.notes.append(f"freefall exited early with code {proc.returncode}")
-            try:
-                proc.terminate()
-                async with asyncio.timeout(5):
+            self.cfg.provider = original_planner
+
+            async def stop_client():
+                if proc.returncode is not None:
+                    r.notes.append(f"freefall exited early with code {proc.returncode}")
+                with suppress(ProcessLookupError):
+                    proc.terminate()
+                try:
+                    async with asyncio.timeout(5):
+                        await proc.wait()
+                except (TimeoutError, asyncio.CancelledError) as exc:
+                    with suppress(ProcessLookupError):
+                        proc.kill()
                     await proc.wait()
-            except ProcessLookupError:
-                pass  # already gone; reported above
-            except TimeoutError:
-                proc.kill()
-            fh.close()
+                    if isinstance(exc, asyncio.CancelledError):
+                        raise
+
+            async with AsyncExitStack() as cleanup:
+                # Stop the session and reap the client even if reporting fails.
+                cleanup.push_async_callback(_close_client_log, fh)
+                cleanup.push_async_callback(stop_client)
+                cleanup.push_async_callback(s.stop, False)
+                if watchdog is not None:
+                    watchdog.cancel()
+                    await asyncio.gather(watchdog, return_exceptions=True)
+                if s.live is not None:
+                    await s.live_stop()
+                if guard is not None:
+                    r.guard_passed, r.guard_blocked, r.guard_held = guard.passed, guard.blocked, guard.held
+                    r.notes.append(
+                        f"guard passed={guard.passed} held={guard.held} blocked={guard.blocked} "
+                        f"worst={guard.worst:.3%} sizes={sorted(guard.by_size)}"
+                    )
+                    path = self.out_dir / f"guard-{tag}-{i}.json"
+                    await asyncio.to_thread(path.write_text, json.dumps(guard.log), encoding="utf-8")
         return r
 
 
@@ -494,8 +589,19 @@ def first_marks(r: RunResult, times: list[dict]) -> None:
         return round((y - x) * 1000) if x is not None and y is not None else None
 
     r.frame_to_decided_ms = gap(r.first_frame, r.first_decided)
-    r.decided_to_posted_ms = gap(r.first_decided, r.first_posted)
-    r.posted_to_acked_ms = gap(r.first_posted, r.first_acked)
+    # The client post time is mapped using a frame that may have taken
+    # longer to reach us than the acknowledgement. Keep the raw estimate,
+    # but omit both splits if it falls outside the session-clock interval.
+    # Allow one nanosecond for floating-point error at a tie.
+    posted = r.first_posted
+    if posted is not None and (
+        (r.first_decided is not None and posted < r.first_decided - 1e-9)
+        or (r.first_acked is not None and posted > r.first_acked + 1e-9)
+    ):
+        r.notes.append("First input timing split omitted because the estimated post is outside the action interval.")
+        posted = None
+    r.decided_to_posted_ms = gap(r.first_decided, posted)
+    r.posted_to_acked_ms = gap(posted, r.first_acked)
 
 
 async def assert_private(s):
@@ -556,6 +662,7 @@ def summary(results: list[RunResult]) -> list[dict]:
         "action_to_verified_ms",
         "end_to_verified_ms",
         "frame_to_decided_ms",
+        "decided_to_acked_ms",
         "decided_to_posted_ms",
         "posted_to_acked_ms",
     )
@@ -584,11 +691,12 @@ def _progress(r: RunResult, i: int) -> str:
     """One line per run. The mode and client come first in a column of their
     own, padded by the columns a terminal draws rather than by characters, so
     the numbers stay in line whatever the name is."""
+    cost = "cost unknown" if r.cost_usd is None else f"${r.cost_usd:.4f}"
     return (
         f"{pad(_col(r), 18)} run {i:>2}: {'OK ' if r.ok else 'FAIL'} end->act {_fmt(r.end_to_first_ms)} ms, "
         f"act->verified {_fmt(r.action_to_verified_ms)} ms, end->verified {_fmt(r.end_to_verified_ms)} ms, "
         f"frame->decided {_fmt(r.frame_to_decided_ms)} ms, decided->posted {_fmt(r.decided_to_posted_ms)} ms, "
-        f"frames/min {r.frames_per_min}, ${r.cost_usd:.4f}, guard held {r.guard_held} "
+        f"frames/min {r.frames_per_min}, {cost}, guard held {r.guard_held} "
         f"blocked {r.guard_blocked} | {'; '.join(r.actions)[:120]}"
     )
 
@@ -606,13 +714,20 @@ def table(results: list[RunResult]) -> str:
         ("First action -> verified (ms), median / p95 (n)", lambda rs: spread(r.action_to_verified_ms for r in rs)),
         ("Speech end -> verified (ms), median / p95 (n)", lambda rs: spread(r.end_to_verified_ms for r in rs)),
         ("First action: capture -> model response (ms)", lambda rs: spread(r.frame_to_decided_ms for r in rs)),
-        ("First action: model response -> input posted (ms)", lambda rs: spread(r.decided_to_posted_ms for r in rs)),
-        ("First action: input posted -> result back (ms)", lambda rs: spread(r.posted_to_acked_ms for r in rs)),
+        ("First action decision to acknowledgement (ms)", lambda rs: spread(r.decided_to_acked_ms for r in rs)),
+        (
+            "First action, model response -> input posted (estimated ms)",
+            lambda rs: spread(r.decided_to_posted_ms for r in rs),
+        ),
+        (
+            "First action, input posted -> result back (estimated ms)",
+            lambda rs: spread(r.posted_to_acked_ms for r in rs),
+        ),
         ("Frames to the model per minute", lambda rs: _fmt(median(r.frames_per_min for r in rs), 1)),
         ("Model calls (tool calls / planner turns)", lambda rs: _fmt(median(r.model_calls for r in rs), 1)),
         ("Decisions calls", lambda rs: _fmt(median(r.decisions for r in rs), 1)),
-        ("Cost per run (USD, paid-tier prices)", lambda rs: _fmt(median(r.cost_usd for r in rs), 4)),
-        ("Cost per active minute (USD)", lambda rs: _fmt(median(r.cost_per_min for r in rs), 4)),
+        ("Cost per run (USD, paid-tier prices)", lambda rs: _cost_median([r.cost_usd for r in rs])),
+        ("Cost per active minute (USD)", lambda rs: _cost_median([r.cost_per_min for r in rs])),
         ("Frames checked by the guard (total)", lambda rs: str(sum(r.guard_passed + r.guard_blocked for r in rs))),
         ("Frames held by the guard, new size (total)", lambda rs: str(sum(r.guard_held for r in rs))),
         ("Frames blocked by the guard (total)", lambda rs: str(sum(r.guard_blocked for r in rs))),
@@ -629,6 +744,10 @@ def table(results: list[RunResult]) -> str:
     return "\n".join(lines)
 
 
+def _cost_median(values: list[float | None]) -> str:
+    return "unknown" if None in values else _fmt(median(values), 4)
+
+
 def _fmt(v, nd=0):
     if v is None:
         return "-"
@@ -640,17 +759,17 @@ async def bench_live(args, cfg: Config) -> int:
     freefall = Path(args.freefall or root / "app/build/freefall-client")
     fixture = Path(args.fixture or root / "app/build/FixtureApp.app")
     for p in (freefall, fixture):
-        if not p.exists():
+        if not await asyncio.to_thread(p.exists):
             print(f"missing {p}: build with `FREEFALL_CONFIG=debug app/scripts/bundle.sh`")
             return 2
     clients = [c.strip() for c in getattr(args, "clients", "headless").split(",") if c.strip()]
     if unknown := [c for c in clients if c not in CLIENTS]:
         print(f"unknown client {unknown[0]!r} for --clients ({', '.join(CLIENTS)})")
         return 2
-    out_dir = Path(args.out_dir or tempfile.mkdtemp(prefix="freefall-bench-"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    wav = Path(args.wav) if args.wav else make_wav(REQUEST, out_dir / "request.wav")
-    pcm, rate = read_wav(wav)
+    out_dir = Path(args.out_dir or await asyncio.to_thread(tempfile.mkdtemp, prefix="freefall-bench-"))
+    await asyncio.to_thread(out_dir.mkdir, parents=True, exist_ok=True)
+    wav = Path(args.wav) if args.wav else await asyncio.to_thread(make_wav, REQUEST, out_dir / "request.wav")
+    pcm, rate = await asyncio.to_thread(read_wav, wav)
     span = voiced_span(pcm, rate)
     print(f"request: {wav} ({len(pcm) / 2 / rate:.2f} s, voiced {span[0]:.2f}-{span[1]:.2f} s)")
     # Offline: fake models, fake STT, local decider, no grounder. Nothing
@@ -699,18 +818,19 @@ async def bench_live(args, cfg: Config) -> int:
                     break
                 await asyncio.sleep(args.pause)
     finally:
-        subprocess.run(["pkill", "-x", "FixtureApp"], check=False)
+        await _run("pkill", "-x", "FixtureApp")
         bench.server.close()
     print()
     print(table(results))
     out = out_dir / "results.json"
-    out.write_text(
+    await asyncio.to_thread(
+        out.write_text,
         json.dumps(scrub_obj({"summary": summary(results), "runs": [asdict(r) for r in results]}), indent=1),
         encoding="utf-8",
     )
     print(f"\nraw results: {out}")
     if args.json:
-        shutil.copy(out, args.json)
+        await asyncio.to_thread(shutil.copy, out, args.json)
     if tripped:
         print(f"\nFRAME GUARD TRIPPED: {tripped}. The bench stopped; nothing after that frame reached a model.")
         return 3

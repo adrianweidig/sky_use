@@ -1,4 +1,4 @@
 interface:
   display_name: "SkyUse"
   short_description: "Lokale Windows-Steuerung mit Livebild, Maus und Tastatur"
-  default_prompt: "Nutze $skydivelocal für die Windows-Aufgabe. Übernimm Ziel und ausdrückliche Freigaben aus meinem Auftrag. Prüfe die Wirkung und arbeite bis zum sichtbaren Ergebnis."
+  default_prompt: "Nutze $skyuse für die Windows-Aufgabe. Übernimm Ziel und ausdrückliche Freigaben aus meinem Auftrag. Prüfe die Wirkung und arbeite bis zum sichtbaren Ergebnis."

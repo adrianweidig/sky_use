@@ -6,6 +6,19 @@ import FreefallCore
 /// What goes in, and what never does, is `DiagnosticReport`'s job; this
 /// gathers the app's side of it.
 extension AppState {
+    /// An alternative for a first support request. No log or Keychain reads.
+    func connectionSummary(now: Date = Date()) -> String {
+        let stage: String = switch status {
+        case .off: "off"
+        case .connecting: "connecting"
+        case .connected: "connected"
+        case .unreachable: "offline"
+        }
+        let process = brain.running ? "running" : "inactive"
+        let session = self.session?.sessionHealth(now: now).text ?? "No session"
+        return "App \(stage) · Local helper \(process) · \(session)"
+    }
+
     /// The last 64 KB of each brain log, current first. Missing files are skipped.
     func brainLogsForReport(maxBytes: Int = 64 * 1024) -> [(name: String, text: String)] {
         let urls = [brain.logURL] + BrainLogs.previous(brain.logURL)
@@ -16,8 +29,7 @@ extension AppState {
     }
 
     func reportFacts(now: Date = Date()) -> DiagnosticReport.Facts {
-        let account = BrainLaunch.provider(named: provider).keyAccount
-        let key = account.map { keyIsSaved($0) ? "saved" : "missing" } ?? "not-needed"
+        let key = selectedKeyStatus
         let brainState: String = switch status {
         case .off: "off"
         case .connecting: "connecting"
@@ -39,7 +51,11 @@ extension AppState {
     /// every saved key, not only the current brain's, since brain.1-3.log may
     /// come from a brain that used another provider.
     func diagnosticReport() -> String {
-        let secrets = Array(brainKeys(BrainLaunch.everyKeyAccount(stored: savedKeyAccounts())).values)
+        let saved = brainKeys(BrainLaunch.everyKeyAccount(stored: savedKeyAccounts()))
+        var secrets = Array(saved.values)
+        for (account, value) in saved where account.hasPrefix("FREEFALL_AZURE_") {
+            if let key = value.split(separator: "\n").last { secrets.append(String(key)) }
+        }
         return DiagnosticReport.text(reportFacts(), logs: brainLogsForReport(), secrets: secrets)
     }
 

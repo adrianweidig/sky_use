@@ -3,6 +3,8 @@
 Specs:
   local                          offline heuristics (default, no network)
   skyuse                         explicitly bound local SkyUse decision endpoint
+  http:<loopback URL>            local typed JSON, text only and keyless
+  http:choice:<model>            local System One, with an explicit http base
   openai:gpt-6-luna              OpenAI Decisions API
   gemini-decision[:<model>]      Google Gemini Decisions API (gemini-decision-2
                                  by default, or gemini-decision-1); also
@@ -12,8 +14,10 @@ Specs:
   jev[:<model>]                  TypeSafe Jev (optional)
   jev:openrouter:<model>         Jev through OpenRouter's Decisions API,
                                  e.g. jev:openrouter:typesafe/jev-1.14
+  ollama:<model>                 optional first-token classification through native Ollama APIs
   nemotron[:<model>]             NVIDIA Nemotron 3.5 Decision on your own
                                  vLLM or SGLang server (text only, no key)
+  singvl                         Sing VL S1 local server (text and up to four frames, no key)
 """
 
 from __future__ import annotations
@@ -41,7 +45,10 @@ DECIDERS: dict[str, str] = {
     "jev": "jev",
     "typesafe": "jev",
     "nemotron": "nemotron",
+    "ollama": "ollama",
     "skyuse": "skyuse",
+    "http": "http_decider",
+    "singvl": "singvl",
 }
 
 

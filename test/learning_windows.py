@@ -58,15 +58,15 @@ def run(home, source, live_session=False, resize=False):
     shortcut.write_bytes(studio_launcher._windows_link(home, [str(target)], target))
     assert learning.path().resolve().is_relative_to(home)
     learning.scan()
-    search = invoke("skydive_apps", dict(query=name))
+    search = invoke("skyuse_apps", dict(query=name))
     assert search["unique"] and len(search["matches"]) == 1
     selected = search["matches"][0]
     assert selected["name"] == name and selected["launchable"]
     key = selected["id"]
     learning.remember(key, alias)
-    assert invoke("skydive_apps", dict(query=alias))["matches"][0]["id"] == key
-    assert invoke("skydive_apps", dict(id=key))["launched"] is False
-    assert not invoke("skydive_windows", dict(query=target.name))["windows"]
+    assert invoke("skyuse_apps", dict(query=alias))["matches"][0]["id"] == key
+    assert invoke("skyuse_apps", dict(id=key))["launched"] is False
+    assert not invoke("skyuse_windows", dict(query=target.name))["windows"]
     owner = session = verified = None
     try:
         if live_session:
@@ -75,26 +75,26 @@ def run(home, source, live_session=False, resize=False):
             owner = subprocess.Popen([str(owner_exe)])
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
-                rows = [w for w in invoke("skydive_windows",dict(query=owner_exe.name))["windows"]
+                rows = [w for w in invoke("skyuse_windows",dict(query=owner_exe.name))["windows"]
                         if w["window"].split(".")[1]==str(owner.pid)]
                 if rows:
                     break
                 time.sleep(.04)
             current, = rows
             verify_executable(owner.pid,owner_exe)
-            opened = invoke("skydive_start",dict(window=current["window"],activate=False,
+            opened = invoke("skyuse_start",dict(window=current["window"],activate=False,
                                                  goal="Open the second neutral test window."))
             assert "session" in opened,opened.get("error")
             session = opened["session"]
             try:
-                invoke("skydive_apps",dict(id=key,apply=True))
+                invoke("skyuse_apps",dict(id=key,apply=True))
             except ValueError as exc:
                 assert "acting" in str(exc)
             else:
                 raise AssertionError("A separate controller must not be able to launch.")
         start = time.monotonic()
         options = dict(session=session) if session else {}
-        launched = invoke("skydive_apps", dict(id=key, apply=True, wait_window_ms=2000, **options))
+        launched = invoke("skyuse_apps", dict(id=key, apply=True, wait_window_ms=2000, **options))
         submitted = round(1000 * (time.monotonic() - start), 1)
         assert launched.get("launched") and not launched["verified"], launched
         deadline = start + 10
@@ -102,7 +102,7 @@ def run(home, source, live_session=False, resize=False):
         # If the combined request misses the window, locate it solely to
         # clean up the test program. Never send another launch request.
         while not found.get("windows") and time.monotonic() < deadline:
-            found = invoke("skydive_windows", dict(app_id=key))
+            found = invoke("skyuse_windows", dict(app_id=key))
             if found.get("windows"):
                 break
             time.sleep(0.04)
@@ -116,38 +116,38 @@ def run(home, source, live_session=False, resize=False):
         verified = (win, pid)
         assert launched["window_state"] == "visible" and launched["windows"] == found["windows"]
         elapsed = round(1000 * (time.monotonic() - start), 1)
-        assert invoke("skydive_windows",dict(query=alias))["windows"][0]["window"] == row["window"]
+        assert invoke("skyuse_windows",dict(query=alias))["windows"][0]["window"] == row["window"]
         if session:
             from skyuse_pilot import arguments, select_window
             from skyuse import Desktop
             with Desktop() as chooser:
                 choice = arguments(["--app",alias,"--region","8","8","90","90","--text","scroll down"])
                 assert select_window(choice,chooser)["window"] == choice.window == row["window"]
-            state = invoke("skydive_status",dict(session=session))
+            state = invoke("skyuse_status",dict(session=session))
             assert state["task"]["actions"]==1 and state["window"]==current["window"]
-            change = invoke("skydive_run",dict(session=session,apply=True,plan=[dict(action="focus",window=row["window"])]))
+            change = invoke("skyuse_run",dict(session=session,apply=True,plan=[dict(action="focus",window=row["window"])]))
             assert not change.get("error") and change["stream"]["window"]==row["window"],change.get("error")
         if resize:
             if not session:
-                session = invoke("skydive_start",dict(window=row["window"],activate=False,
+                session = invoke("skyuse_start",dict(window=row["window"],activate=False,
                                                        goal="Check capture termination on a resized test window."))["session"]
             # Only resize our verified test process. A changed crop cannot
             # authorize more input or a retry against the old generation.
             assert u.SetWindowPos(win,None,0,0,row["bounds"][2]+120,row["bounds"][3]+60,0x16)
             deadline=time.monotonic()+4
             while time.monotonic()<deadline:
-                status=invoke("skydive_status",dict(session=session))
+                status=invoke("skyuse_status",dict(session=session))
                 if status.get("already_ended"):
                     break
                 time.sleep(.08)
             assert status.get("code")=="capture_ended" and status.get("check_effect_before_retry"),status.get("code")
-            stopped=invoke("skydive_stop",dict(session=session))
+            stopped=invoke("skyuse_stop",dict(session=session))
             assert stopped.get("stopped") and stopped.get("already_ended") and not stopped.get("error")
             session=None
     finally:
         try:
             if session:
-                invoke("skydive_stop",dict(session=session))
+                invoke("skyuse_stop",dict(session=session))
         finally:
             if owner and owner.poll() is None:
                 owner.terminate()
@@ -163,7 +163,7 @@ def run(home, source, live_session=False, resize=False):
                 assert not u.IsWindow(win)
     shortcut.unlink()
     try:
-        invoke("skydive_apps", dict(id=key, apply=True))
+        invoke("skyuse_apps", dict(id=key, apply=True))
     except ValueError as exc:
         assert "Registration changed" in str(exc)
     else:

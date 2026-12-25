@@ -3,14 +3,24 @@ import re
 
 # No unconstrained prose, URL execution, substitution or splitting of quoted values.
 # An incomplete sequence is refused as a whole before starting a desktop session.
+_TYPING = frozenset({"type", "tippe", "schreibe", "escribe", "saisis", "tape", "digite", "digitar", "输入", "键入"})
+_PRESS = frozenset({"press", "drücke", "pulsa", "presiona", "appuie sur", "pressione", "按下"})
+_WAIT = frozenset({"wait for", "warte auf", "espera a", "espera", "attends", "aguarde", "等待"})
+_CLICK = frozenset({"click", "klick", "klicke", "klick auf", "klicke auf", "haz clic en", "pulsa en",
+                    "clique sur", "clique em", "点击", "单击"})
+_VERBS = "|".join(re.escape(v) for v in sorted(_TYPING | _PRESS | _WAIT | _CLICK, key=lambda x: (-len(x), x)))
+_QUOTED = r'(?:"([^"\r\n]+)"|„([^“\r\n]+)“|“([^”\r\n]+)”|«([^»\r\n]+)»|「([^」\r\n]+)」)'
 _COMMAND = re.compile(
-    r'(?P<verb>click|klicke?(?: auf)?|wait for|warte auf|tippe|schreibe|type|press|drücke)'
-    r'[ \t]+(?:"([^"\r\n]+)"|„([^“\r\n]+)“|“([^”\r\n]+)”)'
-    r'[ \t]*(?:\.(?:[ \t\r\n]+|$)|\r?\n[ \t\r\n]*|$)', re.I,
+    rf'(?P<verb>{_VERBS})(?:[ \t]+|(?<=[一-鿿])){_QUOTED}'
+    r'[ \t]*(?:\.(?:[ \t\r\n]+|$)|。[ \t\r\n]*|\r?\n[ \t\r\n]*|$)', re.I,
 )
+_VERB_PREFIX = re.compile(rf'^(?:{_VERBS})[ \t]*["„“«「]', re.I)
 _KEY = {"strg": "ctrl", "steuerung": "ctrl", "umschalt": "shift", "eingabe": "enter",
         "leertaste": "space", "tabulator": "tab", "rücktaste": "backspace",
-        "oben": "up", "unten": "down", "links": "left", "rechts": "right"}
+        "oben": "up", "unten": "down", "links": "left", "rechts": "right",
+        "entrée": "enter", "entrer": "enter", "entrar": "enter", "intro": "enter",
+        "espace": "space", "espacio": "space", "espaço": "space", "maj": "shift",
+        "回车": "enter", "空格": "space", "向上": "up", "向下": "down", "向左": "left", "向右": "right"}
 
 
 def parse(text, region):
@@ -20,7 +30,7 @@ def parse(text, region):
         item = _COMMAND.match(value, pos)
         if item is None:
             if (steps or "\n" in value or "\r" in value
-                    or re.match(r'^(?:type|press)\s+["„“]', value, re.I)):
+                    or _VERB_PREFIX.match(value)):
                 raise ValueError("invalid_local_sequence")
             return None
         pos = item.end()
@@ -28,17 +38,17 @@ def parse(text, region):
         body = next(part for part in item.groups()[1:] if part is not None)
         if not body.strip() or not body.isprintable():
             raise ValueError("invalid_local_sequence")
-        if verb in ("type", "tippe", "schreibe"):
+        if verb in _TYPING:
             step = dict(action="type", text=body)
-        elif verb in ("press", "drücke"):
-            keys = [k.strip().lower() for k in body.split("+")]
-            if not all(re.fullmatch("[a-z0-9äöüß]{1,16}", k) for k in keys):
+        elif verb in _PRESS:
+            keys = [_KEY.get(k.strip().lower(), k.strip().lower()) for k in body.split("+")]
+            if not all(re.fullmatch("[a-z0-9]{1,16}", k) for k in keys):
                 raise ValueError("invalid_local_sequence")
-            step = dict(action="key", key="+".join(_KEY.get(k,k) for k in keys))
+            step = dict(action="key", key="+".join(keys))
         else:
             if len(body) > 200:
                 raise ValueError("invalid_local_sequence")
-            wait = verb in ("wait for", "warte auf")
+            wait = verb in _WAIT
             step = dict(action="wait_label" if wait else "click", via="ocr", region=list(region),
                         target=body.strip())
         if len(steps) >= 32:

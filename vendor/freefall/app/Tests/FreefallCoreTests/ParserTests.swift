@@ -41,6 +41,16 @@ import Testing
         #expect(cmd(#"note "remember this""#) == .note(text: "remember this"))
     }
 
+    @Test func openRejectsTextAfterTheQuotedName() {
+        for line in [#"open "Google Chrome"wait 1000"#, #"open "Google Chrome" wait 1000"#,
+                     "open 'Google Chrome'wait 1000", #"open "Chrome" extra"#] {
+            #expect(rejected(line)?.contains("one command per line") == true, "\(line)")
+        }
+        #expect(cmd(#"open "Google Chrome""#) == .open(target: "Google Chrome"))
+        #expect(cmd("open Google Chrome") == .open(target: "Google Chrome"))
+        #expect(cmd("open 'don't'") == .open(target: "don't"))
+    }
+
     @Test func lenientForms() {
         #expect(cmd("- click 10, 20") == .click(x: 10, y: 20, button: .left, count: 1))
         #expect(cmd("1. click 10 20") == .click(x: 10, y: 20, button: .left, count: 1))
@@ -53,6 +63,17 @@ import Testing
         #expect(cmd("click 10.6 20.4") == .click(x: 11, y: 20, button: .left, count: 1))
         #expect(cmd(#"type "a\nb""#) == .type(text: "a\nb"))
         #expect(cmd("press cmd++") == .press(keys: ["cmd", "+"]))
+    }
+
+    @Test func curlyQuotesInTextAreTyped() {
+        // Only the quotes around the text are syntax; the brain sends the
+        // line with the text as the model wrote it.
+        #expect(cmd(#"type "It’s „gut“""#) == .type(text: "It’s „gut“"))
+        #expect(cmd("type “It’s „gut“”") == .type(text: "It’s „gut“"))
+        #expect(cmd("type it’s Tom’s") == .type(text: "it’s Tom’s"))
+        #expect(cmd(#"type “say \”hi\"""#) == .type(text: #"say "hi""#))
+        #expect(cmd("say ‘it’s fine’") == .say(text: "it’s fine"))
+        #expect(cmd("press ’") == .press(keys: ["'"]))
     }
 
     @Test func proseIsIgnored() {
@@ -99,5 +120,21 @@ import Testing
         #expect(Keys.parseCombo("cmd+plus") == ["cmd", "+"])
         #expect(Keys.flags(for: ["cmd", "shift"]) == 0x0012_0000)
         #expect(Keys.codes["return"] == 36)
+    }
+
+    @Test func rightModifierAliases() {
+        // The Python grammar accepts these spellings and the server passes them
+        // through unchanged, so the Mac parser must accept them too (#2161).
+        #expect(Keys.normalize("rightctrl") == "rightcontrol")
+        #expect(Keys.normalize("rightalt") == "rightoption")
+        #expect(Keys.normalize("rightwin") == "rightcmd")
+        #expect(cmd("press rightctrl+j") == .press(keys: ["rightcontrol", "j"]))
+        #expect(cmd("hold rightalt") == .hold(key: "rightoption"))
+        #expect(cmd("release rightwin") == .release(key: "rightcmd"))
+        // Right-side keys stay distinct from the left-side aliases.
+        #expect(cmd("press ctrl+j") == .press(keys: ["control", "j"]))
+        #expect(cmd("hold alt") == .hold(key: "option"))
+        #expect(cmd("release win") == .release(key: "cmd"))
+        #expect(cmd("press rightcontrol+j") == .press(keys: ["rightcontrol", "j"]))
     }
 }

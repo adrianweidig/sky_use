@@ -16,13 +16,15 @@ public enum ChatGPTPlan {
         "Plans with your ChatGPT plan through the Codex CLI you signed in with. No API key; Freefall only runs the CLI and never reads your Codex sign-in."
 
     public enum SignIn: Equatable, Sendable {
-        case unchecked, missing, chatgpt, apiKey, signedOut, unknown
+        case unchecked, missing, broken, chatgpt, apiKey, signedOut, unknown
 
         /// One plain sentence for Settings and onboarding.
         public var summary: String {
             switch self {
             case .unchecked: return "Checking for the Codex CLI"
             case .missing: return "Codex CLI not found. Install it, then run codex login in Terminal."
+            case .broken:
+                return "Codex could not run. Check codex --version and repair the CLI or set FREEFALL_CODEX_BIN to its working absolute path."
             case .chatgpt: return "Codex CLI found, signed in with ChatGPT."
             case .apiKey: return "Codex is signed in with an API key, not a ChatGPT plan. Sign in with ChatGPT to use the plan."
             case .signedOut: return "Codex CLI found but not signed in. Sign in with ChatGPT to use the plan."
@@ -84,6 +86,8 @@ public enum ChatGPTPlan {
     public static func candidateDirectories(home: String, nvmBins: [String] = []) -> [String] {
         ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
          "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.cargo/bin"] + nvmBins.sorted(by: >)
+            // The desktop app can include a separate Codex binary.
+            + ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin"]
     }
 
     /// PATH folders that may be searched: absolute only. Empty, relative and
@@ -95,21 +99,25 @@ public enum ChatGPTPlan {
         }
     }
 
-    /// The absolute path of the first trusted `codex`. An explicit choice
-    /// (FREEFALL_CODEX_BIN) must be absolute and trusted, and nothing else
-    /// is tried. `isTrusted` checks an absolute path (see `trustedExecutable`).
+    /// The absolute path of the first trusted `codex` that actually runs.
+    /// An explicit choice (FREEFALL_CODEX_BIN) must be absolute and trusted,
+    /// and nothing else is tried. `isTrusted` checks an absolute path (see
+    /// `trustedExecutable`); `runs` is `--version` exiting 0. An npm wrapper
+    /// whose native binary is missing exits 1 for every command, sign-in
+    /// included: that is a broken install, not a signed-out one, so it is
+    /// skipped for the next candidate.
     public static func find(path: String?, home: String, explicit: String? = nil, nvmBins: [String] = [],
                             cwd: String? = FileManager.default.currentDirectoryPath,
-                            isTrusted: (String) -> Bool) -> String? {
+                            isTrusted: (String) -> Bool, runs: (String) -> Bool = { _ in true }) -> String? {
         if let explicit, !explicit.trimmingCharacters(in: .whitespaces).isEmpty {
             let p = (explicit as NSString).expandingTildeInPath
-            return p.hasPrefix("/") && isTrusted(p) ? p : nil
+            return p.hasPrefix("/") && isTrusted(p) && runs(p) ? p : nil
         }
         var seen = Set<String>()
         for dir in candidateDirectories(home: home, nvmBins: nvmBins) + pathDirectories(path, cwd: cwd)
         where dir.hasPrefix("/") && seen.insert(dir).inserted {
             let candidate = (dir as NSString).appendingPathComponent("codex")
-            if isTrusted(candidate) { return candidate }
+            if isTrusted(candidate) && runs(candidate) { return candidate }
         }
         return nil
     }
@@ -162,7 +170,8 @@ public enum ChatGPTPlan {
     /// `codex login status` -> a category. The text itself is never kept.
     public static func classify(exitCode: Int32, output: String) -> SignIn {
         let t = output.lowercased()
-        if exitCode != 0 || t.contains("not logged in") { return .signedOut }
+        if t.contains("not logged in") { return .signedOut }
+        if exitCode != 0 { return .broken }
         if t.contains("chatgpt") { return .chatgpt }
         if t.contains("api key") { return .apiKey }
         return .unknown

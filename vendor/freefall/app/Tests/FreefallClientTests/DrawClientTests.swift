@@ -1,3 +1,4 @@
+import Combine
 import CoreGraphics
 import Foundation
 import Testing
@@ -37,6 +38,64 @@ import Testing
         s.queue += lines.enumerated().map { WireCommand(cmdID: "c\(before + $0.offset)", line: $0.element, mode: mode) }
         s.pump()
         await waitUntil { done.value.count == before + lines.count }
+    }
+
+    @Test func aVisibleWrittenReplyKeepsItsCardAndClickTarget() throws {
+        let store = DrawingStore()
+        let place = DrawPlacement(rect: CGRect(x: 120, y: 80, width: 0, height: 0))
+        let rect = CGRect(x: 200, y: 120, width: 320, height: 110)
+        let spec = DrawSpec(shape: .answer, text: "Green · 绿色")
+        let first = DrawItem(spec: spec, place: place, start: 1)
+        try store.add(first)
+        store.cardFrames[first.id] = rect
+        let repeatItem = DrawItem(spec: spec, place: place, start: 2)
+        let id = try store.showAnswer(repeatItem, previous: first.id) { $0 == rect }
+        #expect(id == first.id)
+        #expect(store.items == [first])
+        #expect(store.cardFrames[first.id] == rect)
+        store.dismiss(id: first.id)
+        #expect(store.items.isEmpty)
+        let next = try store.showAnswer(repeatItem, previous: first.id) { _ in true }
+        #expect(next == repeatItem.id)
+    }
+
+    @Test func explicitKeepDoesNotReuseASingleReservation() throws {
+        let store = DrawingStore()
+        let place = DrawPlacement(rect: CGRect(x: 120, y: 80, width: 0, height: 0))
+        let spec = DrawSpec(shape: .answer, text: "Green", keep: true)
+        let first = DrawItem(spec: spec, place: place, start: 1)
+        let next = DrawItem(spec: spec, place: place, start: 2)
+        var events: [DrawEvent] = []
+        store.onEvent = { events.append($0) }
+        try store.add(first)
+        store.cardFrames[first.id] = CGRect(x: 10, y: 10, width: 200, height: 80)
+        let id = try store.showAnswer(next, previous: first.id) { _ in true }
+        #expect(id == next.id)
+        #expect(store.items == [first, next])
+        #expect(store.board.kept == 2 && events.isEmpty)
+    }
+
+    @Test func aNewOrUnseenReplyStillGetsItsOwnCard() throws {
+        let place = DrawPlacement(rect: CGRect(x: 120, y: 80, width: 0, height: 0))
+        let spec = DrawSpec(shape: .answer, text: "Green")
+        for change in ["task", "layout", "hidden", "text", "location", "color", "named", "point"] {
+            let store = DrawingStore()
+            let old = DrawItem(spec: spec, place: place, start: 1)
+            try store.add(old)
+            if change != "layout" { store.cardFrames[old.id] = CGRect(x: 10, y: 10, width: 200, height: 80) }
+            var next = DrawItem(spec: spec, place: place, start: 2)
+            switch change {
+            case "text": next.spec.text = "Blue"
+            case "location": next.place = place.offsetBy(dx: 100, dy: 0)
+            case "color": next.spec.color = "blue"
+            case "named": next.spec.id = "other"
+            case "point": next.spec.nums = [10, 10]
+            default: break
+            }
+            let id = try store.showAnswer(next, previous: change == "task" ? nil : old.id) { _ in change != "hidden" }
+            #expect(id == next.id)
+            #expect(store.items.last == next)
+        }
     }
 
     @Test func drawLinesAreShownAndAcknowledged() async throws {
@@ -132,6 +191,48 @@ import Testing
         #expect(store.items.isEmpty && events == [DrawEvent(kind: .dismissed, ids: ["save"], byUser: true)])
     }
 
+    @Test func regionEraseReportsOnlyExplicitlyKeptDrawingsThatItRemoved() throws {
+        let store = DrawingStore()
+        var events: [DrawEvent] = []
+        store.onEvent = { events.append($0) }
+        let region = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let inside = DrawPlacement(rect: CGRect(x: 10, y: 10, width: 20, height: 20))
+        let outside = DrawPlacement(rect: CGRect(x: 200, y: 200, width: 20, height: 20))
+        try store.add(DrawItem(spec: DrawSpec(shape: .box, id: "named", keep: true), place: inside, start: 0))
+        for _ in 0..<2 {
+            try store.add(DrawItem(spec: DrawSpec(shape: .box, keep: true), place: inside, start: 0))
+        }
+        try store.add(DrawItem(spec: DrawSpec(shape: .box), place: inside, start: 0))
+        try store.add(DrawItem(spec: DrawSpec(shape: .answer, text: "Answer"), place: inside, start: 0))
+        try store.add(DrawItem(spec: DrawSpec(shape: .box, id: "outside", keep: true), place: outside, start: 0))
+
+        #expect(store.erase(touching: region) == 5)
+        #expect(store.items.compactMap(\.name) == ["outside"])
+        #expect(events == [
+            DrawEvent(kind: .dismissed, ids: ["named"], byUser: false),
+            DrawEvent(kind: .dismissed, byUser: false),
+            DrawEvent(kind: .dismissed, byUser: false),
+        ])
+        #expect(store.erase(touching: region) == 0)
+        #expect(events.count == 3)
+    }
+
+    @Test func regionEraseDoesNotReleaseAnotherRunsAnonymousKeep() async throws {
+        let (s, done, events) = session()
+        let store = try #require(s.overlay?.drawing.store)
+        await run(s, done, ["box 20 20 20 20 keep"])
+        s.halt(nack: nil)  // The Listening label at the end of the first run.
+        await run(s, done, ["box 200 20 20 20 keep", "erase 10 10 50 50"])
+        #expect(done.value.count == 3 && done.value.allSatisfy { $0.1.ok })
+        #expect(store.items.count == 1)
+        #expect(events.value.isEmpty)
+
+        await run(s, done, ["erase 190 10 50 50"])
+        #expect(done.value.count == 4 && done.value.allSatisfy { $0.1.ok })
+        #expect(store.items.isEmpty)
+        #expect(events.value == [DrawEvent(kind: .dismissed, byUser: false)])
+    }
+
     @Test func answerCardMarkdownHasNoLiveLinks() {
         let a = AnswerCard.attributed("**Open** [the docs](https://evil.example/x) or <https://evil.example/y>")
         #expect(!a.runs.contains { $0.link != nil })
@@ -172,6 +273,43 @@ import Testing
         store.settleMoves(at: t + 2)
         #expect(events.count == 2)  // once, not again
         #expect(store.items.first { $0.id == named.id }?.place.rect.minX == 50)
+    }
+
+    /// The drawing layer re-renders on every `now` change. A settled drawing
+    /// looks the same frame after frame, so the 60 Hz tick must not publish
+    /// one: an answer card left on screen cost 40-100 % of a core (#1855).
+    @Test func settledDrawingsAreNotRedrawnEveryFrame() throws {
+        let store = DrawingStore()
+        let answer = DrawItem(spec: DrawSpec(shape: .answer, text: "TextEdit is in front."), place: DrawPlacement(rect: .zero), start: 0)
+        let box = DrawItem(spec: DrawSpec(shape: .box), place: DrawPlacement(rect: CGRect(x: 10, y: 10, width: 50, height: 20)),
+                           start: 0, life: 5)
+        try store.add(answer)
+        try store.add(box)
+        var changes = 0
+        let sub = store.objectWillChange.sink { changes += 1 }
+        defer { sub.cancel() }
+        let frame = 1.0 / 60
+        var t = 0.0
+        // Drawing on and fading in: every frame shows something new.
+        while t + frame < box.drawTime { t += frame; store.tick(t) }
+        #expect(changes >= 20)
+        // Settled: one more frame shows the finished look, then nothing for seconds.
+        for _ in 0..<60 { t += frame; store.tick(t) }
+        let settled = changes
+        #expect(store.now >= box.drawTime)
+        for _ in 0..<120 { t += frame; store.tick(t) }
+        #expect(changes == settled)
+        // The box fades out: frames again, until it is gone.
+        while t < box.until + DrawItem.fadeOut + 0.1 { t += frame; store.tick(t) }
+        #expect(changes > settled + 20)
+        #expect(store.items.map(\.id) == [answer.id])
+        // Only the answer is left, and it stays: quiet again.
+        let quiet = changes
+        for _ in 0..<120 { t += frame; store.tick(t) }
+        #expect(changes <= quiet + 1)
+        // A forced frame (the pointer moved to another display) still goes out.
+        store.tick(t + frame, force: true)
+        #expect(store.now == t + frame)
     }
 
     @Test func capabilitiesSayWhatTheClientDraws() {

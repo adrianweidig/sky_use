@@ -68,6 +68,57 @@ pub fn counts_as_user_input(e: &UserEvent) -> bool {
         )
 }
 
+/// A background action may share the user's active window. A foreground
+/// transition, lost hooks, or concurrent input in that same window cancels
+/// the batch. Work in a different foreground application can continue.
+#[derive(Clone, Copy, Debug)]
+pub struct BackgroundWatch {
+    foreground: isize,
+    active_target: bool,
+    serial: u64,
+}
+
+impl BackgroundWatch {
+    pub fn new(foreground: isize, active_target: bool, serial: u64) -> Self {
+        Self {
+            foreground,
+            active_target,
+            serial,
+        }
+    }
+
+    pub fn check(&self, foreground: isize, serial: u64) -> Result<(), String> {
+        if self.foreground == 0
+            || self.foreground != foreground
+            || serial == u64::MAX
+            || self.serial == u64::MAX
+            || (self.active_target && serial != self.serial)
+        {
+            return Err(freefall_client_core::backend::INPUT_INTERRUPTED.into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod background_watch_tests {
+    use super::*;
+
+    #[test]
+    fn background_watch_stops_on_focus_loss_or_input_to_the_target() {
+        let active = BackgroundWatch::new(8, true, 10);
+        assert!(active.check(8, 10).is_ok());
+        assert!(active.check(0, 10).is_err());
+        assert!(active.check(9, 10).is_err());
+        assert!(active.check(8, 11).is_err());
+        let background = BackgroundWatch::new(9, false, 10);
+        assert!(background.check(9, 11).is_ok());
+        assert!(background.check(8, 10).is_err());
+        assert!(background.check(9, u64::MAX).is_err());
+        assert!(BackgroundWatch::new(0, false, 10).check(0, 10).is_err());
+    }
+}
+
 /// KBDLLHOOKSTRUCT fields to an event. `extra` is dwExtraInfo.
 pub fn keyboard(wparam: u32, vk: u32, extra: usize, t: f64) -> Option<UserEvent> {
     let kind = match wparam {

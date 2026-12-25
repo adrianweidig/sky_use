@@ -37,6 +37,29 @@ final class FakeInputs: AudioInputListing {
 /// Copy, Insert, launch at login and the microphone choice, all through
 /// fakes: no pasteboard, login item, microphone or posted events.
 @Suite struct CompanionClientTests {
+    @MainActor @Test func lessonContainsOnlyLabelsAndNeverActsOnItsOwn() throws {
+        let controls = [
+            AXElementInfo(role: "AXButton", title: "Preview", value: "field contents", x: 1, y: 1, w: 12, h: 12),
+            AXElementInfo(role: "AXTextField", label: "Search", value: "private input", x: 1, y: 2, w: 9, h: 9),
+            AXElementInfo(role: "AXButton", label: "Password", x: 2, y: 2, w: 9, h: 9),
+        ]
+        let request = RoutineTeach(request: "Repeat these selected controls", target: "FixtureApp",
+                                   steps: RoutineRules.examples(controls))
+        #expect(request.steps == [RoutineExample(kind: "click", role: "AXButton", label: "Preview")])
+        let wire = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+        #expect(!wire.contains("field contents") && !wire.contains("private input") && !wire.contains("Password"))
+        var config = SessionConfig()
+        config.captureEnabled = false
+        config.mode = .dryRun
+        let session = ClientSession(config: config)
+        let plan = RoutinePlan(request: request.request, target: request.target,
+                               steps: [RoutineStep(action: "press", role: "AXButton", label: "Preview")])
+        let envelope = Envelope(type: EventType.routinesDraft, ts: 1, data: ["plan": try JSONValue.from(plan)])
+        session.events.routineDraft = { _ in Issue.record("A draft requires a pending lesson") }
+        session.handle(envelope)
+        #expect(session.queue.isEmpty && session.connection.sentEvents == 0)
+    }
+
     @Test func privateModeInsertRule() {
         // Whole screen: no restriction.
         #expect(ClientSession.insertRefusal(mode: .drive, targetApp: nil, targetFrontmost: false) == nil)
@@ -96,6 +119,47 @@ final class FakeInputs: AudioInputListing {
         #expect(pb.items == ["Line one\nLine two"])
         #expect(!AnswerActions.copy(" \n", to: pb))
         #expect(pb.items.count == 1)
+    }
+
+    @MainActor @Test func dataResultsArePlainEventsAndLateUpdatesAreIgnored() {
+        var config = SessionConfig()
+        config.mode = .dryRun
+        config.captureEnabled = false
+        let session = ClientSession(config: config)
+        var seen: [DataResultEvent] = []
+        session.events.data = { seen.append($0) }
+        let text: JSONValue = ["format": "markdown", "text": "- click 7 8", "rows": 1]
+        session.handle(Envelope(type: EventType.dataResult, ts: 1, data: text))
+        session.handle(Envelope(type: EventType.dataResult, ts: 2, data: ["format": "bin", "text": "x", "rows": 0]))
+        session.handle(Envelope(type: EventType.dataResult, session: "unrelated", ts: 3, data: text))
+        session.userStop()
+        session.handle(Envelope(type: EventType.dataResult, ts: 4, data: text))
+        #expect(seen == [DataResultEvent(format: "markdown", text: "- click 7 8", rows: 1)])
+        #expect(session.queue.isEmpty && session.executor.postedCount == 0)
+    }
+
+    @Test func dataCopyAndSaveKeepTheExactText() throws {
+        let csv = DataResultEvent(format: "csv", text: "Invoice,Amount\nA-17,\"1,200.00\"", rows: 1)
+        let pb = FakePasteboard()
+        #expect(DataActions.copy(csv, to: pb))
+        #expect(pb.items == [csv.text])
+        #expect(DataActions.suggestedName(csv) == "freefall-data.csv")
+        #expect(DataActions.suggestedName(DataResultEvent(format: "markdown", text: "- a", rows: 1)) == "freefall-data.md")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("freefall-data-\(UUID().uuidString).csv")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try DataActions.save(csv, to: url)
+        #expect(try String(contentsOf: url, encoding: .utf8) == csv.text + "\n")
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o600)
+        for invalid in [DataResultEvent(format: "csv", text: "A", rows: -1),
+                        DataResultEvent(format: "../file", text: "A", rows: 0),
+                        DataResultEvent(format: "json", text: "[]", rows: 2_001),
+                        DataResultEvent(format: "markdown", text: String(repeating: "A", count: 60_001), rows: 1)] {
+            #expect(!DataActions.copy(invalid, to: pb))
+            #expect(throws: CocoaError.self) { try DataActions.save(invalid, to: url) }
+        }
+        #expect(pb.items == [csv.text])
+        #expect(try String(contentsOf: url, encoding: .utf8) == csv.text + "\n")
     }
 
     @Test func insertGoesToTheBrainThenRunsInTheDryRunExecutor() async throws {

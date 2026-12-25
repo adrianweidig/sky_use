@@ -66,11 +66,13 @@ struct OnboardingKeyForm {
 extension OnboardingView {
     static let manualProviders: [(value: String, title: String)] = [
         ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Gemini", "Gemini"),
-        ("OpenRouter", "OpenRouter"), ("DeepSeek", "DeepSeek"), ("Local", "Ollama"),
+        ("Gemini Computer Use", "Gemini CU"), ("OpenRouter", "OpenRouter"),
+        ("Doubao", "Doubao"), ("DeepSeek", "DeepSeek"),
+        ("Azure", "Azure"), ("Local", "Ollama"),
     ]
 
     var chosen: BrainLaunch.Provider { BrainLaunch.provider(named: state.provider) }
-    var hasKey: Bool { chosen.keyAccount.map { state.keyIsSaved($0) } ?? true }
+    var hasKey: Bool { state.selectedKeyStatus != "missing" }
 
     var checkingAccounts: Bool { state.agentAccounts.isEmpty || state.agentAccounts.values.contains(.checking) }
     var signedInCLIs: [AgentCLI] { AgentAccounts.signedIn(state.agentAccounts) }
@@ -88,8 +90,9 @@ extension OnboardingView {
     func dataLine(_ provider: String) -> String {
         let model = provider == state.provider ? state.model : ModelChoice.preselectedModel(provider: provider)
         let r = Disclosure.recipients(provider: provider, model: model, liveProvider: nil,
-                                      openAIKey: state.keyIsSaved("OPENAI_API_KEY"),
-                                      localBaseURL: state.localBaseURL, voiceLocal: state.voiceStaysLocal)
+                                      openAIKey: provider != AzureProfile.provider && state.keyIsSaved("OPENAI_API_KEY"),
+                                      localBaseURL: state.localBaseURL, voiceLocal: state.voiceStaysLocal,
+                                      brainURL: state.brainAddress, baseURL: { state.brainBaseURL(vendor: $0) })
         return r.isEmpty ? "Data stays on this Mac" : "Data goes to \(Disclosure.list(r))"
     }
 
@@ -192,14 +195,17 @@ extension OnboardingView {
                 .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(OB.line, lineWidth: 1))
             }
-            if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
+            if !checkingAccounts && state.chatgptSignIn == .broken {
+                Text(ChatGPTPlan.SignIn.broken.summary)
+                    .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+            } else if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Codex is on this Mac but not signed in with ChatGPT. Sign in to use your ChatGPT plan, with no API key.")
                         .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                     ChatGPTSignInControls(state: state)
                 }
             }
-            Text("Freefall only asks each tool whether it is signed in. It never opens their sign-in files.")
+            Text("Freefall checks the Codex version and asks each tool about its sign-in. It never opens their sign-in files.")
                 .font(.caption).foregroundStyle(OB.ink2)
         }
     }
@@ -272,17 +278,23 @@ extension OnboardingView {
                        value: showManual ? "Open" : "Closed")
             if showManual {
                 VStack(alignment: .leading, spacing: 10) {
-                    OBSegments(label: "Provider", options: Self.manualProviders,
+                    OBSegments(label: "Provider", options: Array(Self.manualProviders.prefix(4)),
+                               selection: Binding(get: { state.provider }, set: { pick($0) }))
+                    OBSegments(label: "Provider", options: Array(Self.manualProviders.dropFirst(4)),
                                selection: Binding(get: { state.provider }, set: { pick($0) }))
                     if Self.manualProviders.contains(where: { $0.value == state.provider }) {
-                        if state.provider == "Local" {
-                            Text(BrainLaunch.localPullHint(model: state.model))
-                                .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                        if state.usesAzure {
+                            AzureProfilePicker(state: state)
                         } else {
-                            keyRow
+                            if state.provider == "Local" {
+                                Text(BrainLaunch.localPullHint(model: state.model))
+                                    .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                keyRow
+                            }
+                            modelRow
+                            ModelPicksNote(provider: state.provider, model: state.model)
                         }
-                        modelRow
-                        ModelPicksNote(provider: state.provider, model: state.model)
                         Text(dataLine(state.provider)).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
                     }
                     if !state.chatgptSignIn.usable, state.chatgptSignIn != .unchecked, state.chatgptSignIn != .missing {
@@ -383,9 +395,15 @@ extension OnboardingView {
 
     /// The key check's network: an ephemeral session (no cookies, no cache).
     static func send(_ request: URLRequest) async -> Int? {
-        let session = URLSession(configuration: .ephemeral)
+        let session = URLSession(configuration: .ephemeral, delegate: KeyCheckDestination(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         guard let (_, response) = try? await session.data(for: request) else { return nil }
         return (response as? HTTPURLResponse)?.statusCode
     }
+}
+
+/// A provider key check is scoped to the selected API or its own configured gateway.
+final class KeyCheckDestination: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
 }

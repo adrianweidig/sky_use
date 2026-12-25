@@ -15,6 +15,7 @@ from __future__ import annotations
 import ipaddress
 import math
 import os
+import re
 import sys
 import tomllib
 from dataclasses import dataclass, field, fields
@@ -25,16 +26,23 @@ from urllib.parse import urlsplit
 # vendor -> env var names tried in order
 DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "openai": ["OPENAI_API_KEY"],
+    "xai": ["XAI_API_KEY"],
+    "azure": ["AZURE_OPENAI_API_KEY"],
     "anthropic": ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"],
     "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
     "openrouter": ["OPENROUTER_API_KEY"],
+    "ark": ["ARK_API_KEY"],
     "deepseek": ["DEEPSEEK_API_KEY"],
+    "opencode-go": ["OPENCODE_API_KEY"],
     "vercel": ["AI_GATEWAY_API_KEY"],
+    "llmtr": ["LLMTR_API_KEY"],
+    "0g": ["ZG_API_KEY"],
     "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
     # Optional Bearer key for authenticated Ollama-compatible gateways (stock
     # local Ollama runs without one; public #1276, #1283). Only Ollama's own
     # variable: a key meant for another OpenAI-compatible server never goes
     # to Ollama's address ([keys] ollama = "NAME" picks another variable).
+    "omlx": ["OMLX_API_KEY"],
     "ollama": ["OLLAMA_API_KEY"],
     "deepgram": ["DEEPGRAM_API_KEY"],
     "typesafe": ["TYPESAFE_API_KEY"],
@@ -45,12 +53,18 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
 
 DEFAULT_BASE_URLS: dict[str, str] = {
     "openai": "https://api.openai.com/v1",
+    "xai": "https://api.grok.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openrouter": "https://openrouter.ai/api/v1",
+    "ark": "https://ark.cn-beijing.volces.com/api/v3",
     "deepseek": "https://api.deepseek.com",
+    "opencode-go": "https://opencode.ai/inference/go/openai/v1",
     "vercel": "https://ai-gateway.vercel.sh/v1",
+    "llmtr": "https://llmtr.com/v1",
+    "0g": "https://router-api.0g.ai/v1",
     "ollama": "http://localhost:11434/v1",
+    "omlx": "http://127.0.0.1:8000/v1",
     "lmstudio": "http://localhost:1234/v1",
     "vllm": "http://localhost:8000/v1",
     "openai-compatible": "http://localhost:8000/v1",
@@ -64,7 +78,9 @@ FREEFALL_ENVS = {
     "FREEFALL_DEXTER_URL": "dexter_url",
     "FREEFALL_POINTER_GUARD_BOX": "pointer_guard_box",
     "FREEFALL_DEXTER_ALLOW_CLEARTEXT": "dexter_allow_cleartext",
+    "FREEFALL_0G_TRUST_MODE": "zerog_trust_mode",
 }
+ZEROG_TRUST_MODES = ("private", "verified", "key")
 
 # A config file is a page of settings, not a data file: cap what is read so a
 # path that is a device or a runaway file cannot be pulled into memory.
@@ -93,26 +109,33 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "risk_check",
         "risk_threshold",
         "risk_timeout_s",
+        "risk_confirm_on_failure",
         "risk_fast_path",
         "confirmations",
+        "act_min_confidence",
         "drive_allowed",
         "pointer",
         "dexter_url",
         "dexter_allow_cleartext",
+        "zerog_trust_mode",
         "codex_bin",
         # Where the screen and the voice go: a cloned repo must not pick
         # another company than the one the user chose.
         "provider",
+        "fallback",
         "stt",
         "stt_early",
+        "stt_custom_words",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
+        "live_voice",
         "grounder",
         # Session logs and run records: a cloned repo must not turn logging on
         # or point it into a folder it controls, where it could be committed.
         "data_dir",
         "runs_dir",
+        "daily_budget_usd",
         "log_sessions",
         # Which display is captured, and the frame guard's allowed box.
         "display",
@@ -123,6 +146,16 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Sent as-is to OpenAI-compatible servers: on a paid endpoint a higher
         # effort bills more reasoning tokens, so a cloned repo may not raise it.
         "reasoning_effort",
+        # Compaction controls extra provider calls and how much context is kept.
+        "context_window",
+        "compaction_threshold",
+        "compaction_keep_turns",
+        "context_windows",
+        "compaction_thresholds",
+        # Tool servers for the planner: each is a program to run or a place
+        # that receives what the planner sends it.
+        "mcp_servers",
+        "browser_lane",
     }
 )
 
@@ -149,6 +182,25 @@ def ws_proxy(url: str) -> bool | None:
     a local server never sends its key and frames through a proxy (as the
     httpx clients and dexter do); True (the system proxy) otherwise."""
     return None if _is_loopback(urlsplit(url).hostname) else True
+
+
+def azure_deployment(model: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", model):
+        raise ConfigError("Azure needs a valid deployment name")
+
+
+def azure_resource_url(url: str) -> str:
+    """Accept the same resource root or v1 base for Responses and speech."""
+    url = url.rstrip("/")
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or parts.username is not None or not parts.hostname or parts.port not in (443, None)
+            or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.(?:openai|services\.ai|cognitiveservices)\.azure\.(?:com|us|cn)", parts.hostname)):
+        raise ValueError("Azure endpoint must be the HTTPS origin of your Azure resource")
+    if "?" in url or "#" in url or "\\" in url or not url.isprintable():
+        raise ValueError("Azure endpoint must not contain a query or fragment")
+    if parts.path not in ("", "/openai/v1"):
+        raise ValueError("Azure endpoint must be a resource URL or end in /openai/v1")
+    return url.removesuffix("/openai/v1")
 
 
 def check_base_url(vendor: str, url: str) -> None:
@@ -186,7 +238,13 @@ DRIVE_MAX_TURNS = 10
 @dataclass
 class Config:
     provider: str = "openrouter:anthropic/claude-haiku-5.5"  # model_picks.json best overall
-    decider: str = "openai:gpt-6-luna"
+    # The default uses deterministic, local checks (#1795). A second model
+    # requires explicit configuration even when an API key happens to exist.
+    decider: str = "local"
+    # On a retryable failure before the first token (429, 5xx, timeout),
+    # retry the same turn on the next provider in this list, once per model.
+    # Trusted user config/env/CLI only: a fallback receives the same frames.
+    fallback: list[str] = field(default_factory=list)
     dry_run: bool = True
 
     # capture
@@ -198,6 +256,9 @@ class Config:
     ring_size: int = 8
     display: int = 0  # 0 = display under the cursor, else CGDirectDisplayID index (1-based)
     exclude_bundle_ids: list[str] = field(default_factory=list)
+    # Set-of-Mark: the client draws numbered tags (#N) on a copy of each frame
+    # matching the element table, for the model only. Off by default.
+    marks: bool = False
 
     # brain
     # 0: the mode's default, DRIVE_MAX_TURNS in Drive (and a live terminal
@@ -206,13 +267,29 @@ class Config:
     max_turns: int = 0
     max_seconds: float = 120.0
     max_tokens: int = 600
+    # Daily spend cap in USD (priced models only; unpriced runs are counted,
+    # not capped). 0 = no cap. Today's total lives in data_dir/spend.json.
+    daily_budget_usd: float = 0.0
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
+    # Context compaction: when the estimated or provider-reported prompt size
+    # reaches compaction_threshold of the model's context window, older turns
+    # are replaced by a short summary. context_window 0 keeps the built-in
+    # default/provider metadata; per-provider tables override either.
+    context_window: int = 0
+    compaction_threshold: float = 0.7  # 0 disables compaction
+    compaction_keep_turns: int = 2
+    context_windows: dict[str, int] = field(default_factory=dict)
+    compaction_thresholds: dict[str, float] = field(default_factory=dict)
+    # Most accessibility element rows in each planner prompt; over it the
+    # rows are ranked by relevance and the rest are hidden (ids stay).
+    element_budget: int = 150
 
     # safety
     risk_threshold: float = 0.6  # normalized 0..1; at or above needs confirmation
     risk_timeout_s: float = 2.5
+    risk_confirm_on_failure: bool = False  # a failed configured risk check requires explicit approval
     risk_check: str = "mutating"  # "mutating" | "off"
     # First tier of the risk check: `press #N` on, or `type #N` of one plain
     # line into, an ordinary named text field of the accessibility table
@@ -225,6 +302,9 @@ class Config:
     # that started this brain can turn it off per session (session.create
     # `confirmations: false`); other clients can only turn it on.
     confirmations: bool = True
+    # When a target is resolved with a confidence score below this (0..1),
+    # point at the candidate and ask instead of acting. 0 turns it off.
+    act_min_confidence: float = 0.6
     # Providers and deciders an MCP caller (freefall_run_task) or the client's
     # live.start may choose besides `provider`, `decider` and `live_provider`
     # (safety/egress.py). Local ones are always allowed. An entry without a
@@ -256,6 +336,7 @@ class Config:
     # Spoken language as an ISO 639-1 code ("es", "fr", "pt-BR" -> "pt"); ""
     # = detect. Sent to the transcription call and named in the planner prompt.
     stt_language: str = ""
+    stt_custom_words: list[str] = field(default_factory=list)
     partial_every_s: float = 1.0
     # Start transcribing in the pause before push to talk is released (or the
     # VAD closes an utterance), so the transcript is ready sooner
@@ -265,6 +346,7 @@ class Config:
 
     # live mode (README: Live mode)
     live_provider: str = "gemini-live:gemini-live-1"
+    live_voice: str = ""  # provider preset, only sent for an explicitly spoken reply
     grounder: str = "gemini-computer-use:gemini-3.5-flash-lite"  # "" = AX only
     live_silence_ms: int = 300  # end-of-speech silence before the live model answers
 
@@ -294,8 +376,19 @@ class Config:
     # client can turn them off per session (session.create `app_notes: false`).
     app_notes: bool = True
 
+    # Tool lane (tool_lane.py): MCP servers whose listed tools the planner may
+    # call with `call NAME.TOOL {json}`. Empty: no tools, no `call` line in
+    # the prompt. Each [mcp_servers.NAME] table has `command` (+ `args`,
+    # `env_vars`) or `url` (+ `bearer_token_env_var`), `enabled_tools` and,
+    # for tools that may run without asking, `read_only_tools`.
+    mcp_servers: dict[str, Any] = field(default_factory=dict)
+    # Explicit, short-lived, dedicated owner session. No environment
+    # shorthand, discovery, URL list or raw profile details in logs.
+    browser_lane: dict[str, Any] = field(default_factory=dict, repr=False)
+
     key_envs: dict[str, list[str]] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_KEY_ENVS.items()})
     base_urls: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_BASE_URLS))
+    zerog_trust_mode: str = "private"  # 0G: private | verified | key
 
     # Set by load_config only (INTERNAL_FIELDS): never from a config file or
     # the environment. `named`: the settings the user chose (a config file,
@@ -306,6 +399,12 @@ class Config:
     kept_local: list[str] = field(default_factory=list, repr=False, compare=False)
     # How the app's planner choice and the user's config met (`_app_provider`).
     provider_note: str = field(default="", repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        value = self.act_min_confidence
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 1.0:
+            raise ValueError(f"config 'act_min_confidence' must be between 0 and 1, got {value!r}")
+        self.act_min_confidence = float(value)
 
     # ---- secrets (never stored, read from env at call time) ----
     def api_key(self, vendor: str) -> str | None:
@@ -333,7 +432,9 @@ class Config:
         stricter check of their own (whisper-local: loopback only, in
         audio/stt.loopback_url)."""
         env = os.environ.get(f"FREEFALL_{vendor.upper().replace('-', '_')}_BASE_URL")
-        return (env or self.base_urls.get(vendor) or "").rstrip("/")
+        url = env or self.base_urls.get(vendor) or ""
+        # A trailing slash after ? or # belongs to the query or fragment.
+        return url if "?" in url or "#" in url else url.rstrip("/")
 
     def ollama_think(self, model: str) -> bool:
         """True when config keeps Ollama thinking on for `model`."""
@@ -341,6 +442,24 @@ class Config:
         if isinstance(think, list):
             return model in think
         return think is True
+
+    def context_window_for(self, spec: str) -> int | None:
+        """Context window in tokens for a provider spec, or None to use the default."""
+        vendor, _ = split_spec(spec)
+        for key in (spec, spec.lower(), vendor):
+            if key in self.context_windows:
+                value = self.context_windows[key]
+                if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                    return value
+        return self.context_window if self.context_window > 0 else None
+
+    def compaction_threshold_for(self, spec: str) -> float:
+        """Fraction of the context window at which older turns are compacted."""
+        vendor, _ = split_spec(spec)
+        for key in (spec, spec.lower(), vendor):
+            if key in self.compaction_thresholds:
+                return self.compaction_thresholds[key]
+        return self.compaction_threshold
 
     def set_key_env(self, vendor: str, env_name: str) -> None:
         from .redact import remember_env
@@ -363,6 +482,18 @@ class Config:
         """Config for logs. Contains env var names only, never values."""
         out = {f.name: getattr(self, f.name) for f in fields(self)}
         out["named"] = sorted(self.named)  # JSON has no sets
+        out["browser_lane"] = bool(self.browser_lane)
+        if split_spec(self.decider)[0] == "http":
+            out["decider"] = "http:loopback"
+        out["allowed_deciders"] = [
+            "http:loopback" if split_spec(spec)[0] == "http" else spec for spec in self.allowed_deciders
+        ]
+        if "http" in self.base_urls:
+            out["base_urls"] = {name: url for name, url in self.base_urls.items() if name != "http"}
+        out["mcp_servers"] = {
+            name: {k: item for k, item in spec.items() if k not in ("args", "command", "url")}
+            for name, spec in self.mcp_servers.items()
+        }
         return out
 
 
@@ -418,6 +549,91 @@ def _checked_ollama(value: Any) -> dict[str, Any]:
 INTERNAL_FIELDS = frozenset({"named", "kept_local", "provider_note"})
 
 
+def _warn_unknown(data: dict[str, Any], *, working_directory: bool) -> None:
+    """Freefall #2760. Explain unrecognized model settings without printing config values."""
+    import difflib
+
+    known = ({f.name for f in fields(Config)} - INTERNAL_FIELDS) | {"keys", "ollama"}
+    unknown = [key.replace("-", "_") for key in data if key.replace("-", "_") not in known]
+    for key in unknown[:5]:
+        name = key[:64].casefold()
+        if name in {"planner", "model", "brain", "llm", "planner_model"}:
+            suggestion = ["provider"]
+        else:
+            suggestion = difflib.get_close_matches(name, sorted(known), 1, .82)
+        if suggestion:
+            setting = suggestion[0]
+            where = (" in the user configuration or an explicit --config file"
+                     if working_directory and setting in CWD_CONFIG_UNTRUSTED else "")
+            print(f"warning: unrecognized Freefall setting. Did you mean {setting!r}{where}?", file=sys.stderr)
+        else:
+            print("warning: unrecognized Freefall setting ignored. See the configuration guide.", file=sys.stderr)
+
+
+_MCP_SERVER_KEYS = {
+    "command": str,
+    "args": list,
+    "env_vars": list,
+    "url": str,
+    "bearer_token_env_var": str,
+    "enabled_tools": list,
+    "read_only_tools": list,
+}
+_NAME = r"[A-Za-z0-9_-]{1,32}"
+
+
+def _checked_mcp_servers(value: Any) -> dict[str, Any]:
+    """[mcp_servers.NAME]: `command` (+ `args`, `env_vars`) for a stdio
+    server, or `url` (+ `bearer_token_env_var`) for streamable HTTP, and
+    `enabled_tools`, the only tools the planner is offered. `read_only_tools`
+    names the enabled tools that may run without asking. Secrets are named
+    by environment variable; any other key (`token`, `headers`, `env`) is an
+    error, so a literal secret cannot sit in the file unnoticed."""
+    if not isinstance(value, dict):
+        raise ValueError("config mcp_servers must be a table")
+    if len(value) > 16:
+        raise ValueError("At most 16 tool servers are supported.")
+    for name, spec in value.items():
+        where = f"config 'mcp_servers.{name}'"
+        if not re.fullmatch(_NAME, name) or not isinstance(spec, dict):
+            raise ValueError(f"{where} must be a table named with letters, digits, - or _ (at most 32)")
+        if unknown := sorted(set(spec) - set(_MCP_SERVER_KEYS)):
+            raise ValueError(f"{where} has unknown keys: {', '.join(unknown)} (secrets go in bearer_token_env_var)")
+        for key, item in spec.items():
+            ok = isinstance(item, str) and bool(item.strip())
+            if _MCP_SERVER_KEYS[key] is list:
+                ok = isinstance(item, list) and all(isinstance(i, str) and i for i in item)
+            if not ok:
+                raise ValueError(
+                    f"{where}.{key} must be a {'list of strings' if _MCP_SERVER_KEYS[key] is list else 'string'}"
+                )
+        if ("command" in spec) == ("url" in spec):
+            raise ValueError(f"{where} needs either command (a local program) or url, not both")
+        wrong = {"args", "env_vars"} if "url" in spec else {"bearer_token_env_var"}
+        if extra := sorted(wrong & set(spec)):
+            raise ValueError(f"{where}: {', '.join(extra)} does not apply to a {'url' if 'url' in spec else 'command'}")
+        if "url" in spec:
+            check_base_url(f"mcp_servers.{name}", spec["url"])
+            if "?" in spec["url"] or "#" in spec["url"]:
+                raise ValueError(f"{where}.url must not have a query or fragment (a key goes in bearer_token_env_var)")
+            parsed = urlsplit(spec["url"])
+            if (parsed.scheme != "https" and parsed.hostname not in {"127.0.0.1", "::1"}) or any(
+                ch.isspace() or not ch.isprintable() or ch == "\\" for ch in spec["url"]
+            ):
+                raise ValueError(f"{where} requires HTTPS or a literal loopback address")
+        if "command" in spec and not spec["command"].isprintable():
+            raise ValueError(f"{where}.command must be a program name")
+        for variable in [*spec.get("env_vars", []), *([spec["bearer_token_env_var"]] if "bearer_token_env_var" in spec else [])]:
+            if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]{0,127}", variable):
+                raise ValueError(f"{where} expects environment variable names only")
+        tools = spec.get("enabled_tools")
+        if not tools or not all(re.fullmatch(r"[A-Za-z0-9_./-]{1,128}", t) for t in tools):
+            raise ValueError(f"{where}.enabled_tools must list the tool names the planner may call (no wildcards)")
+        if extra := sorted(set(spec.get("read_only_tools", [])) - set(tools)):
+            raise ValueError(f"{where}.read_only_tools has tools that are not in enabled_tools: {', '.join(extra)}")
+    return {name: dict(spec) for name, spec in value.items()}
+
+
 def _apply(cfg: Config, data: dict[str, Any]) -> set[str]:
     """Set what `data` names; returns the settings it set."""
     names = {f.name for f in fields(cfg)} - INTERNAL_FIELDS
@@ -436,14 +652,57 @@ def _apply(cfg: Config, data: dict[str, Any]) -> set[str]:
                 cfg.base_urls.update(value)
         elif key == "ollama":
             cfg.ollama.update(_checked_ollama(value))
+        elif key == "context_windows":
+            if not isinstance(value, dict):
+                raise ValueError(f"config {key!r} must be a table, got {value!r}")
+            for k, v in value.items():
+                if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
+                    raise ValueError(f"config 'context_windows.{k}' must be a positive integer, got {v!r}")
+                cfg.context_windows[str(k)] = v
+                cfg.context_windows[str(k).lower()] = v
+        elif key == "compaction_thresholds":
+            if not isinstance(value, dict):
+                raise ValueError(f"config {key!r} must be a table, got {value!r}")
+            for k, v in value.items():
+                if not isinstance(v, (int, float)) or isinstance(v, bool) or not (0.0 <= float(v) <= 1.0):
+                    raise ValueError(f"config 'compaction_thresholds.{k}' must be a number in [0, 1], got {v!r}")
+                cfg.compaction_thresholds[str(k)] = float(v)
+                cfg.compaction_thresholds[str(k).lower()] = float(v)
+        elif key == "mcp_servers":
+            cfg.mcp_servers = _checked_mcp_servers(value)
+        elif key == "browser_lane":
+            from .act.browser import Grant
+
+            Grant.parse(value)
+            cfg.browser_lane = dict(value)
         elif key in names:
-            setattr(cfg, key, _checked(key, getattr(cfg, key), value))
+            checked = _checked(key, getattr(cfg, key), value)
+            if key == "act_min_confidence" and not 0.0 <= checked <= 1.0:
+                raise ValueError(f"config 'act_min_confidence' must be between 0 and 1, got {value!r}")
+            if key == "compaction_threshold" and not (0.0 <= checked <= 1.0):
+                raise ValueError(f"config {key!r} must be in [0, 1], got {value!r}")
+            if key == "context_window" and checked < 0:
+                raise ValueError(f"config {key!r} must be non-negative, got {value!r}")
+            if key == "compaction_keep_turns" and checked < 1:
+                raise ValueError(f"config {key!r} must be at least 1, got {value!r}")
+            setattr(cfg, key, checked)
     return applied
+
+
+_TRUE_WORDS = {"1", "true", "yes", "on"}
+_FALSE_WORDS = {"0", "false", "no", "off"}
 
 
 def _coerce(current: Any, raw: str, env: str = "") -> Any:
     if isinstance(current, bool):
-        return raw.lower() in {"1", "true", "yes", "on"}
+        # Strict, like numbers: a typo must not quietly turn a safety check off.
+        word = raw.strip().lower()
+        if word in _TRUE_WORDS:
+            return True
+        if word in _FALSE_WORDS:
+            return False
+        name = env or "value"
+        raise ConfigError(f"{name} must be true or false (or 1/0, yes/no, on/off)")
     if isinstance(current, int):
         try:
             return int(raw)
@@ -504,6 +763,9 @@ def _only_adds_exclusions(cfg: Config, data: dict[str, Any]) -> dict[str, Any]:
 ROUTING_VENDORS = frozenset({"openrouter", "vercel"})
 # Specs that wrap another spec: "structured:<provider spec>", "jev:openrouter:<model>".
 WRAPPING_VENDORS = {"structured": "structured", "jev": "jev", "typesafe": "jev"}
+# Vendor names that reach the same service as another name (providers VENDORS):
+# a config file naming claude or google names the anthropic or gemini service.
+VENDOR_ALIASES = {"claude": "anthropic", "google": "gemini"}
 
 
 def _service(spec: str) -> tuple[str, ...]:
@@ -511,6 +773,7 @@ def _service(spec: str) -> tuple[str, ...]:
     reach the same company. A self-hosted server (ollama, lmstudio, vllm,
     openai-compatible) or a direct vendor (openai, anthropic) is its vendor."""
     vendor, rest = split_spec(spec)
+    vendor = VENDOR_ALIASES.get(vendor, vendor)
     if vendor in WRAPPING_VENDORS:
         inner = _service(rest) if ":" in rest else ()
         return (WRAPPING_VENDORS[vendor], *inner)
@@ -526,7 +789,16 @@ def _app_provider(cfg: Config, app: str, user_named: bool) -> None:
     default must not replace the model a config file names for that server.
     On another service the app's choice stays: the app told the user which
     company gets the screen, and that company must not change behind it.
-    Through OpenRouter or Vercel the service is the model's company."""
+    Through OpenRouter or Vercel the service is the model's company.
+    The active Azure profile binds a specific deployment to its resource."""
+    if split_spec(app)[0] == "azure":
+        # The app binds a resource, deployment and Keychain account as one
+        # profile. A model from a different profile is not interchangeable.
+        azure_deployment(split_spec(app)[1])
+        if user_named and cfg.provider != app:
+            cfg.provider_note = "The selected Azure profile supplies the planner deployment."
+        cfg.provider = app
+        return
     if user_named and _service(cfg.provider) == _service(app):
         if cfg.provider != app:
             cfg.provider_note = f"planner {cfg.provider} from your config file or environment, not the app's {app}"
@@ -567,8 +839,11 @@ def load_config(
         try:
             # Windows PowerShell 5.1 writes a leading BOM with -Encoding UTF8.
             data = tomllib.loads(p.read_bytes().decode("utf-8-sig"))
+            _warn_unknown(data, working_directory=path is None and p == CWD_CONFIG)
             if path is None and p == CWD_CONFIG:
                 data = _only_adds_exclusions(cfg, _untrusted(data))
+            if path is None and any(k.replace("-", "_") == "browser_lane" for k in data):
+                raise ValueError("browser_lane requires a separate, explicitly selected --config file")
             named |= _apply(cfg, data)
         except (OSError, ValueError) as exc:
             detail = exc.strerror if isinstance(exc, OSError) else str(exc)
@@ -579,7 +854,10 @@ def load_config(
         env = f"FREEFALL_{f.name.upper()}"
         raw = os.environ.get(env)
         if raw is not None and not isinstance(getattr(cfg, f.name), dict):
-            setattr(cfg, f.name, _coerce(getattr(cfg, f.name), raw, env))
+            value = _coerce(getattr(cfg, f.name), raw, env)
+            if f.name == "act_min_confidence" and not 0.0 <= value <= 1.0:
+                raise ConfigError(f"act_min_confidence must be between 0 and 1, got {raw!r}")
+            setattr(cfg, f.name, value)
             named.add(f.name)
     for env, name in FREEFALL_ENVS.items():
         if os.environ.get(env):
@@ -596,6 +874,7 @@ def load_config(
         value = getattr(cfg, f.name)
         if isinstance(value, float) and not math.isfinite(value):
             raise ConfigError(f"config {f.name!r} must be a finite number")
+    cfg.fallback = [spec.strip() for spec in cfg.fallback if spec.strip()]
     # Path("") is the current directory. Only store notes, tasks or logs
     # there if the user chose it explicitly (e.g. ".").
     if not cfg.data_dir.strip():
@@ -612,19 +891,102 @@ def load_config(
             "max_turns must be 0 (the mode's default) or more "
             "(check --max-turns, FREEFALL_MAX_TURNS or the config file)"
         )
+    if not math.isfinite(cfg.daily_budget_usd) or cfg.daily_budget_usd < 0:
+        raise ConfigError(
+            "daily_budget_usd must be 0 (no cap) or more "
+            "(check --daily-budget, FREEFALL_DAILY_BUDGET_USD or the config file)"
+        )
     if cfg.frames_per_turn < 1:
         raise ConfigError("frames_per_turn must be at least 1 (check FREEFALL_FRAMES_PER_TURN or the config file)")
+    # Capture settings with a range: an fps of 0 or less makes the capturer
+    # sleep for its floor period, a quality outside 1-100 is silently ignored
+    # by the encoder, a max_edge below 1 shrinks every frame to a single pixel
+    # and a negative display index names no screen. Each one degraded capture
+    # without a word, so each is refused where the other bounds are checked.
+    if not (math.isfinite(cfg.fps) and cfg.fps > 0):
+        raise ConfigError(f"fps must be greater than 0, not {cfg.fps!r} (check FREEFALL_FPS or the config file)")
+    if not 1 <= cfg.jpeg_quality <= 100:
+        raise ConfigError(
+            f"jpeg_quality must be between 1 and 100, not {cfg.jpeg_quality!r} "
+            "(check FREEFALL_JPEG_QUALITY or the config file)"
+        )
+    if cfg.max_edge < 1:
+        raise ConfigError(
+            f"max_edge must be at least 1, not {cfg.max_edge!r} (check FREEFALL_MAX_EDGE or the config file)"
+        )
+    if cfg.display < 0:
+        raise ConfigError(
+            f"display must be 0 (the display under the cursor) or a display index, not {cfg.display!r} "
+            "(check FREEFALL_DISPLAY or the config file)"
+        )
+    # The change gate compares with both of these, so a negative or NaN value
+    # inverts it instead of changing a number: a NaN threshold never reports a
+    # change (a changed screen is never sent) and a NaN heartbeat never fires
+    # (the model works from a stale view). Zero is a choice: keep every frame.
+    if not (math.isfinite(cfg.change_threshold) and cfg.change_threshold >= 0):
+        raise ConfigError(
+            f"change_threshold must be 0 or more, not {cfg.change_threshold!r} "
+            "(check FREEFALL_CHANGE_THRESHOLD or the config file)"
+        )
+    if not (math.isfinite(cfg.heartbeat_s) and cfg.heartbeat_s >= 0):
+        raise ConfigError(
+            f"heartbeat_s must be 0 or more, not {cfg.heartbeat_s!r} (check FREEFALL_HEARTBEAT_S or the config file)"
+        )
+    # A timeout of zero or less does not mean "no limit", it means "expire at
+    # once": max_seconds ends every task before its first turn, and
+    # app_response_timeout_s stops waiting for the frame the app was asked to
+    # replace, so the next step acts on the old one. risk_timeout_s expiring at
+    # once sends every safety question down the timeout path.
+    if not (math.isfinite(cfg.max_seconds) and cfg.max_seconds > 0):
+        raise ConfigError(
+            f"max_seconds must be greater than 0, not {cfg.max_seconds!r} (check FREEFALL_MAX_SECONDS or the config file)"
+        )
+    if not (math.isfinite(cfg.app_response_timeout_s) and cfg.app_response_timeout_s > 0):
+        raise ConfigError(
+            f"app_response_timeout_s must be greater than 0, not {cfg.app_response_timeout_s!r} "
+            "(check FREEFALL_APP_RESPONSE_TIMEOUT_S or the config file)"
+        )
+    if not (math.isfinite(cfg.risk_timeout_s) and cfg.risk_timeout_s > 0):
+        raise ConfigError(
+            f"risk_timeout_s must be greater than 0, not {cfg.risk_timeout_s!r} "
+            "(check FREEFALL_RISK_TIMEOUT_S or the config file)"
+        )
+    if type(cfg.element_budget) is not int or cfg.element_budget < 1:
+        raise ConfigError(f"config 'element_budget' must be an integer >= 1, got {cfg.element_budget!r}")
+    if not 0 <= cfg.compaction_threshold <= 1 or cfg.context_window < 0 or cfg.compaction_keep_turns < 1:
+        raise ConfigError("Invalid compaction threshold, context window or number of turns to retain.")
     early = str(cfg.stt_early or "auto").strip().lower()
     if early not in ("auto", "on", "off"):
         raise ConfigError(
             f"stt_early must be auto, on or off, not {cfg.stt_early!r} (check FREEFALL_STT_EARLY or the config file)"
         )
     cfg.stt_early = early
+    for spec in (cfg.decider, *cfg.allowed_deciders):
+        kind, rest = split_spec(spec)
+        if kind == "http" and (rest or spec == cfg.decider):
+            from .decide.http_endpoint import resolve
+
+            if "://" not in rest and not cfg.base_urls.get("http"):
+                # Bind the explicit environment value before opening the
+                # session. A later change must fail instead of rerouting it.
+                cfg.base_urls["http"] = os.environ.get("FREEFALL_HTTP_BASE_URL", "")
+            resolve(rest, cfg)
     # public #1220: a planner on this computer keeps the safety check and
     # speech-to-text on it too, unless the user named a hosted one.
     from .safety.egress import keep_local
 
     cfg.kept_local = keep_local(cfg)
+    if isinstance(cfg.act_min_confidence, bool) or not 0.0 <= cfg.act_min_confidence <= 1.0:
+        raise ConfigError(
+            f"act_min_confidence must be between 0 and 1, not {cfg.act_min_confidence!r} "
+            "(check FREEFALL_ACT_MIN_CONFIDENCE or the config file)"
+        )
+    cfg.act_min_confidence = float(cfg.act_min_confidence)
+    if cfg.zerog_trust_mode not in ZEROG_TRUST_MODES:
+        raise ConfigError(
+            f"zerog_trust_mode (FREEFALL_0G_TRUST_MODE) must be one of {', '.join(ZEROG_TRUST_MODES)}, "
+            f"got {cfg.zerog_trust_mode!r}"
+        )
     return cfg
 
 

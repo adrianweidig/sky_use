@@ -11,7 +11,7 @@
       "name": "skyuse",
       "source": "./plugins/skyuse",
       "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
-      "version": "4.0.0"
+      "version": "4.1.0"
     }
   ]
 }

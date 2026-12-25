@@ -31,5 +31,65 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Verify the public export, documentation, price table and Freefall evidence
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python -I -B -X utf8 tools/check_export.py
+          python -I -B -X utf8 tools/check_docs.py --check
+          python -I -B -X utf8 tools/freefall_coverage.py
+          python -I -B -X utf8 benchmarks/costs.py --check
+          python -I -B -X utf8 paper/v41/reproduce.py --check
+
       - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests
+
+  provenance:
+    name: Attest the tested SkyUse archive
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'adrianweidig/sky_use'
+    needs: portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Select Python for the standalone installer
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Export tracked release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(jq -er .version package.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git archive --format=zip --prefix=sky_use/ -o "SkyUse-$version.zip" "$GITHUB_SHA"
+          python -I -B -X utf8 distribution/build_setup.py --source "SkyUse-$version.zip" "SkyUse-$version.pyz"
+          python -I -B -X utf8 "SkyUse-$version.pyz" --verify
+          npm pack --ignore-scripts --silent
+          test -s "skyuse-$version.tgz"
+      - name: Bind package digests to the official workflow and commit
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            SkyUse-*.zip
+            SkyUse-*.pyz
+            skyuse-*.tgz
+          create-storage-record: false
+      - name: Retain the three attested packages for release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skyuse-attested-source
+          path: |
+            SkyUse-*.zip
+            SkyUse-*.pyz
+            skyuse-*.tgz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

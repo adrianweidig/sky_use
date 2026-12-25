@@ -161,6 +161,89 @@ fn frames_say_they_were_captured_after_the_inputs_before_them() {
     let captured = brain.expect("media.frame.meta")["captured"].as_f64().unwrap();
     assert!(at < captured && captured <= ts, "{at} < {captured} <= {ts}");
 }
+#[test]
+fn buffered_pre_click_frame_keeps_its_time_on_every_read() {
+    let (mut c, mut brain, h) = session(Mode::DryRun, false);
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    let meta = brain.expect("media.frame.meta");
+    for key in ["display_index", "display_count", "pointer"] {
+        assert!(meta.get(key).is_none());
+    }
+    let first = meta["captured"].as_f64().unwrap();
+    h.captured_at.set(Some(std::time::Instant::now()));
+    std::thread::sleep(Duration::from_millis(2));
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "c1", "line": "click 640 360", "frame_seq": 1, "mode": "dry-run"}]),
+    );
+    assert_eq!(r[0]["ok"], true);
+    let at = r[0]["at"].as_f64().unwrap();
+    let mut previous = None;
+    for _ in 0..2 {
+        assert!(c.capture_once().unwrap());
+        let sent = brain.expect("media")["ts"].as_f64().unwrap();
+        let captured = brain.expect("media.frame.meta")["captured"].as_f64().unwrap();
+        assert!(
+            first <= captured && captured < at && at <= sent,
+            "{first} <= {captured} < {at} <= {sent}"
+        );
+        assert_eq!(*previous.get_or_insert(captured), captured);
+    }
+}
+
+#[test]
+fn shared_parser_uses_the_session_platform_and_never_grants_an_unbound_element() {
+    for (platform, delete) in [("windows", "forwarddelete"), ("linux", "delete")] {
+        let (mut client, mut brain, _) = session_with(Mode::DryRun, true, |cfg| {
+            cfg.platform = Some(platform.into());
+        });
+        let results = command(
+            &mut brain,
+            &mut client,
+            json!([
+                {"cmd_id": "d", "line": "press delete", "mode": "dry-run"},
+                {"cmd_id": "b", "line": "press bksp", "mode": "dry-run"},
+                {"cmd_id": "t", "line": "type #1 \"test\"", "mode": "dry-run", "confirmed": true}
+            ]),
+        );
+        assert_eq!(results[0]["observed"]["planned"][0], format!("key_down {delete}"));
+        assert_eq!(results[1]["observed"]["planned"][0], "key_down delete");
+        assert_eq!(results[2]["error"], "bad_command: element line without a table");
+    }
+}
+
+#[test]
+fn keyboard_and_text_commands_do_not_require_a_frame_mapping() {
+    let (mut c, mut brain, h) = session(Mode::DryRun, false);
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([
+            {"cmd_id": "type", "line": "type \"abc\"", "frame_seq": 9999, "mode": "dry-run"},
+            {"cmd_id": "press", "line": "press win", "frame_seq": 9999, "mode": "dry-run"},
+            {"cmd_id": "hold", "line": "hold shift", "frame_seq": 9999, "mode": "dry-run"},
+            {"cmd_id": "release", "line": "release shift", "frame_seq": 9999, "mode": "dry-run"},
+            {"cmd_id": "click", "line": "click 10 20", "frame_seq": 9999, "mode": "dry-run"}
+        ]),
+    );
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    assert_eq!(r[0]["observed"]["planned"], json!(["unicode 3 chars"]));
+    assert_eq!(r[1]["ok"], json!(true), "{r:?}");
+    assert_eq!(r[1]["observed"]["planned"], json!(["key_down cmd", "key_up cmd"]));
+    assert_eq!(r[2]["ok"], json!(true), "{r:?}");
+    assert_eq!(r[2]["observed"]["planned"], json!(["key_down shift"]));
+    assert_eq!(r[3]["ok"], json!(true), "{r:?}");
+    assert_eq!(r[3]["observed"]["planned"], json!(["key_up shift"]));
+    let pointer = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "click", "line": "click 10 20", "frame_seq": 9999, "mode": "dry-run"}]),
+    );
+    assert_eq!(pointer[0]["error"], json!("no_frame_mapping"));
+    assert!(h.posted.borrow().is_empty(), "dry-run never posts input");
+}
 
 #[test]
 fn commands_inherit_the_batch_frame_unless_they_name_their_own() {
@@ -197,6 +280,36 @@ fn commands_inherit_the_batch_frame_unless_they_name_their_own() {
     ]}));
     assert_eq!(results[0]["ok"], true);
     assert_eq!(results[1]["error"], "no_frame_mapping");
+    assert!(h.posted.borrow().is_empty());
+}
+
+#[test]
+fn a_slow_planner_can_still_act_on_the_frame_it_planned_from() {
+    // A local model on a CPU takes ~30 s per turn while the client sends a
+    // frame every second: the first line of a turn names a frame 30+
+    // captures back. It must still map (it used to fail `no_frame_mapping`
+    // once 16 newer frames had been sent).
+    let (mut c, mut brain, h) = session(Mode::DryRun, false);
+    for _ in 0..60 {
+        assert!(c.capture_once().unwrap());
+        brain.expect("media");
+        brain.expect(ev::FRAME_META);
+    }
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([
+            {"cmd_id": "c1", "line": "press tab", "frame_seq": 1},
+            {"cmd_id": "c2", "line": "click 640 360", "frame_seq": 1},
+            {"cmd_id": "c3", "line": "click 640 360", "frame_seq": 61},
+        ]),
+    );
+    assert_eq!(r[0]["ok"], true, "{r:?}");
+    assert_eq!(r[1]["observed"]["planned"][0], "mouse_move 640.5 360.5");
+    assert_eq!(
+        r[2]["error"], "no_frame_mapping",
+        "a frame never sent still has no mapping"
+    );
     assert!(h.posted.borrow().is_empty());
 }
 
@@ -312,6 +425,107 @@ fn private_background_session_acts_on_the_target_without_the_pointer() {
     assert_eq!(res["app"], json!("FixtureApp"));
     assert_eq!(res["elements"].as_array().unwrap().len(), 2);
     assert!(h.ax_reads.borrow().iter().all(|b| *b == APP));
+}
+
+#[test]
+fn structured_answer_replaces_a_previous_snapshot_without_acting_or_logging_the_text() {
+    let (mut c, mut brain, h) = session(Mode::Guide, false);
+    for (format, text, rows) in [
+        ("csv", "name,value\nPear,4", 1),
+        ("json", "[]", 0),
+        ("markdown", "- press return\n- click 1 4", 2),
+    ] {
+        let body = json!({"format":format,"text":text,"rows":rows});
+        brain.say(ev::DATA_RESULT, body.clone());
+        assert!(matches!(c.pump(T).unwrap(), Some(BrainEvent::DataResult(_))));
+        assert_eq!(serde_json::to_value(c.data_result.as_ref().unwrap()).unwrap(), body);
+        assert!(brain.idle());
+        assert!(c.log.is_empty() && c.results.is_empty() && c.said.is_empty());
+        assert!(h.acted.borrow().is_empty() && h.posted.borrow().is_empty());
+    }
+    c.send_text("New request").unwrap();
+    assert!(c.data_result.is_none());
+}
+
+#[test]
+fn structured_answer_rejects_bad_schema_without_echoing_content() {
+    for body in [
+        json!({"format":"private","rows":0,"text":"private"}),
+        json!({"format":"csv","rows":-1,"text":"private"}),
+        json!({"format":"csv","rows":1.5,"text":"private"}),
+        json!({"format":"csv","rows":true,"text":"private"}),
+        json!({"format":"csv","rows":0,"text":["private"]}),
+        json!({"format":"csv","text":"private"}),
+        json!({"format":"csv","rows":0,"text":"private","line":"press enter"}),
+    ] {
+        let raw = encode(ev::DATA_RESULT, Some("s"), 0.0, 1, &body);
+        assert_eq!(BrainEvent::parse(&raw).unwrap_err(), "bad data.result data");
+    }
+}
+
+#[test]
+fn menu_without_capability_and_data_as_input_are_never_dispatched() {
+    assert!(!CAPABILITIES.contains(&"menu"));
+    let (mut c, mut brain, h) = session(Mode::Background, true);
+    for line in [
+        r#"menu "File > Private""#,
+        "inspect menu",
+        "menu_list",
+        r#"data json "[]""#,
+    ] {
+        let reply = command(
+            &mut brain,
+            &mut c,
+            json!([{"cmd_id":"no","line":line,"mode":"background","confirmed":true}]),
+        );
+        assert_eq!(reply[0]["ok"], false);
+        let error = reply[0]["error"].as_str().unwrap();
+        assert!(error.starts_with("bad_command:"));
+        assert!(error.contains(if line.starts_with("data") {
+            "data.result"
+        } else {
+            "menu capability"
+        }));
+        assert!(!error.contains("Private"));
+    }
+    assert!(h.acted.borrow().is_empty() && h.posted.borrow().is_empty());
+}
+
+#[test]
+fn background_dialog_change_or_duplicate_invalidates_a_stable_button_reference() {
+    for duplicate in [false, true] {
+        let (mut c, mut brain, h) = session(Mode::Background, true);
+        let ok = || button("Continue", [600, 300, 80, 30], true);
+        h.tree.borrow_mut().push(AxNode {
+            role: "group".into(),
+            dialog: true,
+            title: Some("Sample A".into()),
+            owner: Some(APP),
+            enabled: true,
+            rect: [500, 220, 200, 180],
+            children: vec![ok()],
+            ..Default::default()
+        });
+        assert!(c.capture_once().unwrap());
+        brain.expect("media");
+        brain.expect("media.frame.meta");
+        let table = brain.expect("ax.elements");
+        assert_eq!(table["elements"][0]["dialog"], "Sample A");
+        if duplicate {
+            h.tree.borrow_mut()[0].children.push(ok());
+        } else {
+            h.tree.borrow_mut()[0].title = Some("Sample B".into());
+        }
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([{"cmd_id":"c1","line":"press #1","mode":"background","frame_seq":1,
+                "element":{"table":"t1","n":1}}]),
+        );
+        assert_eq!(r[0]["error"], "stale_target");
+        assert!(h.acted.borrow().is_empty());
+        assert!(h.posted.borrow().is_empty());
+    }
 }
 
 #[test]
@@ -596,6 +810,27 @@ fn each_capture_cycle_reads_the_live_display_layout() {
 }
 
 #[test]
+fn a_read_that_stopped_at_its_limit_says_more_is_not_listed() {
+    let (mut c, mut brain, h) = session(Mode::Background, true);
+    h.tree.borrow_mut().push(button("Delete", [600, 300, 80, 30], true));
+    let mut table = |cut: bool| {
+        h.cut_short.set(cut);
+        assert!(c.capture_once().unwrap());
+        brain.expect("media");
+        brain.expect("media.frame.meta");
+        brain.expect("ax.elements")
+    };
+    assert_eq!(table(false)["truncated"], json!(null));
+    // The same single button, but now it need not be the only "Delete".
+    let cut = table(true);
+    assert_eq!((&cut["truncated"], &cut["unchanged"]), (&json!(true), &json!(null)));
+    assert_eq!(cut["elements"][0]["title"], json!("Delete"));
+    assert_eq!(table(true)["unchanged"], json!(true));
+    let whole = table(false);
+    assert_eq!((&whole["truncated"], &whole["unchanged"]), (&json!(null), &json!(null)));
+}
+
+#[test]
 fn session_create_carries_the_platform() {
     let (client_end, brain_end) = mem_pair();
     let mut brain = Brain(brain_end);
@@ -730,6 +965,23 @@ fn a_stop_mid_drag_lets_go_where_the_button_went_down() {
     let posted: Vec<String> = h.posted.borrow().iter().map(|(_, e)| e.to_string()).collect();
     assert_eq!(posted.len(), 4, "{posted:?}"); // no move back
     assert_eq!(posted[3], "mouse_up left");
+}
+
+#[test]
+fn a_cancelled_preview_explains_the_trigger_without_command_text() {
+    let (mut c, mut brain, h) = session(Mode::DryRun, false);
+    c.set_user_monitor(monitor(vec![vec![CLICK]]));
+    brain.say(
+        "computer.commands",
+        json!({"cmds":[{"cmd_id":"c","line":"type \"not displayed\""}]}),
+    );
+    c.pump(T).unwrap();
+    assert_eq!(brain.expect("computer.input.nack")["scope"], "user-input");
+    let result = brain.expect("computer.command.results");
+    assert_eq!(result["results"][0]["ok"], false);
+    assert!(c.log.iter().any(|entry| entry.contains("a mouse click interrupted")));
+    assert!(!c.log.iter().any(|entry| entry.contains("not displayed")));
+    assert!(h.posted.borrow().is_empty());
 }
 
 #[test]
@@ -1001,6 +1253,106 @@ fn off_target_session(client: &str, mode: Mode, error: &'static str) -> (Client<
     assert!(c.capture_once().unwrap());
     while !brain.idle() {}
     (c, brain, h)
+}
+
+#[test]
+fn confirmed_submit_is_not_replayed_on_the_same_pixels_even_with_a_new_frame_number() {
+    for (first, again) in [("press return", "press enter"), ("press space", "press spacebar")] {
+        let (mut c, mut brain, h) = session_with(Mode::Background, true, |cfg| cfg.platform = Some("windows".into()));
+        for seq in 1..=2 {
+            assert!(c.capture_once().unwrap());
+            while !brain.idle() {}
+            let cmds = json!([{"cmd_id":format!("s{seq}"),"line":if seq == 1 {first} else {again},
+                "frame_seq":seq,"mode":"background","confirmed":true}]);
+            if seq == 1 {
+                assert_eq!(command(&mut brain, &mut c, cmds)[0]["ok"], true);
+                continue;
+            }
+            let initial = h.posted.borrow().len();
+            assert!(initial > 0);
+            brain.say(ev::COMMANDS, json!({"cmds":cmds}));
+            assert!(c.pump(T).unwrap_err().starts_with("input_unverified:"));
+            assert!(c.stopped());
+            let results = brain.expect(ev::COMMAND_RESULTS);
+            assert_eq!(results["results"][0]["ok"], false);
+            assert_eq!(h.posted.borrow().len(), initial);
+        }
+    }
+}
+
+#[test]
+fn confirmed_submit_can_be_requested_again_in_a_new_task() {
+    let (mut c, mut brain, h) = session_with(Mode::Background, true, |cfg| cfg.platform = Some("windows".into()));
+    assert!(c.capture_once().unwrap());
+    while !brain.idle() {}
+    for id in ["first", "next"] {
+        c.send_text("New task").unwrap();
+        brain.expect(ev::INPUT_TEXT_APPEND);
+        let cmds = json!([{"cmd_id":id,"line":"press enter","frame_seq":1,"mode":"background","confirmed":true}]);
+        assert_eq!(command(&mut brain, &mut c, cmds)[0]["ok"], true);
+    }
+    assert_eq!(h.posted.borrow().len(), 4);
+    assert!(!c.stopped());
+}
+
+#[test]
+fn unchanged_edit_cancels_the_following_submit_without_reporting_a_user_takeover() {
+    use freefall_client_core::backend::EDIT_UNCHANGED;
+    let (mut c, mut brain, h) = off_target_session("freefall-windows/0.1", Mode::Background, EDIT_UNCHANGED);
+    brain.say(
+        ev::COMMANDS,
+        json!({"cmds":[{"cmd_id":"text","line":r#"type "Sample""#,"mode":"background","frame_seq":1},
+            {"cmd_id":"submit","line":"press enter","mode":"background","frame_seq":1}]}),
+    );
+    assert_eq!(c.pump(T).unwrap_err(), EDIT_UNCHANGED);
+    assert!(c.stopped());
+    let results = brain.expect(ev::COMMAND_RESULTS);
+    assert_eq!(results["results"][0]["error"], EDIT_UNCHANGED);
+    assert_eq!(results["results"][1]["ok"], false);
+    assert!(h.posted.borrow().is_empty() && brain.idle());
+}
+
+#[test]
+fn unmeasured_text_does_not_claim_verified_delivery() {
+    let (mut c, mut brain, _) = session_with(Mode::Background, true, |cfg| cfg.platform = Some("windows".into()));
+    assert!(c.capture_once().unwrap());
+    while !brain.idle() {}
+    let cmds = json!([{"cmd_id":"text","line":r#"type "Sample""#,"mode":"background","frame_seq":1}]);
+    let results = command(&mut brain, &mut c, cmds);
+    assert_eq!(
+        results[0]["observed"],
+        json!({"via":"pid-events","effect":"unverified"})
+    );
+}
+
+#[test]
+fn background_interrupted_mid_post_cancels_the_batch_with_the_right_scope() {
+    use freefall_client_core::backend::{ESCAPE_STOP, INPUT_INTERRUPTED};
+    for (reason, scope, outcome) in [
+        (INPUT_INTERRUPTED, "user-input", INPUT_INTERRUPTED),
+        (ESCAPE_STOP, "escape", ESCAPE_STOP),
+        (
+            "input_stopped: Esc pressed twice; a posted release could not be verified",
+            "escape",
+            ESCAPE_STOP,
+        ),
+    ] {
+        let (mut c, mut brain, h) = off_target_session("freefall-windows/0.1", Mode::Background, reason);
+        brain.say(
+            ev::COMMANDS,
+            json!({"cmds":[{"cmd_id":"c1","line":"click 10 20","mode":"background","frame_seq":1},
+            {"cmd_id":"c2","line":"move 30 40","mode":"background","frame_seq":1}]}),
+        );
+        assert_eq!(c.pump(T).unwrap_err(), outcome);
+        assert!(c.stopped());
+        let nack = brain.expect(ev::INPUT_NACK);
+        assert_eq!(nack["scope"], scope);
+        assert_eq!(nack["cmd_ids"], json!(["c2"]));
+        let results = brain.expect(ev::COMMAND_RESULTS);
+        assert_eq!(results["results"][0]["error"], reason);
+        assert_eq!(results["results"][1]["ok"], false);
+        assert!(h.posted.borrow().is_empty());
+    }
 }
 
 #[test]
@@ -1353,4 +1705,189 @@ fn dry_run_types_nothing_so_it_is_never_refused() {
     );
     assert_eq!(r[0]["observed"]["via"], json!("dry-run"));
     assert!(h.posted.borrow().is_empty());
+}
+
+/// Capture until frame 1 has left the client's frame history, draining what
+/// each capture sends, so a line that names frame 1 names an expired frame.
+fn expire_frame_one(c: &mut Client<MemTransport>, brain: &mut Brain) {
+    for _ in 0..16 {
+        assert!(c.capture_once().unwrap());
+        while !brain.idle() {}
+    }
+    let r = command(brain, c, json!([bg("probe", "move 1 1")]));
+    assert_eq!(r[0]["error"], json!("no_frame_mapping"), "frame 1 expired: {r:?}");
+}
+
+fn bg_expired(id: &str, line: &str) -> Value {
+    json!({"cmd_id": id, "line": line, "frame_seq": 1, "mode": "background"})
+}
+
+fn confirmed(mut cmd: Value) -> Value {
+    cmd["confirmed"] = json!(true);
+    cmd
+}
+
+/// Public #3018: keys and text no longer need their frame, except into a
+/// password field. On an expired frame (or none named), Return, Space and
+/// typed text into a focused password field are refused with
+/// `no_frame_mapping`, with or without the yes, and nothing is posted, as on
+/// main: credentials are only typed against the frame the user saw. Text that
+/// tabs out and types on is refused the same way whatever the focus. On a
+/// live frame the confirmed line still posts.
+#[test]
+fn keys_on_an_expired_frame_never_reach_a_password_field_even_with_a_yes() {
+    let (mut c, mut brain, h) = login_session(Mode::Background);
+    expire_frame_one(&mut c, &mut brain);
+    h.tree.borrow_mut()[1].focused = true;
+    let before = h.posted.borrow().len();
+    for (i, line) in [
+        "type \"hunter2\"",
+        "press return",
+        "press enter",
+        "press space",
+        "press cmd+return",
+        "hold return",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let r = command(&mut brain, &mut c, json!([bg_expired(&format!("c{i}"), line)]));
+        assert_eq!(r[0]["error"], json!("no_frame_mapping"), "{line}: {r:?}");
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([confirmed(bg_expired(&format!("y{i}"), line))]),
+        );
+        assert_eq!(r[0]["error"], json!("no_frame_mapping"), "confirmed {line}: {r:?}");
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([confirmed(
+                json!({"cmd_id": format!("n{i}"), "line": line, "mode": "background"})
+            )]),
+        );
+        assert_eq!(
+            r[0]["error"],
+            json!("no_frame_mapping"),
+            "confirmed {line} without a frame: {r:?}"
+        );
+    }
+    assert_eq!(h.posted.borrow().len(), before, "nothing posted, not even with the yes");
+
+    // On the live frame the yes still types.
+    let live = |id: &str, line: &str| json!({"cmd_id": id, "line": line, "frame_seq": 17, "mode": "background", "confirmed": true});
+    let r = command(&mut brain, &mut c, json!([live("l1", "press return")]));
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    let after_return = h.posted.borrow().len();
+    assert!(after_return > before, "posted after the yes on a live frame");
+    let r = command(&mut brain, &mut c, json!([live("l2", "type \"hunter2\"")]));
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    assert!(
+        h.posted.borrow().len() > after_return,
+        "typed after the yes on a live frame"
+    );
+
+    // Focus elsewhere: keys and text on the expired frame run unasked.
+    h.tree.borrow_mut()[1].focused = false;
+    let before = h.posted.borrow().len();
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([
+            bg_expired("k1", "type \"ada\""),
+            bg_expired("k2", "press tab"),
+            bg_expired("k3", "hold shift"),
+            bg_expired("k4", "release shift"),
+            bg_expired("k5", "press return"),
+        ]),
+    );
+    assert_eq!(r.len(), 5, "{r:?}");
+    for res in &r {
+        assert_eq!(res["ok"], json!(true), "{r:?}");
+    }
+    assert!(h.posted.borrow().len() > before, "keys posted");
+    // But text that leaves the field and types on is refused on an expired
+    // frame, yes or not, whatever the focus.
+    let before = h.posted.borrow().len();
+    let r = command(&mut brain, &mut c, json!([bg_expired("t1", "type \"ada\\thunter2\"")]));
+    assert_eq!(r[0]["error"], json!("no_frame_mapping"), "{r:?}");
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([confirmed(bg_expired("t2", "type \"ada\\thunter2\""))]),
+    );
+    assert_eq!(r[0]["error"], json!("no_frame_mapping"), "{r:?}");
+    assert_eq!(h.posted.borrow().len(), before, "nothing typed");
+    // On the live frame it still asks, then runs with the yes.
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "t3", "line": "type \"ada\\thunter2\"", "frame_seq": 17, "mode": "background"}]),
+    );
+    assert_eq!(r[0]["error"], json!("secure_field"), "{r:?}");
+    let r = command(&mut brain, &mut c, json!([live("t4", "type \"ada\\thunter2\"")]));
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    assert!(h.posted.borrow().len() > before, "typed after the yes on a live frame");
+}
+
+/// A click into the password field on a live frame is remembered after that
+/// frame expires: typing on afterwards against the expired frame is refused
+/// with `no_frame_mapping`, yes or not, and nothing is posted.
+#[test]
+fn a_click_into_a_password_field_still_counts_after_its_frame_expires() {
+    let (mut c, mut brain, h) = login_session(Mode::Background);
+    let r = command(&mut brain, &mut c, json!([bg("c1", "click 150 215")]));
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    expire_frame_one(&mut c, &mut brain);
+    let before = h.posted.borrow().len();
+    for (i, line) in ["type \"hunter2\"", "press return"].iter().enumerate() {
+        let r = command(&mut brain, &mut c, json!([bg_expired(&format!("c{i}"), line)]));
+        assert_eq!(r[0]["error"], json!("no_frame_mapping"), "{line}: {r:?}");
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([confirmed(bg_expired(&format!("y{i}"), line))]),
+        );
+        assert_eq!(r[0]["error"], json!("no_frame_mapping"), "confirmed {line}: {r:?}");
+    }
+    assert_eq!(h.posted.borrow().len(), before, "nothing typed");
+}
+
+/// Public #3018 keeps pointer lines fail-closed: on an expired frame, or with
+/// no frame named at all, move, click, double, drag and scroll are refused
+/// with `no_frame_mapping` and nothing is posted.
+#[test]
+fn pointer_lines_on_an_expired_frame_fail_closed() {
+    let (mut c, mut brain, h) = login_session(Mode::Background);
+    expire_frame_one(&mut c, &mut brain);
+    let before = h.posted.borrow().len();
+    let pointer = [
+        "move 10 20",
+        "click 150 115",
+        "double 150 115",
+        "drag 10 20 30 40",
+        "scroll 10 20 0 120",
+    ];
+    for (i, line) in pointer.iter().enumerate() {
+        let r = command(&mut brain, &mut c, json!([bg_expired(&format!("p{i}"), line)]));
+        assert_eq!(r[0]["error"], json!("no_frame_mapping"), "{line}: {r:?}");
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([{"cmd_id": format!("n{i}"), "line": line, "mode": "background"}]),
+        );
+        assert_eq!(
+            r[0]["error"],
+            json!("no_frame_mapping"),
+            "{line} without a frame: {r:?}"
+        );
+    }
+    assert_eq!(h.posted.borrow().len(), before, "nothing posted");
+    // The newest frame still maps them.
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "ok", "line": "move 10 20", "frame_seq": 17, "mode": "background"}]),
+    );
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
 }

@@ -23,6 +23,8 @@ from brain_host import as_brain_host
 TERMINAL = 'text area "Terminal"'
 
 DENY = [
+    "skyuse freefall run --live --yes-live",
+    "skyuse.cmd run --live --no-confirm",
     "freefall run --live --yes-live --text hi",
     'freefall run --live --yes-live --max-turns 3 --text "open Notepad and type: hello"',
     "freefall run --li --yes --text hi",  # argparse prefixes: live, yes-live
@@ -53,6 +55,10 @@ DENY = [
 ]
 
 CONFIRM = [
+    "skyuse live",
+    "skyuse pilot",
+    "skyuse local-mcp",
+    "SkyUse.app serve",
     "freefall run --live --text hi",
     "freefall run --text hi",
     "uvx freefall serve",
@@ -99,6 +105,11 @@ def verdict(monkeypatch, line: str, platform: str = "macos", **kw) -> str:
 
 def typed(text: str) -> str:
     return "type " + '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+@pytest.mark.parametrize("name", ["SkyUse", "SkyUse.app", "SkyUse Studio", "io.github.skyuse.freefall"])
+def test_skyuse_self_open_is_confirmed(monkeypatch, name):
+    assert verdict(monkeypatch, f'open "{name}"') == "confirm"
 
 
 @pytest.mark.parametrize("text", DENY)

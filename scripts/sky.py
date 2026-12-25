@@ -15,11 +15,14 @@ import time
 from engine import K, dll, ensure, native, request, status, windows, U
 import engine
 from continuous import NativeEncoder
-from skydive_pipeline import ownership, session_end
+from skydive_pipeline import ownership, session_access, session_end
 
 MAX = 60000
 MAX_PREVIEW = 2*1024*1024
-STOP = "Local\\SkyDiveLocal.Stop.v1"
+STOP = session_access.CONTROL_EVENT
+# The control event is part of the 4.0 wire contract. Readers share only
+# a separate emergency stop, not the control event or each other's tokens.
+OBSERVERS_STOP = session_access.OBSERVERS_EVENT
 K.CreateEventW.restype = K.OpenEventW.restype = K.CreateNamedPipeW.restype = W.HANDLE
 K.SetEvent.argtypes=[W.HANDLE]
 K.WaitForSingleObject.argtypes=[W.HANDLE,W.DWORD]
@@ -78,6 +81,7 @@ def display_state():
 class Session:
     def __init__(self):
         self.event=None
+        self.access="control"
         self.done=threading.Event()
         self.stopped=threading.Event()
         self.monitor=None
@@ -106,19 +110,47 @@ class Session:
                 if hud:hud.stop()
                 return
 
-    def reserve(self):
-        if self.event:return
+    def reserve(self,access="control"):
+        session_access.check_update_lock()
+        if self.event:
+            ensure(access==self.access,"Sitzungszugriff kann nicht gewechselt werden.")
+            return
+        ensure(access in ("control","observe"),"Ungültiger Sitzungszugriff.")
         C.set_last_error(0)
-        self.event=K.CreateEventW(None,True,False,STOP)
+        self.event=K.CreateEventW(None,True,False,OBSERVERS_STOP if access=="observe" else STOP)
+        existing=C.get_last_error()==183
         ensure(self.event,"Stoppsignal konnte nicht eingerichtet werden.")
-        if C.get_last_error()==183:
+        if existing and access=="control":
             K.CloseHandle(self.event)
             self.event=None
-            raise ValueError("Live-Sitzung belegt. Eigene Sitzung weiterverwenden. Keine fremde Sitzung beenden.")
+            raise session_access.ControlBusy(session_access.BUSY)
+        self.access=access
+        session_access.check_update_lock()
+        ensure(K.WaitForSingleObject(self.event,0)==258,"Stopp aktiv. Neue Sitzung erst nach Freigabe.")
+
+    def acquire(self,mode):
+        if mode=="observe":
+            self.reserve("observe")
+            return
+        try:
+            self.reserve()
+            if not getattr(self,"_input_owner",None):
+                self._input_owner=ownership.reserve()
+        except session_access.ControlBusy:
+            if mode!="auto":raise
+            if self.event:
+                K.CloseHandle(self.event)
+                self.event=None
+            self.reserve("observe")
+
+    def dispatch(self,req):
+        session_access.require_access(self.access,req["op"])
+        return session_access.report(request(req),self.access)
 
     def open(self,window,activate,continuous=False,idle=600,*,goal=None,success_label=None,
              model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,
-             simulation_rules=None,task_permissions=None):
+             simulation_rules=None,task_permissions=None,access="control"):
+        mode=session_access.select(access,activate,permissions=simulation_rules is not None or task_permissions is not None)
         target=engine.window_id(window)
         from skydive_pipeline.task import Task
         from skydive_pipeline.config import Settings
@@ -142,13 +174,11 @@ class Session:
             ensure(continuous and task.settings.decision_mode=="model","Modellbeobachtung braucht Bildstrom und Modellmodus.")
         self.idle=engine.number(idle,0,3600,"idle_seconds")
         self.until=time.monotonic()+self.idle
-        self.reserve()
-        if not getattr(self,"_input_owner",None):
-            self._input_owner=ownership.reserve()
+        self.acquire(mode)
         from indicator import Indicator
         ensure(native("desktop")["desktop"]=="interactive","Windows gesperrt oder Desktop inaktiv. Keine Eingabe.")
         engine.task=task
-        engine.indicator=Indicator(target["hwnd"],display_state,task.settings.appearance)
+        engine.indicator=Indicator(target["hwnd"],display_state,task.settings.appearance,access=self.access)
         result=native("open",activate=activate,**target)
         if simulation_rules is not None or task_permissions is not None:
             from skydive_pipeline.simulation import request as request_simulation
@@ -163,7 +193,7 @@ class Session:
         result["indicator"]=bool(engine.indicator.hwnd)
         if continuous:
             ensure(os.environ.get("SKYDIVE_VISION_BACKEND","native").casefold()=="native",
-                   "Nur der native Bildstrom ist freigegeben. Für Modelle skydive_pipeline verwenden.")
+                   "Nur der native Bildstrom ist freigegeben. Für Modelle skyuse_pipeline verwenden.")
             engine.live=NativeEncoder(dll)
             if model_watch is not None:
                 from skydive_pipeline.watcher import DecisionStream
@@ -171,7 +201,7 @@ class Session:
         result=engine.describe()
         self.monitor=threading.Thread(target=self.watch,daemon=True)
         self.monitor.start()
-        return result
+        return session_access.report(result,self.access)
 
     def close(self):
         if not self.event:return
@@ -204,7 +234,7 @@ class Session:
         handle=K.CreateNamedPipeW(pipe_name(token),0x80003,0x0e,1,MAX,MAX,750,None)
         ensure(handle!=C.c_void_p(-1).value,"Lokaler Sitzungskanal kann nicht geöffnet werden.")
         try:
-            emit(dict(session=token,stream=stream,idle_seconds=self.idle))
+            emit(session_access.report(dict(session=token,stream=stream,idle_seconds=self.idle),self.access))
             sys.stdout.close()
             while not self.stopped.is_set():
                 ready=threading.Event()
@@ -241,7 +271,7 @@ class Session:
                     # The caller may close its target as soon as stop is acknowledged.
                     if closing:self.close()
                     limit=response_limit(req)
-                    out=pack({"stopped":True} if closing else request(req),limit)
+                    out=pack({"stopped":True} if closing else self.dispatch(req),limit)
                 except Exception as exc:
                     closing=self.event is None
                     out=pack({"error":str(exc)[:320]})
@@ -257,29 +287,39 @@ class Session:
             K.CloseHandle(handle)
 
 
+def desktop_access():
+    active=session_access.event_exists
+    return {"controller_active":active(STOP),"readers_active":active(OBSERVERS_STOP)}
+
+
 def stop():
-    event=K.OpenEventW(2,False,STOP)
-    if not event:return {"stopped":False,"active":False}
-    try:
-        ensure(K.SetEvent(event),"Stoppsignal fehlgeschlagen.")
-        return {"stop_requested":True}
-    finally:K.CloseHandle(event)
+    """CLI --all only. The session-scoped stop never signals either event."""
+    sent=False
+    for event_name in (STOP,OBSERVERS_STOP):
+        event=K.OpenEventW(2,False,event_name)
+        if event:
+            try:
+                ensure(K.SetEvent(event),"Stoppsignal fehlgeschlagen.")
+                sent=True
+            finally:K.CloseHandle(event)
+    return {"stop_requested":True} if sent else {"stopped":False,"active":False}
 
 
 def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,success_label=None,
           model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,
-          simulation_rules=None,task_permissions=None):
+          simulation_rules=None,task_permissions=None,access="control"):
+    session_access.select(access,activate,permissions=simulation_rules is not None or task_permissions is not None)
     engine.window_id(window)
     engine.number(idle_seconds,0,3600,"idle_seconds")
     # Keep agent prompts out of process command lines. Validate inside the worker too.
     ensure(isinstance(goal,str) and 1<=len(goal.strip())<=600 and len(goal)<=600,"Kurzes Auftragsziel (goal) erforderlich.")
-    context=pack({"goal":goal,"success_label":success_label,"model_watch":model_watch,"model_region":model_region,
+    token=secrets.token_hex(12)
+    context=pack({"goal":goal,"token":token,"access":access,"success_label":success_label,"model_watch":model_watch,"model_region":model_region,
                   "parallel":parallel,"stagger_ms":stagger_ms,"latency_target_ms":latency_target_ms,
                   "assessments":assessments,"simulation_rules":simulation_rules,"task_permissions":task_permissions})
-    token=secrets.token_hex(12)
     worker=Path(__file__).resolve().parents[1]/"pipeline-venv"/"Scripts"/"python.exe"
     if not worker.is_file():worker=Path(sys.executable)
-    cmd=[str(worker),"-I","-B",str(Path(__file__).resolve()),"serve",window,token,"--idle",str(idle_seconds),"--report-owner"]
+    cmd=[str(worker),"-I","-B",str(Path(__file__).resolve()),"serve",window,"--idle",str(idle_seconds),"--report-owner"]
     if activate:cmd.append("--activate")
     if native_only:cmd.append("--native")
     process=subprocess.Popen(cmd,cwd=Path(__file__).resolve().parent,stdin=subprocess.PIPE,
@@ -297,10 +337,10 @@ def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,s
 
 
 def main():
-    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","app","companion","pilot","dictate","studio","learn","lernmodus"):
+    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","local-mcp","references","local-model","app","companion","indicator","update","pilot","live","dictate","studio","learn","lernmodus","memory","routines","launcher","shortcut"):
         from skyuse_companion import command
         raise SystemExit(command(Path(__file__).resolve().parents[1], sys.argv[1], sys.argv[2:]))
-    parser=argparse.ArgumentParser(prog="skydivelocal")
+    parser=argparse.ArgumentParser(prog="skyuse")
     sub=parser.add_subparsers(dest="op",required=True)
     ls=sub.add_parser("windows")
     ls.add_argument("query",nargs="?",default="")
@@ -319,6 +359,7 @@ def main():
             p.add_argument("--native",action="store_true")
             p.add_argument("--idle",type=int,default=600)
         if action=="start":
+            p.add_argument("--access",choices=session_access.MODES,default="control")
             group=p.add_mutually_exclusive_group()
             group.add_argument("--model-watch")
             group.add_argument("--assessments",nargs="+")
@@ -350,7 +391,7 @@ def main():
             p.add_argument("--goal-region",type=int,nargs=4,metavar=("X","Y","W","H"),
                            help="Prüft success_label nach dem Plan lokal in der laufenden Sitzung.")
             p.add_argument("--plan",help="JSON array, otherwise read UTF-8 from stdin.")
-        if action=="serve":p.add_argument("token")
+        if action=="serve":p.add_argument("token",nargs="?",help=argparse.SUPPRESS)
     demo_parser=sub.add_parser("demo")
     demo_parser.add_argument("--apply",action="store_true")
     demo_parser.add_argument("--quick",action="store_true",help="Kurzer Maustest im eigenen Fenster ohne Modellstart")
@@ -364,10 +405,10 @@ def main():
         return {"version":VERSION,"tools":TOOLS}
     if a.op=="status" and not a.target:
         from skytools import invoke
-        return invoke("skydive_status",{})
+        return invoke("skyuse_status",{})
     if a.op=="stop" and a.all:return stop()
     if a.op=="start":
-        return start(a.target,a.activate,a.native,a.idle,goal=a.goal,success_label=a.success_label,
+        return start(a.target,a.activate,a.native,a.idle,goal=a.goal,success_label=a.success_label,access=a.access,
                      model_watch=a.model_watch,model_region=a.model_region,parallel=a.parallel,
                      stagger_ms=a.stagger_ms,latency_target_ms=a.latency_target_ms,assessments=a.assessments)
     if a.op=="observe":
@@ -400,6 +441,8 @@ def main():
         if a.op=="serve":
             if a.report_owner:print("skyuse-owner",os.getpid(),flush=True)
             context=json.loads(sys.stdin.buffer.read(MAX+1))
+            a.token=context.get("token",a.token)  # 4.0 launchers passed it as a positional argument.
+            pipe_name(a.token)
         else:
             context={"goal":a.goal,"success_label":a.success_label}
         stream=s.open(a.target,getattr(a,"activate",False),a.op=="serve" and not a.native,getattr(a,"idle",600),
@@ -407,7 +450,8 @@ def main():
                       model_watch=context.get("model_watch"),model_region=context.get("model_region"),
                       parallel=context.get("parallel"),stagger_ms=context.get("stagger_ms"),
                       latency_target_ms=context.get("latency_target_ms"),assessments=context.get("assessments"),
-                      simulation_rules=context.get("simulation_rules"),task_permissions=context.get("task_permissions"))
+                      simulation_rules=context.get("simulation_rules"),task_permissions=context.get("task_permissions"),
+                      access=context.get("access","control"))
         if a.op=="serve":
             try:
                 s.serve(a.token,stream)
@@ -417,7 +461,7 @@ def main():
                 s.end_reason=reason
             if s.end_reason is not None:raise SystemExit(int(s.end_reason))
             return
-        return request(req)
+        return s.dispatch(req)
     finally:
         s.close()
 

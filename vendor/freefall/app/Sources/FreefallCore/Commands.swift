@@ -11,6 +11,8 @@ import Foundation
 ///     press #N | click #N    type #N "text"    focus #N   (element N of the
 ///                                                         ax.elements table)
 ///     open "Safari" | open "Downloads"   (open an app or a folder, see OpenTarget)
+///     menu "File > Export as PDF…"       (press a menu bar item by its path, see MenuBar)
+///     inspect menu                       (list the app's menus and items for the brain)
 ///     point X Y ["label"] | point #N ["label"]           (show, never act)
 ///     circle X Y R    arrow X1 Y1 X2 Y2    highlight X Y W H    clear
 ///     box, ellipse, line, stroke, step, label, card, text, pen, marker,
@@ -50,6 +52,12 @@ public enum Command: Equatable, Sendable {
     /// Open (or bring forward) an app, or open a folder, by name. No OS events,
     /// but it acts: refused in Guide.
     case open(target: String)
+    /// Press a menu bar item of the target app by its path (`File`, `Export
+    /// as PDF…`), through accessibility. No OS events, but it acts: refused in Guide.
+    case menu(path: [String])
+    /// `inspect menu`: read the target app's menu bar and send the names
+    /// back (observed.menus). Reads only; refused in Guide like `menu`.
+    case inspectMenu
     /// Copy that part of the screenshot to the clipboard as a picture. The
     /// brain cuts it from the frame and sends it with the command; the client
     /// only writes the clipboard. No OS events, but it acts: refused in Guide.
@@ -112,6 +120,8 @@ public enum Command: Equatable, Sendable {
         case .typeElement: return "type"
         case .focusElement: return "focus"
         case .open: return "open"
+        case .menu: return "menu"
+        case .inspectMenu: return "inspect"
         case .copyRegion: return "copy"
         case .pointAt, .pointElement: return "point"
         case .draw(let d): return d.shape.rawValue
@@ -120,7 +130,7 @@ public enum Command: Equatable, Sendable {
     }
 
     /// Commands that change the outside world.
-    public var isMutating: Bool { ["click", "double", "drag", "type", "press", "hold", "scroll", "focus", "open", "copy"].contains(verb) }
+    public var isMutating: Bool { ["click", "double", "drag", "type", "press", "hold", "scroll", "focus", "open", "menu", "copy"].contains(verb) }
 
     /// The screenshot point a pointer command acts on (first point for drag).
     public var point: (x: Int, y: Int)? {
@@ -152,10 +162,12 @@ public enum CommandParser {
     static let inkVerbs: Set<String> = DrawParser.verbs
     static let verbs: Set<String> = Set([
         "move", "click", "double", "drag", "scroll", "type", "press", "hold", "release",
-        "wait", "inspect", "say", "done", "task", "note", "focus", "open", "point", "ink", "copy",
+        "wait", "inspect", "say", "done", "task", "note", "focus", "open", "menu", "point", "ink", "copy",
     ]).union(inkVerbs)
     public static let maxElementID = 100_000
     public static let maxOpenChars = 200
+    public static let maxMenuChars = 200
+    public static let maxMenuDepth = 6
     public static let maxLabelChars = 120
     static let verbAliases: [String: String] = [
         "doubleclick": "double", "double_click": "double", "dblclick": "double",
@@ -163,9 +175,19 @@ public enum CommandParser {
         "key": "press", "hotkey": "press", "keypress": "press", "sleep": "wait",
         "finish": "done", "write": "type",
     ].merging(DrawParser.aliases) { a, _ in a }
-    static let stringVerbs: Set<String> = ["type", "say", "done", "note", "open"]
+    static let stringVerbs: Set<String> = ["type", "say", "done", "note", "open", "menu"]
 
-    static func unquote(_ text: String) -> String {
+    /// Keep the same depth and character limits as the brain's menu_path.
+    public static func menuPath(_ text: String) -> [String]? {
+        guard text.unicodeScalars.count <= maxMenuChars,
+              !text.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+        let parts = text.split(separator: ">", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard (2...maxMenuDepth).contains(parts.count), !parts.contains(where: \.isEmpty) else { return nil }
+        return parts
+    }
+
+    package static func unquote(_ text: String) -> String {
         let s = text.trimmingCharacters(in: .whitespaces)
         guard s.count >= 2, let f = s.first, f == s.last, f == "\"" || f == "'" else { return s }
         let inner = Array(s.dropFirst().dropLast())
@@ -190,11 +212,80 @@ public enum CommandParser {
         return out
     }
 
-    static func clean(_ line: String) -> String {
-        var s = line
-        for (a, b) in [("“", "\""), ("”", "\""), ("„", "\""), ("‘", "'"), ("’", "'")] {
-            s = s.replacingOccurrences(of: a, with: b)
+    /// True when a quoted string closes and more text follows on the line.
+    /// A model that drops the newline between commands writes
+    /// `open "Google Chrome"wait 1000`. The whole tail must not become the
+    /// app name. Single quotes stay lenient for an apostrophe inside the
+    /// name, so they only count when the tail starts with another verb.
+    static func trailingAfterQuote(_ text: String) -> Bool {
+        let s = Array(text.trimmingCharacters(in: .whitespaces))
+        guard let quote = s.first, quote == "\"" || quote == "'" else { return false }
+        var i = 1
+        while i < s.count {
+            if s[i] == "\\" { i += 2; continue }
+            if s[i] == quote {
+                guard i + 1 < s.count else { return false }
+                let tail = String(s[(i + 1)...]).trimmingCharacters(in: .whitespaces)
+                if tail.isEmpty { return false }
+                if quote == "\"" { return true }
+                let word = tail.prefix { $0.isLetter || $0 == "_" }.lowercased()
+                return verbs.contains(word) || verbAliases[word] != nil
+            }
+            i += 1
         }
+        return false
+    }
+
+    /// Lines that read every smart quote as a plain one: no text, or an
+    /// `open` name or link.
+    static let plainQuoteVerbs: Set<String> = [
+        "move", "click", "double", "drag", "scroll", "press", "hold", "release", "wait", "inspect", "copy", "focus",
+        "open",
+    ]
+    static let smartQuotes: [Character: Character] = ["“": "\"", "”": "\"", "„": "\"", "‘": "'", "’": "'"]
+
+    static func quoteKind(_ c: Character) -> Character? {
+        c == "\"" || c == "'" ? c : smartQuotes[c]
+    }
+
+    /// The smart quotes around a line's text become plain ones and the rest
+    /// stays as written, so `type "It’s „gut“"` types the curly quotes (same
+    /// rule as `_smart_delimiters` in the brain). The opening quote is the
+    /// line's first quote when it starts a word, the closing one the last
+    /// quote of the same kind; a lone smart opening quote still opens a
+    /// string, and an escaped smart quote is an escaped plain one. Lines
+    /// without text, and `open` lines, read every smart quote as a plain one.
+    package static func smartDelimiters(_ line: String) -> String {
+        var head = line.trimmingCharacters(in: .whitespaces)
+        if let r = head.range(of: #"^(?:[-*•>]+\s*|\d+[.)]\s+|`+)"#, options: .regularExpression) {
+            head.removeSubrange(r)
+        }
+        let word = String(head.prefix(while: { ($0.isASCII && $0.isLetter) || $0 == "_" })).lowercased()
+        let chars = Array(line)
+        if plainQuoteVerbs.contains(verbAliases[word] ?? word) {
+            return String(chars.map { smartQuotes[$0] ?? $0 })
+        }
+        var out = chars
+        var slashes = 0
+        for (i, c) in chars.enumerated() {
+            if let q = smartQuotes[c], slashes % 2 == 1 { out[i] = q }
+            slashes = c == "\\" ? slashes + 1 : 0
+        }
+        guard let first = chars.firstIndex(where: { quoteKind($0) != nil }), let kind = quoteKind(chars[first]),
+            first == 0 || chars[first - 1].isWhitespace || ":(,".contains(chars[first - 1])
+        else { return String(out) }
+        let last = chars.lastIndex(where: { quoteKind($0) == kind }) ?? first
+        if last > first {
+            out[first] = kind
+            out[last] = kind
+        } else if "“„‘".contains(chars[first]) {
+            out[first] = kind
+        }
+        return String(out)
+    }
+
+    static func clean(_ line: String) -> String {
+        var s = smartDelimiters(line)
         s = s.trimmingCharacters(in: .whitespaces)
         // strip one prefix: bullets, "1." / "1)", or backticks
         if let r = s.range(of: #"^(?:[-*•>]+\s*|\d+[.)]\s+|`+)"#, options: .regularExpression) {
@@ -288,6 +379,12 @@ public enum CommandParser {
             let quoted = r.count >= 2 && (r.first == "\"" || r.first == "'") && r.last == r.first
             if !quoted, verbWord.first?.isUppercase == true { return nil }
             if r.hasPrefix(":") { r = String(r.dropFirst()).trimmingCharacters(in: .whitespaces) }
+            if verb == "open", trailingAfterQuote(r) {
+                return bad("open takes one quoted name and nothing after it: send one command per line")
+            }
+            if verb == "menu", trailingAfterQuote(r) {
+                return bad("menu takes one quoted path and nothing after it")
+            }
             let text = unquote(r)
             switch verb {
             case "type":
@@ -300,6 +397,11 @@ public enum CommandParser {
                     return bad("open needs an app or folder name (1-\(maxOpenChars) printable chars)")
                 }
                 return ok(.open(target: text))
+            case "menu":
+                guard let path = menuPath(text) else {
+                    return bad("menu needs a path: menu \"File > Export as PDF…\" (2-\(maxMenuDepth) items, up to \(maxMenuChars) chars)")
+                }
+                return ok(.menu(path: path))
             case "say": return ok(.say(text: text))
             case "done": return ok(.done(text: text))
             default: return ok(.note(text: text))
@@ -340,6 +442,7 @@ public enum CommandParser {
             if !inBounds(v[0], v[1]) { return bad("scroll point outside screenshot") }
             return ok(.scroll(x: v[0], y: v[1], dx: v[2], dy: v[3]))
         case "inspect":
+            if tokens.map({ $0.lowercased() }) == ["menu"] { return ok(.inspectMenu) }
             guard let v = nums(tokens, 4) else { return bad("inspect needs X Y W H") }
             if v[2] <= 0 || v[3] <= 0 { return bad("inspect needs positive W H") }
             return ok(.inspect(x: v[0], y: v[1], w: v[2], h: v[3]))

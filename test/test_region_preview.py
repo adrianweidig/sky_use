@@ -71,7 +71,7 @@ class RegionPreviewTests(unittest.TestCase):
         self.assertFalse(self.desktop.input)
 
     def observe(self, **args):
-        params = dict(name="skydive_observe", arguments=dict(session=SESSION, **args))
+        params = dict(name="skyuse_observe", arguments=dict(session=SESSION, **args))
         reply = self.mcp.reply(dict(jsonrpc="2.0", id=7, method="tools/call", params=params))
         content = reply["content"]
         self.assertEqual(content[0]["type"], "text")
@@ -129,7 +129,7 @@ class RegionPreviewTests(unittest.TestCase):
 
     def test_preview_is_optional_and_default_responses_stay_text_only(self):
         tools = self.mcp.reply({"method": "tools/list"})["tools"]
-        schema = next(t["inputSchema"] for t in tools if t["name"] == "skydive_observe")
+        schema = next(t["inputSchema"] for t in tools if t["name"] == "skyuse_observe")
         self.assertEqual(schema["properties"]["preview"]["type"], "boolean")
         self.assertNotIn("preview", schema["required"])
         for args in ({}, dict(region=REGION), dict(region=REGION, preview=False)):
@@ -198,7 +198,7 @@ class HermesRegionPreviewTests(unittest.TestCase):
         with patch.object(adapter_suite, "DesktopBoundary", PreviewBoundary):
             fixture.setUp()
         fixture.desktop.start(window=WINDOW, goal="Check the selected area")
-        observe = fixture.registry["skydive_observe"]["handler"]
+        observe = fixture.registry["skyuse_observe"]["handler"]
         args = dict(session=SESSION, region=REGION)
         normal = observe(args)
         self.assertIsInstance(normal, str)

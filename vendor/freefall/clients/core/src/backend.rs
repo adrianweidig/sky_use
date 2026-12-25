@@ -5,12 +5,27 @@ use crate::plan::PlannedEvent;
 use crate::privacy::{AxNode, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::protocol::{AxElement, DisplayInfo, Mode};
 
+/// A native operation may already have taken effect when focus or input
+/// ownership changed. Cancel subsequent commands rather than replaying it.
+pub const INPUT_INTERRUPTED: &str =
+    "input_interrupted: the target or foreground changed. Check the effect before issuing another command.";
+/// A monitor can detect the kill shortcut between individual events before
+/// the session has a chance to drain its queue.
+pub const ESCAPE_STOP: &str = "input_stopped: Esc pressed twice";
+/// A checked editor did not reflect the insertion within the observation
+/// budget. It could still arrive later, so never retry it automatically.
+pub const EDIT_UNCHANGED: &str =
+    "input_unverified: no edit change observed in time. Check the target before repeating the text.";
+
 /// One encoded frame.
 #[derive(Debug, Clone)]
 pub struct Frame {
     pub jpeg: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    /// Arrival at the stream callback, retained across cached reads (#1733).
+    /// Synchronous captures use the instant just before their grab.
+    pub captured_at: Option<std::time::Instant>,
     /// The process the pixels came from: Some(binding) for a Private-mode
     /// frame built only from that process's windows, None for full screen.
     pub owner: Option<TargetBinding>,
@@ -39,6 +54,16 @@ pub trait Capture {
     /// Windows: Windows.Graphics.Capture (per window in Private mode).
     /// Linux: X11 per-window capture, or the ScreenCast portal on Wayland.
     fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String>;
+    /// Optional hook on a post-mask, pre-JPEG pixel buffer. Backends that
+    /// provide only encoded frames keep sending ordinary unmarked images.
+    fn grab_with_marks(
+        &mut self,
+        display: u32,
+        plan: &CapturePlan,
+        _marks: Option<&mut crate::marks::FrameMarks<'_>>,
+    ) -> Result<Frame, String> {
+        self.grab(display, plan)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -53,6 +78,11 @@ pub trait Accessibility {
     /// that shows `region` at `frame` size. Reads only that process.
     /// Windows: UI Automation. Linux: AT-SPI.
     fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<AxNode>, String>;
+    /// The last `tree` stopped at the backend's own limit, so the app has
+    /// more controls than it returned.
+    fn cut_short(&self) -> bool {
+        false
+    }
     /// Act on an element without the pointer (invoke, focus, set value).
     /// Returns the `observed.via` value: ax-press, ax-focus, ax-insert, ax-value.
     fn act(&mut self, target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String>;
@@ -69,6 +99,11 @@ pub trait Input {
         mode: Mode,
         target: Option<TargetBinding>,
     ) -> Result<&'static str, String>;
+    /// Optional evidence for the last raw insertion. No text or lengths
+    /// leave the backend. Matching position changes cannot prove content.
+    fn edit_change_observed(&self) -> bool {
+        false
+    }
     /// Keys and buttons the agent holds down now (`plan::Held::names`). A
     /// backend that posts system input tracks them, leaves them out of its
     /// "user holds a modifier" check, and lets go of them in `release_all`.

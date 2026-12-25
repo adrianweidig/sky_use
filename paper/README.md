@@ -1,6 +1,10 @@
 # Freshness and control in a Windows desktop agent
 
-[Englisches Whitepaper als PDF](main.pdf) · [Tabellenvergleich](../README.de.md#skyuse-und-computer-use-im-direkten-vergleich) · [Ergebnisse als JSON](summary.json) · [LaTeX-Quelle](main.tex)
+**New for SkyUse 4.1** · [When parallel requests help](v41/concurrency.pdf) · [800 decisions, Live events and reproducible analysis](v41/README.md)
+
+The earlier report below and its original inputs remain versioned independently.
+
+[Englisches Whitepaper als PDF](main.pdf) · [Tabellenvergleich](../docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich) · [Ergebnisse als JSON](summary.json) · [LaTeX-Quelle](main.tex)
 
 **Stand 24. Dezember 2026.** Dieser Preprint-Entwurf untersucht Computer Use in Codex und SkyUse 3.2.0 auf einem einzelnen Windows-Rechner. Die Anhänge C und D behandeln die separate Nachmessung mit SkyUse 3.3 und die Zuverlässigkeit der visuellen Rückmeldungen unter Windows und X11. Für die Bedienzeit zählt die bestätigte Eingabe. Bei bewegten Zielen kommt das Alter des Bildes hinzu. Die Modellstudie untersucht anschließend, wie sich das Auftragsziel, die gemessene Bewegung und eine gesonderte Stoppfrage auf die Entscheidung auswirken.
 
@@ -34,7 +38,7 @@ Für die Anhänge C und D werden die Dateien aus [benchmarks/results](../benchma
 | 7 und 7.1 · Feldversuche | [field.json](data/field.json) | H01 bis H24 in einer sichtbaren Browseranwendung. Für H17 bis H19 liegen unter `interim` weniger Messgrößen vor. Die Serie erlaubt keine Schätzung einer Erfolgsquote. |
 | 7.2 · Gefilmte Runde | [recording.json](data/recording.json), [Einordnung der Aufnahme](../docs/video.md) | 16 Blöcke mit lokalem Nemotron und Bewegungsdaten. Ereigniszeiten, Zeitrafferauswahl, Tastenwechsel, sichtbarer Zielbeleg und SHA-256 der drei MP4-Dateien. |
 | 7.3 · Portabilität | [ARM64](data/vision-arm64.json), [x64](data/vision-x64.json), [x86](data/vision-x86.json) | 48 künstliche Bilder je Windows-Prozessarchitektur. Auf x86 fehlt die C++-Referenz. [Plattformen und Testaufbau](../docs/platforms.md) |
-| 7.4 · Andere Werkzeuge | [Projektvergleich](../README.de.md#weitere-werkzeuge-für-desktopsteuerung) | Schnittstellen und Entwurfsentscheidungen nach der jeweiligen Primärdokumentation. Keine lokalen Latenztests dieser Projekte. |
+| 7.4 · Andere Werkzeuge | [Projektvergleich](../docs/handbook.de.md#weitere-werkzeuge-für-desktopsteuerung) | Schnittstellen und Entwurfsentscheidungen nach der jeweiligen Primärdokumentation. Keine lokalen Latenztests dieser Projekte. |
 | A · Mehrere Fragen | [shared.json](data/shared.json), [compact.json](data/compact.json) | Vier Anordnungen pro Umfang. Die gemeinsame Legende wurde für mehr als zwei Optionen eingeführt. |
 | B · Umgebung und UIA | [platform.json](data/platform.json) | Versionen, einzelne Messungen an getrennten Testfenstern und ein gesondert ausgewiesener historischer Vergleich. |
 | C · Nachmessung mit 3.3 | [Beschriftete Ziele](../benchmarks/results/windows-desktop.json), [Windows](../benchmarks/results/windows-feedback.json), [X11](../benchmarks/results/x11-feedback.json) | Unabhängige Messung mit 14 Klicks und zwei Texten. Einzelner und kombinierter Bildabruf über jeweils sechs wechselnde Positionen pro Plattform. Kein neuer gepaarter Versuch gegen Computer Use. |

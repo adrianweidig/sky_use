@@ -126,9 +126,9 @@ struct OnboardingView: View {
 
     var primaryTitle: String {
         switch flow.step {
-        case .share: return "I understand"
-        case .practice: return "Done"
-        default: return "Continue"
+        case .share: return state.uiLabel("I understand")
+        case .practice: return state.uiLabel("Done")
+        default: return state.uiLabel("Continue")
         }
     }
 
@@ -253,20 +253,20 @@ struct OnboardingView: View {
         HStack(spacing: 14) {
             if flow.canGoBack {
                 Button { move { $0.back() } } label: {
-                    Label("Back", systemImage: "chevron.left").labelStyle(.titleAndIcon)
+                    Label(state.uiLabel("Back"), systemImage: "chevron.left").labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(OBTextButton())
                 .keyboardShortcut(.cancelAction)
-                .obControl("Back", hint: "Goes to the previous step. Esc also goes back.")
+                .obControl(state.uiLabel("Back"), hint: "Goes to the previous step. Esc also goes back.")
             }
             Spacer()
             if let note = footerNote {
                 Text(note).font(.system(.callout, weight: .medium)).foregroundStyle(OB.ink2)
             }
             if flow.canSkip {
-                Button("Skip") { move { $0.skip(facts) } }
+                Button(state.uiLabel("Skip")) { move { $0.skip(facts) } }
                     .buttonStyle(OBTextButton())
-                    .obControl("Skip", hint: skipHint)
+                    .obControl(state.uiLabel("Skip"), hint: skipHint)
             }
             Button(primaryTitle) { primary() }
                 .buttonStyle(OBPrimaryButton())
@@ -284,7 +284,7 @@ struct OnboardingView: View {
     var footerNote: String? {
         switch flow.step {
         case .permissions: return "\(grantedCount) of 3 allowed"
-        case .practice where !flow.canFinish(facts): return "Agree to what is sent first"
+        case .practice where !flow.canFinish(facts): return state.uiLabel("Agree to what is sent first")
         default: return nil
         }
     }
@@ -295,14 +295,14 @@ struct OnboardingView: View {
 
     var copy: Copy {
         switch flow.step {
-        case .agent: return Copy(title: "Pick your agent", subtitle: "It plans every step. Use an account already on this Mac, or set one up.")
-        case .share: return Copy(title: "What is sent, and to whom", subtitle: "Nothing leaves your Mac until you agree.")
+        case .agent: return Copy(title: state.uiLabel("Pick your agent"), subtitle: "It plans every step. Use an account already on this Mac, or set one up.")
+        case .share: return Copy(title: state.uiLabel("What is sent, and to whom"), subtitle: state.uiLabel("Nothing leaves your Mac until you agree."))
         case .permissions:
             return grantedCount == 3
-                ? Copy(title: "All allowed", subtitle: "Freefall can see, hear and act. Nothing more to do here.")
-                : Copy(title: "Let Freefall see, hear and act", subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
-        case .voice: return Copy(title: "Talk to it", subtitle: "Pick a speech model to keep your voice on this Mac. Answers appear written on screen.")
-        case .practice: return Copy(title: "Try it safely", subtitle: "Optional. A practice app, right here; nothing on your Mac is touched.")
+                ? Copy(title: state.uiLabel("All allowed"), subtitle: state.uiLabel("Freefall can see, hear and act. Nothing more to do here."))
+                : Copy(title: state.uiLabel("Let Freefall see, hear and act"), subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
+        case .voice: return Copy(title: state.uiLabel("Talk to it"), subtitle: "Pick a speech model to keep your voice on this Mac. Answers appear written on screen.")
+        case .practice: return Copy(title: state.uiLabel("Try it safely"), subtitle: "Optional. A practice app, right here; nothing on your Mac is touched.")
         }
     }
 
@@ -341,8 +341,8 @@ struct OnboardingView: View {
                     .font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
             }
             HStack(spacing: 12) {
-                Text("Share").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
-                OBSegments(label: "Share", options: [(CaptureMode.screen, "Whole screen"), (CaptureMode.app, "Private mode: one app")],
+                Text(state.uiLabel("Share")).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
+                OBSegments(label: state.uiLabel("Share"), options: [(CaptureMode.screen, state.uiLabel("Whole screen")), (CaptureMode.app, state.uiLabel("Private mode: one app"))],
                            selection: $state.captureMode)
             }
             if state.captureMode == .app {
@@ -357,20 +357,20 @@ struct OnboardingView: View {
 
     var privateAppRow: some View {
         HStack(spacing: 10) {
-            Text("App to share").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
+            Text(state.uiLabel("App to share")).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
             Group {
                 if isStatic {
-                    OBFieldLook(text: state.privateApp.isEmpty ? "Pick an app" : state.privateApp, placeholder: state.privateApp.isEmpty,
+                    OBFieldLook(text: state.privateApp.isEmpty ? state.uiLabel("Pick an app") : state.privateApp, placeholder: state.privateApp.isEmpty,
                                 menu: true).frame(width: 220)
                 } else {
-                    Picker("App to share", selection: $state.privateApp) {
-                        Text("Pick an app").tag("")
+                    Picker(state.uiLabel("App to share"), selection: $state.privateApp) {
+                        Text(state.uiLabel("Pick an app")).tag("")
                         ForEach(apps, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden().frame(width: 220)
                 }
             }
-            .obControl("App to share in Private mode", hint: "Only this app's windows are sent. The rest is blacked out.")
+            .obControl(state.uiLabel("App to share in Private mode"), hint: "Only this app's windows are sent. The rest is blacked out.")
         }
     }
 
@@ -430,6 +430,7 @@ struct OnboardingView: View {
 
     func permissionRow(_ i: Int, current: Bool) -> some View {
         let p = Self.permissionInfo[i]
+        let sawFrame = i == 1 && previewGrants == nil && InputReadiness.framesSeen(lastFrame: state.permissionFrame)
         let isMic = i == 2
         let button = isMic && mic.status == .notDetermined ? "Allow" : "Open Settings"
         let settingsHint = i == 0 ? ControlPermission.settingsHint() : "Opens Privacy & Security > \(p.name). Turn on Freefall there."
@@ -440,7 +441,7 @@ struct OnboardingView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(p.name).font(.system(.title3, weight: .semibold)).foregroundStyle(OB.ink)
-                Text(p.why).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(sawFrame ? "A frame arrived, but macOS hasn’t confirmed access." : p.why).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                 if isMic, let note = micNote { Text(note).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink) }
                 if i == 0, let note = ControlPermission.note() {
                     Text(note).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
@@ -448,20 +449,21 @@ struct OnboardingView: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            OBStatusTag(on: false, onText: "Allowed", offText: current ? "Next" : "Not yet")
+            OBStatusTag(on: false, onText: "Allowed", offText: sawFrame ? "Frame received" : (current ? "Next" : "Not yet"))
                 .accessibilityElement(children: .ignore)
-                .obLabel("\(p.name): not allowed yet")
+                .obLabel(sawFrame ? "Screen Recording. Frame received. Access unconfirmed." : "\(p.name): not allowed yet")
+                .accessibilityAddTraits(.isStaticText)
             Button(button) {
                 if isMic {
                     Task { await mic.resolve { PermissionsModel.open(p.pane) } }
                 } else {
-                    PermissionsModel.open(p.pane)
+                    PermissionsModel.open(p.pane, lastScreenFrame: state.permissionFrame)
                 }
             }
             .buttonStyle(current ? AnyButtonStyle(OBPrimaryButton()) : AnyButtonStyle(OBSecondaryButton()))
             .disabled(isMic && mic.requesting)
             .obControl(button == "Allow" ? "Allow \(p.name)" : "Open System Settings for \(p.name)",
-                       hint: button == "Allow" ? "macOS asks you once" : settingsHint)
+                       hint: sawFrame ? "Check Screen Recording in System Settings." : button == "Allow" ? "macOS asks you once" : settingsHint)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14).fill(current ? OB.cardOn : OB.card))
@@ -502,8 +504,8 @@ struct OnboardingView: View {
                 if let line = demoLine { Text(line).font(.callout).foregroundStyle(OB.ink2).lineLimit(2) }
             }
             HStack(spacing: 12) {
-                Text("Mode").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
-                OBSegments(label: "Mode", options: [(InputMode.background, "Background: acts for you"),
+                Text(state.uiLabel("Mode")).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
+                OBSegments(label: state.uiLabel("Mode"), options: [(InputMode.background, "Background: acts for you"),
                                                     (.guide, "Guide: points, you click")],
                            selection: $state.mode)
             }
@@ -517,7 +519,7 @@ struct OnboardingView: View {
                             : "Asking first is off. Turn it on in Settings > Safety.")
             }
             VStack(spacing: 10) {
-                OBSwitch(title: "Open Freefall at login", detail: launchNote,
+                OBSwitch(title: state.uiLabel("Open Freefall at login"), detail: launchNote,
                          isOn: Binding(get: { launchAtLogin }, set: { on in
                              state.loginItem.set(on)
                              launchAtLogin = state.loginItem.isOn

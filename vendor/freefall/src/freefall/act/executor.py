@@ -41,6 +41,11 @@ class ExecResult:
     opened_app: str | None = None
     # What an `open` opened, as the client reports it: app | folder | url | draft.
     opened_kind: str | None = None
+    # What the client read back for the planner (`inspect menu`: the menu list).
+    observed: dict = field(default_factory=dict)
+    # After `open`: where the app's window is when the frame cannot show it
+    # ("other_display" or "covered"), as the app client reports it; None: shown or unknown.
+    window: str | None = None
 
 
 class Executor:
@@ -55,6 +60,7 @@ class Executor:
         # button went down: release_all lets go there.
         self.pointer: tuple[float, float] | None = None
         self.pressed_at: tuple[float, float] | None = None
+        self.release_errors: list[str] = []
 
     async def execute(self, cmd: Command, frame: Frame | None) -> ExecResult:
         res = ExecResult(cmd)
@@ -65,6 +71,9 @@ class Executor:
         if cmd.verb == "open" and self.live:
             # Opening apps and folders is done by the Freefall app client.
             res.error = "open needs the Freefall app client"
+            return res
+        if cmd.verb in ("menu", "menu_list") and self.live:
+            res.error = "menu needs the Freefall app client"
             return res
         if cmd.verb == "copy" and self.live:
             res.error = "copy needs the Freefall app client"
@@ -151,19 +160,32 @@ class Executor:
         dragged back to where it went down and let go there, since a button
         fires where it is released. Posts even after the kill switch: it only
         lets go. A `release all` line from the planner is planned like any
-        line and lets go where the pointer is."""
+        line and lets go where the pointer is.
+
+        Only events that post without error are returned and cleared from
+        `self.held`; failures are recorded in `self.release_errors` while
+        still attempting the remaining held inputs."""
+        self.release_errors = []
         back = self.pressed_at if self.held.button else None
-        self.pressed_at = None
-        evs = release_all(self.held)
+        evs = release_all(deepcopy(self.held))
         if back is not None:
             x, y = back
             evs = [OSEvent("mouse_drag", x, y, button=evs[0].button)] + [
                 OSEvent("mouse_up", x, y, button=e.button) if e.kind == "mouse_up" else e for e in evs
             ]
-            self.pointer = back
+        posted: list[OSEvent] = []
         for ev in evs:
             try:
                 self.backend.post(ev)
-            except Exception:
-                pass
-        return evs
+            except Exception as exc:
+                self.release_errors.append(f"{ev.describe()}: {exc}")
+                continue
+            posted.append(ev)
+            if ev.kind == "mouse_drag" and back is not None:
+                self.pointer = back
+            elif ev.kind == "mouse_up":
+                self.held.button = None
+                self.pressed_at = None
+            elif ev.kind == "key_up" and ev.key in self.held.keys:
+                self.held.keys.remove(ev.key)
+        return posted

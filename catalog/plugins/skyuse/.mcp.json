@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "skyuse": {
+      "command": "cmd.exe",
+      "cwd": ".",
+      "args": [
+        "/d",
+        "/s",
+        "/c",
+        "call",
+        "./launch.cmd"
+      ]
+    }
+  }
+}

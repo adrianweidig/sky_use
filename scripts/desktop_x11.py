@@ -235,8 +235,20 @@ class Driver:
 
     @display_call
     def motion(self, x, y, drag=False):
-        if not (0 <= x < self.d.screen().width_in_pixels and 0 <= y < self.d.screen().height_in_pixels):
+        # Display.screen() contains connection-time dimensions. Re-read geometry
+        # after a resize and reject holes between truly active RandR outputs.
+        bounds = self.root.get_geometry()
+        if not (0 <= x < min(bounds.width, 32768) and 0 <= y < min(bounds.height, 32768)):
             raise ValueError("Ziel liegt außerhalb des Bildschirms.")
+        monitors = getattr(self.root, "xrandr_get_monitors", None)
+        if monitors:
+            try:
+                active = monitors(True).monitors
+            except error.XError:
+                raise RuntimeError("Aktive Monitore nicht prüfbar. Eingabe angehalten.") from None
+            if not any(m.x <= x < m.x + m.width_in_pixels and
+                       m.y <= y < m.y + m.height_in_pixels for m in active):
+                raise ValueError("Mausziel liegt auf keinem aktiven Monitor.")
         self._emit(X.MotionNotify, root=self.root.id, x=x, y=y)
 
     @display_call
@@ -262,7 +274,8 @@ class Driver:
             code = self.sent[key] = self.code(key)
             self._emit(X.KeyPress, code)
         elif key in self.sent:
-            self._emit(X.KeyRelease, self.sent.pop(key))
+            self._emit(X.KeyRelease, self.sent[key])
+            del self.sent[key]
 
     @display_call
     def text_units(self, text):
@@ -283,9 +296,11 @@ class Driver:
         try:
             if shift:
                 self.key("shift", True)
-            self._emit(X.KeyPress, key)
+            try:
+                self._emit(X.KeyPress, key)
+            finally:
+                self._emit(X.KeyRelease, key)
         finally:
-            self._emit(X.KeyRelease, key)
             if shift:
                 self.key("shift", False)
 

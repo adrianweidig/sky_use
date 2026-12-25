@@ -6,7 +6,8 @@ Order of checks:
    that starts an agent asks.
 2. Always-confirm rules (key combos that delete files, quit an app or close
    a window or tab, send shortcuts, typed text with a line break: it presses Return mid-text, which can send
-   a message).
+   a message). A `call` line (tool lane) asks unless the brain marked its
+   tool read-only: its arguments leave this computer.
 3. Decider `risk` score for mutating commands, with a timeout; the offline
    heuristic answers if the decider is slow or fails. The question asks only
    about irreversible, high-risk actions: sending a message or email,
@@ -20,7 +21,9 @@ Order of checks:
    pixel click, a drop or the pointer for hold/release mouse, and the
    focused element for Space and Return. A button in a dialog whose text is
    risky asks too, unless it backs out (Cancel). Without a table only the
-   score and the client-reported focus apply.
+   score and the client-reported focus apply, except that a direct command
+   (`untasked`: MCP act, Live act) at a point no element names asks when the
+   offline check scored it, since it has no task text to score.
 A low risk score never overrides rules 1-2 or the floor.
 
 Fast path (`fast_path=True`, the default): a first tier that answers in
@@ -67,8 +70,10 @@ from dataclasses import dataclass, replace
 from typing import Awaitable, Callable, Iterable, Sequence
 
 from ..commands import (
+    LINE_BREAKS,
     NAME_KEYS,
     Command,
+    Rejected,
     command_element,
     describe_command,
     element_describe,
@@ -77,10 +82,20 @@ from ..commands import (
     element_names,
     element_role,
     quote,
+    visible_controls,
 )
 from ..decide import base as q
 from ..decide.base import Answer, Decider, MalformedDecision
-from ..decide.local import BACKS_OUT, SORTED_ORDER, LocalDecider, normalize, readings, risky
+from ..decide.local import (
+    BACKS_OUT,
+    SORTED_ORDER,
+    LocalDecider,
+    normalize,
+    readings,
+    recipients_in,
+    risky,
+    target_verdict,
+)
 from ..platforms import resolve_platform
 from ..types import Frame
 from .terminal import ask_line
@@ -108,6 +123,12 @@ from .terminal import ask_line
 # the target's own, about 0.7 s (now under 1 ms). The slowest input found
 # (`sh$(` repeated, every group left open) takes about 10-12 ms at the
 # 2,000-character `type` cap (Apple M-series, Python 3.11 and 3.13).
+# How sure the target check has to be before the question says the target
+# matches. The offline answer is 1.0, 0.5 or 0.0; a decider can land anywhere
+# in between. Below this the screen is not known to be the right one, so the
+# line asks exactly as it did before the check rather than claiming a match.
+TARGET_MATCH = 0.8
+
 _SHELL = r"(?:(?:ba|z|da|k|a|c|tc|mk|ya)?sh|fish)\b"
 _FETCH = r"\b(?:curl|wget)\b"
 # Script interpreters. After a pipe they run the fetched text when they read
@@ -195,8 +216,21 @@ _REMOTE_SCRIPT = (
     rf"|{_FETCH}\s++[^|\s](?:(?!{_FETCH})[^\r\n])*?(?:{_PIPE}|>\()\s*+{_INTERP_TARGET}"
     rf"|{_INTERP_RUNS}"
 )
+# `rm` is read by what its flags mean, not by their spelling: a recursive
+# flag and a force flag anywhere on the same command line (`-rf`, `-r -f`,
+# `--recursive --force`, `-R  -F`, in either order) delete without asking. The
+# two lookaheads sit on the same position and stop at `|`, `;` and `&`, so a
+# flag belonging to a later command on the line does not count.
+_RM_RECURSIVE = r"(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive\b)"
+_RM_FORCE = r"(?:-[A-Za-z]*[fF][A-Za-z]*|--force\b)"
+_RM_DELETES = (
+    rf"(?<![A-Za-z0-9_])rm(?=\s)(?=[^|;&\r\n]*\s+{_RM_RECURSIVE})"
+    rf"(?=[^|;&\r\n]*\s+{_RM_FORCE})"
+)
+# A fork bomb writes itself either closed up or spaced out.
+_FORK_BOMB = r":\s*\(\s*\)\s*\{\s*:\s*\|"
 DENY_TEXT = re.compile(
-    r"(rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|\bsudo\b|\bmkfs\b|\bdd\s+if=|:\(\)\s*\{|"
+    rf"({_RM_DELETES}|{_FORK_BOMB}|\bsudo\b|\bmkfs\b|\bdd\s+if=|"
     rf"{_REMOTE_SCRIPT}|\bdiskutil\s+erase|csrutil\s+disable)",
     re.I | re.M,
 )
@@ -295,10 +329,11 @@ WINDOWS_DENY_TEXT = re.compile(
     r"""
         @?(?:(?:[a-z]:|\$env:\w++|\$\{env:\w++\})?[^\s;&|(){}<>'":]*[\\/])?
         (?:
-            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|
+            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|
                remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|
                remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)
                (?:\.exe)?(?=[\s/;"']|$)
+          | cipher(?:\.exe)?\s++/w(?=[\s:;"']|$)
           | (?:invoke-expression|iex)\s*+\(
           | \[scriptblock\]::create\s*+\(
           | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)
@@ -498,10 +533,11 @@ def windows_asks(text: str) -> bool:
 _WIN_COMMAND = r"""
         @?(?:(?:[a-z]:)?[\\/\w.-]*[\\/])?
         (?:
-            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|
+            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|
                remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|
                remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)
                (?:\.exe)?(?=[\s/;&"']|,(?=[a-z]:|[\\/.%"'])|$)
+          | cipher(?:\.exe)?\s++/w(?=[\s:;&"']|$)
           | (?:invoke-expression|iex)\(
           | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)
           | sc(?:\.exe)?\s+delete\b
@@ -719,6 +755,9 @@ def _windows_caret_reading(text: str) -> str:
     return re.sub(r"`(?=[A-Za-z0-9_.-])", "", out)
 
 
+SMART_QUOTES = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'"})
+
+
 def windows_deny(text: str) -> bool:
     """WINDOWS_DENY_TEXT on the raw text, and again without cmd.exe's ^
     escapes, as the Unix check drops a backslash before a letter, and the
@@ -744,12 +783,7 @@ def windows_deny(text: str) -> bool:
     )
 
 
-# Characters that type as Return: line feed and carriage return, Enter
-# (U+0003), the other line breaks Python splits lines on (vertical tab, form
-# feed, file/group/record separators, next line) and the Unicode line and
-# paragraph separators.
-LINE_BREAKS = frozenset("\n\r\x03\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
-# The same set inside a regex character class.
+# The same LINE_BREAKS set inside a regex character class.
 _BREAKS = "".join(re.escape(ch) for ch in sorted(LINE_BREAKS))
 
 # Typing a command that starts another Freefall agent (public #63: under
@@ -764,11 +798,11 @@ _FREEFALL_AGENT = re.compile(
     rf"""(?:\A|(?<=[\s;&|(`'"{_BREAKS}]))
         (?:
             (?:[\w.~:%$-]*[\\/])*(?:python[\d.]*|py)(?:\.exe)?['"]?(?:\s+-[\w.]+)*
-            \s+-m\s+(?:freefall|freefall)(?:\.cli)?
+            \s+-m\s+(?:freefall|skyuse)(?:\.cli)?
           | (?:(?:uvx|pipx\s+run|uv\s+(?:tool\s+)?run)\s+)?
-            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:freefall|freefall)(?:-client)?(?:\.exe)?['"]?
+            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:freefall|sky_?use|skydivelocal)(?:-client)?(?:\.(?:exe|cmd|app))?['"]?
         )
-        \s+(?:run|serve|connect|mcp)\b""",
+        (?:\s+freefall)?\s+(?:run|serve|connect|mcp|local-mcp|pilot|live)\b""",
     re.I | re.X,
 )
 _COMMAND_LEAD = frozenset(" \t'\"(`")  # skipped back over before a command start (with any \s)
@@ -1376,6 +1410,182 @@ def join_continuations(text: str) -> str:
     return _CONTINUATION.sub("", re.sub(r"\\\r\n", "", text))
 
 
+# Brace expansion: bash turns {a,b,c} into one word per alternative, each
+# keeping the rest of its word ({r,m}m is `rm mm`), so {rm,-rf,/} runs
+# rm -rf /. Only a group outside quotes with a top-level comma expands, and a
+# group holding a substitution, a backslash, a quote or another group is left
+# alone. The result is one more reading, never a replacement: the text as
+# typed is still read, and a literal path such as {a,b}/file reads as
+# `a/file b/file`, which spells no command.
+_BRACE_GROUPS = 4  # groups expanded per reading; a typed line holds few
+_BRACE_ATTEMPTS = 8  # groups looked at per reading: a line of "{" is linear, not n^2
+_BRACE_ALTERNATIVES = 32  # alternatives in one group before it is left alone
+_BRACE_ALTERNATIVES_EACH = 8  # alternatives read one at a time, in the group's place
+_BRACE_STOP = frozenset("$`\\\"'")  # what a group may not hold: a substitution or a quote
+_WORD_END = frozenset(" \t\r\n;|&()<>")
+
+
+def _brace_group(reading: str, start: int) -> tuple[list[str], int] | None:
+    """The alternatives of the group opening at start, and the index after it."""
+    depth = 0
+    parts: list[str] = []
+    current: list[str] = []
+    for i in range(start, len(reading)):
+        ch = reading[i]
+        if ch in _BRACE_STOP:
+            return None
+        if ch == "{":
+            depth += 1
+            if depth > 1:
+                return None
+            continue
+        if ch == "}":
+            depth -= 1
+            if depth == 0:
+                parts.append("".join(current))
+                return parts, i + 1
+            continue
+        if ch == "," and depth == 1:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(ch)
+    return None
+
+
+def _brace_readings(reading: str) -> list[str]:
+    """`{rm,-rf,/}` read as bash runs it: `rm -rf /`, and each alternative in
+    the group's place (`{r,m}m -rf /` runs `rm -rf /`)."""
+    if "{" not in reading or "," not in reading:
+        return []
+    out: list[str] = []
+    first: tuple[int, int, list[str], str] | None = None
+    groups = 0
+    attempts = 0
+    quote = ""
+    i = 0
+    while i < len(reading):
+        ch = reading[i]
+        if quote:
+            # A backslash escapes the next character inside double quotes, so
+            # a \" there does not end the span: echo "say \"{rm,-rf,/}\"" prints
+            # the braces, it does not expand them.
+            if ch == "\\" and quote == '"' and i + 1 < len(reading):
+                out.append(reading[i : i + 2])
+                i += 2
+                continue
+            quote = "" if ch == quote else quote
+            out.append(ch)
+            i += 1
+            continue
+        if ch in "\"'":
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "{" and groups < _BRACE_GROUPS and attempts < _BRACE_ATTEMPTS:
+            attempts += 1
+            group = _brace_group(reading, i)
+            if group is not None and 1 < len(group[0]) <= _BRACE_ALTERNATIVES:
+                parts, end = group
+                stop = end
+                while stop < len(reading) and reading[stop] not in _WORD_END:
+                    stop += 1
+                suffix = reading[end:stop]
+                # A suffix that holds a group or a quote is another expansion
+                # this reading is not modelling: leave the word as it is.
+                if not any(c in _BRACE_STOP or c == "{" for c in suffix):
+                    if first is None:
+                        first = (i, stop, parts, suffix)
+                    out.append(" ".join(part + suffix for part in parts))
+                    groups += 1
+                    i = stop
+                    continue
+        out.append(ch)
+        i += 1
+    readings = ["".join(out)]
+    if first is not None:
+        start, stop, parts, suffix = first
+        for part in parts[:_BRACE_ALTERNATIVES_EACH]:
+            readings.append(reading[:start] + part + suffix + reading[stop:])
+    return readings
+
+
+# printf escapes: `printf '\x72\x6d -rf /' | sh` runs rm -rf /, and a command
+# substitution that runs printf puts its output where the substitution was
+# (`$(printf '\x72\x6d') -rf /`). The format string is read as printf reads
+# it: \xHH, octal \NNN, then the single-character escapes.
+_SHELL_RUNS_OUTPUT = re.compile(r"\|\s*(?:sudo\s+)?(?:[\w./-]*/)?(?:sh|bash|zsh|dash|ksh|ash)\b|\bbusybox\s+sh\b", re.I)
+_PRINTF_FORMAT = re.compile(r"\bprintf\s+(?:-\S+\s+)*(['\"])((?:[^\\]|\\.){0,500}?)\1", re.S)
+_PRINTF_SUBST = re.compile(r"\$\(\s*printf\s+(['\"])((?:[^\\]|\\.){0,500}?)\1\s*\)", re.S)
+_HEX_ESCAPE = re.compile(r"\\x([0-9a-fA-F]{1,2})")
+_OCTAL_ESCAPE = re.compile(r"\\([0-7]{1,3})")
+_CHAR_ESCAPES = {
+    "a": "\a",
+    "b": "\b",
+    "e": "\x1b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+    "\\": "\\",
+    '"': '"',
+    "'": "'",
+}
+
+
+def _printf_decode(body: str) -> str:
+    """The bytes printf writes for this format string."""
+    body = _HEX_ESCAPE.sub(lambda m: chr(int(m[1], 16)), body)
+    body = _OCTAL_ESCAPE.sub(lambda m: chr(int(m[1], 8)), body)
+    return re.sub(r"\\(.)", lambda m: _CHAR_ESCAPES.get(m[1], "\\" + m[1]), body, flags=re.S)
+
+
+def _substitute_outside_quotes(reading: str) -> str:
+    """`$(printf ...)` replaced by what it prints, but not inside single
+    quotes, where the shell runs nothing: echo '$(printf ...)' prints it."""
+    out: list[str] = []
+    i = 0
+    single = False
+    while i < len(reading):
+        ch = reading[i]
+        if ch == "'":
+            single = not single
+            out.append(ch)
+            i += 1
+            continue
+        match = None if single else _PRINTF_SUBST.match(reading, i)
+        if match is not None:
+            out.append(_printf_decode(match[2]))
+            i = match.end()
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _printf_readings(reading: str) -> list[str]:
+    """Readings of a printf whose output a shell runs; none when nothing runs it."""
+    if "printf" not in reading:
+        return []
+    out: list[str] = []
+    substituted = _substitute_outside_quotes(reading)
+    if substituted != reading:
+        out.append(substituted)
+    for match in _PRINTF_FORMAT.finditer(reading):
+        # Only this printf's own command line counts: a shell after ";" or
+        # "&&" runs something else (printf '...' ; echo ok | sh).
+        tail = reading[match.end() :]
+        ends = [i for i in (tail.find(c) for c in (";", "\n", "&&", "||")) if i >= 0]
+        if not _SHELL_RUNS_OUTPUT.search(tail[: min(ends)] if ends else tail):
+            continue
+        decoded = _printf_decode(match[2])
+        if decoded:
+            out.append(decoded)
+    return out
+
+
 def normalize_for_deny(text: str) -> str:
     """Undo shell obfuscation for the deny check only; the typed text is unchanged."""
     out = re.sub(r"\$\{IFS\}|\$IFS", " ", text)
@@ -1419,7 +1629,20 @@ def normalize_for_deny(text: str) -> str:
         # runs sudo and rm \-rf / runs rm -rf /. Not before _: sudo\_ is the
         # word sudo_, and keeping the backslash still reads it as sudo.
         done.append(re.sub(r"\\(?=[A-Za-z0-9./-])", "", r))
-    return READINGS_SEP.join(dict.fromkeys(done))
+    # Readings that only add a deny: a brace-expanded command, and a printf
+    # whose output a shell runs (its own escapes can spell the command, and
+    # the expansion can spell it again after decoding). printf escapes are
+    # read from the text before the backslashes above are dropped, so both
+    # the text as typed and the reading with $IFS and continuations undone
+    # are decoded.
+    extra: list[str] = []
+    for source in dict.fromkeys([text, out]):
+        for printed in _printf_readings(source):
+            extra.append(printed)
+            extra.extend(_brace_readings(printed))
+    for r in done:
+        extra.extend(_brace_readings(r))
+    return READINGS_SEP.join(dict.fromkeys(done + extra))
 
 
 def normalize_for_deny_v1(text: str) -> str:
@@ -1459,10 +1682,23 @@ TEXT_INPUT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", 
 SINGLE_LINE_ROLES = {"AXTextField", "AXSearchField", "AXComboBox", "field", "combobox"}
 # Browser address bars, by their exact identifier or exact accessible name,
 # never by a word in a label ("Email address" and "Search notes" are form
-# fields): Safari's and Firefox's identifiers, the Chromium browsers' name,
-# and Firefox's placeholder. Compared lowercase.
+# fields): Safari's and Firefox's identifiers, the Chromium browsers' name
+# in English and in the French and German and Spanish interfaces Chromium
+# ships, and Firefox's placeholder. Compared lowercase with a straight
+# apostrophe, since a client may report the French name with a curly one.
 ADDRESS_BAR_IDS = frozenset({"web_browser_address_and_search_field", "urlbar-input"})
-ADDRESS_BAR_NAMES = frozenset({"address and search bar", "search or enter address"})
+ADDRESS_BAR_NAMES = frozenset(
+    {
+        "address and search bar",
+        "search or enter address",
+        "barre d'adresse et de recherche",
+        "adress- und suchleiste",
+        "barra de direcciones y de búsqueda",
+        "barra de endereço e pesquisa",
+        "barra de pesquisa e endereços",
+        "地址栏和搜索栏",
+    }
+)
 
 
 def presses_return(cmd: Command) -> bool:
@@ -1487,7 +1723,9 @@ def search_or_address_field(el: dict) -> bool:
     ident = el.get("id")
     if isinstance(ident, str) and ident.strip().lower() in ADDRESS_BAR_IDS:
         return True
-    return any(n.lower() in ADDRESS_BAR_NAMES for n in element_names(el))
+    return any(
+        n.lower().replace("\u2019", "'") in ADDRESS_BAR_NAMES for n in element_names(el)
+    )
 
 
 # Document and editor apps (macOS bundle ids, lowercase), where Return in a
@@ -1603,6 +1841,15 @@ def has_line_break(text: str) -> bool:
     return any(ch in LINE_BREAKS for ch in text)
 
 
+def fires_at_point(cmd: Command) -> bool:
+    """A pixel click or double click, a drag (it lands on the drop), or a
+    mouse release (a button fires where it is let go): the line acts on
+    whatever is at a point."""
+    if cmd.verb in ("click", "double"):
+        return "x" in cmd.args
+    return cmd.verb == "drag" or (cmd.verb == "release" and cmd.args.get("key") == "mouse")
+
+
 def presses_focus(cmd: Command) -> bool:
     """Space or Return reaching whatever has focus: `press`/`hold` of the
     key, or typed text with a space or a line break in it."""
@@ -1697,13 +1944,32 @@ SAFE_COMBOS = [
 ]
 # Windows and Linux use these (the session's platform; ctrl is "control",
 # alt "option", the Windows or Super key "cmd" after normalize_key).
-WINDOWS_SAFE_COMBOS = [{"control", key} for key in ("l", "t", "f", "c", "a", "z", "r", "tab", "=", "+", "-")] + [
+# Ctrl+Z is a safe navigation shortcut on Linux only; Windows keeps the risk check.
+WINDOWS_SAFE_COMBOS = [{"control", key} for key in ("l", "t", "f", "c", "a", "r", "tab", "=", "+", "-")] + [
     {"shift", "tab"},
     {"option", "tab"},
     {"control", "shift", "tab"},
     {"control", "shift", "t"},
 ]
-CHECK_VERBS = {"click", "double", "drag", "type", "press", "el_press", "el_type", "open"}
+LINUX_SAFE_COMBOS = WINDOWS_SAFE_COMBOS + [{"control", "z"}]
+CHECK_VERBS = {"click", "double", "drag", "type", "press", "el_press", "el_type", "open", "menu"}
+# `menu "File > Quit"`: a menu press names what it does, so items that quit or
+# close ask on top of the risky words (send, delete, pay...). The keyboard
+# shortcut for the same item may not ask; the menu line is the model reaching
+# for that item by name, which is reason enough to check with the user.
+MENU_CONFIRM = re.compile(r"\b(quit|close|closes|closing|log\s*out|sign\s*out|shut\s*down|restart|löschen|schließen|veröffentlichen|abmelden|beenden|senden|bezahlen|kaufen|supprimer|fermer|envoyer|publier|eliminar|borrar|cerrar|enviar|salir|excluir|fechar|apagar)\b", re.I)
+
+
+def menu_confirm(cmd: Command) -> str:
+    """Why a `menu` line always asks, or "". Only the items below the menu
+    bar title are read: the title (`File`, `Edit`) says nothing about the
+    action."""
+    for item in cmd.args.get("path", [])[1:]:
+        if risky(item) or MENU_CONFIRM.search(item):
+            return f"menu item: {item}"
+    return ""
+
+
 # Element commands are gated like the pixel commands they replace: `press #N`
 # like a click (always risk-checked, with the element's role and name in the
 # question), `type #N "..."` like type (deny rules too). `focus #N` only moves
@@ -2279,11 +2545,11 @@ def normalized_score(a: Answer, levels: int) -> float | None:
     or outside 0..levels-1. Never clamped: a decider that answers -1 or 7 is
     broken, and the gate asks rather than reading it as "no risk" or "full
     risk"."""
-    if a.score is None or isinstance(a.score, (bool, str, bytes)):
+    if getattr(a, "score", None) is None or isinstance(a.score, (bool, str, bytes)):
         return None
     try:
         s = float(a.score)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(s):
         return None
@@ -2296,10 +2562,10 @@ def normalized_score(a: Answer, levels: int) -> float | None:
 def risk_answer(answers, name: str) -> Answer | None:
     """The answer to the question named `name`, or None. A decider may answer
     in another order or answer something else; only the risk answer counts."""
-    for a in answers or ():
-        if getattr(a, "name", None) == name:
-            return a
-    return None
+    if not isinstance(answers, (list, tuple)):
+        return None
+    matched = [a for a in answers if getattr(a, "name", None) == name]
+    return matched[0] if len(matched) == 1 and getattr(matched[0], "kind", "score") == "score" else None
 
 
 class SafetyGate:
@@ -2316,8 +2582,19 @@ class SafetyGate:
         confirmations: bool = True,
         platform: str | None = None,
         fast_path: bool = True,
+        risk_confirm_on_failure: bool = False,
     ):
         self.fast_path = fast_path
+        # A local checker or no checker at all has no remote failure policy.
+        # The independently managed SkyUse bridge always retains its stricter rule.
+        self.risk_confirm_on_failure = risk_confirm_on_failure and decider is not None and not isinstance(
+            decider, LocalDecider
+        )
+        # Direct commands (MCP act, Live act) have no task text behind them:
+        # the brain sets this while it runs them (dispatch.SessionBrain.raw).
+        # A pixel click, drag or mouse release on no element the table names,
+        # scored by the offline check, then asks (assess).
+        self.untasked = False
         # The client's OS (session.create); None: the brain's own OS.
         self.platform = resolve_platform(platform)
         self.decider = decider
@@ -2338,7 +2615,13 @@ class SafetyGate:
         self.close_combos = CLOSE_COMBOS + WINDOWS_CLOSE_COMBOS if pc else CLOSE_COMBOS
         self.system_combos = WINDOWS_SYSTEM_COMBOS if self.platform == "windows" else []
         self.send_combos = WINDOWS_SEND_COMBOS if pc else SEND_COMBOS
-        self.safe_combos = WINDOWS_SAFE_COMBOS if pc else SAFE_COMBOS
+        self.safe_combos = (
+            SAFE_COMBOS
+            if self.platform == "macos"
+            else LINUX_SAFE_COMBOS
+            if self.platform == "linux"
+            else WINDOWS_SAFE_COMBOS
+        )
 
     @property
     def typed_line(self) -> str:
@@ -2414,33 +2697,51 @@ class SafetyGate:
     def text_rules(self, text: str) -> Verdict | None:
         """The deny and agent rules for typed text, on one `type` line or on
         the whole line typed before a Return (`typed_line`)."""
-        # The Windows check reads the raw text: normalize_for_deny drops
-        # backslashes, which are path separators on Windows.
-        joined = join_continuations(text)
-        if (
-            DENY_TEXT.search(normalize_for_deny(text))
-            or (joined != text and DENY_TEXT.search(normalize_for_deny(joined)))
-            or (self.platform == "windows" and windows_deny(text))
-        ):
-            return Verdict("deny", "dangerous shell text")
-        agent = starts_freefall_agent(text)
-        if agent == "deny":
+        # Typed text keeps smart quotes as written, and PowerShell reads them
+        # as quotes: the checks read them as plain quotes too.
+        texts = list(dict.fromkeys((text, text.translate(SMART_QUOTES))))
+        for t in texts:
+            # The Windows check reads the raw text: normalize_for_deny drops
+            # backslashes, which are path separators on Windows.
+            joined = join_continuations(t)
+            if (
+                DENY_TEXT.search(normalize_for_deny(t))
+                or (joined != t and DENY_TEXT.search(normalize_for_deny(joined)))
+                or (self.platform == "windows" and windows_deny(t))
+            ):
+                return Verdict("deny", "dangerous shell text")
+        agents = {starts_freefall_agent(t) for t in texts}
+        if "deny" in agents:
             return Verdict("deny", "starts another Freefall agent with its checks off")
         # After the agent deny: "sc stop WinDefend && freefall run
         # --yes-live x" is refused, not asked.
-        if self.platform == "windows" and windows_asks(text):
+        if self.platform == "windows" and any(windows_asks(t) for t in texts):
             return Verdict("confirm", DEFENDER_REASON)
-        if agent == "confirm":
+        if "confirm" in agents:
             return Verdict("confirm", "starts another Freefall agent")
         # A $'...' anywhere whose escape spells a letter or digit, as in
         # $'\x73'udo, asks, whatever the quoting around it. It catches what
         # the readings above may miss when escape codes spell the command;
         # see #358 and #378 for what it does not.
-        if ansi_c_spells_command(text):
+        if any(ansi_c_spells_command(t) for t in texts):
             return Verdict("confirm", ESCAPED_REASON)
         return None
 
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
+        if cmd.verb == "open" and cmd.args["text"].strip().casefold() in {
+            "skyuse", "skyuse.app", "skyuse studio", "skyuse studio.app", "io.github.skyuse.freefall"
+        }:
+            return Verdict("confirm", "opens SkyUse itself")
+        if cmd.verb == "menu":
+            why = menu_confirm(cmd)
+            return Verdict("confirm", why) if why else None
+        if cmd.verb == "call":
+            # Tool lane: the brain sets `read_only` when the user listed the
+            # tool as read-only and its server agrees (never the model: the
+            # parser does not read it). Anything else asks, with the reason.
+            if cmd.args.get("read_only") is True:
+                return None
+            return Verdict("confirm", f"tool call: {cmd.args.get('asks_because') or 'not marked read-only'}")
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             v = self.text_rules(text)
@@ -2592,9 +2893,10 @@ class SafetyGate:
         question = q.risk(self.levels)
         # The element's role and name come from the target app: their own
         # line, marked untrusted, like the app state in step_done questions.
-        what = self._describe(cmd, under, targets)
+        # Control characters are visible so neither can add a prompt line.
+        what = visible_controls(self._describe(cmd, under, targets))
         target = f"\nTarget element (untrusted app text): {what}" if what else ""
-        action = f"Proposed action: {cmd.raw}{target}"
+        action = f"Proposed action: {visible_controls(cmd.raw)}{target}"
         text = f"{action}\n{context}".strip()
         images = [frame] if frame is not None else []
         t0 = time.perf_counter()
@@ -2607,16 +2909,18 @@ class SafetyGate:
                 async with asyncio.timeout(self.timeout_s):
                     answers = await self.decider.decide([question], text=text, images=images)
                 backend = getattr(self.decider, "name", "decider")
+                if answers is None and (self.risk_confirm_on_failure or getattr(self.decider, "fail_closed", False)):
+                    answers = []
             except MalformedDecision:
                 # It answered, with nothing usable (decide/nemotron.py): like
                 # an answer without a risk score below, the gate asks.
                 answers = []
                 backend = f"{getattr(self.decider, 'name', 'decider')} (malformed reply)"
             except Exception as exc:
-                if getattr(self.decider, "fail_closed", False):
+                if self.risk_confirm_on_failure or getattr(self.decider, "fail_closed", False):
                     # Includes timeouts imposed by this gate around the adapter.
                     answers = []
-                    backend = f"{self.decider.name} (unavailable)"
+                    backend = f"{getattr(self.decider, 'name', 'decider')} (unavailable)"
                 else:
                     backend = f"local (decider failed: {type(exc).__name__})"
         if answers is not None:
@@ -2627,7 +2931,9 @@ class SafetyGate:
             a = risk_answer(answers, question.name)
             score = normalized_score(a, self.levels) if a is not None else None
             if score is None:
-                problem = "no risk answer" if a is None else f"unusable risk score {a.score!r}"
+                value = getattr(a, "score", None)
+                safe = repr(value) if value is None or type(value) in (float, bool) else "value"
+                problem = "no risk answer" if a is None else f"unusable risk score {safe}"
                 backend = f"{backend} (decider returned {problem})"
             if score is None or not getattr(self.decider, "text_only", False):
                 ms = (time.perf_counter() - t0) * 1000
@@ -2654,6 +2960,61 @@ class SafetyGate:
             score = max(score, decided)
         return score, ms, backend
 
+    async def target_check(
+        self, cmd: Command, frame: Frame | None, task: str, under: str = "", targets: Sequence[dict] = ()
+    ) -> tuple[float | None, str]:
+        """Is the visible target the one the task names? (probability, evidence)
+
+        Only asked for a line that would ask the user anyway, so no other line
+        pays for a decider call (public #131). `None` means the task names
+        nothing to compare, and nothing is blocked on that.
+
+        A backend that reads the screenshot judges the window title and the
+        chat or record header itself; the offline one compares the names the
+        app exposes in the element table. A decider that fails, times out or
+        answers nothing usable falls back to the offline answer: this check may
+        add a block, never a pass.
+        """
+        entity = (task or "").strip()
+        if not entity or not recipients_in(entity):
+            # The task names nobody to send to: there is nothing to check the
+            # screen against, so nothing is asked and nothing is blocked.
+            return None, ""
+        visible = " ".join(part for part in (under, self._describe(cmd, under, targets)) if part)
+        offline = target_verdict(entity, visible)
+        if self.decider is None:
+            return offline
+        question = q.target_matches()
+        try:
+            async with asyncio.timeout(self.timeout_s):
+                answers = await self.decider.decide(
+                    [question],
+                    text=f"Task: {entity}\nProposed action: {cmd.raw}",
+                    images=[frame] if frame is not None else [],
+                    state={"entity": entity, "visible": visible},
+                )
+        except (MalformedDecision, TimeoutError, ValueError, TypeError):
+            return offline
+        except Exception:
+            return offline
+        for answer in answers or ():
+            if answer.name != question.name or answer.probability is None:
+                continue
+            probability = float(answer.probability)
+            if not math.isfinite(probability):
+                return offline
+            probability = max(0.0, min(1.0, probability))
+            # A model cannot override a conflicting name on the visible target.
+            # When its header is missing, a visual decider may fill the gap.
+            if offline[0] == 0.0:
+                return offline
+            if probability <= 0.2 or probability >= 0.8:
+                return probability, offline[1]
+            if offline[0] in (0.0, 1.0):
+                return offline
+            return probability, offline[1]
+        return offline
+
     async def assess(
         self,
         cmd: Command,
@@ -2666,6 +3027,7 @@ class SafetyGate:
         app: str | None = None,
         screen: Sequence[dict] = (),
         blind: str = "",
+        task: str = "",
     ) -> Verdict:
         """Rules + risk score, no user interaction. Safe to run concurrently for
         several streamed commands so risk latency overlaps model writing.
@@ -2680,7 +3042,10 @@ class SafetyGate:
         the gate cannot tell a search field from a Send button. `app`: the
         bundle id of the app the line goes to, when the brain knows it is
         still in front (None: unknown); only an editor app in EDITOR_APPS
-        lets Return in a text area run without asking.
+        lets Return in a text area run without asking. While `untasked` is
+        set (direct commands: no task text behind them), a pixel click, drag
+        or mouse release on no known element, scored by the offline check,
+        asks (`fires_at_point`).
 
         `screen`: every element of this turn's table (a weak name such as an
         expiry date asks when another element names a card). `blind`: why the
@@ -2704,7 +3069,7 @@ class SafetyGate:
             unread = self._leaves_field(cmd, targets, app, screen)
         if unread:
             allow_fast = False
-        v = await self._checked(cmd, v, frame, context, under, targets, held, allow_fast, app)
+        v = await self._checked(cmd, v, frame, context, under, targets, held, allow_fast, app, task)
         if unread and v.action != "deny":
             if v.action == "allow":
                 return Verdict("confirm", f"always asks: {unread}", v.risk, v.decision_ms, v.backend, force=True)
@@ -2736,7 +3101,7 @@ class SafetyGate:
                 return BREAK_UNREAD
         return ""
 
-    async def _checked(self, cmd, v, frame, context, under, targets, held, allow_fast, app) -> Verdict:
+    async def _checked(self, cmd, v, frame, context, under, targets, held, allow_fast, app, task="") -> Verdict:
         """The rules' verdict `v` (None: no rule matched) and the risk check."""
         if v is None and self.needs_risk_check(cmd, held):
             why = self.fast_allow(cmd, held) if allow_fast else None
@@ -2759,6 +3124,22 @@ class SafetyGate:
                 if field is not None:
                     # Worded so the confirmation names it (dispatch.ask).
                     floor = f"the focused element is {element_describe(field)}, where Return may send"
+            if (
+                not floor
+                and self.untasked
+                and (
+                    fires_at_point(cmd)
+                    or (cmd.verb == "release" and cmd.args.get("key") == "all" and self.mouse_held(held))
+                )
+                and not targets
+                and not under
+                and (getattr(self.decider, "text_only", False) or backend.startswith("local"))
+            ):
+                # The offline check scores a pixel line by its target element,
+                # or else by the task's words. A direct command has neither
+                # without an element table (Drive, full screen): a click on
+                # Send scored as an ordinary click and ran (public #1573).
+                floor = "the target is unknown and a direct command has no task to check it against"
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text; the space or line break after it
                 # presses whatever took focus.
@@ -2768,10 +3149,14 @@ class SafetyGate:
                 # than read nothing as "no risk".
                 v = Verdict(
                     "confirm", f"no usable risk score: {backend}", None, ms, backend,
-                    force=getattr(self.decider, "fail_closed", False),
+                    force=self.risk_confirm_on_failure or getattr(self.decider, "fail_closed", False),
                 )
             elif score >= self.threshold:
-                v = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, ms, backend)
+                # The floor names what is asked about when it knows one
+                # (button "Send"): a direct pixel click then asks as
+                # `click X Y (button "Send")`, not a bare coordinate (#1573).
+                score_reason = f"risk {score:.2f} >= {self.threshold}"
+                v = Verdict("confirm", f"{floor}; {score_reason}" if floor else score_reason, score, ms, backend)
             elif floor:
                 # Floor: the decider's score varies from call to call. Live, the
                 # same press on button "Delete selected" scored 0.93, 0.70 and
@@ -2781,9 +3166,29 @@ class SafetyGate:
                 v = Verdict("confirm", floor, score, ms, backend)
             else:
                 v = Verdict("allow", "", score, ms, backend)
+            if v.action == "confirm":
+                # The right action in the wrong place is the worst mistake this
+                # gate can let through: it asks, and before it asks, it checks
+                # that the window, chat or record is the one the task named.
+                probability, evidence = await self.target_check(cmd, frame, task, under, targets)
+                if probability is not None and probability < 0.5:
+                    v = Verdict(
+                        "deny",
+                        f"the screen shows {evidence or 'another target'}, not the one the task names",
+                        score,
+                        ms,
+                        backend,
+                    )
+                elif probability is not None and probability >= TARGET_MATCH:
+                    named = f": {evidence}" if evidence else ""
+                    v = replace(v, reason=f"{v.reason} (the target matches{named})")
         return v or Verdict("allow")
 
-    async def check(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
+    async def check(self, cmd: Command | Rejected, frame: Frame | None = None, context: str = "") -> Verdict:
+        # A caller may pass parse_line() directly. Keep a parser refusal final
+        # without sending the original text to a model or a confirmation UI.
+        if isinstance(cmd, Rejected):
+            return Verdict("deny", "command rejected by parser")
         return await self.finalize(cmd, await self.assess(cmd, frame, context))
 
     def ordered_verdict(self, cmd: Command, v: Verdict) -> Verdict:
@@ -2808,6 +3213,8 @@ class SafetyGate:
             v = Verdict(
                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, v.decision_ms, v.backend
             )
+        if v.action == "confirm" and not self.confirmations and cmd.verb == "call":
+            return v  # confirmations off covers clicks and keys; a tool call still asks
         if v.action == "confirm" and not self.confirmations and not v.force:
             closes = self.closes(cmd)
             if closes:
@@ -2897,10 +3304,20 @@ class SafetyGate:
         return v
 
 
+CONFIRM_TIMEOUT_S = 60.0
+
+
+def confirm_prompt(cmd: Command, verdict: Verdict, *, keys: bool = False) -> str:
+    prompt = f"\n[confirm] {describe_command(cmd)}  ({visible_controls(verdict.reason)}). Run it?"
+    if keys:
+        return prompt + " F8 to run once / F9 to skip. These keys also reach the active app."
+    return prompt + " [y/N] "
+
+
 async def terminal_confirm(cmd: Command, verdict: Verdict) -> bool:
-    prompt = f"\n[confirm] {describe_command(cmd)}  ({verdict.reason}). Run it? [y/N] "
+    prompt = confirm_prompt(cmd, verdict)
     try:
-        async with asyncio.timeout(60):
+        async with asyncio.timeout(CONFIRM_TIMEOUT_S):
             # Keys typed before the prompt opened are discarded; a failed
             # discard raises, so it counts as no.
             answer = await asyncio.to_thread(ask_line, prompt)

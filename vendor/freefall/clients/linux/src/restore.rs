@@ -1,4 +1,5 @@
 //! Saved screen-share permission for the Wayland portals (public #2608).
+//! Only used with FREEFALL_PORTAL_REMEMBER=1 and a supporting portal.
 //!
 //! The ScreenCast and RemoteDesktop portals ask on every run unless the app
 //! asks them to remember the choice (`persist_mode` 2, until revoked) and
@@ -26,8 +27,9 @@
 //! Pure file handling, tested on any OS; the D-Bus calls are in
 //! `portal_dbus`.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `persist_mode` 2: the portal remembers the choice until the user revokes
 /// it (1 is only while the app runs, 0 never).
@@ -131,7 +133,24 @@ impl Store {
 
     /// The saved token for `key`, if one is there and looks like a token.
     pub fn load(&self, key: &Key) -> Option<String> {
-        let text = std::fs::read_to_string(self.path(key)).ok()?;
+        if !regular_folder(&self.dir) {
+            return None;
+        }
+        let path = self.path(key);
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        let limit = MAX_TOKEN_LEN + 2; // allow one trailing CRLF
+        if !meta.file_type().is_file() || meta.len() > limit as u64 {
+            return None;
+        }
+        let mut text = String::new();
+        std::fs::File::open(path)
+            .ok()?
+            .take((limit + 1) as u64)
+            .read_to_string(&mut text)
+            .ok()?;
+        if text.len() > limit {
+            return None;
+        }
         let token = text.trim();
         valid_token(token).then(|| token.to_string())
     }
@@ -143,27 +162,44 @@ impl Store {
         }
         private_dir(&self.dir).map_err(|err| format!("restore token folder {}: {err}", self.dir.display()))?;
         let path = self.path(key);
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        // Creation is exclusive. Never remove an old or concurrent writer's
+        // temporary file when a process id is recycled.
+        let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
         let tmp = self
             .dir
-            .join(format!(".{}.{}.tmp", key.file_name(), std::process::id()));
-        let written = write_private(&tmp, token).and_then(|()| std::fs::rename(&tmp, &path));
-        if written.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        written.map_err(|err| format!("restore token {}: {err}", path.display()))
+            .join(format!(".{}.{}.{seq}.{now}.tmp", key.file_name(), std::process::id()));
+        write_private(&tmp, &path, token).map_err(|err| format!("restore token {}: {err}", path.display()))
     }
 
     /// Forget the token for `key` (rejected, used up, or none returned).
     pub fn forget(&self, key: &Key) {
-        let _ = std::fs::remove_file(self.path(key));
+        let path = self.path(key);
+        if regular_folder(&self.dir) && std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file()) {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
-fn private_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn regular_folder(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_dir())
+}
+
+pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        if !regular_folder(dir) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "expected a private directory",
+            ));
+        }
         // A folder made before with looser rights is tightened.
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
     }
@@ -173,7 +209,7 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
-fn write_private(path: &Path, token: &str) -> std::io::Result<()> {
+fn write_private(path: &Path, destination: &Path, token: &str) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -182,8 +218,13 @@ fn write_private(path: &Path, token: &str) -> std::io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
-    file.write_all(token.as_bytes())?;
-    file.sync_all()
+    let written = file.write_all(token.as_bytes()).and_then(|()| file.sync_all());
+    drop(file);
+    let result = written.and_then(|()| std::fs::rename(path, destination));
+    if result.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    result
 }
 
 /// The portal call a session is remembered on.
@@ -238,10 +279,16 @@ pub fn start_with<S>(
     let mut restored = saved.is_some();
     let result = match attempt(saved.as_deref()) {
         Err(err) if saved.is_some() => {
+            let retry = retry_without_token(true, &err);
+            if !retry && !cancelled(&err) {
+                // A failed transport, wrong source or slow picker says
+                // nothing about the validity of the saved permission.
+                return Err(err);
+            }
             if let Some(s) = store {
                 s.forget(key);
             }
-            if !retry_without_token(true, &err) {
+            if !retry {
                 return Err(err);
             }
             restored = false;
@@ -264,7 +311,26 @@ pub fn start_with<S>(
 /// showing its dialog. A cancelled dialog is the user's answer and is never
 /// asked again in the same run.
 pub fn retry_without_token(sent_token: bool, error: &str) -> bool {
-    sent_token && !error.contains("cancelled")
+    if !sent_token || cancelled(error) {
+        return false;
+    }
+    let error = error.to_ascii_lowercase();
+    // Keep old unqualified response messages compatible. Never re-open
+    // the picker on a CreateSession or OpenPipeWireRemote failure.
+    if error.starts_with("createsession:") || error.starts_with("openpipewireremote:") {
+        return false;
+    }
+    matches!(error.as_str(), "refused" | "the portal request failed")
+        || error.contains("the portal request failed (code 2)")
+        || (error.contains("token")
+            && ["invalid", "stale", "expired", "rejected", "bad token"]
+                .iter()
+                .any(|s| error.contains(s)))
+}
+
+pub(crate) fn cancelled(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    message.contains("cancel") || message.contains("denied") || message.contains("notallowed")
 }
 
 #[cfg(test)]
@@ -541,5 +607,49 @@ mod tests {
             !retry_without_token(false, "the portal request failed"),
             "no token, nothing to drop"
         );
+    }
+
+    #[test]
+    fn a_picker_timeout_or_an_unrelated_error_leaves_the_saved_choice_alone() {
+        let d = dir("keep-token");
+        let store = Store::at(d.join(DIR));
+        let key = Key::new(false, Some("Editor"));
+        store.save(&key, "saved").unwrap();
+        for error in [
+            "OpenPipeWireRemote: the portal request failed (code 2)",
+            "CreateSession: the portal request failed (code 2)",
+            "the portal did not answer Start within 120 s",
+            "request timed out",
+            "the portal went away",
+            "Private mode needs a window, and a whole screen was picked",
+        ] {
+            let (r, sent) = run(Some(&store), &key, &[Err(error)]);
+            assert_eq!(r.unwrap_err(), error);
+            assert_eq!(sent.len(), 1);
+            assert_eq!(store.load(&key).as_deref(), Some("saved"));
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_neither_a_saved_token_nor_a_private_folder() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let d = dir("links");
+        let target = d.join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let link = d.join("link");
+        symlink(&target, &link).unwrap();
+        assert!(private_dir(&link).is_err());
+        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o755);
+        let store = Store::at(target.clone());
+        let key = Key::new(false, None);
+        std::fs::write(target.join("other"), "some-token").unwrap();
+        symlink(target.join("other"), store.path(&key)).unwrap();
+        assert_eq!(store.load(&key), None);
+        store.forget(&key);
+        assert!(store.path(&key).is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

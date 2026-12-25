@@ -42,7 +42,7 @@ def plan_warning(plan, *, windows, apply=False):
             flagged.append(dict(step=pos,effect=effect))
     if not flagged:
         return None
-    route = ("Einzeln über skydive_pipeline mit interactive_approval bestätigen lassen."
+    route = ("Einzeln über skyuse_pipeline mit interactive_approval bestätigen lassen."
              if windows else "Diesen Schritt der Person überlassen.")
     return dict(error="Plan vor der ersten Eingabe angehalten.", preview_only=not apply,
                 preflight=True, steps=[], stopped=True,

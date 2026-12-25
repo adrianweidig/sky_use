@@ -16,7 +16,7 @@ from starlette.responses import Response
 from pydantic import BaseModel, Field
 
 from ..config import load_config
-from ..server import Session, socket_path
+from ..server import Session, new_task_ids, socket_path
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
 
@@ -53,9 +53,17 @@ class Decision(BaseModel):
     levels: int | None = Field(None, ge=2, le=10)
 
 
+QUERY_TIMEOUT = 10.0
+
+
 class Bridge:
     def __init__(self):
         self.local = None
+        self.task_ids = new_task_ids()
+        flag = os.getenv("FREEFALL_MCP_REQUIRE_CLIENT", "0")
+        if flag not in {"0", "1"}:
+            raise ValueError("FREEFALL_MCP_REQUIRE_CLIENT must be 0 or 1")
+        self.require_client = flag == "1"
 
     async def close(self):
         if self.local:
@@ -67,7 +75,7 @@ class Bridge:
         """(reader, writer, token) for the brain's loopback control port, or
         None when no brain is running (missing, stale or malformed endpoint)."""
         try:
-            endpoint = json.loads(Path(path).read_text(encoding="utf-8"))
+            endpoint = json.loads(await asyncio.to_thread(Path(path).read_text, encoding="utf-8"))
             port, token = int(endpoint["port"]), endpoint["token"]
             if not isinstance(token, str):
                 return None
@@ -78,7 +86,18 @@ class Bridge:
         return reader, writer, token
 
     async def call(self, op, **args):
-        path = socket_path(int(os.getenv("FREEFALL_PORT", "8765")))
+        # Poll the session that started the task, even if it finished between
+        # the list and status calls. Other IDs can still belong to the app.
+        task_read = op in ("tasks", "task_status")
+        local = self.local
+        job = local.job if task_read and local else None
+        busy = task_read and local is not None and local.turn_busy()
+        if op == "tasks" and busy:
+            return await local.call(op)
+        if op == "task_status" and local and local.tasks.get(args["id"]) is not None:
+            return await local.call(op, **args)
+
+        path = await asyncio.to_thread(socket_path, int(os.getenv("FREEFALL_PORT", "8765")))
         conn = None
         if sys.platform == "win32":
             conn = await self._open_windows(path)
@@ -93,10 +112,17 @@ class Bridge:
             request = dict(op=op, **args)
             if token is not None:
                 request["token"] = token
+            # A mutating request may wait for the user. Bound only read-only queries.
+            deadline = asyncio.timeout(QUERY_TIMEOUT if op in {"observe", "tasks", "task_status"} else None)
             try:
-                writer.write(json.dumps(request).encode() + b"\n")
-                await writer.drain()
-                response = json.loads(await reader.readline())
+                async with deadline:
+                    writer.write(json.dumps(request).encode() + b"\n")
+                    await writer.drain()
+                    response = json.loads(await reader.readline())
+            except TimeoutError as exc:
+                if deadline.expired():
+                    raise TimeoutError("Brain control query timed out") from exc
+                raise
             finally:
                 writer.close()
             if token is not None and response.get("error") == "unauthorized":
@@ -104,10 +130,18 @@ class Bridge:
             if "error" in response:
                 raise ValueError(response["error"])
             if "value" in response:
+                # A whole local run can fit inside the socket awaits. Retire
+                # only the same session and job that were idle at the start.
+                if task_read and (
+                    busy or self.local is not local or (local and (local.job is not job or local.turn_busy()))
+                ):
+                    return response["value"]
                 await self.close()
                 return response["value"]
+        if self.require_client:
+            raise ValueError("A connected desktop client is required. Start the private client with --stay SECONDS.")
         if not self.local:
-            self.local = Session(load_config())
+            self.local = Session(load_config(), task_ids=self.task_ids)
         return await self.local.call(op, **args)
 
 
@@ -134,7 +168,9 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
 
     @m.tool()
     async def freefall_observe():
-        """Return the latest JPEG, frame sequence, mode, label and task states."""
+        """Return the latest JPEG, frame sequence, mode, label, task states and the
+        accessibility element table (`#N role "name" @x,y` — the ids freefall_act's
+        element commands take in modes that need them)."""
         data = await bridge.call("observe")
         jpeg = data.pop("jpeg")
         return [
@@ -165,14 +201,17 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
 
     @m.tool()
     async def freefall_tasks() -> list[dict]:
-        """List this session's active, queued, done and stopped tasks. Each has `outcome`:
+        """List this session's active, queued, done and stopped tasks. While a local dry run
+        is busy, list its session even if the app connects. Each has `outcome`:
         "needs_input" (done on a question for the user: bring it back to them), "completed",
         "stopped", or null while active or queued."""
         return await bridge.call("tasks")
 
     @m.tool()
     async def freefall_act(lines: list[str]) -> list[str]:
-        """Run validated command lines in order through safety in the current mode. Coordinates are JPEG pixels."""
+        """Run validated command lines in order through safety in the current mode. Coordinates are
+        JPEG pixels. At most 12 lines per call (the shared act cap); a longer batch is refused
+        whole and no line runs."""
         return await bridge.call("act", lines=lines)
 
     @m.tool()

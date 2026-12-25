@@ -74,6 +74,12 @@ def test_browser_shortcuts_run_locally_in_a_browser(app):
     assert instant.match("go back", platform="windows", app=app).keys == ("alt", "left")
 
 
+@pytest.mark.parametrize("app", ["Tor Browser", "Mullvad Browser"])
+def test_linux_privacy_browser_shortcuts(app):
+    assert instant.match("reload", platform="linux", app=app).keys == ("control", "r")
+    assert instant.match("go back", platform="linux", app=app).keys == ("alt", "left")
+
+
 @pytest.mark.parametrize("app", ["Xcode", "Mail", "Visual Studio Code", None])
 def test_undo_stays_global(app):
     assert instant.match("undo", platform="macos", app=app).keys == ("cmd", "z")

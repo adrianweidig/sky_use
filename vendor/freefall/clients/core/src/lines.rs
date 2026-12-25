@@ -13,7 +13,8 @@
 //! The brain strips bullets, backticks and `click(...)` brackets, then sends
 //! most lines as the model wrote them: `hotkey ctrl+t`, `click 10, 20` and
 //! `type hello` arrive like that and must mean here what the brain checked.
-//! Element lines always arrive in the form above.
+//! That holds for key names too: `press pgdn` is `press pagedown`
+//! (the shared key aliases). Element lines always arrive in the form above.
 //!
 //! TODO(draw): drawing on screen (box, circle, arrow, step, label, card, pen,
 //! marker, erase, clear, answer; `x-draw` in protocol/freefall-protocol.v1.json
@@ -92,9 +93,8 @@ pub enum Line {
     },
 }
 
-pub const MAX_TYPE_CHARS: usize = 2_000;
-pub const MAX_WAIT_MS: u64 = 10_000;
-pub const MAX_OPEN_CHARS: usize = 200;
+pub use freefall_lines::commands::{MAX_OPEN_CHARS, MAX_TYPE_CHARS};
+pub const MAX_WAIT_MS: u64 = freefall_lines::commands::MAX_WAIT_MS as u64;
 
 impl Line {
     pub fn is_element(&self) -> bool {
@@ -118,89 +118,23 @@ impl Line {
     }
 }
 
-/// Arguments, separated by spaces or commas.
-fn tokens(rest: &str) -> impl Iterator<Item = &str> {
-    rest.split(|c: char| c.is_whitespace() || c == ',')
-        .filter(|t| !t.is_empty())
-}
-
-/// A whole or decimal number in the i32 range, rounded half to even like the
-/// Python and Swift parsers. No exponents.
-fn int(tok: Option<&str>) -> Result<i64, String> {
-    let t = tok.ok_or("missing number")?;
-    let unsigned = t.strip_prefix('-').unwrap_or(t);
-    let (whole, part) = unsigned.split_once('.').unwrap_or((unsigned, "0"));
-    if [whole, part]
-        .iter()
-        .any(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Err("not a number".into());
-    }
-    let v = t.parse::<f64>().map_err(|_| "not a number")?;
-    if !(i32::MIN as f64..=i32::MAX as f64).contains(&v) {
-        return Err("number out of range".into());
-    }
-    Ok(v.round_ties_even() as i64)
-}
-
-/// `#N` and what follows it.
-fn element_id(rest: &str) -> Result<(u32, &str), String> {
-    let digits = rest.strip_prefix('#').ok_or("missing #N")?;
-    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
-    let (n, tail) = digits.split_at(end);
-    match n.parse::<u32>() {
-        Ok(n) if (1..=100_000).contains(&n) && !tail.starts_with(is_word) => Ok((n, tail.trim())),
-        _ => Err("bad element id".into()),
-    }
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-fn is_quoted(s: &str) -> bool {
-    s.len() >= 2 && s.starts_with(['"', '\'']) && s.chars().next() == s.chars().last()
-}
-
-/// The text of a line: quoted (`"` or `'`, with `\\ \" \' \n \t` escapes) or as
-/// written. An unknown escape stays as it is, so the client types exactly the
-/// text the brain checked.
-fn unquote(s: &str) -> Result<String, String> {
-    let s = s.trim();
-    let Some(quote) = s.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
-        return Ok(s.into());
-    };
-    let mut escaped = false;
-    let closed = s[1..].chars().any(|c| {
-        let end = !escaped && c == quote;
-        escaped = !escaped && c == '\\';
-        end
-    });
-    if !closed {
-        return Err("unterminated string".into());
-    }
-    if !is_quoted(s) {
-        return Ok(s.into());
-    }
-    let mut out = String::new();
-    let mut chars = s[1..s.len() - 1].chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some(c @ ('"' | '\'' | '\\')) => out.push(c),
-            Some(c) => out.extend(['\\', c]),
-            None => out.push('\\'),
-        }
-    }
-    Ok(out)
-}
-
+/// Extra native guard before keyboard input.
 fn typed(text: String) -> Result<String, String> {
+    // A quoted drive path with unescaped separators may have decoded a
+    // folder beginning in n or t as Return or Tab (#1765). Never silently
+    // change the text the brain evaluated, or submit the partial path.
+    if text.contains(['\n', '\r', '\t']) {
+        let bytes = text.as_bytes();
+        let drive = bytes.windows(3).enumerate().any(|(i, w)| {
+            w[0].is_ascii_alphabetic()
+                && w[1] == b':'
+                && matches!(w[2], b'\\' | b'\n' | b'\r' | b'\t')
+                && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+        });
+        if drive || text.trim_start().starts_with('\\') {
+            return Err("ambiguous Windows path: double the backslashes or use forward slashes".into());
+        }
+    }
     match text.chars().count() {
         0 => Err("type needs text".into()),
         n if n > MAX_TYPE_CHARS => Err("text too long".into()),
@@ -208,159 +142,121 @@ fn typed(text: String) -> Result<String, String> {
     }
 }
 
-/// `cmd+shift+t`, `ctrl + t`, `cmd++` (cmd and "+").
-fn combo(rest: &str) -> Result<Vec<String>, String> {
-    if !rest.contains('+') {
-        return Ok(vec![tokens(rest).next().ok_or("missing key")?.to_ascii_lowercase()]);
-    }
-    let text = rest.split_whitespace().collect::<String>().to_ascii_lowercase();
-    let mut keys: Vec<String> = text.split('+').map(String::from).collect();
-    if text.ends_with("++") {
-        keys.truncate(keys.len() - 2);
-        keys.push("+".into());
-    }
-    if keys.iter().any(String::is_empty) {
-        return Err("empty key in combo".into());
-    }
-    Ok(keys)
-}
+/// Keep unverified command details out of diagnostics sent to the terminal.
+/// Element-bound commands may run only after session::Client::run_element
+/// checks their id, table, app and current control.
+pub fn parse_for_platform(line: &str, platform: Option<&str>) -> Result<Line, String> {
+    use freefall_lines::Parsed;
+    use serde_json::Value;
 
-/// Other names the brain accepts for a verb and sends on unchanged.
-fn canonical(verb: &str) -> &str {
-    match verb {
-        "doubleclick" | "double_click" | "dblclick" => "double",
-        "rightclick" | "right_click" => "click",
-        "mouse_move" | "hover" => "move",
-        "key" | "hotkey" | "keypress" => "press",
-        "sleep" => "wait",
-        "finish" => "done",
-        "write" => "type",
-        v => v,
-    }
-}
-
-pub fn parse(line: &str) -> Result<Line, String> {
-    let line = line.trim();
-    let end = line
-        .find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))
-        .unwrap_or(line.len());
-    let (word, rest) = line.split_at(end);
-    if rest.starts_with(is_word) {
-        return Err(format!(
-            "unknown verb {}",
-            line.split_whitespace().next().unwrap_or_default()
-        ));
-    }
-    let word = word.to_ascii_lowercase();
-    let right = matches!(word.as_str(), "rightclick" | "right_click");
-    let verb = canonical(&word);
-    let rest = rest.trim();
-    if verb == "focus" || (matches!(verb, "press" | "click" | "type") && rest.starts_with('#')) {
-        return element(verb, right, rest);
-    }
-    let quoted = rest.strip_prefix(':').unwrap_or(rest); // `type: "text"` is accepted too
-    let mut toks = tokens(rest);
-    Ok(match verb {
-        "move" => Line::Move {
-            x: int(toks.next())?,
-            y: int(toks.next())?,
-        },
-        "click" => {
-            let (x, y) = (int(toks.next())?, int(toks.next())?);
-            let mut button = if right { Button::Right } else { Button::Left };
-            let mut count = 1;
-            for t in toks {
-                match t.to_ascii_lowercase().as_str() {
-                    "left" => button = Button::Left,
-                    "right" => button = Button::Right,
-                    "middle" => button = Button::Middle,
-                    "x1" => count = 1,
-                    "x2" => count = 2,
-                    "x3" => count = 3,
-                    _ => return Err(format!("unknown click option {t}")),
-                }
-            }
-            Line::Click { x, y, button, count }
+    let cmd = match freefall_lines::parse_line_syntax(line, platform == Some("windows")) {
+        Some(Parsed::Command(cmd)) => cmd,
+        Some(Parsed::Rejected(rejection)) if rejection.reason == "expected one command per line" => {
+            return Err(rejection.reason);
         }
+        _ => {
+            // These events need a separate capability or channel, never a
+            // fallback to input, even if a caller marks them as confirmed.
+            let line = line.trim();
+            let (word, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+            return Err(match word.to_ascii_lowercase().as_str() {
+                "data" => "data belongs in a data.result event, never an input command",
+                "menu" | "menu_list" => "this client lacks the menu capability",
+                "inspect" if args.trim().eq_ignore_ascii_case("menu") => "this client lacks the menu capability",
+                _ => "invalid or unsupported command syntax",
+            }
+            .into());
+        }
+    };
+    let number = |name| {
+        cmd.args
+            .get(name)
+            .and_then(Value::as_i64)
+            .ok_or("missing command argument")
+    };
+    let text = |name| {
+        cmd.args
+            .get(name)
+            .and_then(Value::as_str)
+            .ok_or("missing command argument")
+    };
+    let element = || u32::try_from(number("el")?).map_err(|_| "invalid element id");
+    Ok(match cmd.verb.as_str() {
+        "move" => Line::Move {
+            x: number("x")?,
+            y: number("y")?,
+        },
+        "click" => Line::Click {
+            x: number("x")?,
+            y: number("y")?,
+            button: match text("button")? {
+                "left" => Button::Left,
+                "right" => Button::Right,
+                "middle" => Button::Middle,
+                _ => return Err("invalid button".into()),
+            },
+            count: u32::try_from(number("count")?).map_err(|_| "invalid click count")?,
+        },
         "double" => Line::Double {
-            x: int(toks.next())?,
-            y: int(toks.next())?,
+            x: number("x")?,
+            y: number("y")?,
         },
         "drag" => Line::Drag {
-            x1: int(toks.next())?,
-            y1: int(toks.next())?,
-            x2: int(toks.next())?,
-            y2: int(toks.next())?,
+            x1: number("x1")?,
+            y1: number("y1")?,
+            x2: number("x2")?,
+            y2: number("y2")?,
         },
         "scroll" => Line::Scroll {
-            x: int(toks.next())?,
-            y: int(toks.next())?,
-            dx: int(toks.next())?,
-            dy: int(toks.next())?,
+            x: number("x")?,
+            y: number("y")?,
+            dx: number("dx")?,
+            dy: number("dy")?,
         },
         "type" => Line::Type {
-            text: typed(unquote(quoted)?)?,
+            text: typed(text("text")?.into())?,
         },
-        "press" => Line::Press { keys: combo(rest)? },
+        "press" => Line::Press {
+            keys: cmd
+                .args
+                .get("keys")
+                .and_then(Value::as_array)
+                .ok_or("missing key combination")?
+                .iter()
+                .map(|v| v.as_str().map(String::from).ok_or("invalid key"))
+                .collect::<Result<_, _>>()?,
+        },
         "hold" | "release" => {
-            let mut key = toks.next().ok_or("missing key")?.to_ascii_lowercase();
-            if key == "mouse" {
-                // hold mouse [left|right|middle] / release mouse [...]: a button, left by default.
-                let button = toks
-                    .next()
-                    .map(str::to_ascii_lowercase)
-                    .unwrap_or_else(|| "left".into());
-                if !matches!(button.as_str(), "left" | "right" | "middle") {
-                    return Err(format!("unknown mouse button {button:?}"));
-                }
-                key = format!("mouse_{button}");
-            }
-            if verb == "hold" {
+            let key = match text("key")? {
+                "mouse" => format!("mouse_{}", text("button")?),
+                key => key.to_string(),
+            };
+            if cmd.verb == "hold" {
                 Line::Hold { key }
             } else {
                 Line::Release { key }
             }
         }
-        "wait" => match int(toks.next())? {
-            ms if (0..=MAX_WAIT_MS as i64).contains(&ms) => Line::Wait { ms: ms as u64 },
-            _ => return Err("wait out of range".into()),
+        "wait" => Line::Wait {
+            ms: u64::try_from(number("ms")?).map_err(|_| "invalid wait duration")?,
         },
-        "open" => {
-            let target = unquote(quoted)?;
-            if target.trim().is_empty()
-                || target.chars().count() > MAX_OPEN_CHARS
-                || target.chars().any(char::is_control)
-            {
-                return Err("open needs an app or folder name".into());
-            }
-            Line::Open { target }
-        }
-        "inspect" | "say" | "done" | "note" | "task" | "point" => Line::NoInput { verb: verb.into() },
-        "" => return Err("empty line".into()),
-        other => return Err(format!("unknown verb {other}")),
+        "el_press" => Line::PressElement { n: element()? },
+        "el_focus" => Line::FocusElement { n: element()? },
+        "el_type" => Line::TypeElement {
+            n: element()?,
+            text: typed(text("text")?.into())?,
+        },
+        "open" => Line::Open {
+            target: text("text")?.into(),
+        },
+        "point_at" | "el_point" => Line::NoInput { verb: "point".into() },
+        "inspect" | "say" | "done" | "note" | "task" | "point" => Line::NoInput { verb: cmd.verb },
+        _ => return Err("unsupported client command".into()),
     })
 }
 
-/// `press #N`, `click #N`, `type #N "text"`, `focus #N`.
-fn element(verb: &str, right: bool, rest: &str) -> Result<Line, String> {
-    let (n, tail) = element_id(rest)?;
-    if verb == "type" {
-        if !is_quoted(tail) {
-            return Err("type #N needs quoted text".into());
-        }
-        return Ok(Line::TypeElement {
-            n,
-            text: typed(unquote(tail)?)?,
-        });
-    }
-    if right || !tail.is_empty() {
-        return Err(format!("{verb} #N takes no options"));
-    }
-    Ok(if verb == "focus" {
-        Line::FocusElement { n }
-    } else {
-        Line::PressElement { n }
-    })
+pub fn parse(line: &str) -> Result<Line, String> {
+    parse_for_platform(line, None)
 }
 
 #[cfg(test)]
@@ -440,7 +336,7 @@ mod tests {
         assert_eq!(parse("hover 3 4").unwrap(), Line::Move { x: 3, y: 4 });
         assert_eq!(parse("sleep 250 ms").unwrap(), Line::Wait { ms: 250 });
         for (line, keys) in [
-            ("hotkey ctrl + t", ["ctrl", "t"]),
+            ("hotkey ctrl + t", ["control", "t"]),
             ("press cmd++", ["cmd", "+"]),
             ("press cmd+,", ["cmd", ","]),
         ] {
@@ -461,6 +357,46 @@ mod tests {
             (r#"type "a" b"#, r#""a" b"#),
         ] {
             assert_eq!(parse(line).unwrap(), Line::Type { text: text.into() }, "{line}");
+        }
+    }
+
+    #[test]
+    fn paths_do_not_turn_into_return_or_tab_actions() {
+        for line in [
+            r#"type "C:\Users\Sample\notes.txt""#,
+            r#"type #8 "D:\temp\sample""#,
+            r#"write "\\server\share\notes.txt""#,
+            r#"type "open C:\new.txt""#,
+        ] {
+            let error = parse(line).unwrap_err();
+            assert!(error.starts_with("ambiguous Windows path"));
+            assert!(!error.contains("Sample"));
+        }
+        for line in [r#"type "C:\\temp\\notes.txt""#, r"type C:\temp\notes.txt"] {
+            assert_eq!(
+                parse(line).unwrap(),
+                Line::Type {
+                    text: r"C:\temp\notes.txt".into()
+                }
+            );
+        }
+        assert_eq!(
+            parse(r#"type "Note:\nTitle\tText""#).unwrap(),
+            Line::Type {
+                text: "Note:\nTitle\tText".into()
+            }
+        );
+    }
+
+    #[test]
+    fn raw_line_separators_never_smuggle_a_second_command() {
+        for ch in [
+            '\n', '\r', '\u{000b}', '\u{000c}', '\u{001c}', '\u{001d}', '\u{001e}', '\u{0085}', '\u{2028}', '\u{2029}',
+        ] {
+            assert_eq!(
+                parse(&format!("click 1 4{ch}press return")).unwrap_err(),
+                "expected one command per line"
+            );
         }
     }
 
@@ -507,5 +443,117 @@ mod tests {
         }
         let long = format!("type \"{}\"", "a".repeat(MAX_TYPE_CHARS + 1));
         assert!(parse(&long).is_err());
+    }
+
+    /// The brain accepts these names for a key (`ALIASES` in
+    /// src/freefall/act/keys.py), checks the line and sends it on as the model
+    /// wrote it: each must be the key the brain read.
+    #[test]
+    fn reads_key_names_as_the_brain_does() {
+        for (line, keys) in [
+            ("press pgdn", vec!["pagedown"]),
+            ("press PgUp", vec!["pageup"]),
+            ("press page_down", vec!["pagedown"]),
+            ("press page_up", vec!["pageup"]),
+            ("press del", vec!["forwarddelete"]),
+            ("press bksp", vec!["delete"]),
+            ("press ret", vec!["return"]),
+            ("press Enter", vec!["return"]),
+            ("press esc", vec!["escape"]),
+            ("press spacebar", vec!["space"]),
+            ("press arrowleft", vec!["left"]),
+            ("press arrowright", vec!["right"]),
+            ("press arrowup", vec!["up"]),
+            ("press arrowdown", vec!["down"]),
+            ("press command+c", vec!["cmd", "c"]),
+            ("press meta+l", vec!["cmd", "l"]),
+            ("press super+r", vec!["cmd", "r"]),
+            ("press win+r", vec!["cmd", "r"]),
+            ("hotkey ctl + opt + del", vec!["control", "option", "forwarddelete"]),
+            ("press ctrl+alt+t", vec!["control", "option", "t"]),
+            (
+                "press rightctrl+rightalt+rightwin",
+                vec!["rightcontrol", "rightoption", "rightcmd"],
+            ),
+            ("press ctrl+plus", vec!["control", "+"]),
+            ("press ctrl+minus", vec!["control", "-"]),
+            ("press ctrl+equal", vec!["control", "="]),
+            ("press ctrl+equals", vec!["control", "="]),
+            ("press ctrl+comma", vec!["control", ","]),
+            ("press ctrl+period", vec!["control", "."]),
+            ("press ctrl+slash", vec!["control", "/"]),
+            ("press ctrl+backslash", vec!["control", "\\"]),
+            ("press ctrl+semicolon", vec!["control", ";"]),
+            ("press ctrl+quote", vec!["control", "'"]),
+            ("press ctrl+backtick", vec!["control", "`"]),
+            ("press ctrl+grave", vec!["control", "`"]),
+            ("press plus", vec!["+"]),
+            // The symbols on a Mac keyboard: the key, never the character typed.
+            ("press ⌘+⇧+↩", vec!["cmd", "shift", "return"]),
+            ("press ⌃+⌥+a", vec!["control", "option", "a"]),
+            // Names that are a key already stay as they are.
+            ("press backspace", vec!["delete"]),
+            ("press delete", vec!["delete"]),
+            ("press shift+f5", vec!["shift", "f5"]),
+        ] {
+            let keys: Vec<String> = keys.into_iter().map(String::from).collect();
+            assert_eq!(parse(line).unwrap(), Line::Press { keys }, "{line}");
+        }
+        for (line, key) in [("hold ctl", "control"), ("hold opt", "option"), ("hold command", "cmd")] {
+            assert_eq!(parse(line).unwrap(), Line::Hold { key: key.into() }, "{line}");
+        }
+        for (line, key) in [
+            ("release ctrl", "control"),
+            ("release alt", "option"),
+            ("release win", "cmd"),
+        ] {
+            assert_eq!(parse(line).unwrap(), Line::Release { key: key.into() }, "{line}");
+        }
+    }
+
+    #[test]
+    fn wire_keys_match_the_shared_grammar_on_both_platforms() {
+        use freefall_lines::keys::{ALIASES, normalize_key};
+        for os in ["linux", "windows"] {
+            for &(alias, _) in ALIASES {
+                let key = normalize_key(alias, os == "windows").unwrap();
+                let parsed = parse_for_platform(&format!("press {alias}"), Some(os)).unwrap();
+                assert_eq!(parsed, Line::Press { keys: vec![key] }, "{os}: {alias}");
+            }
+            let del = if os == "windows" { "forwarddelete" } else { "delete" };
+            for (word, expected) in [("delete", del), ("del", "forwarddelete"), ("bksp", "delete")] {
+                let parsed = parse_for_platform(&format!("hold {word}"), Some(os)).unwrap();
+                assert_eq!(parsed, Line::Hold { key: expected.into() }, "{os}: {word}");
+            }
+        }
+        let win = parse_for_platform("hotkey ctrl + delete", Some("windows")).unwrap();
+        assert_eq!(
+            win,
+            Line::Press {
+                keys: vec!["control".into(), "forwarddelete".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_and_unsupported_commands_never_reach_the_backend() {
+        for name in ["nope", "pgdown", "ctrl-c", "commandx", "hyper", "✓"] {
+            assert!(parse(&format!("press ctrl+{name}")).is_err());
+        }
+        for line in ["type #0 \"x\"", "press #100001", "copy 0 0 50 50", "call agent.tool {}"] {
+            assert!(parse(line).is_err());
+        }
+        assert_eq!(parse("press \u{212a}").unwrap(), Line::Press { keys: vec!["k".into()] });
+    }
+
+    #[test]
+    fn the_client_never_rewrites_approved_literal_text() {
+        assert_eq!(
+            parse("type #3 \"It’s „quoted“\"").unwrap(),
+            Line::TypeElement {
+                n: 3,
+                text: "It’s „quoted“".into()
+            }
+        );
     }
 }

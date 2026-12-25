@@ -17,18 +17,18 @@ In **Studio → Verbindung** wählst du mit **local · Regeln** die lokale Prüf
 ## Automatische Verbindung
 
 1. Wähle im Modellmanager einen Entscheidungsdienst aus. Die verwendete Version muss die unten beschriebene Übergabedatei bereitstellen.
-2. Prüfe `skydive_status` ohne Sitzungskennung. `models.decision` enthält `source`, `state`, `model`, `protocol`, `capabilities` und `ready`. `model_management` steht auf `external`. Bei automatischer Auswahl gibt der Status die aktuelle Bereitschaftsmeldung des Managers wieder.
+2. Prüfe `skyuse_status` ohne Sitzungskennung. `models.decision` enthält `source`, `state`, `model`, `protocol`, `capabilities` und `ready`. `model_management` steht auf `external`. Bei automatischer Auswahl gibt der Status die aktuelle Bereitschaftsmeldung des Managers wieder.
 3. Starte die SkyUse-Sitzung mit dem Ziel. Ein späterer Modellwechsel erfordert eine neue Sitzung. Eine Verlängerung derselben Verbindung ist während der Sitzung möglich.
 
 Eine selbst eingerichtete `model.json` hat Vorrang. Mit `setup.cmd model --automatic` entfernst du diese manuelle Verbindung und kehrst zur Erkennung zurück. `--reset` ist gleichbedeutend. Bleibt die Datei im Einsatz, fällt SkyUse bei Ausfällen auch nicht auf einen anderen Server zurück. Eine ältere `motion.json` wird seit Version 3.3 ignoriert und bleibt unangetastet.
 
 | Fähigkeit des Dienstes | Verwendung |
 |---|---|
-| `choice` und `text` | Mit `skydive_observe` die vorgeschlagene Aktion in `assess` und eine kurze eigene Beobachtung in `facts` übergeben. Nur lokal. Die Bewertung ist ein Hinweis. |
+| `choice` und `text` | Mit `skyuse_observe` die vorgeschlagene Aktion in `assess` und eine kurze eigene Beobachtung in `facts` übergeben. Nur lokal. Die Bewertung ist ein Hinweis. |
 | `image` | `model_watch`, `assess` mit Bild, lokale Sammelfragen und `model_input="image"` |
-| `motion_facts` | `skydive_control` mit lokal erkannter Bewegung, erlaubten Tasten, Zielregion und Stopptexten |
+| `motion_facts` | `skyuse_control` mit lokal erkannter Bewegung, erlaubten Tasten, Zielregion und Stopptexten |
 
-Ohne `image` wertet SkyUse keine Pixel mit diesem Dienst aus. Bei `skydive_control` hat der Bildweg standardmäßig Vorrang. Ein reiner Textdienst kann bei geeigneter Konfiguration die Bewegungsmerkmale nutzen. Ist eine ausdrücklich verlangte Fähigkeit nicht verfügbar, stoppt der betreffende Aufruf. Ein Modell kann keine Freigabe erteilen.
+Ohne `image` wertet SkyUse keine Pixel mit diesem Dienst aus. Bei `skyuse_control` hat der Bildweg standardmäßig Vorrang. Ein reiner Textdienst kann bei geeigneter Konfiguration die Bewegungsmerkmale nutzen. Ist eine ausdrücklich verlangte Fähigkeit nicht verfügbar, stoppt der betreffende Aufruf. Ein Modell kann keine Freigabe erteilen.
 
 ### Übergabe für eigene Modellmanager
 
@@ -97,7 +97,7 @@ Für lokale Dienste kannst du die Einstellungen zusammen mit der Modellverbindun
 
 `check --parallel 8` prüft zuerst die zwei Einzelbilder, dann acht verschiedene zusätzliche Testbilder gleichzeitig. Mit `--parallel 16` sind es 16 zusätzliche Bilder. Angezeigt werden die richtigen Antworten, der Median, die Dauer bis zur letzten Antwort und die Anzahl unter einer Sekunde. Die Zusatzprüfung verweigert externe Ziele vor dem ersten Netzwerkzugriff. Verwende für die normale Verbindungsprüfung mit einem freigegebenen externen Dienst `setup.cmd check` ohne weitere Argumente.
 
-`skydive_status` ohne Sitzung zeigt die gespeicherte Einstellung unter `live_defaults`. Sie gilt für die laufende Beobachtung und die Tastensteuerung. Gibt ein Aufruf selbst einen der drei Werte an, nutzt er diese Vorgabe und für nicht angegebene Felder die neutralen Werte 1, 0 und kein Latenzziel. Das vermeidet ungewollte Kombinationen aus Profil und Auftrag. Die harte Grenze `max_age_ms` der Steuerung hat Vorrang. Die Messdaten zur Auswahl des Profils findest du unter [Parallelität](performance.md).
+`skyuse_status` ohne Sitzung zeigt die gespeicherte Einstellung unter `live_defaults`. Sie gilt für die laufende Beobachtung und die Tastensteuerung. Gibt ein Aufruf selbst einen der drei Werte an, nutzt er diese Vorgabe und für nicht angegebene Felder die neutralen Werte 1, 0 und kein Latenzziel. Das vermeidet ungewollte Kombinationen aus Profil und Auftrag. Die harte Grenze `max_age_ms` der Steuerung hat Vorrang. Die Messdaten zur Auswahl des Profils findest du unter [Parallelität](performance.md).
 
 ## Eigenes Vision-Modell am lokalen Chat-Endpunkt
 
@@ -141,8 +141,8 @@ Ohne ausdrückliche Freigabe bleiben Bilder lokal. Ein externer Dienst kann den 
 .\setup.cmd check
 ```
 
-3. Nutze einen ausdrücklichen Ausschnitt im aktiven Zielfenster. Für `skydive_observe` mit `assess`, `skydive_control` und `via=decision` heißt er `region`. Die fortlaufende Beobachtung verwendet `model_region`. Die automatische Zielsuche wechselt nicht selbständig in die Cloud. Der Planer und die getrennte visuelle Lokalisierung verbleiben bei ihren lokalen Profilen.
-4. Zum Rücksetzen die laufende Sitzung mit `skydive_stop` schließen und `.\setup.cmd model --reset` aufrufen. Das entfernt die ausgewählte eigene Verbindung. Den bei Bedarf nicht mehr benötigten Schlüssel verwaltest du getrennt.
+3. Nutze einen ausdrücklichen Ausschnitt im aktiven Zielfenster. Für `skyuse_observe` mit `assess`, `skyuse_control` und `via=decision` heißt er `region`. Die fortlaufende Beobachtung verwendet `model_region`. Die automatische Zielsuche wechselt nicht selbständig in die Cloud. Der Planer und die getrennte visuelle Lokalisierung verbleiben bei ihren lokalen Profilen.
+4. Zum Rücksetzen die laufende Sitzung mit `skyuse_stop` schließen und `.\setup.cmd model --reset` aufrufen. Das entfernt die ausgewählte eigene Verbindung. Den bei Bedarf nicht mehr benötigten Schlüssel verwaltest du getrennt.
 
 Die Datei `%LOCALAPPDATA%\SkyUse\model.json` gehört zum Benutzerkonto. `SKYUSE_MODEL_CONFIG` kann einen eigenen Dateipfad pro Client vorgeben. Bei falscher Konfiguration bricht SkyUse ab. Die Datei enthält die Modellverbindung, Einstellungen zur Parallelität und den Namen der Schlüsselvariable. Sie wird beim Update nicht ersetzt. Proxy-Umgebungsvariablen und HTTP-Weiterleitungen werden beim Modellzugriff ignoriert.
 
@@ -168,7 +168,7 @@ Ein lokaler [Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) kann beid
 
 Beide Wege nutzen `/v1/systemone`. Bei `model_input="image"` enthält die Anfrage ein Bild. Bei `model_input="motion_facts"` bleibt `images` leer. SkyUse sendet den lokal beobachteten Zustand, die Aufgabe und erlaubte Antworten. Die visuelle Zielerkennung und die Stoppprüfung laufen lokal weiter.
 
-Für dynamische Aufgaben lassen sich die Einstellungen beim einzelnen Aufruf von `skydive_control` anpassen. Für die erprobte Bewegungsauswahl sind `parallel=8`, `stagger_ms=170` und `latency_target_ms=350` mögliche Ausgangswerte. Acht gleichzeitig gestartete Anfragen lieferten auf dem Testgerät oft schon veraltete Antworten. Die [Empfehlungen und Messungen](../README.de.md#welches-modell-passt-zu-welcher-aufgabe) unterscheiden Entscheidungen zu einem Bild von getrennten Anfragen zu verschiedenen Zeitpunkten.
+Für dynamische Aufgaben lassen sich die Einstellungen beim einzelnen Aufruf von `skyuse_control` anpassen. Für die erprobte Bewegungsauswahl sind `parallel=8`, `stagger_ms=170` und `latency_target_ms=350` mögliche Ausgangswerte. Acht gleichzeitig gestartete Anfragen lieferten auf dem Testgerät oft schon veraltete Antworten. Die [Empfehlungen und Messungen](handbook.de.md#welches-modell-passt-zu-welcher-aufgabe) unterscheiden Entscheidungen zu einem Bild von getrennten Anfragen zu verschiedenen Zeitpunkten.
 
 Bei zwei entgegengesetzten Einzeltasten kann SkyUse die lokale Beobachtung mit einer eindeutigen Richtung verbinden. Beide Optionen, die tatsächliche Tastenbelegung und die Zustände für Warten und Stopp bleiben getrennt. Für den Textweg ist die zusätzliche Erkennung eines sichtbaren Statusbereichs wichtig. Der reine Text verrät dem Modell keine neuen Einblendungen.
 

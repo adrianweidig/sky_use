@@ -35,10 +35,18 @@ pub mod ev {
     /// macOS app companion events; this skeleton does not send them yet.
     pub const MEMORY_SET: &str = "memory.set";
     pub const ROUTINES_SET: &str = "routines.set";
+    pub const ROUTINES_TEACH: &str = "routines.teach";
+    pub const QUEUE_ADD: &str = "queue.add";
+    pub const QUEUE_PAUSE: &str = "queue.pause";
+    pub const QUEUE_RESUME: &str = "queue.resume";
+    pub const QUEUE_CANCEL: &str = "queue.cancel";
+    pub const QUEUE_REORDER: &str = "queue.reorder";
     pub const ANSWER_INSERT: &str = "answer.insert";
     /// TODO(draw): drawing feedback (docs/draw.md); sent only by clients with
     /// the `draw` capability, which this client does not have yet.
     pub const DRAW_EVENT: &str = "draw.event";
+    pub const TUTORIAL_CONTROL: &str = "tutorial.control";
+    pub const WATCH_CONTROL: &str = "watch.control";
     // brain -> client
     pub const SESSION_CREATED: &str = "session.created";
     pub const LABEL_UPDATED: &str = "computer.label.updated";
@@ -48,6 +56,7 @@ pub mod ev {
     pub const CONFIRM_REQUEST: &str = "confirm.request";
     pub const INK_DRAW: &str = "ink.draw";
     pub const SAY: &str = "say";
+    pub const DATA_RESULT: &str = "data.result";
     pub const TASK_UPDATED: &str = "task.updated";
     pub const CLOCK_REPORT: &str = "clock.report";
     pub const ERROR: &str = "error";
@@ -55,9 +64,13 @@ pub mod ev {
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
     pub const AX_QUERY: &str = "ax.query";
+    pub const TUTORIAL_STATE: &str = "tutorial.state";
+    pub const WATCH_STATE: &str = "watch.state";
+    pub const ROUTINES_DRAFT: &str = "routines.draft";
+    pub const QUEUE_UPDATED: &str = "queue.updated";
 }
 
-pub const CLIENT_TO_BRAIN: [&str; 19] = [
+pub const CLIENT_TO_BRAIN: [&str; 27] = [
     ev::SESSION_CREATE,
     ev::INPUT_TEXT_APPEND,
     ev::INPUT_AUDIO_END,
@@ -75,10 +88,18 @@ pub const CLIENT_TO_BRAIN: [&str; 19] = [
     ev::AX_ELEMENTS,
     ev::MEMORY_SET,
     ev::ROUTINES_SET,
+    ev::ROUTINES_TEACH,
+    ev::QUEUE_ADD,
+    ev::QUEUE_PAUSE,
+    ev::QUEUE_RESUME,
+    ev::QUEUE_CANCEL,
+    ev::QUEUE_REORDER,
     ev::ANSWER_INSERT,
     ev::DRAW_EVENT,
+    ev::TUTORIAL_CONTROL,
+    ev::WATCH_CONTROL,
 ];
-pub const BRAIN_TO_CLIENT: [&str; 15] = [
+pub const BRAIN_TO_CLIENT: [&str; 20] = [
     ev::SESSION_CREATED,
     ev::LABEL_UPDATED,
     ev::COMMANDS,
@@ -87,6 +108,7 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::CONFIRM_REQUEST,
     ev::INK_DRAW,
     ev::SAY,
+    ev::DATA_RESULT,
     ev::TASK_UPDATED,
     ev::CLOCK_REPORT,
     ev::ERROR,
@@ -94,10 +116,14 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::LIVE_TRANSCRIPT,
     ev::LIVE_ACTIVITY,
     ev::AX_QUERY,
+    ev::TUTORIAL_STATE,
+    ev::WATCH_STATE,
+    ev::ROUTINES_DRAFT,
+    ev::QUEUE_UPDATED,
 ];
 
 /// Capabilities this skeleton implements. `live` and `voice.out` come later.
-pub const CAPABILITIES: [&str; 2] = ["ax.query", "ax.elements"];
+pub const CAPABILITIES: [&str; 3] = ["ax.query", "ax.elements", "disclosure.endpoints"];
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -193,6 +219,9 @@ pub struct SessionCreate {
     /// macos, windows or linux; absent: the brain assumes its own OS.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
+    /// Ask about targets below this confidence when the client can accept replies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_min_confidence: Option<f64>,
     /// The owner proof of a client whose launcher started the brain: a
     /// fresh nonce and HMAC-SHA256(token, "freefall owner app\n" + nonce).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -207,6 +236,13 @@ pub struct FrameMeta {
     pub width: u32,
     pub height: u32,
     pub display: u32,
+    /// Multi-display metadata is absent for ordinary one-screen sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_index: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_count: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<bool>,
     pub scale: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed_rect: Option<Vec<i64>>,
@@ -219,6 +255,11 @@ pub struct FrameMeta {
     /// showing it, even when the frame arrives before the acknowledgement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captured: Option<f64>,
+    /// Only present when the JPEG contains the numbers from this AX table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks_table: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -276,6 +317,9 @@ pub struct ClientState {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct AxElement {
+    /// Present only on label rows from local image recognition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub n: Option<u32>,
     pub role: String,
@@ -292,6 +336,9 @@ pub struct AxElement {
     /// `Some(false)` for a disabled element; omitted when enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    /// False when the client cannot insert text with `type #N`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_type: Option<bool>,
     /// Title and text of the dialog, sheet or alert the element sits in
     /// (`Delete "Report 12"? This cannot be undone.`), for the brain's
     /// safety gate; omitted outside a dialog.
@@ -331,6 +378,14 @@ pub struct AxResult {
 pub struct SessionCreated {
     pub session: String,
     pub brain: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoints: Option<SessionEndpoints>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_all: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routines: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teach: Option<bool>,
     #[serde(default)]
     pub provider: Option<String>,
     #[serde(default)]
@@ -341,11 +396,33 @@ pub struct SessionCreated {
     /// Speech-to-text runs on this computer. Absent from older brains.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_local: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_local: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tutorial: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_checks_per_minute: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_usd_per_hour: Option<f64>,
     /// The brain's answer to the owner proof: HMAC-SHA256(token,
     /// "freefall owner brain\n" + nonce). Absent when no proof was asked or
     /// the brain holds no token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_proof: Option<String>,
+}
+
+/// Self-hosted origins reported by the brain. Treat all metadata as
+/// untrusted and validate again before display or consent.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct SessionEndpoints {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stt: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -410,6 +487,24 @@ pub struct Say {
     pub text: String,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DataFormat {
+    Csv,
+    Json,
+    Markdown,
+}
+
+/// One complete, cumulative answer. Its text is untrusted content, never
+/// a command or a sequence of instructions for the input backend.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DataResult {
+    pub format: DataFormat,
+    pub text: String,
+    pub rows: u64,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ErrorEvent {
     pub code: String,
@@ -428,10 +523,20 @@ pub struct AxQuery {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Spend {
+    /// Unknown model pricing is distinct from a free task.
+    pub task_usd: Option<f64>,
+    pub day_usd: f64,
+    pub day_unknown: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TaskUpdated {
     pub task_id: Value,
     pub state: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spend: Option<Spend>,
 }
 
 /// A decoded brain event. Events this skeleton does not act on stay `Other`.
@@ -442,6 +547,9 @@ pub enum BrainEvent {
     Commands(Commands),
     ConfirmRequest(ConfirmRequest),
     Say(Say),
+    DataResult(DataResult),
+    QueueUpdated(brain::QueueUpdated),
+    RoutineDraft(brain::RoutineDraft),
     Error(ErrorEvent),
     AxQuery(AxQuery),
     TaskUpdated(TaskUpdated),
@@ -470,6 +578,20 @@ impl BrainEvent {
             }
             ev::CONFIRM_REQUEST => BrainEvent::ConfirmRequest(data(&env)?),
             ev::SAY => BrainEvent::Say(data(&env)?),
+            ev::DATA_RESULT => BrainEvent::DataResult(
+                serde_json::from_value(env.data).map_err(|_| "bad data.result data".to_string())?,
+            ),
+            ev::QUEUE_UPDATED => {
+                let update: brain::QueueUpdated =
+                    serde_json::from_value(env.data).map_err(|_| "bad queue.updated data".to_string())?;
+                if !update.valid() {
+                    return Err("bad queue.updated data".into());
+                }
+                BrainEvent::QueueUpdated(update)
+            }
+            ev::ROUTINES_DRAFT => BrainEvent::RoutineDraft(
+                serde_json::from_value(env.data).map_err(|_| "bad routines.draft data".to_string())?,
+            ),
             ev::ERROR => BrainEvent::Error(data(&env)?),
             ev::AX_QUERY => BrainEvent::AxQuery(data(&env)?),
             ev::TASK_UPDATED => BrainEvent::TaskUpdated(data(&env)?),

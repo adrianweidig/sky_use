@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .clock import SessionClock
+from .private_fs import ensure_private_dir
 from .typed_text import scrub, scrub_obj
 
 
@@ -33,8 +34,12 @@ class Telemetry:
         if enabled:
             d = Path(runs_dir)
             # Requests and model replies land here: a new runs dir and every log are owner-only.
-            # An existing dir keeps the mode its owner gave it.
-            d.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # Inside the default profile, create the private parent first.
+            # Other locations keep the existing mode chosen by their owner.
+            if d.absolute() == Path.home() / ".freefall" / "runs":
+                ensure_private_dir(d)
+            else:
+                d.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.path = d / f"{self.session_id}.jsonl"
             fd = os.open(self.path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
             self._fh = os.fdopen(fd, "a", encoding="utf-8")

@@ -74,6 +74,7 @@ fn full(spec: &Value, schema: &Value) -> Value {
         other => panic!("no type in {s} ({other})"),
     };
     match ty.as_str() {
+        "string" if s["pattern"] == "^[0-9a-f]{32}$" => json!("01".repeat(16)),
         "string" => json!("x"),
         "integer" => json!(s.get("minimum").and_then(Value::as_i64).unwrap_or(0).max(1)),
         "number" => json!(1.0),
@@ -164,6 +165,9 @@ fn client_payloads_round_trip_with_every_field() {
     check::<SessionCreate>(&s, "SessionCreate");
     check::<Display>(&s, "Display");
     check::<InputTextAppend>(&s, "InputTextAppend");
+    check::<InputAudioEnd>(&s, "InputAudioEnd");
+    check::<Selection>(&s, "Selection");
+    check::<RequestRegion>(&s, "RequestRegion");
     check::<Empty>(&s, "Empty");
     check::<CommandResults>(&s, "CommandResults");
     check::<CommandResult>(&s, "CommandResult");
@@ -178,21 +182,113 @@ fn client_payloads_round_trip_with_every_field() {
     check::<AxResult>(&s, "AXResult");
     check::<MemorySet>(&s, "MemorySet");
     check::<RoutinesSet>(&s, "RoutinesSet");
+    check::<RoutineTeach>(&s, "RoutineTeach");
+    check::<RoutineExample>(&s, "RoutineExample");
+    check::<QueueAdd>(&s, "QueueAdd");
+    check::<QueueCancel>(&s, "QueueCancel");
+    check::<QueueReorder>(&s, "QueueReorder");
+    check::<Empty>(&s, "QueuePlayback");
     check::<RoutinePlan>(&s, "RoutinePlan");
     check::<RoutineStep>(&s, "RoutineStep");
     check::<AnswerInsert>(&s, "AnswerInsert");
     check::<DrawEvent>(&s, "DrawEvent");
+    check::<TutorialControl>(&s, "TutorialControl");
+    check::<WatchControl>(&s, "WatchControl");
 }
 
 #[test]
 fn brain_payloads_round_trip_with_every_field() {
     let s = spec();
+    check::<freefall_protocol::DataResult>(&s, "DataResult");
     check::<SafetyEvent>(&s, "SafetyEvent");
     check::<ClockReport>(&s, "ClockReport");
     check::<InkDraw>(&s, "InkDraw");
     check::<LiveState>(&s, "LiveState");
     check::<LiveTranscript>(&s, "LiveTranscript");
     check::<LiveActivity>(&s, "LiveActivity");
+    check::<TutorialState>(&s, "TutorialState");
+    check::<WatchState>(&s, "WatchState");
+    check::<RoutineDraft>(&s, "RoutineDraft");
+    check::<QueueUpdated>(&s, "QueueUpdated");
+}
+
+#[test]
+fn queue_teaching_and_multiscreen_validate_wire_limits() {
+    let session = |key| {
+        ClientEvent::decode(
+            "session.create",
+            json!({"queue_key":key,"modes":["guide"],"mode":"guide"}),
+        )
+    };
+    let key = "a2".repeat(16);
+    let request = session(key.as_str()).unwrap();
+    assert!(!format!("{request:?}").contains(&key));
+    assert!(session("x").is_err());
+    for (name, value) in [
+        ("queue.reorder", json!({"ids":[3,3]})),
+        ("queue.reorder", json!({"ids":(1..=33).collect::<Vec<_>>()})),
+        ("queue.pause", json!({"force":true})),
+        ("queue.cancel", json!({"id":0})),
+        ("queue.add", json!({"text":"   "})),
+        ("queue.add", json!({"text":"a".repeat(4097)})),
+        (
+            "routines.teach",
+            json!({"request":"teach","target":"fixture","steps":[]}),
+        ),
+        (
+            "routines.teach",
+            json!({"request":"teach","target":"fixture","steps":[{"kind":"key","role":"AXButton","label":"Save","raw":"x"}]}),
+        ),
+        ("media.frame.meta", json!({"seq":7,"display_count":1})),
+        ("media.frame.meta", json!({"seq":7,"display_count":9})),
+        ("media.frame.meta", json!({"seq":7,"display_index":0})),
+        ("media.frame.meta", json!({"seq":7,"display_count":2,"display_index":3})),
+        ("media.frame.meta", json!({"seq":7,"pointer":1})),
+    ] {
+        assert!(ClientEvent::decode(name, value).is_err(), "{name}");
+    }
+    let ordinary = ClientEvent::decode("media.frame.meta", json!({"seq":7})).unwrap();
+    assert!(matches!(
+        ordinary,
+        ClientEvent::FrameMeta(FrameMeta {
+            display_index: None,
+            display_count: None,
+            pointer: None,
+            ..
+        })
+    ));
+    let shared = ClientEvent::decode(
+        "media.frame.meta",
+        json!({"seq":8, "display_index":8, "display_count":8, "pointer":false}),
+    )
+    .unwrap();
+    assert!(matches!(
+        shared,
+        ClientEvent::FrameMeta(FrameMeta {
+            display_index: Some(8),
+            display_count: Some(8),
+            pointer: Some(false),
+            ..
+        })
+    ));
+}
+
+#[test]
+fn queue_and_teaching_messages_are_passive_notifications() {
+    use freefall_protocol::BrainEvent;
+    let parse = |kind, data| BrainEvent::parse(&json!({"type":kind,"data":data}).to_string());
+    let created = parse(
+        "session.created",
+        json!({"session":"fixture","brain":"local","display_all":true}),
+    )
+    .unwrap();
+    assert!(matches!(created, BrainEvent::SessionCreated(s) if s.display_all == Some(true)));
+    let item = json!({"id":3,"text":"fixture","mode":"guide","compatible":true});
+    let update = parse("queue.updated", json!({"paused":true,"items":[item]})).unwrap();
+    assert!(matches!(update, BrainEvent::QueueUpdated(q) if q.paused && q.items.len() == 1));
+    assert!(parse("queue.updated", json!({"paused":true,"items":[item,item]})).is_err());
+    let draft = parse("routines.draft", json!({"plan":{"request":"select","target":"fixture","steps":[{"action":"press","role":"AXButton","label":"Save"}]}})).unwrap();
+    assert!(matches!(draft, BrainEvent::RoutineDraft(d) if d.plan.steps.len() == 1));
 }
 
 #[test]
@@ -203,6 +299,7 @@ fn unknown_fields_and_wrong_directions_are_refused() {
     );
     assert!(bad.is_err());
     assert!(ClientEvent::decode("say", json!({"text": "hi"})).is_err());
+    assert!(ClientEvent::decode("data.result", json!({"format":"json","text":"[]","rows":0})).is_err());
     assert!(ClientEvent::decode("no.such.event", json!({})).is_err());
     assert!(ClientEvent::decode("live.stop", json!({"x": 1})).is_err());
     let task = ClientEvent::decode("task.finish", json!({"task_id": "7"})).unwrap();

@@ -36,7 +36,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .stt import STT, voice_stays_local
+from .stt import STT, DeepSeekTranscription, GeminiTranscription, LocalWhisper, OpenAITranscription, voice_stays_local
 from .utterance import SILENCE_DBFS
 from .vad import rms_dbfs
 
@@ -97,6 +97,14 @@ class EarlyTranscriber:
     _valid: bool = False  # only quiet audio arrived after the snapshot
     _task: asyncio.Task | None = None
     _rest: bytes = b""  # an incomplete window carried to the next chunk
+    first_only: bool = False  # an optional local draft never retries after a revision
+
+    def __post_init__(self):
+        # A hosted service already incurs a second request if speech resumes.
+        # Keep retries for on-device engines and the dedicated loopback client.
+        self._single_run = isinstance(
+            self.stt, (OpenAITranscription, GeminiTranscription, DeepSeekTranscription)
+        ) and not isinstance(self.stt, LocalWhisper)
 
     @property
     def _window_bytes(self) -> int:
@@ -143,6 +151,7 @@ class EarlyTranscriber:
             self._heard
             and self._silent * 1000 >= self.pause_ms * self.rate
             and not self._valid
+            and (not (self._single_run or self.first_only) or not self.stats.started)
             and (self._task is None or self._task.done())
         ):
             self._start(audio() if callable(audio) else bytes(audio))
@@ -152,6 +161,8 @@ class EarlyTranscriber:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return  # no event loop: the caller transcribes at the end as before
+        if self._task is not None and self._task.done() and not self._task.cancelled():
+            self._task.exception()  # consume a failed, discarded run before replacing it
         self._snap_noise_db = self.noise_db
         self._valid = True
         self.stats.started += 1
@@ -159,6 +170,13 @@ class EarlyTranscriber:
         # The incomplete window carried so far is part of the snapshot: from
         # here on, only audio that arrives after it is judged against the run.
         self._rest = b""
+
+    def peek(self) -> str | None:
+        """A provisional transcription for read-only preparation, never a final result."""
+        task = self._task
+        if not self._valid or task is None or not task.done() or task.cancelled() or task.exception():
+            return None
+        return task.result() or None
 
     async def take(self) -> str | None:
         """The early transcript when it covers everything that was said, else None.

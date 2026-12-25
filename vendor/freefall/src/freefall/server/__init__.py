@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import secrets
+import stat
 import struct
 import sys
 import tempfile
@@ -27,7 +28,7 @@ from ..config import ConfigError
 from ..control_path import socket_path
 from ..redact import redact
 from .dispatch import DryRunOnly, MissingKey
-from .session import Session
+from .session import DriveNotAllowed, Session, SpendCapReached
 
 
 # The app that starts this brain puts a fresh random token here (public
@@ -46,6 +47,23 @@ OWNER_BRAIN_ROLE = b"freefall owner brain\n"
 def take_owner_token() -> str | None:
     token = os.environ.pop(OWNER_TOKEN_ENV, None)
     return token if token and len(token) >= 32 else None
+
+
+def read_owner_token_stdin(stream=None) -> str:
+    """Consume only the launcher's fixed-size line. EOF later still stops the brain."""
+    stream = getattr(sys.stdin, "buffer", sys.stdin) if stream is None else stream
+    try:
+        if stream is not None and not stream.isatty():
+            raw = stream.readline(66)
+            if isinstance(raw, str):
+                raw = raw.encode("ascii")
+            if isinstance(raw, bytes) and raw[64:] in (b"\n", b"\r\n"):
+                value = raw[:64]
+                if all(c in b"0123456789abcdef" for c in value):
+                    return value.decode("ascii")
+    except (AttributeError, OSError, ValueError):
+        pass
+    raise ValueError("No valid owner proof material on the launcher's private input pipe.")
 
 
 def owner_proof(token: str, role: bytes, nonce: str) -> str:
@@ -72,6 +90,18 @@ def _task_id_start() -> int:
     return _PROCESS_TASK_BASE + next(_HUB_TASK_BLOCKS) * _TASK_ID_BLOCK + 1
 
 
+def new_task_ids():
+    """Disjoint safe numeric IDs shared by hubs and local bridges (#1039, #1159)."""
+    def blocks():
+        while True:
+            first = _task_id_start()
+            if first + _TASK_ID_BLOCK > 2**53:
+                raise RuntimeError("Task identifier space exhausted. Restart the brain.")
+            yield from range(first, first + _TASK_ID_BLOCK)
+
+    return functools.partial(next, blocks())
+
+
 class Hub:
     def __init__(self, cfg, owner_token=None):
         self.cfg = cfg
@@ -87,7 +117,7 @@ class Hub:
         # before it gets "unknown task", not a newer task (public #1039). The
         # starting block is per process, so a task id from before a brain
         # restart cannot name a task of the new process either (public #1159).
-        self.task_ids = functools.partial(next, itertools.count(_task_id_start()))
+        self.task_ids = new_task_ids()
         self._nonces = set()  # owner nonces already used: a proof is good once
         self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
@@ -148,6 +178,8 @@ class Hub:
                     # A model spec no request can use (public #2487): say what to
                     # fix, instead of the bad_event below and a client timeout.
                     await s.emit("error", code="bad_config", message=redact(str(exc)))
+                except SpendCapReached as exc:
+                    await s.emit("error", code="spend_cap", message=str(exc))
                 except (
                     ValueError,
                     TypeError,
@@ -164,6 +196,8 @@ class Hub:
                         code="bad_event",
                         message="Invalid event or busy session",
                     )
+        except DriveNotAllowed as exc:
+            await ws.close(1008, str(exc))
         except (ValueError, TypeError, KeyError, IndexError, RecursionError, TimeoutError):
             await ws.close(1008, "invalid session.create or missing consent")
         except ConnectionClosed:
@@ -218,17 +252,20 @@ class Hub:
 class _WindowsControl:
     """Loopback control server plus its endpoint file, removed on exit."""
 
-    def __init__(self, server, path):
+    def __init__(self, server, path, token):
         self.server = server
+        self.token = token
         self.path = path
 
     async def __aenter__(self):
         return self
 
     async def __aexit__(self, *exc):
-        self.path.unlink(missing_ok=True)
         self.server.close()
-        await self.server.wait_closed()
+        try:
+            await asyncio.to_thread(_unlink_windows_control_file, self.path, self.token)
+        finally:
+            await self.server.wait_closed()
         return False
 
 
@@ -236,20 +273,48 @@ async def _start_windows_control(hub, path):
     token = secrets.token_hex(32)
     server = await asyncio.start_server(lambda r, w: hub.control(r, w, token=token), "127.0.0.1", 0, limit=256 << 10)
     path = Path(path)
+    write = asyncio.create_task(
+        asyncio.to_thread(_write_windows_control_file, path, server.sockets[0].getsockname()[1], token)
+    )
+    try:
+        await asyncio.shield(write)
+    except BaseException:
+        server.close()
+        try:
+            # A cancelled await does not cancel a running I/O thread.
+            await asyncio.gather(write, return_exceptions=True)
+            await asyncio.to_thread(_unlink_windows_control_file, path, token)
+        finally:
+            await server.wait_closed()
+        raise
+    return _WindowsControl(server, path, token)
+
+
+def _unlink_windows_control_file(path, token):
+    """Leave a newer instance's handoff alone."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return
+        with path.open("rb") as file:
+            body = json.loads(file.read(4096))
+        if isinstance(body, dict) and body.get("token") == token:
+            path.unlink(missing_ok=True)
+    except (OSError, ValueError):
+        return
+
+
+def _write_windows_control_file(path, port, token):
     tmp = None
     try:
         fd, name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
         tmp = Path(name)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps({"port": server.sockets[0].getsockname()[1], "token": token}))
+            fh.write(json.dumps({"port": port, "token": token}))
         os.replace(tmp, path)
     except BaseException:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
-        server.close()
-        await server.wait_closed()
         raise
-    return _WindowsControl(server, path)
 
 
 class _ProbeFilter(logging.Filter):
@@ -275,17 +340,56 @@ def ws_logger() -> logging.Logger:
     return log
 
 
-async def serve(host, port, cfg):
-    hub = Hub(cfg, owner_token=take_owner_token())
+def _socket_stat(path: Path) -> os.stat_result | None:
+    """The unix socket now at `path`, or None when there is none."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return info if stat.S_ISSOCK(info.st_mode) else None
+
+
+def _remove_if_ours(path: Path, ours: os.stat_result) -> None:
+    """Remove the unix control socket this brain made. Closing the server does
+    not remove the file before Python 3.13, so every stopped brain left
+    control-<port>.sock behind (public #1931; also #808). A file that is no
+    longer the one we made (same device and inode) is left alone."""
+    try:
+        now = path.lstat()
+    except FileNotFoundError:
+        return
+    if stat.S_ISSOCK(now.st_mode) and (now.st_dev, now.st_ino) == (ours.st_dev, ours.st_ino):
+        path.unlink(missing_ok=True)
+
+
+async def serve(host, port, cfg, *, owner_token=None):
+    legacy = take_owner_token()  # clear inherited values even for a pipe launch
+    if owner_token is not None and (not isinstance(owner_token, str) or len(owner_token) < 32):
+        raise ValueError("Invalid owner launch configuration.")
+    hub = Hub(cfg, owner_token=owner_token if owner_token is not None else legacy)
     path = socket_path(port)
     async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
-        if sys.platform == "win32":
-            control = await _start_windows_control(hub, path)
-        else:
-            control = await asyncio.start_unix_server(hub.control, path)
-        async with control:
-            try:
-                await asyncio.Future()
-            finally:
-                # Before the control server closes: it would wait for them.
-                await hub.cancel_control()
+        ours = None
+        try:
+            if sys.platform == "win32":
+                control = await _start_windows_control(hub, path)
+            else:
+                try:
+                    previous = _socket_stat(path)
+                    control = await asyncio.start_unix_server(hub.control, path)
+                except asyncio.CancelledError:
+                    # A stop that lands after the bind, before the server is
+                    # returned: the file is ours and exists by then.
+                    if previous is None:
+                        ours = _socket_stat(path)
+                    raise
+                ours = _socket_stat(path)
+            async with control:
+                try:
+                    await asyncio.Future()
+                finally:
+                    # Before the control server closes: it would wait for them.
+                    await hub.cancel_control()
+        finally:
+            if ours is not None:
+                _remove_if_ours(path, ours)

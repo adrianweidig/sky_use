@@ -2,27 +2,27 @@
 //! pid behind each connection, and per-object Accessible, Component, Text,
 //! Action and EditableText calls. The walk rules live in `atspi`.
 //!
-//! Never run on real Linux by its author: cross-checked from macOS; the Xvfb
-//! end-to-end test exercises it against at-spi2-core and a GTK app.
+//! The Xvfb end-to-end test exercises this against at-spi2-core and a GTK app.
 
 use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use zbus::blocking::Connection;
-use zbus::zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Type, Value};
+use zbus::{Connection, DynamicType, OwnedObjectPath, OwnedVariant, Type, Variant, block_on};
 
-use crate::atspi::{NodeInfo, ObjRef, Source, press_action_index};
+use crate::atspi::{self, NodeInfo, ObjRef, Source, press_action_index};
 
 const REGISTRY: &str = "org.a11y.atspi.Registry";
 const ROOT: &str = "/org/a11y/atspi/accessible/root";
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
+const APPLICATION: &str = "org.a11y.atspi.Application";
 const COMPONENT: &str = "org.a11y.atspi.Component";
 const TEXT: &str = "org.a11y.atspi.Text";
 const EDITABLE: &str = "org.a11y.atspi.EditableText";
 const ACTION: &str = "org.a11y.atspi.Action";
 /// ATSPI_COORD_TYPE_SCREEN.
 const COORD_SCREEN: u32 = 0;
+const COORD_WINDOW: u32 = 1;
 /// A busy application must not stall the client.
 const CALL_TIMEOUT: Duration = Duration::from_millis(1500);
 
@@ -30,6 +30,7 @@ fn e<E: std::fmt::Display>(err: E) -> String {
     format!("at-spi: {err}")
 }
 
+#[derive(Clone)]
 pub struct DbusSource {
     conn: Connection,
 }
@@ -40,33 +41,38 @@ impl DbusSource {
     /// Called only for Private mode (an element table of the bound target);
     /// full-screen sessions never connect, so they never switch it on.
     pub fn connect() -> Result<DbusSource, String> {
-        let session = Connection::session().map_err(e)?;
+        let session = block_on(
+            zbus::connection::Builder::session()
+                .method_timeout(CALL_TIMEOUT)
+                .build(),
+        )
+        .map_err(e)?;
         // org.a11y.Status.IsEnabled = true: GTK4 and Qt only expose their
         // trees once an assistive technology is announced. Best effort.
-        let _ = session.call_method(
+        let _ = block_on(session.call_method(
             Some("org.a11y.Bus"),
             "/org/a11y/bus",
             Some("org.freedesktop.DBus.Properties"),
             "Set",
-            &("org.a11y.Status", "IsEnabled", Value::from(true)),
-        );
-        let address: String = session
-            .call_method(
-                Some("org.a11y.Bus"),
-                "/org/a11y/bus",
-                Some("org.a11y.Bus"),
-                "GetAddress",
-                &(),
-            )
-            .map_err(e)?
-            .body()
-            .deserialize()
-            .map_err(e)?;
-        let conn = zbus::blocking::connection::Builder::address(address.as_str())
-            .map_err(e)?
-            .method_timeout(CALL_TIMEOUT)
-            .build()
-            .map_err(e)?;
+            &("org.a11y.Status", "IsEnabled", Variant::from(true)),
+        ));
+        let address: String = block_on(session.call_method(
+            Some("org.a11y.Bus"),
+            "/org/a11y/bus",
+            Some("org.a11y.Bus"),
+            "GetAddress",
+            &(),
+        ))
+        .map_err(e)?
+        .body()
+        .deserialize()
+        .map_err(e)?;
+        let conn = block_on(
+            zbus::connection::Builder::address(address.as_str())
+                .method_timeout(CALL_TIMEOUT)
+                .build(),
+        )
+        .map_err(e)?;
         Ok(DbusSource { conn })
     }
 
@@ -75,8 +81,7 @@ impl DbusSource {
         B: Serialize + DynamicType,
         R: DeserializeOwned + Type,
     {
-        self.conn
-            .call_method(Some(dest), path, Some(iface), method, body)
+        block_on(self.conn.call_method(Some(dest), path, Some(iface), method, body))
             .map_err(e)?
             .body()
             .deserialize::<R>()
@@ -85,29 +90,28 @@ impl DbusSource {
 
     fn prop<T>(&self, dest: &str, path: &str, iface: &str, name: &str) -> Result<T, String>
     where
-        T: TryFrom<OwnedValue>,
+        T: TryFrom<OwnedVariant>,
         T::Error: std::fmt::Display,
     {
-        let v: OwnedValue = self.call(dest, path, "org.freedesktop.DBus.Properties", "Get", &(iface, name))?;
+        let v: OwnedVariant = self.call(dest, path, "org.freedesktop.DBus.Properties", "Get", &(iface, name))?;
         T::try_from(v).map_err(e)
     }
 
     /// Application names for `--private`, with each application's pid.
     pub fn app_names(&mut self) -> Vec<(u32, String)> {
-        let mut out = Vec::new();
-        for app in self.apps().unwrap_or_default() {
-            if let (Some(pid), Some(name)) = (
-                self.pid(&app.bus),
-                self.prop::<String>(&app.bus, &app.path, ACCESSIBLE, "Name").ok(),
-            ) {
-                out.push((pid, name));
-            }
-        }
-        out
+        crate::target::registered_apps(self, None)
     }
 }
 
 impl Source for DbusSource {
+    fn window_relative(&mut self, app: &ObjRef) -> bool {
+        let prop = |name| self.prop::<String>(&app.bus, &app.path, APPLICATION, name);
+        match (prop("ToolkitName"), prop("Version")) {
+            (Ok(toolkit), Ok(version)) => atspi::window_relative(&toolkit, &version),
+            _ => false,
+        }
+    }
+
     fn apps(&mut self) -> Result<Vec<ObjRef>, String> {
         let kids: Vec<(String, OwnedObjectPath)> = self.call(REGISTRY, ROOT, ACCESSIBLE, "GetChildren", &())?;
         Ok(kids
@@ -117,6 +121,10 @@ impl Source for DbusSource {
                 path: path.as_str().to_string(),
             })
             .collect())
+    }
+
+    fn app_name(&mut self, app: &ObjRef) -> Option<String> {
+        self.prop(&app.bus, &app.path, ACCESSIBLE, "Name").ok()
     }
 
     fn pid(&mut self, bus: &str) -> Option<u32> {
@@ -131,10 +139,15 @@ impl Source for DbusSource {
     }
 
     fn info(&mut self, o: &ObjRef) -> Result<NodeInfo, String> {
+        self.info_in(o, false)
+    }
+
+    fn info_in(&mut self, o: &ObjRef, window: bool) -> Result<NodeInfo, String> {
         let (b, p) = (o.bus.as_str(), o.path.as_str());
         let interfaces: Vec<String> = self.call(b, p, ACCESSIBLE, "GetInterfaces", &())?;
         let extents = if interfaces.iter().any(|i| i == COMPONENT) {
-            self.call::<_, (i32, i32, i32, i32)>(b, p, COMPONENT, "GetExtents", &(COORD_SCREEN,))
+            let coords = if window { COORD_WINDOW } else { COORD_SCREEN };
+            self.call::<_, (i32, i32, i32, i32)>(b, p, COMPONENT, "GetExtents", &(coords,))
                 .ok()
                 .map(|(x, y, w, h)| [x, y, w, h])
         } else {
@@ -162,8 +175,21 @@ impl Source for DbusSource {
             .collect())
     }
 
+    fn parent(&mut self, o: &ObjRef) -> Option<ObjRef> {
+        let (bus, path): (String, OwnedObjectPath) = self.prop(&o.bus, &o.path, ACCESSIBLE, "Parent").ok()?;
+        Some(ObjRef {
+            bus,
+            path: path.as_str().to_string(),
+        })
+    }
+
     fn text(&mut self, o: &ObjRef, max: i32) -> Option<String> {
         self.call(&o.bus, &o.path, TEXT, "GetText", &(0i32, max)).ok()
+    }
+
+    fn action_count(&mut self, o: &ObjRef) -> Option<usize> {
+        let actions: Vec<(String, String, String)> = self.call(&o.bus, &o.path, ACTION, "GetActions", &()).ok()?;
+        Some(actions.len())
     }
 
     fn do_action(&mut self, o: &ObjRef, preferred: &[&str]) -> Result<(), String> {
@@ -178,7 +204,7 @@ impl Source for DbusSource {
         // Only a known press-like action: the first action of an unknown
         // element could do anything (delete, expand, open a menu).
         let index = press_action_index(actions.len(), &localized, untranslated, preferred)
-            .ok_or("bad_command: the element has no press action (click, press, activate, toggle, jump or open)")?;
+            .ok_or("bad_command: the element has no supported press action")?;
         let ok: bool = self.call(&o.bus, &o.path, ACTION, "DoAction", &(index,))?;
         if ok {
             Ok(())
@@ -204,7 +230,15 @@ impl Source for DbusSource {
             self.prop(&o.bus, &o.path, TEXT, "CharacterCount").unwrap_or(0)
         };
         let length = text.chars().count() as i32;
-        let ok: bool = self.call(&o.bus, &o.path, EDITABLE, "InsertText", &(position, text, length))?;
+        let ok: bool = self
+            .call(&o.bus, &o.path, EDITABLE, "InsertText", &(position, text, length))
+            .map_err(|why| {
+                if why.contains("UnknownMethod") || why.contains("UnknownInterface") {
+                    "bad_command: element takes no text".into()
+                } else {
+                    why
+                }
+            })?;
         if ok {
             Ok(())
         } else {

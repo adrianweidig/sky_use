@@ -30,13 +30,30 @@ def mark(canvas, key, x, y, size, ink):
     def circle(a, b, r):
         canvas.create_oval(x+(a-r)*s, y+(b-r)*s, x+(a+r)*s, y+(b+r)*s, outline=ink, width=weight)
 
-    if key == "task":
+    if key == "world":
+        circle(12, 12, 9.5)
+        line(2.5, 12, 21.5, 12)
+        canvas.create_oval(x+8*s, y+2.5*s, x+16*s, y+21.5*s, outline=ink, width=weight)
+    elif key == "task":
         line(4,3, 20,11, 13,13, 10,21, 4,3)
         line(14,15, 20,21)
     elif key == "learn":
         line(2,7, 12,2, 22,7, 12,12, 2,7)
         line(2,12, 12,17, 22,12)
         line(2,17, 12,22, 22,17)
+    elif key == "memory":
+        line(6,3, 18,3, 20,5, 20,21, 6,21, 4,19, 4,5, 6,3)
+        line(4,17, 20,17)
+        line(9,3, 9,11, 12,9, 15,11, 15,3)
+    elif key == "tutorial":
+        circle(12,12,10)
+        line(16,6, 14,14, 8,18, 10,10, 16,6)
+    elif key == "live":
+        circle(12,12,2)
+        line(7,7, 5,10, 5,14, 7,17)
+        line(17,7, 19,10, 19,14, 17,17)
+        line(4,4, 1,9, 1,15, 4,20)
+        line(20,4, 23,9, 23,15, 20,20)
     elif key == "settings":
         for v, c in ((6, 9), (12, 16), (18, 8)):
             line(3,v, c-2,v)
@@ -135,8 +152,13 @@ class Theme:
             c = tk.Canvas(parent, width=side, height=side, highlightthickness=0, bg=SIDE)
             mark(c, "task", 0, 0, side, PINK)
             return c
-        icon = ImageTk.PhotoImage(icon_image(side))
-        parent.winfo_toplevel().iconphoto(True, icon)
+        root = parent.winfo_toplevel()
+        icon = ImageTk.PhotoImage(icon_image(side), master=root)
+        if not hasattr(self, "_window_icons"):
+            # Tk asks Windows for both small title-bar and large taskbar icons.
+            self._window_icons = tuple(ImageTk.PhotoImage(icon_image(n), master=root)
+                                       for n in (16, 24, 32, 48, 64, 128, 256))
+            root.iconphoto(True, *self._window_icons)
         label = self.label(parent, image=icon)
         label.image = icon
         return label
@@ -217,7 +239,10 @@ class Button(tk.Canvas):
             bg, ink = self["bg"], TEXT if self.hover or self.active else MUTED
         if not self.enabled:
             bg, ink = CARD, DIM
-        rounded(self, 1, 1, w-2, h-2, d(11), bg, PINK if self.focus_get() == self else "")
+        # Native Tk dialogs can own focus without a corresponding Python
+        # widget. Compare Tcl paths so repainting never has to resolve one.
+        focused = str(self.tk.call("focus", "-displayof", self._w)) == self._w
+        rounded(self, 1, 1, w-2, h-2, d(11), bg, PINK if focused else "")
         width = self.face.measure(self.text) + (d(26) if self.icon else 0)
         left = d(15) if self.aligned else (w-width)/2
         if self.kind == "check":

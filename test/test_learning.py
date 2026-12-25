@@ -195,20 +195,20 @@ class TestLearning(unittest.TestCase):
 
     def test_search_does_not_expose_internal_metadata_or_launchers(self):
         learn.scan()
-        result = skytools.invoke("skydive_apps", {"query": "table"})
+        result = skytools.invoke("skyuse_apps", {"query": "table"})
         self.assertFalse(result["unique"])
         self.assertTrue(all(set(m) == {"name", "id", "score", "launchable"} for m in result["matches"]))
         key = result["matches"][0]["id"]
         self.assertNotIn(".exe", json.dumps(result))
-        self.assertFalse(skytools.invoke("skydive_apps", {"id": key})["launched"])
+        self.assertFalse(skytools.invoke("skyuse_apps", {"id": key})["launched"])
         for bad in [{}, {"query": "x", "apply": True}, {"query": ""}, {"query": "a", "id": key},
                     {"id": "A.exe", "apply": True}, {"id": key, "apply": "true"}, {"scan": True}]:
             with self.assertRaises(ValueError):
-                skytools.invoke("skydive_apps", bad)
+                skytools.invoke("skyuse_apps", bad)
         archived = learn.find("Archived")["matches"][0]
         self.assertFalse(learn.open_app(archived["id"], True)["launchable"])
         self.launch.assert_not_called()
-        self.assertTrue(skytools.invoke("skydive_apps", {"id": key, "apply": True})["launched"])
+        self.assertTrue(skytools.invoke("skyuse_apps", {"id": key, "apply": True})["launched"])
 
     def test_no_secret_env_shell_or_cli_arguments(self):
         with patch.dict(os.environ, {"MY_API_KEY": "test", "FREEFALL_OWNER_TOKEN": "fixture"}), \
@@ -232,7 +232,7 @@ class TestLearning(unittest.TestCase):
         args = dict(id=key,apply=True,wait_window_ms=500)
         with patch("skyuse_windows.time") as timer:
             timer.monotonic.side_effect = [0, .05, .06]
-            result = skytools.invoke("skydive_apps",args,local=local)
+            result = skytools.invoke("skyuse_apps",args,local=local)
         self.assertEqual(result["window_wait_ms"],60)
         timer.sleep.assert_called_once_with(.010)
         self.assertEqual(args,dict(id=key,apply=True,wait_window_ms=500))
@@ -249,16 +249,16 @@ class TestLearning(unittest.TestCase):
         key = learn.find("tables")["matches"][0]["id"]
         for bad in (0,-1,5001,True,"1500"):
             with self.assertRaises(ValueError):
-                skytools.invoke("skydive_apps",dict(id=key,apply=True,wait_window_ms=bad))
+                skytools.invoke("skyuse_apps",dict(id=key,apply=True,wait_window_ms=bad))
         for bad in (dict(id=key),dict(query="editor"),dict(id=key,apply=False)):
             with self.assertRaises(ValueError):
-                skytools.invoke("skydive_apps",dict(**bad,wait_window_ms=1000))
+                skytools.invoke("skyuse_apps",dict(**bad,wait_window_ms=1000))
         with self.assertRaises(ValueError):
             learn.open_app(key,False,50)
         self.launch.assert_not_called()
         local = Mock()
         local.invoke.side_effect = local.windows.side_effect = OSError("personal information")
-        result = skytools.invoke("skydive_apps",dict(id=key,apply=True,wait_window_ms=100),local=local)
+        result = skytools.invoke("skyuse_apps",dict(id=key,apply=True,wait_window_ms=100),local=local)
         self.assertEqual(result["window_state"],"lookup_failed")
         self.assertTrue(result["launched"])
         self.assertNotIn("personal information",json.dumps(result))
@@ -275,11 +275,11 @@ class TestLearning(unittest.TestCase):
         local.client.side_effect = [receipt,stop,dict(error="no session")]
         local.windows.return_value = rows
         local.invoke.side_effect = [receipt,dict(windows=rows),stop,dict(error="no session")]
-        result = skytools.invoke("skydive_apps", request, local=local)
+        result = skytools.invoke("skyuse_apps", request, local=local)
         self.assertTrue(result["launched"] and result["requires_user_resume"])
         self.assertEqual(result["window_state"],"interrupted")
         self.assertEqual(result["windows"],[])
-        self.assertEqual(skytools.invoke("skydive_apps",request,local=local)["error"],"no session")
+        self.assertEqual(skytools.invoke("skyuse_apps",request,local=local)["error"],"no session")
         self.launch.assert_not_called()
         self.reserve.assert_not_called()
 
@@ -289,7 +289,7 @@ class TestLearning(unittest.TestCase):
         local = Mock()
         local.windows.return_value = []
         local.invoke.return_value = dict(windows=[])
-        result = skytools.invoke("skydive_apps",dict(id=key,apply=True,wait_window_ms=1),local=local)
+        result = skytools.invoke("skyuse_apps",dict(id=key,apply=True,wait_window_ms=1),local=local)
         self.assertEqual(result["window_state"],"not_visible")
         self.assertTrue(result["launched"])
         self.assertEqual(result["windows"],[])
@@ -303,11 +303,11 @@ class TestLearning(unittest.TestCase):
         local = Mock()
         local.windows.return_value = rows
         local.invoke.return_value = {"windows":rows}
-        result = skytools.invoke("skydive_windows", {"app_id":key}, local=local)
+        result = skytools.invoke("skyuse_windows", {"app_id":key}, local=local)
         self.assertEqual(result["windows"],[dict(app="A.exe",window="100.1",bounds=[0,0,320,240])])
         for bad in ({"app_id":key,"titles":True},{"app_id":key,"query":"a"},{"app_id":"a.exe"}):
             with self.assertRaises(ValueError):
-                skytools.invoke("skydive_windows", bad, local=local)
+                skytools.invoke("skyuse_windows", bad, local=local)
         self.launch.assert_not_called()
 
     def test_pilot_targets_exact_nickname_and_one_visible_window_only(self):
@@ -333,7 +333,7 @@ class TestLearning(unittest.TestCase):
         desktop.invoke.return_value = dict(windows=[row],matched_by="local_app_index")
         self.assertEqual(choose("--app","Schreiben"),row)
         self.assertEqual(choose("--app-id",key),row)
-        self.assertTrue(all(c.args==("skydive_windows",) and c.kwargs=={"app_id":key}
+        self.assertTrue(all(c.args==("skyuse_windows",) and c.kwargs=={"app_id":key}
                             for c in desktop.invoke.call_args_list))
         desktop.invoke.return_value = dict(windows=[row])
         self.assertEqual(choose("--window",row["window"]),row)
@@ -346,15 +346,15 @@ class TestLearning(unittest.TestCase):
         token = "5" * 24
         local.client.return_value = local.invoke.return_value = {"error":"closed"}
         request = dict(id=key,session=token,apply=True)
-        self.assertEqual(skytools.invoke("skydive_apps",request,local=local)["error"],"closed")
+        self.assertEqual(skytools.invoke("skyuse_apps",request,local=local)["error"],"closed")
         if skytools.PORTABLE:
-            local.invoke.assert_called_once_with("skydive_apps",request)
+            local.invoke.assert_called_once_with("skyuse_apps",request)
         else:
             local.client.assert_called_once_with(token,dict(op="apps",id=key,apply=True))
         for bad in (dict(session=token,query="test"), dict(session=token,id=key),
                     dict(session=token,id=key,apply=False), dict(session=token,id="A.exe",apply=True)):
             with self.assertRaises(ValueError):
-                skytools.invoke("skydive_apps",bad,local=local)
+                skytools.invoke("skyuse_apps",bad,local=local)
         self.launch.assert_not_called()
         self.reserve.assert_not_called()
 

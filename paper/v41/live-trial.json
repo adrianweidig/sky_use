@@ -1,0 +1,191 @@
+{
+  "time_unit": "s",
+  "events": [
+    {
+      "t": 5.635,
+      "event": "consent"
+    },
+    {
+      "t": 8.086,
+      "event": "approve"
+    },
+    {
+      "t": 9.701,
+      "event": "found",
+      "data": {
+        "event": "live",
+        "status": "found",
+        "origin": "text",
+        "frames": 3,
+        "mode": "drive",
+        "requests": 1,
+        "applied": 0,
+        "actions": 0,
+        "verified": false,
+        "mic": false,
+        "elapsed_ms": 513
+      }
+    },
+    {
+      "t": 14.926,
+      "event": "request 2"
+    },
+    {
+      "t": 15.331,
+      "event": "applied",
+      "data": {
+        "event": "live",
+        "status": "applied",
+        "origin": "stdio",
+        "frames": 25,
+        "mode": "drive",
+        "requests": 2,
+        "applied": 1,
+        "actions": 1,
+        "verified": false,
+        "mic": false,
+        "elapsed_ms": 6163
+      }
+    },
+    {
+      "t": 20.102,
+      "event": "request 3"
+    },
+    {
+      "t": 20.417,
+      "event": "applied",
+      "data": {
+        "event": "live",
+        "status": "applied",
+        "origin": "stdio",
+        "frames": 28,
+        "mode": "drive",
+        "requests": 3,
+        "applied": 2,
+        "actions": 2,
+        "verified": false,
+        "mic": false,
+        "elapsed_ms": 11254
+      }
+    },
+    {
+      "t": 25.029,
+      "event": "request 4"
+    },
+    {
+      "t": 25.346,
+      "event": "found",
+      "data": {
+        "event": "live",
+        "status": "found",
+        "origin": "stdio",
+        "frames": 37,
+        "mode": "drive",
+        "requests": 4,
+        "applied": 2,
+        "actions": 2,
+        "verified": false,
+        "mic": false,
+        "elapsed_ms": 16162
+      }
+    },
+    {
+      "t": 28.953,
+      "event": "esc"
+    },
+    {
+      "t": 29.096,
+      "event": "overlay hidden"
+    },
+    {
+      "t": 29.204,
+      "event": "studio idle"
+    },
+    {
+      "t": 29.207,
+      "event": "ended",
+      "data": {
+        "event": "live",
+        "status": "stopped",
+        "origin": "stdio",
+        "frames": 63,
+        "mode": "drive",
+        "requests": 4,
+        "applied": 2,
+        "actions": 2,
+        "verified": false,
+        "mic": false,
+        "elapsed_ms": 19959,
+        "outcome": "stopped",
+        "reason": "manual_stop",
+        "effect_unknown": false,
+        "check_effect_before_retry": true
+      }
+    },
+    {
+      "t": 31.961,
+      "event": "complete"
+    }
+  ],
+  "fixture": [
+    {
+      "t": -1.156,
+      "event": "ready"
+    },
+    {
+      "t": 15.147,
+      "event": "typed",
+      "n": 1
+    },
+    {
+      "t": 15.165,
+      "event": "typed",
+      "n": 2
+    },
+    {
+      "t": 15.178,
+      "event": "typed",
+      "n": 3
+    },
+    {
+      "t": 15.193,
+      "event": "typed",
+      "n": 4
+    },
+    {
+      "t": 15.209,
+      "event": "typed",
+      "n": 5
+    },
+    {
+      "t": 15.22,
+      "event": "typed",
+      "n": 6
+    },
+    {
+      "t": 15.233,
+      "event": "typed",
+      "n": 7
+    },
+    {
+      "t": 15.254,
+      "event": "typed",
+      "n": 8
+    },
+    {
+      "t": 15.268,
+      "event": "typed",
+      "n": 9
+    },
+    {
+      "t": 15.286,
+      "event": "typed",
+      "n": 10
+    },
+    {
+      "t": 20.376,
+      "event": "saved",
+      "n": 10
+    }
+  ]
+}

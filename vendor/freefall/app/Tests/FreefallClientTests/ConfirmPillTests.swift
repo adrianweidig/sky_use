@@ -29,6 +29,130 @@ import FreefallCore
         return (m, b)
     }
 
+    @Test func voiceOverNamesTheActionAndSaysTheTimeoutCancels() {
+        let prompt = BuddyModel.Confirm.voiceOverPrompt
+        #expect(prompt("Press Send", 2.1, false) == "Press Send? Freefall cancels in 3 seconds.")
+        #expect(prompt("Delete Mix A?", 0.4, false) == "Delete Mix A? Freefall cancels in 1 second.")
+        #expect(prompt("保存 MIDI？", 1.2, true) == "保存 MIDI？ Freefall's timer is paused. 2 seconds until cancellation.")
+        #expect(prompt("Press Send? \n", 0.1, false) == "Press Send? Freefall cancels in 1 second.")
+        #expect(prompt("保存 MIDI？\t", 2, false) == "保存 MIDI？ Freefall cancels in 2 seconds.")
+        #expect(prompt("Press Send", 0, false) == "Freefall confirmation timed out.")
+        #expect(prompt("Press Send", -0.1, true) == "Freefall confirmation timed out.")
+    }
+
+    @MainActor @Test func aHoverPausesTheLocalTimerButCannotOutliveTheRequest() throws {
+        let m = BuddyModel()
+        let box = Box()
+        m.clock = { box.t }
+        m.onConfirm = { id, ok in box.answers.append((id, ok)) }
+        var cfg = SessionConfig()
+        cfg.confirmCountdown = 10
+        let session = ClientSession(config: cfg, overlay: OverlayController(model: m))
+        session.confirm(ConfirmRequest(confirmID: "limit", cmdID: nil, summary: "Open?", countdown: 60))
+        m.hoverConfirm(true)
+        let c = try #require(m.confirm)
+        #expect(c.remaining(at: 120) == 10)
+        #expect(c.countdown(at: 120).paused)
+        #expect(!c.countdown(at: 150).paused)
+        #expect(c.remaining(at: 155) == 5)
+        #expect(!c.countdown(at: 155).paused)
+        #expect(c.remaining(at: 160) == 0)
+        #expect(box.answers.isEmpty)
+        box.t = 160
+        m.advance(pointer: .zero, now: box.t)
+        m.advance(pointer: .zero, now: box.t + 1)
+        #expect(m.confirm == nil)
+        #expect(box.answers.count == 1 && box.answers.first?.0 == "limit" && box.answers.first?.1 == false)
+    }
+
+    @Test func leavingAQuickHoverPreservesTheRestOfTheCountdown() throws {
+        let (m, box) = model()
+        box.t = 102
+        m.hoverConfirm(true)
+        box.t = 105
+        m.hoverConfirm(false)
+        let c = try #require(m.confirm)
+        #expect(c.remaining(at: 105) == 8)
+        #expect(c.remaining(at: 112) == 1)
+        m.advance(pointer: .zero, now: 113)
+        #expect(box.answers.count == 1 && box.answers.first?.1 == false)
+    }
+
+    @Test func aLateAnswerBeforeTheNextFrameDeclinesOnce() {
+        let (m, box) = model()
+        box.t = 110
+        m.answerConfirm(true, source: .click)
+        m.answerConfirm(false)
+        #expect(box.answers.count == 1 && box.answers.first?.1 == false)
+        #expect(m.confirm == nil && box.log.isEmpty)
+    }
+
+    @MainActor @Test func theShorterRequestedDeadlineStillWinsOnHover() {
+        let m = BuddyModel()
+        let box = Box()
+        m.clock = { box.t }
+        m.injectedReason = { nil }
+        m.onConfirm = { id, ok in box.answers.append((id, ok)) }
+        var cfg = SessionConfig()
+        cfg.confirmCountdown = 10
+        let session = ClientSession(config: cfg, overlay: OverlayController(model: m))
+        session.confirm(ConfirmRequest(confirmID: "short", cmdID: nil, summary: "Open?", countdown: 4))
+        m.hoverConfirm(true)
+        box.t = 104
+        m.answerConfirm(true, source: .accessibility)
+        #expect(box.answers.count == 1 && box.answers.first?.1 == false)
+    }
+
+    @Test func anAnswerJustBeforeTheDeadlineStillCounts() {
+        let (m, box) = model()
+        box.t = 109.99
+        m.answerConfirm(true, source: .click)
+        m.advance(pointer: .zero, now: 110)
+        #expect(box.answers.count == 1 && box.answers.first?.1 == true)
+    }
+
+    @Test func replacementNeverReusesAnEarlierAnswer() throws {
+        let (m, b) = model()
+        let first = try #require(m.confirm)
+        b.t = 101
+        m.requestConfirm(id: "c1", summary: "Duplicate", countdown: 10)
+        #expect(m.confirm == first)
+        m.requestConfirm(id: "c2", summary: "Press Return", countdown: 10)
+        #expect(b.answers.count == 1 && b.answers[0] == ("c1", false))
+        b.t = 102
+        m.answerVisible(first, approved: true, source: .click)
+        #expect(m.confirm?.id == "c2" && b.answers.count == 1)
+        let current = try #require(m.confirm)
+        m.answerVisible(current, approved: true, source: .click)
+        m.answerVisible(current, approved: true, source: .click)
+        #expect(m.confirm == nil && b.answers.count == 2 && b.answers[1] == ("c2", true))
+    }
+
+    @Test func confirmationFitsOneScreenEvenWithTheBuddyOff() {
+        #expect(PillPlacement.visible(buddy: false, requesting: true, selected: true))
+        #expect(!PillPlacement.visible(buddy: false, requesting: false, selected: true))
+        #expect(!PillPlacement.visible(buddy: true, requesting: true, selected: false))
+        for size in [CGSize(width: 320, height: 200), CGSize(width: 1280, height: 720)] {
+            let visible = CGRect(origin: .zero, size: size)
+            let screen = visible.insetBy(dx: 8, dy: 8)
+            let measured = CGSize(width: PillPlacement.width(in: visible), height: 84)
+            for tip in [CGPoint.zero, CGPoint(x: size.width, y: size.height), CGPoint(x: -100, y: 1200)] {
+                let center = PillPlacement.center(body: tip, size: measured, visible: visible)
+                let slot = CGRect(x: center.x - measured.width / 2, y: center.y - measured.height / 2,
+                                  width: measured.width, height: measured.height)
+                #expect(screen.contains(slot) && slot.width <= 560)
+            }
+        }
+        let (m, _) = model()
+        let bounds = CGRect(x: 10, y: 12, width: 140, height: 44)
+        m.setPillDisplay(10)
+        m.setPillRect(bounds, on: 10)
+        m.setPillRect(.null, on: 11)
+        #expect(m.pillRect == bounds)
+        m.setPillDisplay(11)
+        #expect(m.pillRect == nil)
+    }
+
     @Test func nowIgnoresTheFirstHalfSecond() {
         let (m, b) = model()
         b.t = 100.4

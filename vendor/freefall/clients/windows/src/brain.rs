@@ -10,7 +10,7 @@
 //!
 //! OS-neutral: the tests stand a shell script in for the brain's Python.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -25,6 +25,9 @@ use freefall_client_core::owner::{self, Place};
 pub const START_WAIT: Duration = Duration::from_secs(60);
 /// The most brain output lines kept for an error (the last ones).
 const KEEP_LINES: usize = 200;
+/// How long stopping the brain may take: the kill, the wait for it to exit,
+/// and the readers that collect what it printed.
+pub const STOP_WAIT: Duration = Duration::from_secs(5);
 
 /// The bundled brain's Python for the client at `exe`:
 /// `<install>\bin\freefall-windows.exe` -> `<install>\brain\python\python.exe`.
@@ -35,12 +38,13 @@ pub fn bundled_python(exe: &Path) -> Option<PathBuf> {
 }
 
 /// The brain command `freefall-brain.cmd` runs, on `addr`.
-/// `token`: the owner token the brain proves to this client.
-pub fn command(python: &Path, addr: SocketAddr, token: &str) -> Command {
+pub fn command(python: &Path, addr: SocketAddr) -> Command {
     let mut cmd = Command::new(python);
     // -I: isolated, so user site-packages, PYTHONPATH and PYTHONUSERBASE
     // cannot load code into the brain (as freefall-brain.cmd).
-    cmd.args(["-I", "-B", "-m", "freefall.cli", "serve", "--host"])
+    // The launcher receives bytes through a pipe and decodes UTF-8. Match
+    // that encoding even on Windows consoles with a legacy code page.
+    cmd.args(["-I", "-B", "-X", "utf8", "-m", "freefall.cli", "serve", "--host"])
         .arg(addr.ip().to_string())
         .arg("--port")
         .arg(addr.port().to_string())
@@ -52,9 +56,12 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str) -> Command {
         // The brain exits when its stdin closes: when this client exits,
         // even if it crashes, so no brain outlives the run.
         .env("FREEFALL_EXIT_WITH_APP", "1")
-        // A brain given an owner token serves only the app holding it.
-        // The brain reads it once and removes it from its environment.
-        .env(owner::TOKEN_ENV, token);
+        // The original environment may be readable for the process's
+        // lifetime. Pass the launch token through our private pipe instead.
+        .env_remove(owner::TOKEN_ENV)
+        .env_remove(owner::PIPE_ENV)
+        .env_remove(owner::BRAIN_ENV)
+        .arg("--owner-token-stdin");
     cmd
 }
 
@@ -73,7 +80,16 @@ pub struct StartedBrain {
 impl StartedBrain {
     /// Start `cmd` and wait up to `wait` for it to listen at `addr`. The
     /// error says why it did not, with what the brain printed.
-    pub fn start(mut cmd: Command, addr: SocketAddr, wait: Duration) -> Result<Self, String> {
+    pub fn start(cmd: Command, addr: SocketAddr, wait: Duration) -> Result<Self, String> {
+        Self::start_with_token(cmd, addr, wait, None)
+    }
+
+    fn start_with_token(
+        mut cmd: Command,
+        addr: SocketAddr,
+        wait: Duration,
+        token: Option<&str>,
+    ) -> Result<Self, String> {
         let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -88,12 +104,19 @@ impl StartedBrain {
         let output = Arc::new(Mutex::new(Vec::new()));
         let mut readers = Vec::new();
         if let Some(out) = child.stdout.take() {
-            readers.push(read_lines(out, output.clone()));
+            readers.push(read_lines(out, output.clone(), token.map(str::to_owned)));
         }
         if let Some(err) = child.stderr.take() {
-            readers.push(read_lines(err, output.clone()));
+            readers.push(read_lines(err, output.clone(), token.map(str::to_owned)));
         }
         let mut brain = StartedBrain { child, output, readers };
+        if let Some(token) = token {
+            // Borrow the writer. Closing it signals that the app has quit.
+            let pipe = brain.child.stdin.as_mut().ok_or("missing private brain pipe")?;
+            if writeln!(pipe, "{token}").and_then(|_| pipe.flush()).is_err() {
+                return Err("cannot send the private launch proof to the bundled brain".into());
+            }
+        }
         let start = Instant::now();
         loop {
             if let Ok(Some(status)) = brain.child.try_wait() {
@@ -138,11 +161,57 @@ impl StartedBrain {
 
     /// Stop the brain and collect the rest of its output. Safe to repeat.
     fn stop(&mut self) {
+        if let Some(why) = self.stop_within(STOP_WAIT) {
+            eprintln!("freefall: {why}");
+        }
+    }
+
+    /// Stop the brain, waiting at most `wait` in all for it to exit and for
+    /// its output to close. `Some(why)` when something did not stop in time:
+    /// a kill that did not land, or a process the brain started that still
+    /// holds its output open after the brain is gone.
+    ///
+    /// Both waits are real: a brain wedged in the kernel, and a checker the
+    /// brain started that inherited its pipes, outlive the brain itself.
+    /// Waiting for either forever hangs the client on quit, with nothing on
+    /// screen and no way out but closing the terminal.
+    fn stop_within(&mut self, wait: Duration) -> Option<String> {
+        let pid = self.child.id();
         drop(self.child.stdin.take());
         let _ = self.child.kill();
-        let _ = self.child.wait();
-        for reader in self.readers.drain(..) {
-            let _ = reader.join();
+        let deadline = Instant::now() + wait;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) | Err(_) => break,
+                Ok(None) if Instant::now() >= deadline => {
+                    return Some(format!(
+                        "the brain (pid {pid}) did not stop within {} s; it may still be running",
+                        wait.as_secs()
+                    ));
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+        // A reader ends when its pipe closes. A process the brain started
+        // can keep that pipe open after the brain is gone, so the join gets
+        // the rest of the deadline: the client stops waiting and says so.
+        let readers = std::mem::take(&mut self.readers);
+        if readers.is_empty() {
+            return None;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for reader in readers {
+                let _ = reader.join();
+            }
+            let _ = tx.send(());
+        });
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(()) => None,
+            Err(_) => Some(format!(
+                "the brain's output was still open {} s after it stopped: a process it started is holding it",
+                wait.as_secs()
+            )),
         }
     }
 
@@ -167,12 +236,19 @@ impl Drop for StartedBrain {
     }
 }
 
-fn read_lines(stream: impl Read + Send + 'static, output: Arc<Mutex<Vec<String>>>) -> JoinHandle<()> {
+fn read_lines(
+    stream: impl Read + Send + 'static,
+    output: Arc<Mutex<Vec<String>>>,
+    token: Option<String>,
+) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let mut reader = BufReader::new(stream);
         let mut buf = Vec::new();
         while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
-            let line = String::from_utf8_lossy(&buf).trim_end().to_string();
+            let mut line = String::from_utf8_lossy(&buf).trim_end().to_string();
+            if let Some(token) = &token {
+                line = line.replace(token, "[private]");
+            }
             buf.clear();
             let mut lines = output.lock().unwrap_or_else(|e| e.into_inner());
             lines.push(line);
@@ -245,7 +321,7 @@ pub fn ensure_with(url: &str, exe: &Path, wait: Duration, launcher: Option<Strin
             }
             eprintln!("Starting the bundled brain on {addr}. It stops when this run ends.");
             let token = owner::random_hex()?;
-            let started = StartedBrain::start(command(&python, addr, &token), addr, wait)?;
+            let started = StartedBrain::start_with_token(command(&python, addr), addr, wait, Some(&token))?;
             Ok(Ensured {
                 started: Some(started),
                 url: owner::url(addr),
@@ -287,13 +363,15 @@ mod tests {
     #[test]
     fn the_command_is_freefall_brain_cmd_on_the_clients_port() {
         let addr: SocketAddr = "127.0.0.1:8799".parse().unwrap();
-        let cmd = command(Path::new("python.exe"), addr, &"a".repeat(64));
+        let cmd = command(Path::new("python.exe"), addr);
         let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
         assert_eq!(
             args,
             [
                 "-I",
                 "-B",
+                "-X",
+                "utf8",
                 "-m",
                 "freefall.cli",
                 "serve",
@@ -301,13 +379,25 @@ mod tests {
                 "127.0.0.1",
                 "--port",
                 "8799",
-                "--only-named-hosted"
+                "--only-named-hosted",
+                "--owner-token-stdin"
             ]
         );
         let envs: Vec<_> = cmd.get_envs().collect();
         assert!(envs.contains(&("FREEFALL_EXIT_WITH_APP".as_ref(), Some("1".as_ref()))));
-        let token = "a".repeat(64);
-        assert!(envs.contains(&("FREEFALL_OWNER_TOKEN".as_ref(), Some(token.as_ref()))));
+        for key in [owner::TOKEN_ENV, owner::PIPE_ENV, owner::BRAIN_ENV] {
+            assert!(envs.contains(&(key.as_ref(), None)));
+        }
+    }
+
+    #[test]
+    fn launch_proof_is_not_in_child_diagnostics() {
+        let token = "b".repeat(64);
+        let logs = Arc::new(Mutex::new(Vec::new()));
+        let example = format!("note: {token}\n");
+        let reader = read_lines(std::io::Cursor::new(example), logs.clone(), Some(token));
+        reader.join().unwrap();
+        assert_eq!(*logs.lock().unwrap(), vec!["note: [private]"]);
     }
 
     #[test]
@@ -367,7 +457,9 @@ mod tests {
     #[test]
     fn a_brain_that_exits_at_once_reports_its_own_output() {
         let cmd = sh("echo 'brain python: test'; echo 'ModuleNotFoundError: No module named freefall' >&2; exit 3");
-        let addr = free_addr();
+        // Port zero can never address a real listener. A released ephemeral
+        // port could be taken by another test before the child exits (#2549).
+        let addr = "127.0.0.1:0".parse().unwrap();
         let err = StartedBrain::start(cmd, addr, START_WAIT).err().unwrap();
         assert!(
             err.starts_with(&format!("the brain exited (exit code 3) before it listened on {addr}.")),
@@ -384,7 +476,8 @@ mod tests {
     #[test]
     fn a_silent_brain_that_never_listens_is_stopped() {
         let start = Instant::now();
-        let err = StartedBrain::start(sh("exec sleep 30"), free_addr(), Duration::from_millis(500))
+        let addr = "127.0.0.1:0".parse().unwrap();
+        let err = StartedBrain::start(sh("exec sleep 30"), addr, Duration::from_millis(500))
             .err()
             .unwrap();
         assert!(err.contains("did not listen"), "{err}");
@@ -408,6 +501,66 @@ mod tests {
         assert!(brain.exited().is_none(), "still running");
         drop(brain);
         assert!(!listening(addr), "the brain stopped with the run");
+    }
+
+    /// A stand-in brain that listens and leaves a child holding its output
+    /// open, the way a checker subprocess it started does.
+    #[cfg(unix)]
+    fn with_a_leftover_child(addr: SocketAddr) -> (Command, PathBuf) {
+        let pidfile = std::env::temp_dir().join(format!("freefall-leftover-{}-{}", std::process::id(), addr.port()));
+        let script = format!(
+            "sleep 60 & echo $! > {}; exec python3 -c 'import socket, time; s = socket.socket(); \
+             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((\"127.0.0.1\", {})); \
+             s.listen(); time.sleep(60)'",
+            pidfile.display(),
+            addr.port()
+        );
+        (sh(&script), pidfile)
+    }
+
+    #[cfg(unix)]
+    fn kill_leftover(pidfile: &Path) {
+        let pid = std::fs::read_to_string(pidfile).unwrap_or_default().trim().to_string();
+        if !pid.is_empty() {
+            let _ = std::process::Command::new("kill").args(["-9", &pid]).status();
+        }
+        let _ = std::fs::remove_file(pidfile);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_brain_does_not_wait_for_a_process_it_left_behind() {
+        // The brain's own child inherits its stdout and stderr, so those
+        // pipes stay open after the brain is killed. A client that waits for
+        // the pipes to close never finishes quitting.
+        let addr = free_addr();
+        let (cmd, pidfile) = with_a_leftover_child(addr);
+        let brain = StartedBrain::start(cmd, addr, Duration::from_secs(20)).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(brain);
+            let _ = tx.send(());
+        });
+        let dropped = rx.recv_timeout(Duration::from_secs(10));
+        kill_leftover(&pidfile);
+        assert!(
+            dropped.is_ok(),
+            "dropping the brain never returned: a process it started held its output open"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stopping_says_when_a_process_the_brain_started_still_holds_its_output() {
+        let addr = free_addr();
+        let (cmd, pidfile) = with_a_leftover_child(addr);
+        let mut brain = StartedBrain::start(cmd, addr, Duration::from_secs(20)).unwrap();
+        let why = brain.stop_within(Duration::from_secs(2));
+        kill_leftover(&pidfile);
+        let why = why.expect("a process still held the brain's output open, so stopping had something to say");
+        assert!(why.contains("output was still open 2 s after it stopped"), "{why}");
+        // Safe to repeat: nothing left to wait for.
+        assert_eq!(brain.stop_within(Duration::from_secs(2)), None);
     }
 
     #[cfg(unix)]

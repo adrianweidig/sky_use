@@ -24,7 +24,8 @@ import FreefallCore
 /// Limits: apps that do not report their fields to Accessibility, custom
 /// controls, a field past the scan's budget or moved since the last scan.
 /// Electron apps and Chromium browsers are asked to expose their tree
-/// (AXManualAccessibility) while capture runs, and set back afterwards.
+/// (AXManualAccessibility) while capture checks them. An app capture has
+/// left idle is set back, and the rest are set back when capture stops.
 /// When a browser reports the page (AXWebArea) as the focused element, the
 /// page is asked for its own focused element, then for the element at the
 /// caret (the start of its selected text marker range). Web pages fail
@@ -676,6 +677,11 @@ public final class SecureFieldMask: @unchecked Sendable {
         let page = pages[id]
         pagesLock.unlock()
         guard let page else { return .failed }
+        // A remembered page can be ours (own-pid reads go through main).
+        var pid: pid_t = 0
+        if AXUIElementGetPid(page, &pid) == .success, pid == getpid(), !Thread.isMainThread {
+            return onMain(limit: 0.3, fallback: .failed) { checkPage(page, liveAX) }
+        }
         return checkPage(page, liveAX)
     }
 
@@ -690,8 +696,68 @@ public final class SecureFieldMask: @unchecked Sendable {
             case .screen(let front): if let front { enableManualAccessibility(pid: front) }
             case .app(let pid): enableManualAccessibility(pid: pid)
             }
+            // Public #1855: AX elements of our own process are served
+            // in-process, so asking them from this queue evaluates
+            // AttributeGraph off the main thread while layout holds its
+            // lock — a deadlock the AX messaging timeout cannot interrupt.
+            // As with the scan (#1280) our own tree is probed on main —
+            // bounded (ripter, #1883): a busy main fails closed instead of
+            // parking the probe queue behind layout.
+            if ownProbePid(scope) != nil, !Thread.isMainThread {
+                return onMain(limit: focusWait, fallback: .unknown) { focusedField(scope, liveAX) }
+            }
             return focusedField(scope, liveAX)
         }
+    }
+
+    /// Our pid when the scope's probe can reach our own AX elements: the
+    /// scope's own pid, or the focused application's when `.screen` names no
+    /// front app. `AXUIElementGetPid` reads a value stored on the element —
+    /// safe off main, unlike the `NSApp?.isActive` check this replaces.
+    static func ownProbePid(_ scope: Scope) -> pid_t? {
+        let pid: pid_t?
+        switch scope {
+        case .app(let p): pid = p
+        case .screen(let front):
+            if let front {
+                pid = front
+            } else if case .value(let el) = liveAX.focusedApp() {
+                var p: pid_t = 0
+                pid = AXUIElementGetPid(el, &p) == .success ? p : nil
+            } else {
+                pid = nil
+            }
+        }
+        return pid == getpid() ? pid : nil
+    }
+
+    /// `work` on the main thread, at most `limit` seconds; a main thread that
+    /// stays busy returns `fallback` instead of blocking the caller. For the
+    /// own-process AX reads that deadlock off main (#1855): `main.sync` would
+    /// just move the wait here — and deadlock outright if a main-thread
+    /// caller ever waited on the probe queue.
+    static func onMain<T: Sendable>(limit: Double, fallback: T, work: @escaping @Sendable () -> T) -> T {
+        guard limit.isFinite, limit > 0 else { return fallback }
+        if Thread.isMainThread { return work() }
+        let hop = MainHop(fallback)
+        let done = DispatchSemaphore(value: 0)
+        let deadline = DispatchTime.now() + limit
+        DispatchQueue.main.async {
+            guard DispatchTime.now() < deadline else { return }
+            hop.set(work())
+            done.signal()
+        }
+        guard done.wait(timeout: deadline) == .success else { return fallback }
+        return hop.get()
+    }
+
+    /// The result of an `onMain` hop, written on main at most once.
+    final class MainHop<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var result: T
+        init(_ fallback: T) { result = fallback }
+        func set(_ v: T) { lock.lock(); result = v; lock.unlock() }
+        func get() -> T { lock.lock(); defer { lock.unlock() }; return result }
     }
 
     /// The element at the start of a web area's selection (the caret):
@@ -752,6 +818,15 @@ public final class SecureFieldMask: @unchecked Sendable {
     }
 
     static func scanSecure(pid: pid_t, maxNodes: Int = 1500, deadline: Double = 0.3) -> Scan {
+        // Any caller reaching us off main for our own tree goes through the
+        // bounded main hop (the verdict's refresh is already on main, #1280);
+        // a busy main reports the scan incomplete rather than freezing or
+        // deadlocking the caller (#1855).
+        if pid == getpid(), !Thread.isMainThread {
+            return onMain(limit: deadline, fallback: Scan(rects: [], capped: true)) {
+                scanSecure(pid: pid, maxNodes: maxNodes, deadline: deadline)
+            }
+        }
         // Our native windows need no Chromium flag, and main (where our own
         // scan runs, #1280) stays off the lock held while setting it.
         if pid != getpid() { enableManualAccessibility(pid: pid) }
@@ -819,10 +894,18 @@ public final class SecureFieldMask: @unchecked Sendable {
         /// Checked and not listed (not Electron, not a known Chromium browser).
         var skipped = Set<ProcessIdentity>()
         var failedAt: [ProcessIdentity: Double] = [:]
-        /// Turned on by this app: set back when capture stops and when the app quits.
+        /// Turned on by this app: set back once capture leaves it idle, when
+        /// capture stops and when the app quits.
         var flipped: [ProcessIdentity] = []
+        /// When capture last checked each flipped process.
+        var lastSeen: [ProcessIdentity: Double] = [:]
         /// A process whose set failed is asked again after this many seconds.
         static let retryAfter = 2.0
+        /// A flipped process capture has not checked for this many seconds is
+        /// set back. Long enough that switching away and straight back does
+        /// not make the app rebuild its tree, short enough that an app left
+        /// behind does not stay in accessibility mode for the whole session.
+        static let idleRestoreAfter = 10.0
 
         func due(_ id: ProcessIdentity, now: Double) -> Bool {
             guard !asked.contains(id) else { return false }
@@ -837,11 +920,33 @@ public final class SecureFieldMask: @unchecked Sendable {
                 failedAt[id] = nil
                 guard outcome == .flipped else { return false }
                 flipped.append(id)
+                lastSeen[id] = now
                 return true
             case .failed:
                 failedAt[id] = now
                 return false
             }
+        }
+
+        /// Note that capture is checking `id` now, so it is not idle.
+        mutating func touch(_ id: ProcessIdentity, now: Double) {
+            if flipped.contains(id) { lastSeen[id] = now }
+        }
+
+        /// Take out every flipped process except `current` that capture has
+        /// left idle, so the caller can set it back. Taken out processes are
+        /// forgotten, so capture asks again if it returns to one later.
+        mutating func takeIdle(except current: ProcessIdentity, now: Double) -> [ProcessIdentity] {
+            let idle = flipped.filter {
+                $0 != current && now - (lastSeen[$0] ?? now) >= Self.idleRestoreAfter
+            }
+            guard !idle.isEmpty else { return [] }
+            flipped.removeAll { idle.contains($0) }
+            for id in idle {
+                asked.remove(id)
+                lastSeen[id] = nil
+            }
+            return idle
         }
     }
 
@@ -872,15 +977,38 @@ public final class SecureFieldMask: @unchecked Sendable {
     /// Electron apps and Chromium browsers build their accessibility tree only
     /// when asked, through AXManualAccessibility. That costs the app some
     /// memory and CPU while on, so the value is read first, set only when off,
-    /// and set back afterwards (`restoreManualAccessibility`). Once per
-    /// process, or again after `ManualLedger.retryAfter` when the set failed.
+    /// and set back once capture leaves the app idle or stops
+    /// (`restoreManualAccessibility`). Once per process, or again after
+    /// `ManualLedger.retryAfter` when the set failed.
     /// (AXEnhancedUserInterface is never set: it changes window behaviour.)
     /// `force`: whatever the app (its focused page showed no content).
     static func enableManualAccessibility(pid: pid_t, force: Bool = false) {
+        // Our own process is never Electron or Chromium: the flag would do
+        // nothing, and the AX write on our own tree can deadlock off main
+        // like every other own-AX read (#1855).
+        guard pid != getpid() else { return }
         manualLock.lock()
         defer { manualLock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
-        guard let id = ProcessIdentity.of(pid), manual.due(id, now: now) else { return }
+        guard let id = ProcessIdentity.of(pid) else { return }
+        manual.touch(id, now: now)
+        // Apps capture has moved away from do not stay in accessibility mode
+        // until the session ends. The app being checked now is never taken.
+        let idle = manual.takeIdle(except: id, now: now)
+        for old in idle where ProcessIdentity.stillBound(old, current: ProcessIdentity.of(old.pid)) {
+            let app = AXUIElementCreateApplication(old.pid)
+            AXUIElementSetMessagingTimeout(app, messagingTimeout)
+            if AXUIElementSetAttributeValue(app, manualAccessibility, kCFBooleanFalse) != .success {
+                // A temporarily busy app can reject the reset. Keep it in
+                // the recovery ledger until a later retry or shutdown.
+                _ = manual.record(old, .flipped, now: now)
+            }
+        }
+        if !idle.isEmpty, let file = manualStateFile {
+            let list = manual.flipped
+            saveQueue.async { saveFlipped(list, to: file) }
+        }
+        guard manual.due(id, now: now) else { return }
         if !force {
             guard !manual.skipped.contains(id) else { return }
             let running = NSRunningApplication(processIdentifier: pid)

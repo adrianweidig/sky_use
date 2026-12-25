@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,10 @@ import tempfile
 
 
 APP_ID = "io.github.skyuse.freefall"
-APP = "Freefall.app"
+NAME = "SkyUse"
+APP = NAME + ".app"
+LEGACY_APP = "Freefall.app"
+PIPELINE = Path(__file__).resolve().parent / "skydive_pipeline"
 CLIENT = "freefall-client"
 FIXTURE = "FixtureApp.app"
 PRODUCTS = (APP, FIXTURE, CLIENT)
@@ -65,6 +69,8 @@ def source_files(root: Path) -> list[Path]:
 def fingerprint(root: Path, python: Path, files: list[Path]) -> str:
     digest = hashlib.sha256(Path(__file__).read_bytes())
     digest.update(os.fsencode(python))
+    for file in (PIPELINE / "__init__.py", PIPELINE / "studio_launcher.py"):
+        digest.update(hashlib.sha256(file.read_bytes()).digest())
     for file in files:
         digest.update(b"\0" + file.relative_to(root).as_posix().encode() + b"\0")
         digest.update(hashlib.sha256(file.read_bytes()).digest())
@@ -78,6 +84,64 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
 
 
+def product_version() -> str:
+    from skydive_pipeline import __version__
+
+    if not re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,2}\.[0-9]{1,2}", __version__):
+        raise RuntimeError("The SkyUse app needs a numeric release version.")
+    return __version__
+
+
+def stage_identity(folder: Path) -> None:
+    """Brand the signed product without renaming Swift targets, IPC or upstream source files."""
+    from skydive_pipeline.studio_launcher import icon_image
+
+    app = folder / "app"
+    icon_image(1024).save(app / "Resources/AppIcon.icns", format="ICNS")
+    bundle = app / "scripts/bundle.sh"
+    replace_once(bundle, 'make_app "Freefall" FreefallApp', 'make_app "SkyUse" FreefallApp')
+    replace_once(bundle, 'if [ "$name" = Freefall ]; then', 'if [ "$name" = SkyUse ]; then')
+    replace_once(bundle, '$OUT/Freefall.app/Contents/Info.plist', '$OUT/SkyUse.app/Contents/Info.plist')
+    replace_once(bundle, 'done: $OUT/Freefall.app ', 'done: $OUT/SkyUse.app ')
+
+    # Change user-facing strings only. Keep the native protocol identifier,
+    # Swift imports and qualified names, app data locations, NSError domains,
+    # source attributions and upstream release metadata intact.
+    swift = app / "Sources"
+    literal = re.compile(r'"(?:\\.|[^"\\\n])*"')
+    brand = re.compile(r"(?<![A-Za-z0-9_/.])Freefall(?![A-Za-z0-9_/]|\.[A-Za-z])")
+    for module in ("FreefallCore", "FreefallClient", "FreefallApp"):
+        for path in (swift / module).rglob("*.swift"):
+            if path.name in {"Protocol.swift", "UpdateCheck.swift", "UpdateInstall.swift", "UpdateController.swift"}:
+                continue
+            lines = path.read_text("utf-8").splitlines(keepends=True)
+            for i, line in enumerate(lines):
+                if line.lstrip().startswith("//") or "domain:" in line or ".domain ==" in line:
+                    continue
+                lines[i] = literal.sub(lambda m: brand.sub(NAME, m[0]), line)
+            path.write_text("".join(lines), encoding="utf-8", newline="\n")
+
+    settings = swift / "FreefallApp/SettingsView.swift"
+    replace_once(settings, r"Version \(Freefall.version). Open source, model-agnostic.",
+                 f"Version {product_version()} · Includes Freefall (MIT)")
+    for file, text in (
+        ("SpeechModel.swift", "On-device speech is not part of this brain. Freefall.dmg includes it; "
+         "for a source install with Python 3.12 or 3.13, run in the SkyUse folder: make app"),
+        ("SpeechModel.swift", "On-device speech needs Python 3.12 or 3.13. Install Python 3.13, "
+         "delete the .venv folder in the SkyUse folder, then run: make app"),
+        ("OnboardingVoiceStep.swift", "On-device speech is not part of this brain. "
+         "Freefall.dmg includes it. You can still use the cloud."),
+    ):
+        replace_once(swift / "FreefallApp" / file, text,
+                     "Use Python 3.12 or 3.13 and run skyuse companion install --local-stt, then skyuse app build.")
+    launch = swift / "FreefallCore/BrainLaunch.swift"
+    for original in ("SkyUse could not find its brain. In the SkyUse folder, run: make app",
+                     "SkyUse's built-in brain is damaged. Download SkyUse again and replace the app.",
+                     "The brain's Python setup is incomplete. In the SkyUse folder, run: make app",
+                     "The brain needs Python 3.11 or newer. Run: make app"):
+        replace_once(launch, original, "Run skyuse companion install with Python 3.11+ and then skyuse app build.")
+
+
 def stage(root: Path, python: Path, files: list[Path], folder: Path) -> None:
     for source in files:
         target = folder / source.relative_to(root)
@@ -89,7 +153,12 @@ def stage(root: Path, python: Path, files: list[Path], folder: Path) -> None:
 
     plist = folder / "app/Resources/Freefall-Info.plist"
     info = plistlib.loads(plist.read_bytes())
-    info.update(CFBundleIdentifier=APP_ID, CFBundleDisplayName="SkyUse Freefall", SkyUsePython=str(python))
+    version = product_version()
+    info.update(CFBundleIdentifier=APP_ID, CFBundleDisplayName=NAME, CFBundleName=NAME, CFBundleExecutable=NAME,
+                CFBundleShortVersionString=version, CFBundleVersion=version, SkyUsePython=str(python))
+    for key in info:
+        if key.endswith("UsageDescription"):
+            info[key] = info[key].replace("Freefall", NAME)
     plist.write_bytes(plistlib.dumps(info))
 
     swift = folder / "app/Sources"
@@ -112,14 +181,12 @@ def stage(root: Path, python: Path, files: list[Path], folder: Path) -> None:
                  '("SkyUse/Freefall/brain.json")')
     replace_once(swift / "FreefallClient/BrainProcess.swift", '("Logs/Freefall")', '("Logs/SkyUse/Freefall")')
     replace_once(swift / "FreefallCore/BrainLaunch.swift", "Logs/Freefall/brain.log", "Logs/SkyUse/Freefall/brain.log")
+    replace_once(swift / "FreefallCore/InputReadiness.swift", "Application Support/Freefall/readiness.json",
+                 "Application Support/SkyUse/Freefall/readiness.json")
     for filename in ("FreefallApp/AppState.swift", "FreefallApp/UpdateController.swift"):
         replace_once(swift / filename, '.appendingPathComponent("Freefall")',
                      '.appendingPathComponent("SkyUse/Freefall")')
-    # Upstream DMGs have a different bundle identifier. Keep the upstream
-    # release check, with an actionable message instead of a failed swap.
-    replace_once(swift / "FreefallApp/UpdateController.swift",
-                 "                phase = .available(o)\n                askToDownload(o)",
-                 '                tell("A newer Freefall release is available. Update SkyUse and run skyuse app build.", releases: o.releasesURL)')
+    stage_identity(folder)
 
 
 def compile_bundle(folder: Path) -> Path:
@@ -169,13 +236,25 @@ def verify(folder: Path, python: Path) -> None:
             raise RuntimeError("Missing or redirected companion. Run skyuse app build.")
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(path)], check=True)
     info = plistlib.loads((folder / APP / "Contents/Info.plist").read_bytes())
-    if info.get("CFBundleIdentifier") != APP_ID or info.get("SkyUsePython") != str(python):
+    if (info.get("CFBundleIdentifier") != APP_ID or info.get("SkyUsePython") != str(python)
+            or info.get("CFBundleShortVersionString") != product_version()
+            or any(info.get(k) != NAME for k in ("CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"))):
         raise RuntimeError("The app was built for a different runtime. Run skyuse app build.")
 
 
 def build(root: Path, python: Path, current: Path, files: list[Path], signature: str) -> None:
     existing = installed(current)
-    if existing and any(p.name not in (*PRODUCTS, MARKER) for p in current.iterdir()):
+    allowed = {*PRODUCTS, MARKER}
+    old = current / LEGACY_APP
+    if existing and old.is_dir() and not old.is_symlink() and not (current / APP).exists():
+        # A previous SkyUse build used the upstream filename. Never replace
+        # a separately installed copy accompanied by an unrelated marker.
+        plist = old / "Contents/Info.plist"
+        if plist.is_file() and plist.resolve() == plist:
+            info = plistlib.loads(plist.read_bytes())
+            if isinstance(info, dict) and info.get("CFBundleIdentifier") == APP_ID and info.get("SkyUsePython"):
+                allowed = {LEGACY_APP, FIXTURE, CLIENT, MARKER}
+    if existing and any(p.name not in allowed or p.is_symlink() for p in current.iterdir()):
         raise RuntimeError("The app folder has unrecognized files. Preserve them before rebuilding.")
     previous = current.with_name("previous")
     if previous.exists() or previous.is_symlink():

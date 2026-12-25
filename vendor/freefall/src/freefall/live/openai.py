@@ -13,17 +13,18 @@ import asyncio
 import base64
 import json
 import ssl
+from collections import deque
 from typing import Any, AsyncIterator, Sequence
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import certifi
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from ..config import ws_proxy
+from ..config import check_base_url, ws_proxy
 from ..providers.base import ProviderError
 from ..types import Frame, ToolSpec
-from .base import LiveEvent, Usage
+from .base import LiveEvent, Usage, audio_event, tool_event
 
 
 def usage_from(u: dict[str, Any]) -> Usage:
@@ -52,7 +53,10 @@ class OpenAIRealtimeBackend:
     prefers_crops = True
     keep_images = 2
     vendor = "openai"
+    requires_key = True
     function_call_event = "response.output_item.done"
+    text_delta_events = ("response.output_text.delta", "response.output_audio_transcript.delta")
+    audio_delta_events = ("response.output_audio.delta",)
 
     def __init__(
         self,
@@ -63,8 +67,9 @@ class OpenAIRealtimeBackend:
         silence_ms: int = 300,
         speak: bool = False,
         transcribe: str | None = "gpt-4o-mini-transcribe",
+        voice: str | None = None,
     ):
-        if not api_key:
+        if self.requires_key and not api_key:
             raise ProviderError(f"no {self.vendor} API key")
         self.model = model
         self.name = f"{self.vendor}-realtime:{model}"
@@ -72,10 +77,18 @@ class OpenAIRealtimeBackend:
         self.base_url = base_url.rstrip("/")
         self.silence_ms = silence_ms
         self.speak = speak
+        self.voice = voice
         self.transcribe = transcribe
         self._ws = None
         self._cm = None
         self._lock = asyncio.Lock()
+        self._turn_lock = asyncio.Lock()
+        self._response_active = False
+        self._pending_create = False
+        self._awaiting_created = False
+        self._active_id = ""
+        self._finished: deque[str] = deque(maxlen=64)
+        self._speech_items: deque[str] = deque(maxlen=64)
         self._images: list[str] = []
         self._crops_since_full = 0
         self._seq = 0
@@ -84,7 +97,13 @@ class OpenAIRealtimeBackend:
         self._last_audio = 0
 
     def url(self) -> str:
-        return self.base_url.replace("https://", "wss://", 1) + "/realtime?" + urlencode({"model": self.model})
+        check_base_url(self.vendor, self.base_url)
+        parts = urlsplit(self.base_url)
+        if parts.query or parts.fragment:
+            raise ValueError("Realtime base URL cannot include a query or fragment")
+        scheme = "wss" if parts.scheme == "https" else "ws"
+        path = parts.path.removesuffix("/realtime") + "/realtime"
+        return parts._replace(scheme=scheme, path=path, query=urlencode({"model": self.model})).geturl()
 
     def session_update(self, system: str, tools: Sequence[ToolSpec]) -> dict:
         audio_in: dict[str, Any] = {
@@ -109,28 +128,37 @@ class OpenAIRealtimeBackend:
             ],
             "tool_choice": "auto",
         }
+        if self.speak and self.voice:
+            session["audio"]["output"] = {"voice": self.voice}
         return {"type": "session.update", "session": session}
 
-    async def connect(self, system: str, tools: Sequence[ToolSpec]) -> None:
-        url = self.url()
-        self._cm = connect(
+    def _dial(self, url: str):
+        return connect(
             url,
-            ssl=ssl.create_default_context(cafile=certifi.where()),
+            ssl=ssl.create_default_context(cafile=certifi.where()) if url.startswith("wss://") else None,
             additional_headers={"Authorization": f"Bearer {self._key}"},
             max_size=16 << 20,
             proxy=ws_proxy(url),
         )
+
+    async def connect(self, system: str, tools: Sequence[ToolSpec]) -> None:
+        self._cm = self._dial(self.url())
         self._ws = await self._cm.__aenter__()
+        self._response_active = self._pending_create = self._awaiting_created = False
+        self._active_id = ""
+        self._speech_items.clear()
+        self._finished.clear()
         await self._send(self.session_update(system, tools))
         self._images.clear()
         self._crops_since_full = 0
         self.prefers_crops = False  # no full screen in the new conversation yet
 
     async def _send(self, payload: dict) -> None:
-        if self._ws is None:
-            raise ProviderError("Realtime WebSocket is not connected")
+        ws = self._ws
         async with self._lock:
-            await self._ws.send(json.dumps(payload))
+            if ws is None or ws is not self._ws:
+                raise ProviderError("Realtime WebSocket is not connected")
+            await ws.send(json.dumps(payload))
 
     async def send_audio(self, pcm: bytes, rate: int) -> None:
         from .base import resample_pcm16
@@ -170,41 +198,88 @@ class OpenAIRealtimeBackend:
         self.frames_sent += 1
         return True
 
+    async def _create_response(self) -> None:
+        """One create per idle turn. Reserve the slot before the server acknowledges it."""
+        if self._response_active:
+            self._pending_create = True
+            return
+        self._response_active = self._awaiting_created = True
+        self._pending_create = False
+        try:
+            await self._send({"type": "response.create"})
+        except BaseException:
+            self._response_active = self._awaiting_created = False
+            raise
+
+    async def _new_item(self, item: dict) -> None:
+        async with self._turn_lock:
+            await self._send({"type": "conversation.item.create", "item": item})
+            await self._create_response()
+
     async def send_text(self, text: str) -> None:
-        await self._send(
-            {
-                "type": "conversation.item.create",
-                "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]},
-            }
-        )
-        await self._send({"type": "response.create"})
+        await self._new_item({"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]})
 
     async def send_tool_result(self, call_id: str, name: str, result: dict) -> None:
-        await self._send(
-            {
-                "type": "conversation.item.create",
-                "item": {"type": "function_call_output", "call_id": call_id, "output": json.dumps(result)},
-            }
-        )
-        await self._send({"type": "response.create"})
+        await self._new_item({"type": "function_call_output", "call_id": call_id, "output": json.dumps(result)})
+
+    def provider_event(self, event: dict) -> LiveEvent | None:
+        """Allow additional relay or caption events without duplicating turn handling."""
+        return None
 
     async def events(self) -> AsyncIterator[LiveEvent]:
-        while True:
+        ws = self._ws
+        while ws is not None and ws is self._ws:
             try:
-                ev = json.loads(await self._ws.recv())
+                ev = json.loads(await ws.recv())
+            except (TypeError, ValueError):
+                yield LiveEvent("error", text="unreadable realtime event")
+                continue
             except ConnectionClosed as exc:
                 yield LiveEvent("error", text=f"closed ({exc.code})")
                 yield LiveEvent("closed")
                 return
-            kind = ev.get("type", "")
-            if kind in ("response.output_text.delta", "response.output_audio_transcript.delta"):
-                yield LiveEvent("transcript_out", text=ev.get("delta", ""))
-            elif kind == "response.output_audio.delta":
-                yield LiveEvent("audio_out", audio=base64.b64decode(ev.get("delta", "")))
+            if ws is not self._ws:
+                return
+            if not isinstance(ev, dict) or not isinstance(ev.get("type"), str):
+                yield LiveEvent("error", text="unreadable realtime event")
+                continue
+            kind = ev["type"]
+            item = ev.get("item_id")
+            if isinstance(item, str) and item:
+                if kind in ("input_audio_buffer.speech_started", "input_audio_buffer.committed"):
+                    if item not in self._speech_items:
+                        self._speech_items.append(item)
+                elif kind.startswith("conversation.item.input_audio_transcription."):
+                    if item in self._speech_items and item != self._speech_items[-1]:
+                        continue
+            resp = ev.get("response") if isinstance(ev.get("response"), dict) else {}
+            rid = ev.get("response_id") or resp.get("id") or ""
+            if not isinstance(rid, str) or (rid and rid in self._finished):
+                continue
+            if kind == "response.created":
+                async with self._turn_lock:
+                    self._response_active = True
+                    self._awaiting_created = False
+                    self._active_id = rid
+                continue
+            stale = bool(rid and self._active_id and rid != self._active_id)
+            if stale and kind not in ("response.done", "response.cancelled"):
+                continue
+            extra = self.provider_event(ev)
+            if extra is not None:
+                yield extra
+                continue
+            if kind in self.text_delta_events:
+                if isinstance(ev.get("delta"), str):
+                    yield LiveEvent("transcript_out", text=ev["delta"])
+            elif kind in self.audio_delta_events:
+                yield audio_event(ev.get("delta"))
             elif kind == "conversation.item.input_audio_transcription.delta":
-                yield LiveEvent("transcript_in", text=ev.get("delta", ""))
+                if isinstance(ev.get("delta"), str):
+                    yield LiveEvent("transcript_in", text=ev["delta"])
             elif kind == "conversation.item.input_audio_transcription.completed":
-                yield LiveEvent("transcript_in", text=ev.get("transcript", ""), final=True)
+                if isinstance(ev.get("transcript"), str):
+                    yield LiveEvent("transcript_in", text=ev["transcript"], final=True)
             elif kind == "input_audio_buffer.speech_started":
                 yield LiveEvent("activity", active=True)
             elif kind == "input_audio_buffer.speech_stopped":
@@ -212,24 +287,40 @@ class OpenAIRealtimeBackend:
             elif kind == self.function_call_event:
                 if kind == "response.output_item.done":
                     # The argument stream can end even when the call is interrupted.
-                    ev = ev.get("item") or {}
+                    ev = ev.get("item") if isinstance(ev.get("item"), dict) else {}
                     if ev.get("type") != "function_call" or ev.get("status") != "completed":
                         continue
-                try:
-                    args = json.loads(ev.get("arguments") or "{}")
-                except ValueError:
-                    args = {"_raw": ev.get("arguments")}
-                yield LiveEvent("tool_call", call_id=ev.get("call_id", ""), name=ev.get("name", ""), args=args)
-            elif kind == "response.done":
-                resp = ev.get("response") or {}
-                if resp.get("status") == "cancelled":
+                yield tool_event(ev)
+            elif kind in ("response.done", "response.cancelled"):
+                if rid:
+                    self._finished.append(rid)
+                if not stale:
+                    async with self._turn_lock:
+                        self._active_id = ""
+                        self._response_active = self._awaiting_created = False
+                        if self._pending_create:
+                            await self._create_response()
+                if not stale and (kind == "response.cancelled" or resp.get("status") in {"cancelled", "canceled"}):
                     yield LiveEvent("interrupted")
-                if resp.get("usage"):
-                    yield LiveEvent("usage", usage=usage_from(resp["usage"]))
-                yield LiveEvent("turn_complete")
+                if isinstance(resp.get("usage"), dict):
+                    try:
+                        usage = usage_from(resp["usage"])
+                    except (AttributeError, TypeError, ValueError, OverflowError):
+                        yield LiveEvent("error", text="invalid realtime usage")
+                    else:
+                        yield LiveEvent("usage", usage=usage)
+                if not stale:
+                    yield LiveEvent("turn_complete")
             elif kind == "error":
-                err = ev.get("error") or {}
-                yield LiveEvent("error", text=str(err.get("code") or err.get("message") or "error"))
+                err = ev.get("error") if isinstance(ev.get("error"), dict) else {}
+                code = err.get("code")
+                async with self._turn_lock:
+                    if code == "conversation_already_has_active_response":
+                        self._response_active = self._pending_create = True
+                        self._awaiting_created = False
+                    elif self._awaiting_created:
+                        self._response_active = self._awaiting_created = self._pending_create = False
+                yield LiveEvent("error", text=str(code or "realtime provider error")[:120])
 
     async def close(self) -> None:
         cm, self._cm, self._ws = self._cm, None, None

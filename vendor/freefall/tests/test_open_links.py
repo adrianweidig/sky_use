@@ -67,6 +67,15 @@ def test_unknown_scheme_never_falls_back_to_a_planner(address):
         "mailto:a@example.org?attach=example",
         "mailto:a@example.org?subject=test%0D%0Aheader",
         "mailto:missing",
+        "https://example..org",
+        "https://.example.org",
+        "https://exa_mple.org",
+        "https://-example.org",
+        "https://example-.org",
+        "https://999.1.1.1",
+        "mailto:a@.example.org",
+        "mailto:.a@example.org",
+        "mailto:a..b@example.org",
     ],
 )
 def test_malformed_link_is_rejected(address):
@@ -124,6 +133,48 @@ def test_url_is_not_compared_to_the_frontmost_app_name():
     assert result.timings[0].command == 'open "https://example.org"'
     assert result.timings[0].extra["verdict"] == "allow"
     assert brain._app_check() is None
+    assert not backend.posted
+
+
+@pytest.mark.parametrize("background", [True, False])
+@pytest.mark.parametrize(
+    "kind, changed, dry, hint",
+    [
+        ("url", False, False, True),
+        ("url", True, False, False),
+        ("url", False, True, False),
+        (None, False, False, False),
+    ],
+)
+def test_open_link_feedback_needs_an_ack_and_no_visible_change(background, kind, changed, dry, hint):
+    from freefall.types import Frame
+
+    address = "https://example.org/page"
+    brain, provider, backend, _ = make(
+        [f'open "{address}"\n', 'say "Where is the page?"\n'],
+        platform="macos",
+        app_client=True,
+        background=background,
+        dry_run=dry,
+        app_response_timeout_s=0,
+        early_done_threshold=None,
+    )
+    send = brain.executor.execute
+
+    async def execute(cmd, frame):
+        result = await send(cmd, frame)
+        if cmd.verb == "open":
+            result.opened_kind = kind
+            if changed:
+                brain.ring.push(Frame(b"changed", frame.width, frame.height, brain.clock.now(), display=frame.display))
+        return result
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Read the page heading"))
+    context = provider.calls[1]["messages"][1].content
+    feedback = next((line for line in context.splitlines() if line.startswith("Feedback: ")), "")
+    assert ("accepted the link request" in feedback) is hint
+    assert address not in feedback
     assert not backend.posted
 
 

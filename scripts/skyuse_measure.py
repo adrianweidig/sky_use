@@ -73,11 +73,28 @@ def main(args=None):
     sub.add_parser("index", help="Time local lookups. Output contains no application names or paths.")
     local = sub.add_parser("choices", help="Send synthetic questions to the selected local decider. No model is started.")
     local.add_argument("--questions",type=int,choices=range(2,17),default=8)
-    local.add_argument("--compare",action="store_true",help="First send the same questions individually. Doubles the workload.")
+    local.add_argument("--compare",action="store_true",help="Compare serial and grouped decisions. Doubles the workload.")
+    local.add_argument("--suite", choices=("labels", "targets"), default="labels", help="Target selection includes abstention.")
+    local.add_argument("--offline", action="store_true", help="Targets only. Scripted answers without timing or services.")
+    local.add_argument("--rounds", type=int, default=1, help="Targets only. 1 to 100 scenes.")
+    local.add_argument("--split", choices=("development", "holdout"), default="holdout")
+    local.add_argument("--seed", type=int, default=1)
+    local.add_argument("--budget-ms", type=int, default=1000, help="Targets only. Completion budget from the start of each group.")
     options = parser.parse_args(args)
     try:
         if options.check == "index":
             result = index()
+        elif options.suite == "targets":
+            from skydive_pipeline.choice_benchmark import benchmark
+
+            if not (1 <= options.rounds <= 100 and 1 <= options.budget_ms <= 60000):
+                parser.error("--rounds must be 1..100 and --budget-ms 1..60000")
+            result = asyncio.run(benchmark(
+                options.questions, compare=options.compare, offline=options.offline,
+                rounds=options.rounds, seed=options.seed, split=options.split, budget_ms=options.budget_ms,
+            ))
+        elif options.offline or (options.rounds, options.split, options.seed, options.budget_ms) != (1, "holdout", 1, 1000):
+            parser.error("--offline and custom benchmark settings require --suite targets")
         else:
             result = asyncio.run(choices(options.questions,options.compare))
     except Exception as exc:

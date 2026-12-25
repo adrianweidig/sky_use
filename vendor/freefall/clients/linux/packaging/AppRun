@@ -6,6 +6,7 @@
 #                                      a custom --brain URL starts only the client
 #   Freefall.AppImage brain [flags]    run only the brain (loopback)
 #   Freefall.AppImage client [flags]   run only the client
+#   Freefall.AppImage mcp [flags]      use the bundled MCP server over stdio
 #   Freefall.AppImage stop             stop the running client (works on every
 #                                      desktop; bind it to a key)
 #
@@ -32,12 +33,15 @@ custom_brain() {
   endpoint=$DEFAULT_BRAIN
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      # The client enforces --brain and --private itself. Never launch
+      # a brain for an external driver, including a missing argument.
+      --stay|--stay=*) return 0 ;;
       --brain)
         [ "$#" -ge 2 ] || return 1
         endpoint=$2
         shift
         ;;
-      --text|--mode|--private|--seconds|--max-width)
+      --text|--mode|--private|--window-title|--seconds|--max-width|--expect-provider|--tts)
         [ "$#" -ge 2 ] || return 1
         shift
         ;;
@@ -78,17 +82,20 @@ need_pipewire() {
 }
 
 case "${1:-}" in
+  mcp) exec "$PY" -I -m freefall.cli "$@" ;;
+  --version|-V) exec "$PY" -I -m freefall.cli --version ;;
   brain) shift; brain "$@" ;;
   client) shift; need_pipewire; exec "$CLIENT" "$@" ;;
   # Only writes the stop file: no brain is started and no screen is opened
   # (the client binary still needs PipeWire's library to load).
   stop) shift; need_pipewire; exec "$CLIENT" stop "$@" ;;
+  --help|-h) need_pipewire; exec "$CLIENT" "$@" ;;
 esac
 
 need_pipewire
 
 # Only the token made below proves a brain; never one from the environment.
-unset FREEFALL_OWNER_TOKEN FREEFALL_OWNER_BRAIN
+unset FREEFALL_OWNER_TOKEN FREEFALL_OWNER_BRAIN FREEFALL_OWNER_PIPE skyuse_token
 # An explicitly selected endpoint is managed by the caller, even on loopback.
 if custom_brain "$@"; then
   exec "$CLIENT" "$@"
@@ -126,12 +133,10 @@ trap 'exit 143' TERM
 # answer before anything is sent, so a program that only holds the port gets
 # nothing (same handshake as the Mac app). A brain this script did not start
 # (the exec above) gets no token, and the client says it is not verified.
-FREEFALL_OWNER_TOKEN=$("$PY" -I -c 'import secrets; print(secrets.token_hex(32))')
-FREEFALL_OWNER_BRAIN=$DEFAULT_BRAIN
-export FREEFALL_OWNER_TOKEN FREEFALL_OWNER_BRAIN
+skyuse_token=$("$PY" -I -c 'import secrets; print(secrets.token_hex(32))')
 # The brain keeps the shell's keys, but a hosted safety check or speech-to-text
 # only when named (public #1250); `Freefall.AppImage brain` run by hand does not add it.
-( brain --only-named-hosted ) &
+printf '%s\n' "$skyuse_token" | ( brain --only-named-hosted --owner-token-stdin ) &
 BRAIN=$!
 i=0
 until listening; do
@@ -145,9 +150,11 @@ done
 # Wait in the shell so it can run a signal trap without waiting for a foreground client.
 # Save stdin before the shell gives the asynchronous command /dev/null.
 {
-  "$CLIENT" "$@" <&3 3<&- &
+  printf '%s\n' "$skyuse_token" | FREEFALL_OWNER_BRAIN="$DEFAULT_BRAIN" FREEFALL_OWNER_PIPE=4 \
+    "$CLIENT" "$@" 4<&0 <&3 3<&- &
   CLIENT_PID=$!
 } 3<&0
+unset skyuse_token
 status=0
 wait "$CLIENT_PID" || status=$?
 CLIENT_PID=

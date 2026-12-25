@@ -56,6 +56,7 @@ _TYPE_BARE = re.compile(
     r"""(?:^|(?<=: )|(?<=  ))([\s>*`-]*)(type|write)(\s*#\s*\d+)?(?:\s*:\s*|\s+)(?![\[#"'“”‘’`])([^\r\n]+)""", re.M
 )
 _PLACEHOLDER = re.compile(r"\[typed \d+ chars?: [a-z ]+\]")
+_DATA_LINE = re.compile(r"(\bdata\s+(?:csv|json|md|markdown)\b)[^\r\n]*", re.I)
 
 
 def kind_of(value: str, hint: str = "text") -> str:
@@ -140,7 +141,7 @@ def scrub(text: Any) -> Any:
     that is not a string comes back as it is."""
     if not isinstance(text, str) or not text:
         return text
-    out = _TYPE_LINE.sub(_line, text)
+    out = _TYPE_LINE.sub(_line, _DATA_LINE.sub(r"\1 [private]", text))
     out = _TYPE_BARE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3) or ''} {placeholder(m.group(4))}", out)
     pattern = _value_pattern()
     if pattern is not None and pattern.pattern != "(?!)":

@@ -114,10 +114,10 @@ class CompanionTests(unittest.TestCase):
             self.assertEqual(self.tools, wrapper.advertised(self.home))
             schema = self.discover().reply({"method": "tools/list"})["tools"]
             names = [entry["name"] for entry in schema]
-            self.assertIn("skydive_start", names)
+            self.assertIn("skyuse_start", names)
             self.assertEqual(sorted(wrapper.NAMES), sorted(n for n in names if n.startswith("freefall_")))
             with self.assertRaises(ValueError):
-                self.client.call("skydive_run", {})
+                self.client.call("skyuse_run", {})
 
     def test_uncertain_input_is_never_replayed_or_redirected(self):
         self.register()

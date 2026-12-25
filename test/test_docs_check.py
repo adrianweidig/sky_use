@@ -1,0 +1,167 @@
+"""Offline tests for the documentation index, sitemap and link checker."""
+from __future__ import annotations
+
+import contextlib
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import check_docs as docs
+
+
+class DocumentationTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="Documentation fixture ")))
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network request")))
+        self.enterContext(patch("urllib.request.urlopen", side_effect=AssertionError("network request")))
+        self.file("docs/.nojekyll", "")
+        self.file("docs/index.html", '<title>Home</title><p id="first">Hello</p>')
+
+    def file(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def read(self, name):
+        return (self.root / name).read_text(encoding="utf-8")
+
+    def refresh(self):
+        return docs.check(self.root, write=True)
+
+    def test_sitemap_and_machine_index_share_the_published_html(self):
+        self.file("docs/demo/index.html", "<title>Video</title>")
+        self.file("docs/écran.html", "<title>Unicode</title>")
+        self.file("docs/guide.md", "# Start")
+        self.file("docs/hidden.html", '<meta name="ROBOTS" content="follow, NOINDEX">')
+        self.file("docs/moved.html", '<meta http-equiv="refresh" content="0; URL=./">')
+        self.file("docs/copy.html", '<link rel="canonical" href="./">')
+        self.file("docs/media/clip.mp4", "fixture")
+        self.file("outside.html", "<title>Outside</title>")
+        self.assertEqual(self.refresh(), [])
+        expected = {docs.PAGES, docs.PAGES + "demo/", docs.PAGES + "%C3%A9cran.html"}
+        sitemap = ET.fromstring(self.read("docs/sitemap.xml"))
+        self.assertCountEqual([e.text for e in sitemap.iter("{" + docs.SITEMAP + "}loc")], expected)
+        for name in ("docs/README.md", "docs/llms.txt"):
+            section = self.read(name).split("## Pages\n", 1)[1].split("## ", 1)[0]
+            self.assertCountEqual([l.split("](")[1][:-1] for l in section.splitlines() if l.startswith("- ")],
+                                  expected)
+        self.assertIn("[Start](guide.md)", self.read("docs/README.md"))
+        self.assertIn("[Start](" + docs.REPO + "docs/guide.md)", self.read("docs/llms.txt"))
+
+    def test_check_is_read_only_and_write_refreshes_new_guides_and_pages(self):
+        self.assertEqual(self.refresh(), [])
+        before = {name: self.read(name) for name in docs.OUTPUTS}
+        self.file("docs/new guide.md", "# A new guide")
+        self.file("docs/nested/new.html", "<title>New page</title>")
+        errors = docs.check(self.root)
+        self.assertCountEqual([e.split(":")[0] for e in errors], docs.OUTPUTS)
+        self.assertEqual(before, {name: self.read(name) for name in docs.OUTPUTS})
+        self.assertEqual(self.refresh(), [])
+        self.assertIn("[A new guide](new%20guide.md)", self.read("docs/README.md"))
+        self.assertIn(docs.PAGES + "nested/new.html", self.read("docs/llms.txt"))
+        with patch.object(docs, "save", side_effect=AssertionError("unnecessary rewrite")):
+            self.assertEqual(self.refresh(), [])
+
+    def test_local_markdown_and_html_fragments(self):
+        self.file("README.md", "[Guide](docs/guide.md#%C3%BCberblick)\n"
+                               "[Repeat](docs/guide.md#%C3%BCberblick-1)\n"
+                               "[Settings](docs/guide.md#use-skyuse_status)\n"
+                               "[HTML](docs/index.html#first)\n[Named](docs/guide.md#fixed)\n"
+                               "[Setext](docs/guide.md#other-heading)")
+        self.file("docs/guide.md", "# Überblick!\n## Überblick\n## Use `skyuse_status`\n"
+                                   '<a name="fixed"></a>\nOther heading\n---\n')
+        self.assertEqual(self.refresh(), [])
+
+    def test_missing_targets_are_localized_with_original_reference(self):
+        self.file("README.md", "# Demo\n[Gone](docs/Missing.md)\n[Bad](docs/index.html#typo)")
+        self.file("docs/news.html", '<a href="./#First">Wrong case</a>\n'
+                                    '<img src="Missing.png?size=2">\n<use href="#unknown"/>')
+        self.file("docs/missing.png", "fixture")
+        errors = "\n".join(self.refresh())
+        for part in ("README.md:2: docs/Missing.md", "README.md:3: docs/index.html#typo",
+                     "docs/news.html:1: ./#First", "docs/news.html:2: Missing.png?size=2",
+                     "docs/news.html:3: #unknown"):
+            self.assertIn(part, errors)
+
+    def test_directory_needs_index_on_pages_but_repo_folder_is_valid(self):
+        self.file("docs/release-notes/v1.html", "<title>v1</title>")
+        self.file("README.md", "[Repository folder](docs/release-notes/)")
+        self.file("docs/report.html", '<a href="release-notes/">Notes</a>')
+        self.assertEqual(self.refresh(), [
+            "docs/report.html:1: release-notes/ (missing docs/release-notes/index.html)"])
+        self.file("docs/release-notes/index.html", '<a href="v1.html">v1</a>')
+        self.assertEqual(self.refresh(), [])
+
+    def test_assets_references_code_and_foreign_documents(self):
+        self.file("docs/picture (1).png", "fixture")
+        self.file("docs/test(2).md", "# Test")
+        self.file("docs/clip.mp4", "fixture")
+        self.file("vendor/freefall/README.md", "[Upstream only](not-shipped.md)")
+        self.file("docs/guide.md", "```html\n<img src='not-real.png'>\n```\n"
+                                  "~~~md\n[Code](missing.md)\n~~~\n"
+                                  "`[Inline](missing.md)`\n<!-- [Note](missing.md) -->\n"
+                                  "[![Picture](<picture (1).png>)](test(2).md#test)\n"
+                                  '[clip]: clip.mp4#t=1.52 "Video"\n'
+                                  "[Upstream](../vendor/freefall/README.md)\n"
+                                  "[Other](https://example.invalid/path#fragment)")
+        self.assertEqual(self.refresh(), [])
+        self.file("docs/broken.md", '[img]: missing.png "Title"\n'
+                                   "[Upstream typo](../vendor/freefall/absent.md)")
+        errors = self.refresh()
+        self.assertEqual(len(errors), 2)
+        self.assertIn("missing.png", errors[0])
+        self.assertIn("absent.md", errors[1])
+
+    def test_same_project_absolute_links_and_escaping_paths(self):
+        self.file("docs/post.html", '<a href="/sky_use/#first">First</a>\n'
+                                   f'<a href="{docs.PAGES}#first">Home</a>\n'
+                                   f'<a href="{docs.REPO}README.md#overview">Guide</a>\n'
+                                   '<a href="/wrong-root/">Wrong project</a>\n'
+                                   '<a href="%2e%2e/outside.html">Outside</a>\n'
+                                   f'<img src="{docs.PAGES}absent.png">')
+        self.file("outside.html", "<title>Outside</title>")
+        self.file("README.md", "# Overview\n[Up](../outside.md)")
+        errors = self.refresh()
+        self.assertEqual(len(errors), 4, errors)
+        self.assertTrue(any("README.md:2" in e for e in errors))
+        self.assertTrue(all(any(f"post.html:{n}:" in e for e in errors) for n in (4, 5, 6)))
+
+    def test_asset_metadata_and_alternative_image_sources(self):
+        self.file("docs/demo.html", '<meta property="og:image" content="card.png">\n'
+                                   '<video poster="poster.jpg"><source src="clip.mp4"></video>\n'
+                                   '<img srcset="card.png 1x, larger.png 2x">')
+        self.file("docs/card.png", "image")
+        errors = self.refresh()
+        self.assertEqual(len(errors), 3)
+        for file in ("poster.jpg", "clip.mp4", "larger.png"):
+            self.assertTrue(any(file in e for e in errors), file)
+
+    def test_corrupted_generated_links_and_invalid_xml(self):
+        self.assertEqual(self.refresh(), [])
+        sitemap = self.read("docs/sitemap.xml")
+        self.file("docs/sitemap.xml", sitemap.replace(docs.PAGES, docs.PAGES + "missing.html"))
+        self.file("docs/llms.txt", f"# Guide\n[Deleted]({docs.PAGES}#gone)")
+        messages = "\n".join(docs.check(self.root))
+        self.assertIn("missing docs/missing.html", messages)
+        self.assertIn("unknown fragment in docs/index.html", messages)
+        self.file("docs/sitemap.xml", "<broken>")
+        self.assertTrue(any("invalid XML" in message for message in docs.check(self.root)))
+
+    def test_cli_defaults_to_check_and_propagates_failures(self):
+        with patch.object(docs, "check", side_effect=[[], ["missing"], []]) as check, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(docs.main([]), 0)
+            self.assertEqual(docs.main(["--check"]), 1)
+            self.assertEqual(docs.main(["--write"]), 0)
+            self.assertEqual([c.kwargs for c in check.call_args_list],
+                             [{"write": False}, {"write": False}, {"write": True}])
+
+
+if __name__ == "__main__":
+    unittest.main()

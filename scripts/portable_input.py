@@ -10,6 +10,7 @@ HANDOFF = "Maus übernommen. Eingabe angehalten."
 INTERRUPTED = "Fokuswechsel. Eingabe angehalten."
 FIELD = "Textfeld hat Fokus. Steuertaste zurückgehalten."
 NO_FOCUS = "Tastaturziel nicht prüfbar. Eingabe angehalten."
+RELEASE_FAILED = "Eine Eingabe konnte nicht freigegeben werden. Sitzung angehalten."
 BLOCKED = SYSTEM_APPS | {"iterm2", "iterm", "terminal", "konsole", "xterm", "kitty",
                          "alacritty", "wezterm", "tilix", "gnome-terminal-server",
                          "gnome-terminal", "gnome-console", "org.gnome.console", "ghostty",
@@ -125,13 +126,27 @@ class Guard:
 
     def release(self):
         with self.lock:
-            for key in reversed(self.down):
-                self.io.key(key, False)
-            self.down = ()
-            for button in list(self.pressed):
-                self.io.button(button, False)
-                self.pressed.discard(button)
             self.until = 0
+            failed = False
+            # One rejected key-up must not prevent release of the remaining
+            # modifiers or a held mouse button. Keep only failures for cleanup.
+            for key in reversed(self.down):
+                try:
+                    self.io.key(key, False)
+                except Exception:
+                    failed = True
+                else:
+                    self.down = tuple(k for k in self.down if k != key)
+            for button in list(self.pressed):
+                try:
+                    self.io.button(button, False)
+                except Exception:
+                    failed = True
+                else:
+                    self.pressed.discard(button)
+            if failed:
+                self.feed.close(RELEASE_FAILED)
+                raise RuntimeError(RELEASE_FAILED)
 
     def close(self):
         self.feed.close()
@@ -156,8 +171,13 @@ class Guard:
         except Exception as exc:
             self.feed.close(str(exc) if isinstance(exc, RuntimeError) else INTERRUPTED)
         finally:
-            self.release()
-            if self.cursor:self.cursor.close()
+            try:
+                self.release()
+            except RuntimeError:
+                # The feed is closed and close() retries only unacknowledged ups.
+                pass
+            finally:
+                if self.cursor:self.cursor.close()
 
     def check(self, initial=False):
         if self.feed.closed.is_set():
@@ -181,26 +201,31 @@ class Guard:
     def arm(self):
         require(not self.io.read_only and self.io.input, "Diese Sitzung erlaubt nur Beobachtung.")
         require(self.target.app.casefold() not in BLOCKED, "Gesperrtes Systemfenster.")
+        acquired = False
         try:
             with self.lock:
                 require(not self.armed, "Eingabe läuft bereits.")
                 self.check(initial=True)
-                self.armed = True
+                self.armed = acquired = True
             yield
         except RuntimeError as err:
             self.feed.close(str(err))
             raise
         finally:
-            with self.lock:
-                self.release()
-                self.armed, self.pointer = False, None
+            # A second rejected request cannot disarm the active lease.
+            if acquired:
+                with self.lock:
+                    try:
+                        self.release()
+                    finally:
+                        self.armed, self.pointer = False, None
 
     def field(self, purpose, previous=None):
         try:
             kind, identity = self.io.access(self.target, focus=True)
         except Exception:
             raise RuntimeError(NO_FOCUS) from None
-        if kind == "private" or (purpose == "type" and kind != "edit"):
+        if kind not in ("control","edit") or identity is None or (purpose == "type" and kind != "edit"):
             raise RuntimeError(NO_FOCUS)
         if purpose == "control" and kind != "control":
             raise RuntimeError(FIELD)
@@ -238,6 +263,7 @@ class Guard:
                 self.field("type", target)
                 with self.lock:
                     self.check()
+                    require(self.armed, "Tastatursteuerung beendet.")
                     self.io.type_unit(unit)
         else:
             keys = chord(step["keys"]) if op == "hold" else tuple(step["key"].lower().split("+"))
@@ -251,6 +277,7 @@ class Guard:
     def move(self, point):
         with self.lock:
             self.check()
+            require(self.armed, "Maussteuerung beendet.")
             x, y = point
             left, top, w, h = self.target.bounds
             require(0 <= x < w and 0 <= y < h, "Mausziel außerhalb des Fensters.")
@@ -268,6 +295,7 @@ class Guard:
         if op == "wheel":
             with self.lock:
                 self.check()
+                require(self.io.hit(self.target), "Scrollziel verdeckt.")
                 self.io.scroll(step["ticks"])
                 if self.cursor:self.cursor.show("wheel",self.pointer)
             return

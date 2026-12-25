@@ -22,6 +22,8 @@ use crate::pixels::{self, PixelFormat};
 /// One frame in a 32-bit RGB layout, rows `stride` bytes apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RawFrame {
+    /// Instant at which PipeWire handed us this buffer, before readback.
+    pub captured_at: Option<Instant>,
     pub width: u32,
     pub height: u32,
     pub stride: usize,
@@ -40,6 +42,8 @@ pub enum Skip {
     ShortBuffer,
     /// The compositor marked the buffer as corrupted.
     Corrupted,
+    /// SPA_CHUNK_FLAG_EMPTY or no data at all.
+    Empty,
     /// Private mode: the picked window's frame was all black (not drawn yet).
     Undrawn,
 }
@@ -53,6 +57,7 @@ impl Skip {
             }
             Skip::ShortBuffer => "the compositor sent buffers smaller than the negotiated frame size",
             Skip::Corrupted => "the compositor marked every buffer as corrupted",
+            Skip::Empty => "the compositor marked the buffer empty or sent no frame data",
             Skip::Undrawn => {
                 "the picked window has not been drawn yet (every frame was black), so Private mode sent nothing"
             }
@@ -203,6 +208,7 @@ mod tests {
 
     fn sample_frame(w: u32, h: u32) -> RawFrame {
         RawFrame {
+            captured_at: None,
             width: w,
             height: h,
             stride: w as usize * 4,
@@ -269,8 +275,11 @@ mod tests {
     #[test]
     fn returns_immediately_when_frame_already_present() {
         let slot = FrameSlot::new();
-        slot.put(sample_frame(1, 1));
-        assert_eq!(slot.wait_frame(Duration::ZERO).unwrap(), sample_frame(1, 1));
+        let mut frame = sample_frame(1, 1);
+        frame.captured_at = Some(Instant::now());
+        slot.put(frame.clone());
+        assert_eq!(slot.wait_frame(Duration::ZERO).unwrap(), frame);
+        assert_eq!(slot.latest().unwrap().unwrap().captured_at, frame.captured_at);
     }
 
     #[test]

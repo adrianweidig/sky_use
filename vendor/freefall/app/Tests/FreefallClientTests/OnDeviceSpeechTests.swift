@@ -145,6 +145,46 @@ final class FakeRecognizer: OnDeviceRecognizer {
         #expect(errors().count == 1)
     }
 
+    @Test func aStoppedRecognitionCannotResumeInputOrCrossIntoAnotherRequest() throws {
+        let (s, sent, errors) = session(FakeRecognizer())
+        let unavailable = ErrorEvent(code: "audio", message: "no result")
+        talk(s)
+        let (_, stopped) = try #require(s.talk.takeFinished())
+        s.userStop()
+        s.finishOnDevice("old", after: unavailable, token: stopped)
+        #expect(s.stopped && s.talkPCM.isEmpty)
+        s.resumeInput()
+        s.finishOnDevice("old", after: unavailable, token: stopped)
+        talk(s)
+        let (_, replaced) = try #require(s.talk.takeFinished())
+        s.beginTalk()
+        s.sendAudio(Data([1, 2]), seq: 3)
+        s.finishOnDevice("old", after: unavailable, token: replaced)
+        let active = s.talk.takeFinished()
+        #expect(active == nil)
+        #expect(s.talkPCM == Data([1, 2]))
+        s.endAudio()
+        let (_, closed) = try #require(s.talk.takeFinished())
+        s.close()
+        s.finishOnDevice("", after: unavailable, token: closed)
+        #expect(!sent().contains { $0.type == EventType.inputTextAppend })
+        #expect(errors().isEmpty)
+    }
+
+    @Test(arguments: ["audio_busy", "audio_empty"])
+    func rejectedRecordingCannotBeTranscribedForAnotherRequest(code: String) {
+        let recognizer = FakeRecognizer()
+        let (s, sent, _) = session(recognizer)
+        talk(s)
+        talk(s)
+        let data: JSONValue = ["code": .string(code), "message": .string("recording rejected")]
+        s.handle(Envelope(type: EventType.error, ts: 0, data: data))
+        #expect(s.talkPCM.isEmpty)
+        audioError(s, fallback: true)
+        #expect(recognizer.heard.isEmpty)
+        #expect(!sent().contains { $0.type == EventType.inputTextAppend })
+    }
+
     @Test func eachPushToTalkStartsAFreshCopy() {
         let (s, _, _) = session(FakeRecognizer())
         talk(s)

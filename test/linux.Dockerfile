@@ -10,10 +10,10 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && apt-get clean
 RUN python3 -m venv --system-site-packages /opt/skyuse && \
     /opt/skyuse/bin/pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: \
-    'pillow>=11.3,<14' 'pydantic>=2.11,<3' 'pydantic-settings>=2.10,<3' 'PyYAML>=6.0.2,<7' \
+    'pillow>=11.3,<14' 'pydantic>=2.11,<3' 'pydantic-settings>=2.14.2,<3' 'segno==1.6.6' 'h11==0.16.0' 'PyYAML>=6.0.2,<7' \
     'python-xlib>=0.33,<0.34'
 RUN /opt/skyuse/bin/pip download -q --only-binary=:all: --dest /opt/wheels \
-    'pillow>=11.3,<14' 'pydantic>=2.11,<3' 'pydantic-settings>=2.10,<3' 'PyYAML>=6.0.2,<7' \
+    'pillow>=11.3,<14' 'pydantic>=2.11,<3' 'pydantic-settings>=2.14.2,<3' 'segno==1.6.6' 'h11==0.16.0' 'PyYAML>=6.0.2,<7' \
     'python-xlib>=0.33,<0.34'
 ENV PATH="/opt/skyuse/bin:${PATH}" HOME=/tmp/user CARGO_TARGET_DIR=/tmp/skyuse-target \
     PIP_NO_INDEX=1 PIP_FIND_LINKS=/opt/wheels

@@ -1,4 +1,4 @@
-"""Skydive Local. One selected window at a time, continuous inference across explicit switches."""
+"""SkyUse. One selected window at a time, continuous inference across explicit switches."""
 import ctypes as C
 import base64
 from ctypes import wintypes as W
@@ -11,6 +11,7 @@ import sys
 import time
 from risk import SYSTEM_APPS, category as risk_category, plan_warning
 from skydive_pipeline.motion import architecture, library
+from skydive_pipeline.native import stream_error
 from skydive_pipeline.gesture import Drag
 from skydive_pipeline.preview_target import ChangedTarget, MissingTarget
 from skydive_pipeline.feedback import GuardStop, OBSERVATIONS, OPTIONS as FEEDBACK_OPTIONS
@@ -23,6 +24,9 @@ U = C.WinDLL("user32", use_last_error=True)
 K = C.WinDLL("kernel32", use_last_error=True)
 D = C.WinDLL("dwmapi")
 U.GetForegroundWindow.restype = W.HWND
+U.SetThreadDpiAwarenessContext.argtypes = [C.c_void_p]
+U.SetThreadDpiAwarenessContext.restype = C.c_void_p
+U.IsWindowVisible.argtypes = U.IsIconic.argtypes = U.GetWindowTextLengthW.argtypes = [W.HWND]
 U.GetWindowRect.argtypes = [W.HWND, C.POINTER(W.RECT)]
 D.DwmGetWindowAttribute.argtypes = [W.HWND, W.DWORD, C.c_void_p, W.DWORD]
 U.GetWindowTextW.argtypes=[W.HWND,W.LPWSTR,C.c_int]
@@ -46,10 +50,10 @@ def ensure(ok, message):
 class ConfirmationNeeded(ValueError):
     """Report the matched category without reflecting typed text or a screen label."""
     def __init__(self,effect,source):
-        super().__init__("Kritischer Schritt. skydive_pipeline mit Windows-Bestätigung verwenden.")
+        super().__init__("Kritischer Schritt. skyuse_pipeline mit Windows-Bestätigung verwenden.")
         self.details=dict(code="confirmation_required",effect=effect,source=source,
             requires_user_confirmation=True,
-            next="Schritt angehalten. Vorherige Eingaben prüfen. Nur die einzelne beauftragte Aktion mit sichtbarem Ziel über skydive_pipeline und interactive_approval bestätigen lassen. Sonst an den Nutzer übergeben.")
+            next="Schritt angehalten. Vorherige Eingaben prüfen. Nur die einzelne beauftragte Aktion mit sichtbarem Ziel über skyuse_pipeline und interactive_approval bestätigen lassen. Sonst an den Nutzer übergeben.")
 
 
 indicator=None
@@ -67,7 +71,7 @@ def native(cmd, **args):
     raw = dll.sky_call(json.dumps(dict(cmd=cmd, **args), ensure_ascii=True, allow_nan=False))
     result = json.loads(raw)
     if "error" in result:
-        raise RuntimeError(result["error"])
+        raise RuntimeError(stream_error(cmd,result))
     if cmd=="send":
         point=result.pop("pointer",None)
         if indicator and point:indicator.pointer.show(args["kind"],point)
@@ -113,7 +117,14 @@ def windows(query="", titles=False):
                 entry["title"] = title.value[:96]
             items.append(entry)
         return True
-    U.EnumWindows(visit, 0)
+    # EnumWindows can be called from a different thread than module initialization.
+    # Keep DWM bounds, the fallback API and SendInput in the same physical pixel space.
+    previous=U.SetThreadDpiAwarenessContext(C.c_void_p(-4))
+    ensure(previous,"Physische Fensterkoordinaten sind auf diesem Desktop nicht verfügbar.")
+    try:
+        ensure(U.EnumWindows(visit, 0),"Windows konnte die sichtbaren Fenster nicht bestimmen.")
+    finally:
+        U.SetThreadDpiAwarenessContext(previous)
     return items
 
 
@@ -180,7 +191,8 @@ def describe():
         s[task.simulation.field]=task.simulation.status()
     s["vision_stream"]=live.report() if live else {"state":"native_only"}
     s["indicator"]=bool(indicator and indicator.hwnd)
-    if indicator:s["overlay"]={"style":"compact","glow":indicator.appearance.glow,"edges":indicator.edge_count,
+    if indicator:s["overlay"]={"style":"compact","glow":getattr(indicator,"current_glow",indicator.appearance.glow),"edges":indicator.edge_count,
+                               "access":getattr(indicator,"access","control"),"visible":bool(getattr(indicator,"painted",False)),
                                "cursor":indicator.pointer.enabled,"cursor_visible":indicator.cursor_visible}
     if task:s["task"]=task.describe()
     if watcher:s["model_stream"]=watcher.report()
@@ -533,6 +545,12 @@ def aim(trail,point,box,meta):
     return checked["x"],checked["y"]
 
 
+def input_boundary(receipt, fallback):
+    """Prefer the native frame fence recorded after dispatch, including long text/drag actions."""
+    frame = receipt.get("input_frame") if isinstance(receipt,dict) else None
+    return max(frame,fallback) if type(frame) is int else fallback
+
+
 def follow(step,apply,method,spec,meta):
     duration=step.get("follow_ms",0)
     if duration and apply:notice("follow",duration/1000+.15)
@@ -591,8 +609,8 @@ def follow(step,apply,method,spec,meta):
         if apply:
             notice("click")
             stamp=clock()
-            native("send",kind="click",x=point[0],y=point[1])
-            meta["input_frame"]=hit["frame"]
+            receipt=native("send",kind="click",x=point[0],y=point[1])
+            meta["input_frame"]=input_boundary(receipt,hit["frame"])
             meta["input_ms"]=timing(stamp)
             meta["clicked_after_tracking"]=True
     meta.update(frame=hit["frame"],samples=count,tracking_ms=round(sum(timings)/count,2),
@@ -653,15 +671,15 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
                     if left<=0:break
                     time.sleep(min(.008,left))
             finally:
-                native("disarm") if dll.sky_watch(0) else native("chord",codes=[])
+                receipt=native("disarm") if dll.sky_watch(0) else native("chord",codes=[])
         return dict(action=kind,window=before["window"],applied=apply,keys=step["keys"],
-                    duration_ms=ms,elapsed_ms=timing(t),input_frame=before["frames"] if apply else None)
+                    duration_ms=ms,elapsed_ms=timing(t),input_frame=input_boundary(receipt,before["frames"]) if apply else None)
     if kind in ("key","type"):
         args={"codes":keycodes(step["key"])} if kind=="key" else {"text":step["text"]}
         if guard:guard.check()
-        if apply:native("keyboard",**args)
+        if apply:receipt=native("keyboard",**args)
         return dict(action=kind,window=before["window"],applied=apply,elapsed_ms=timing(t),
-                    **({"input_frame":before["frames"]} if apply else {}),
+                    **({"input_frame":input_boundary(receipt,before["frames"])} if apply else {}),
                     **({"characters":len(step["text"])} if kind=="type" else {"key":step["key"]}))
     if kind=="wait_change":
         event=observe(step.get("timeout_ms",3000),step.get("threshold",.08),step.get("region"),after_input)["event"]
@@ -721,11 +739,12 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
                 gesture.moved((px,py))
                 if fraction>=1:break
                 time.sleep(.007)
-            native("send",kind="up",x=x2,y=y2)
+            receipt=native("send",kind="up",x=x2,y=y2)
             gesture.released()
             meta.update(end_point=[x2,y2],moves=gesture.moves)
         else:
-            native("send",kind=kind,x=x,y=y,ticks=step.get("ticks",0))
+            receipt=native("send",kind=kind,x=x,y=y,ticks=step.get("ticks",0))
+        meta["input_frame"]=input_boundary(receipt,meta["input_frame"])
         meta["input_ms"]=timing(start)
     meta.update(action=kind, point=[x,y], applied=apply, elapsed_ms=timing(t), first_frame=before["frames"])
     return meta
@@ -828,7 +847,7 @@ def run(plan,apply,*,guard=None,permit=None):
                     "critical_steps":[dict(step=i+1,effect=detail["effect"])]}
             if not apply or not any(s.get("applied") for s in results):
                 detail.update(check_effect_before_retry=False,
-                    next="Keine Eingabe ausgeführt. Sichtbares Ziel einzeln über skydive_pipeline mit interactive_approval bestätigen lassen.")
+                    next="Keine Eingabe ausgeführt. Sichtbares Ziel einzeln über skyuse_pipeline mit interactive_approval bestätigen lassen.")
         return {"error":str(exc),"steps":results,"stopped":True,"check_effect_before_retry":apply,**detail}
     finally:
         native("disarm")
@@ -863,7 +882,7 @@ def verify_goal(region, timeout_ms):
     return {"matched":len(hits)==1,"matches":len(hits),"source":source,"frame":frame}
 
 
-def preview(region):
+def preview(region, *, marks=False):
     """Return one explicitly requested foreground crop to the calling client."""
     from io import BytesIO
     from PIL import Image
@@ -871,26 +890,34 @@ def preview(region):
     before=native("stats")
     x,y,w,h=region
     ew,eh=before["bounds"][2:]
-    ensure(min(w,h)>=8 and x+w<=ew and y+h<=eh and (w,h)!=(ew,eh),
+    ensure(min(w,h)>=8 and w*h<=4_000_000 and x+w<=ew and y+h<=eh and (w,h)!=(ew,eh),
            "Vorschau erfordert einen begrenzten, gültigen Fensterausschnitt.")
     ensure(before["foreground"] and not dll.sky_watch(0),"Vorschau nur im aktiven Zielfenster.")
     notice("observe",.45)
     try:
-        raw=native("vision",region=region,size=1024)
+        raw=native("vision",region=region,size=1024,**({"marks":True} if marks else {}))
         ensure(raw.get("box")==region,"Abweichender Bildausschnitt verworfen.")
         data=raw["jpeg"]
         ensure(isinstance(data,str) and 0<len(data)<=1800000,"Vorschau zu groß. Ausschnitt verkleinern.")
-        with Image.open(BytesIO(base64.b64decode(data,validate=True)),formats=("JPEG",)) as im:
+        jpeg=base64.b64decode(data,validate=True)
+        with Image.open(BytesIO(jpeg),formats=("JPEG",)) as im:
             width,height=im.size
             scale=min(1.,1024/max(w,h))
             ensure(im.format=="JPEG" and max(width,height)<=1024 and abs(width-w*scale)<=.501 and
                    abs(height-h*scale)<=.501,"Unerwartete Größe der Vorschau.")
             im.verify()
+        target={}
+        if marks:
+            from skydive_pipeline.vision_marks import mark_preview
+            jpeg,target=mark_preview(jpeg,region,raw.get("mark_targets"))
+            data=base64.b64encode(jpeg).decode("ascii")
         after=native("stats")
         ensure(after["foreground"] and not dll.sky_watch(0) and
                all(before[k]==after[k] for k in ("window","generation","bounds")),
                "Fokus oder Fenster geändert. Bild verworfen.")
-        target=task.anchors.preview(after,region,base64.b64decode(data,validate=True)) if task else {}
+        if task:
+            if marks:task.anchors.last_preview=None
+            else:target=task.anchors.preview(after,region,jpeg)
         return {"preview":{"region":region,"width":width,"height":height,**target,
                            "frame":raw["frame"],"mimeType":"image/jpeg"},"_preview_jpeg":data}
     finally:native("forget")
@@ -919,15 +946,14 @@ def _request(req):
         if "facts" in req:
             ensure("assess" in req and not req.get("preview"),"facts erfordert assess ohne Vorschau.")
         visible=req.get("preview",False)
-        ensure(type(visible) is bool,"preview muss ein Wahrheitswert sein.")
-        if visible:
-            ensure(req.get("region") and "assess" not in req and "assessments" not in req and
-                   not req.get("verify_goal"),"Vorschau separat mit expliziter region abrufen.")
+        if "preview" in req or "marks" in req:
+            from skydive_pipeline.vision_marks import validate_preview
+            validate_preview(req)
         started=clock()
         after=number(req["after_frame"],0,2147483647,"after_frame") if "after_frame" in req else None
         result=observe(req.get("timeout_ms",30000),req.get("threshold",0),req.get("region"),after)
         if visible and not result["timed_out"]:
-            result.update(preview(req["region"]))
+            result.update(preview(req["region"],marks=True) if req.get("marks") else preview(req["region"]))
             if after is not None:
                 ensure(result["preview"]["frame"]>after,"Vorschau nicht aktualisiert.")
             return result

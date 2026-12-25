@@ -74,13 +74,86 @@ struct CompanionRecoveryTests {
         #expect(state.answerIsProblem && state.answer?.contains("connected to the brain again") == true)
     }
 
+    @Test func losingTheConnectionEndsTheWalkthroughAndKeepsTheRecoveryNotice() throws {
+        let (state, _, _) = app()
+        state.scheduleReconnect = { _, _ in }  // inspect the notice before the retry
+        var config = SessionConfig()
+        config.mode = .guide
+        let s = ClientSession(config: config, overlay: state.overlay)
+        state.session = s
+        state.wire(s)
+        state.status = .connected
+        s.tutorialID = "lesson"
+        s.events.tutorial(TutorialState(id: "lesson", state: "planning", text: "Planning"))
+        state.overlay.model.say("Planning")
+        #expect(state.tutorial != nil)
+
+        s.connectionClosed("The network connection was lost.")
+
+        #expect(s.tutorialID == nil && state.tutorial == nil)
+        #expect(state.reconnectAttempt == 1)
+        let notice = try #require(state.overlay.model.bubble)
+        #expect(notice.text.contains("The network connection was lost."))
+        #expect(notice.text == state.answer)
+    }
+
     @Test func aSessionRefusedBeforeItOpenedDoesNotLoop() {
         let (state, starts, _) = app()
         let s = session(state)
         state.status = .connecting  // never connected
-        s.events.disconnected("Drive requires Input Monitoring")
+        s.events.disconnected(ClientSession.driveNeedsInputTap)
         #expect(starts() == 0 && state.reconnectAttempt == 0)
-        #expect(state.status == .unreachable("Drive requires Input Monitoring"))
+        #expect(state.status == .unreachable(ClientSession.driveNeedsInputTap))
+        #expect(state.brainNote == ClientSession.driveNeedsInputTap)
+        #expect(ClientSession.driveNeedsInputTap.contains(ControlPermission.page()))
+        #expect(ClientSession.driveNeedsInputTap.contains("Input Monitoring"))
+        #expect(ClientSession.driveNeedsPostAccess.contains(ControlPermission.page()))
+        #expect(!ClientSession.driveNeedsPostAccess.contains("Input Monitoring"))
+    }
+
+    @Test func reconnectingDoesNotRearmAWatchOrAcceptALateMatch() throws {
+        let (state, _, _) = app()
+        state.scheduleReconnect = { _, _ in }  // control when the retry connects
+        var config = SessionConfig()
+        config.watchUI = true
+        let old = ClientSession(config: config)
+        state.session = old
+        state.wire(old)
+        old.events.connected(SessionCreated(watch_checks_per_minute: 6, watch_usd_per_hour: 0,
+                                            session: "s1", decider: "fake", voice_local: true))
+        let pending = state.screenWatch.start(question: "Done?", followUp: "Open it", minutes: 5)
+        let watch = try #require(pending)
+
+        old.events.disconnected("The network connection was lost.")
+        #expect(state.screenWatch.offer == nil && state.screenWatch.request == nil)
+        let back = session(state)
+        back.events.connected(SessionCreated(session: "s2"))
+        old.events.watchState(WatchState(id: watch.id, state: "matched", message: "Done."))
+        #expect(state.status == .connected && state.screenWatch.request == nil)
+        #expect(!state.screenWatch.matched && state.screenWatch.result == nil)
+        #expect(state.overlay.model.labelText == "Back online")
+    }
+
+    @Test func regionShortcutIsOptionalAndDisconnectedSessionsCannotKeepAnEditor() throws {
+        let (state, _, _) = app()
+        #expect(state.companion.askRegion == nil)
+        var registrations = 0
+        state.shortcutsChanged = { registrations += 1 }
+        state.companion.askRegion = try #require(Shortcut("option+cmd+a"))
+        state.companion.askRegion = nil
+        #expect(registrations == 2)
+        let old = session(state)
+        state.status = .connected
+        var cancellations = 0
+        state.cancelRegionSelection = { cancellations += 1 }
+        #expect(state.regionScope == nil)
+        old.events.dismissAttachments()
+        #expect(cancellations == 1)
+        _ = session(state)
+        old.events.dismissAttachments()
+        #expect(cancellations == 1)
+        state.status = .off
+        #expect(cancellations == 2 && state.regionScope == nil && state.pendingText.isEmpty)
     }
 
     @Test func aSessionClosedOnPurposeDoesNotRecover() {

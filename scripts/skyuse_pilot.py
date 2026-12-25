@@ -72,6 +72,13 @@ def local_plan(options):
 
 
 def config(options):
+    from skydive_pipeline.studio_bound_planner import local_config, request_target
+    try:
+        target = request_target(options)
+        if target is not None:
+            return local_config(target, live=options.live)
+    except (TypeError, ValueError):
+        raise Halt("local_profile_changed") from None
     if local_plan(options):
         return None
     if options.core_only:
@@ -113,6 +120,20 @@ class Portal:
         self.session = None
         self.planner = None
         self.last_applied = None
+        self.focus_field = None
+
+    def _read_focus(self):
+        from skydive_pipeline.companion_focus import read
+        self.check()
+        return read(getattr(self.desktop, "input_desktop", self.desktop), self.identity, self.options.region)
+
+    def client_focus(self):
+        """A focus report for Freefall's local safety check. No label, value or field ID."""
+        if self.focus_field is None:
+            self.focus_field = self._read_focus()
+        if self.focus_field is not None:
+            return {"role": self.focus_field.role}
+        return None
 
     def check(self):
         if self.verified:
@@ -155,7 +176,7 @@ class Portal:
     def check_label(self, after=None):
         self.check()
         if self.options.success_label:
-            reply = self.desktop.invoke("skydive_observe", session=self.token, region=self.options.region,
+            reply = self.desktop.invoke("skyuse_observe", session=self.token, region=self.options.region,
                                         verify_goal=True, timeout_ms=150 if after is None else 900,
                                         **({"after_frame": after} if after is not None else {}))
             if "error" in reply or (after is None and not reply.get("verification")):
@@ -170,7 +191,7 @@ class Portal:
 
     def capture(self):
         self.check()
-        data = self.desktop.invoke("skydive_observe", session=self.token, preview=True,
+        data = self.desktop.invoke("skyuse_observe", session=self.token, preview=True,
                                    region=self.options.region, timeout_ms=150 if not self.count else 15)
         if self.reference(data["stream"]) != self.identity:
             raise Halt("target_changed")
@@ -217,7 +238,7 @@ class Portal:
             return ""
         box = self.options.region
         try:
-            found = self.desktop.invoke("skydive_inspect", session=self.token, ocr=True, region=box)
+            found = self.desktop.invoke("skyuse_inspect", session=self.token, ocr=True, region=box)
         except (OSError, ValueError, RuntimeError):
             self.check()
             return ""
@@ -275,10 +296,14 @@ class Portal:
                 original.verify(fresh.jpeg,step)
             except ValueError:
                 raise Halt("stale_target") from None
+        if self.options.live and self.options.provider and (
+                step["action"] == "type" or step["action"] == "key" and self.focus_field is not None):
+            if self.focus_field is None or self._read_focus() != self.focus_field:
+                raise Halt("needs_input")
         self.check()
         verify = self.options.live and self.options.success_label
         self.uncertain = self.options.live
-        result = self.desktop.invoke("skydive_run", session=self.token, plan=[step], apply=self.options.live,
+        result = self.desktop.invoke("skyuse_run", session=self.token, plan=[step], apply=self.options.live,
                                      **({"goal_region": self.options.region} if verify else {}))
         steps = result.get("steps", [])
         if self.options.live and len(steps) == 1 and steps[0].get("applied") is True:
@@ -321,7 +346,7 @@ class Portal:
         live = self.options.live
         verify = live and self.options.success_label
         self.uncertain = live
-        result = self.desktop.invoke("skydive_run", session=self.token, plan=plan, apply=live,
+        result = self.desktop.invoke("skyuse_run", session=self.token, plan=plan, apply=live,
                                      **({"goal_region": self.options.region} if verify else {}))
         rows = result.get("steps", [])
         if result.get("check_effect_before_retry") is False and not rows:
@@ -425,7 +450,7 @@ class Portal:
             if plan:
                 goal = "Execute the explicit local commands within the chosen crop"
             label = self.options.success_label
-            self.begin(self.desktop.invoke("skydive_start", window=self.options.window, goal=goal,
+            self.begin(self.desktop.invoke("skyuse_start", window=self.options.window, goal=goal,
                                            activate=self.options.activate, **({"success_label": label} if label else {})))
             if label and self.check_label():
                 return self.receipt("completed")
@@ -474,6 +499,7 @@ def arguments(argv=None):
                    'Also supports German commands, Freefall instant commands or a goal with --provider.')
     p.add_argument("--success-label", help="Stop on one exact visible line in this crop. No repeated input.")
     p.add_argument("--provider", help="An explicit Freefall planner, e.g. ollama:model. Omit for direct commands.")
+    p.add_argument("--studio-local-url", help=argparse.SUPPRESS)
     p.add_argument("--decider", default="local", help="local (offline), skyuse (configured local service), or Freefall spec.")
     p.add_argument("--live", action="store_true", help="Allow the guarded controller to send inputs to this window.")
     p.add_argument("--activate", action="store_true", help="Bring the selected window to the front, even in dry-run.")
@@ -495,7 +521,7 @@ def arguments(argv=None):
 def select_window(opts, desktop):
     """Resolve once before opening a stream. Never retarget an active job by nickname."""
     if opts.window:
-        rows = desktop.invoke("skydive_windows")["windows"]
+        rows = desktop.invoke("skyuse_windows")["windows"]
         target = next((w for w in rows if w["window"] == opts.window), None)
     else:
         item = opts.app_id
@@ -507,7 +533,7 @@ def select_window(opts, desktop):
             if not found["unique"] or not found["matches"] or found["matches"][0]["score"] != 100:
                 raise Halt("select_an_exact_learned_app")
             item = found["matches"][0]["id"]
-        result = desktop.invoke("skydive_windows", app_id=item)
+        result = desktop.invoke("skyuse_windows", app_id=item)
         rows = result.get("windows", [])
         if len(rows) != 1 or result.get("matched_by") != "local_app_index" or result.get("error"):
             raise Halt("select_one_app_window_by_id")

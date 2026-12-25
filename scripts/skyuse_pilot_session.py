@@ -17,4 +17,8 @@ class WindowSession(Session):
             brain._app_state = self.ws.read_labels
         if not brain.cfg.dry_run:
             brain.acting = self.ws.borrow_input
+            if self.ws.options.provider:
+                # Only an observed role enters the gate. The desktop rechecks
+                # the retained local identity before any planned typing.
+                brain.client_focus = self.ws.client_focus
         return brain

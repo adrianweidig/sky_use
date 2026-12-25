@@ -2,7 +2,8 @@
 
 "In Mail, sign emails with 'Best, Sam'" reaches the model only while Mail is
 the session's target app or the frontmost app the client reports, and never
-in any other app. Notes are the user's own words, kept in one owner-only JSON
+in any other app. Notes stored under EVERY_APP ("*") reach the model in every
+app ("Reply in short sentences"). Notes are the user's own words, kept in one owner-only JSON
 file in the data folder (~/.freefall/app-notes.json). They are capped so they
 cannot crowd the prompt, and they never change the safety rules: the prompt
 says so, and the gate, confirmations and modes do not read them at all.
@@ -11,6 +12,7 @@ says so, and the gate, confirmations and modes do not read them at all.
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import tempfile
 import time
@@ -36,6 +38,9 @@ MAX_APPS = 10
 MAX_LINES = 5  # per app
 MAX_CHARS = 200  # per line
 MAX_APP_NAME = 256
+# The name notes for every app are stored under: no app is called "*". It
+# counts as one of the MAX_APPS.
+EVERY_APP = "*"
 
 
 def _lock_windows(fd: int) -> None:
@@ -160,19 +165,35 @@ class AppNotes:
     def all(self) -> dict[str, list[str]]:
         return self._read()
 
-    def for_app(self, name: str | None) -> tuple[str, list[str]] | None:
+    def every_app(self) -> list[str]:
+        """The notes for every app; empty when there are none. Never raises."""
+        found = self._find(EVERY_APP)
+        return found[1] if found else []
+
+    def for_app(self, name: str | None, *, windows: bool = False) -> tuple[str, list[str]] | None:
         """(stored app name, its notes) for `name`, or None. Never raises: a
-        broken file means no notes, not a failed task."""
-        if not name or not app_key(name):
+        broken file means no notes, not a failed task. The notes for every
+        app are not one app's notes (every_app)."""
+        if not name or app_key(name) == EVERY_APP:
+            return None
+        return self._find(name, windows=windows)
+
+    def _find(self, name: str, *, windows: bool = False) -> tuple[str, list[str]] | None:
+        if not app_key(name):
             return None
         try:
             notes = self._read()
         except AppNotesError:
             return None
-        key = app_key(name)
-        for app, lines in notes.items():
-            if app_key(app) == key:
-                return app, lines
+        keys = [app_key(name)]
+        # Windows Private mode also accepts a full executable path. Prefer
+        # notes saved for that path, then try the same name as --private.
+        if windows and name.lower().endswith(".exe") and ntpath.isabs(name):
+            keys.append(app_key(ntpath.basename(name)))
+        for key in keys:
+            for app, lines in notes.items():
+                if app_key(app) == key:
+                    return app, lines
         return None
 
     # ----------------------------------------------------------------- write
@@ -223,11 +244,21 @@ class AppNotes:
         except FileNotFoundError:
             pass
 
+    @contextmanager
+    def _edit(self):
+        # Both the lock and the final replace/delete can fail (e.g. an
+        # open reader on Windows). Report either through the notes CLI.
+        try:
+            with self._locked():
+                yield
+        except OSError as exc:
+            raise AppNotesError(f"cannot update {self.path}: {exc.strerror or exc}") from exc
+
     def add(self, app: str, line: str) -> tuple[str, list[str]]:
         """Append one note for `app`; returns the app's stored name (as first
         added, so "mail.app" adds to "Mail") and its notes."""
         app, line = _check_app(app), _check_line(line)
-        with self._locked():
+        with self._edit():
             notes = self._read()
             stored = next((a for a in notes if app_key(a) == app_key(app)), None)
             if stored is None:
@@ -249,7 +280,7 @@ class AppNotes:
         it had none."""
         if not app_key(app):
             return None
-        with self._locked():
+        with self._edit():
             notes = self._read()
             stored = next((a for a in notes if app_key(a) == app_key(app)), None)
             if stored is None:
@@ -260,5 +291,5 @@ class AppNotes:
 
     def clear(self) -> None:
         """Delete the notes file (all apps)."""
-        with self._locked():
+        with self._edit():
             self._unlink()

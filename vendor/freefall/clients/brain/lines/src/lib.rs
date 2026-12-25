@@ -15,4 +15,6 @@ pub mod keys;
 pub mod links;
 pub mod mapping;
 
-pub use commands::{Command, Elements, LineParser, Parsed, Rejected, THINK_CLOSE, THINK_OPEN, parse_line};
+pub use commands::{
+    Command, Elements, LineParser, Parsed, Rejected, THINK_CLOSE, THINK_OPEN, parse_line, parse_line_syntax,
+};

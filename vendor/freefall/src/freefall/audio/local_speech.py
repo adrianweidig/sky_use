@@ -244,9 +244,37 @@ def downloaded(exclude: str = "") -> str | None:
 def installed(spec: str) -> bool:
     """Sizes only: the hashes were checked when the files were written."""
     folder = model_dir(spec)
-    return all(
-        (folder / n).is_file() and (folder / n).stat().st_size == size for n, (_, size, _) in MODELS[spec].files.items()
-    )
+    try:
+        return all(
+            (folder / n).is_file() and (folder / n).stat().st_size == size
+            for n, (_, size, _) in MODELS[spec].files.items()
+        )
+    except OSError:
+        # A concurrent removal or an unreadable directory affects one entry only.
+        return False
+
+
+def _verified(path: Path, size: int, sha: str) -> bool:
+    try:
+        if not path.is_file() or path.stat().st_size != size:
+            return False
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() == sha
+    except OSError:
+        return False
+
+
+def _replace_file(source: Path, target: Path) -> None:
+    """A Windows scanner may hold the destination briefly. Retry only the rename."""
+    for delay in (0.004, 0.016, 0.032, 0.064):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in {5, 32}:
+                raise
+            time.sleep(delay)
+    os.replace(source, target)
 
 
 def install(
@@ -266,10 +294,15 @@ def install(
         raise LocalSpeechError(f"Cannot create the speech model folder: {exc.strerror or exc}") from exc
     total = sum(size for _, size, _ in model.files.values())
     done = 0
-    client = http or httpx.Client(follow_redirects=True, timeout=httpx.Timeout(30.0))
+    client = http
+    local = list(other_copies() if copies is None else copies)
     try:
         for name, (remote, size, sha) in model.files.items():
             target = folder / name
+            if _verified(target, size, sha):
+                done += size
+                progress(done / total)
+                continue
 
             # The helper runs within this iteration with these file values.
             def save(chunks: Iterable[bytes], target=target, size=size, sha=sha, done=done) -> bool:
@@ -285,24 +318,32 @@ def install(
                             f.write(chunk)
                             digest.update(chunk)
                             progress(min(1.0, (done + got) / total))
-                    if digest.hexdigest() != sha:
+                    if got != size or digest.hexdigest() != sha:
                         return False
-                    part.replace(target)
+                    _replace_file(part, target)
                     return True
                 finally:
                     part.unlink(missing_ok=True)
 
-            def read(path: Path) -> Iterable[bytes]:
-                with path.open("rb") as f:
-                    while chunk := f.read(CHUNK):
-                        yield chunk
+            def read(path: Path, size=size) -> Iterable[bytes]:
+                # Another app's copy is only a hint. Failure to read it must
+                # not hide a successful repair from a pinned origin.
+                try:
+                    if not path.is_file() or path.stat().st_size != size:
+                        return
+                    with path.open("rb") as f:
+                        while chunk := f.read(CHUNK):
+                            yield chunk
+                except OSError:
+                    return
 
-            sources = [target, *(d / model.folder / remote for d in (other_copies() if copies is None else copies))]
             gone = 0
             revisions = (model.revision, *model.older)
             try:
-                ok = any(p.is_file() and p.stat().st_size == size and save(read(p)) for p in sources)
+                ok = any(save(read(d / model.folder / remote)) for d in local)
                 for revision in () if ok else revisions:
+                    if client is None:
+                        client = httpx.Client(follow_redirects=True, timeout=httpx.Timeout(30.0))
                     with client.stream(
                         "GET", f"https://huggingface.co/{model.repo}/resolve/{revision}/{remote}"
                     ) as resp:
@@ -327,7 +368,7 @@ def install(
     except OSError as exc:
         raise LocalSpeechError(f"Cannot save the speech model: {exc.strerror or exc}") from exc
     finally:
-        if http is None:
+        if http is None and client is not None:
             client.close()
     return folder
 
@@ -352,9 +393,22 @@ def language(supported: tuple[str, ...]) -> str:
             wanted += list(NSLocale.preferredLanguages())
         except ImportError:
             pass
-    wanted.append(os.environ.get("LANG", ""))
+    if sys.platform == "linux":
+        wanted.extend(os.environ.get("LANGUAGE", "").split(":"))
+        wanted.append(os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", ""))
+    else:
+        wanted.append(os.environ.get("LANG", ""))
+    if sys.platform == "win32":
+        import ctypes
+
+        try:
+            buffer = ctypes.create_unicode_buffer(85)
+            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buffer, len(buffer)):
+                wanted.append(buffer.value)
+        except (AttributeError, OSError):
+            pass
     for tag in wanted:
-        code = tag.replace("_", "-").split("-")[0].lower()
+        code = tag.split(".", 1)[0].split("@", 1)[0].replace("_", "-").split("-", 1)[0].lower()
         if code in supported:
             return code
     return supported[0]
@@ -393,15 +447,63 @@ _model: Model | None = None
 _lock = threading.Lock()  # one load, and one utterance at a time
 
 
-def _run(spec: str, pcm: bytes | None, rate: int = RATE, language_hint: str = "") -> str:
+def whisper_pieces(pcm: bytes, rate: int) -> Iterable[bytes]:
+    """Avoid silently losing everything after Whisper's 30-second input limit.
+
+    Split near a pause and balance the last two pieces to avoid a short tail.
+    Never invent samples, merge alternatives or overlap the recording.
+    """
+    from .utterance import heard_speech
+    from .vad import rms_dbfs
+
+    if rate <= 0 or len(pcm) % 2:
+        raise ValueError("invalid PCM16 recording")
+    limit = 30 * rate  # sample indices, not bytes
+    samples = len(pcm) // 2
+    if samples <= limit:
+        yield pcm
+        return
+    start = 0
+    stride = max(1, rate // 20)
+    while samples - start > limit:
+        mid = start + min((samples - start) // 2, limit - 2 * rate)
+        positions = range(mid - 2 * rate, mid + 2 * rate + 1, stride)
+        cut = min(positions, key=lambda i: rms_dbfs(pcm[2 * (i - stride) : 2 * (i + stride)]))
+        piece = pcm[2 * start : 2 * cut]
+        if heard_speech(piece, rate):
+            yield piece
+        start = cut
+    tail = pcm[2 * start :]
+    if heard_speech(tail, rate):
+        yield tail
+
+
+def _run(
+    spec: str,
+    pcm: bytes | None,
+    rate: int = RATE,
+    language_hint: str = "",
+    cancelled: threading.Event | None = None,
+) -> str:
     global _model
     with _lock:
+        if cancelled is not None and cancelled.is_set():
+            return ""
         if _model is None or _model.spec != spec:
             if why := problem(spec):
                 raise LocalSpeechError(why)
             _model = None  # free the other one first
             _model = Model(spec)
-        return _model.transcribe(pcm, rate, language_hint) if pcm is not None else ""
+        if pcm is None:
+            return ""
+        pieces = whisper_pieces(pcm, rate) if MODELS[spec].kind == "whisper" else (pcm,)
+        result = []
+        for piece in pieces:
+            if cancelled is not None and cancelled.is_set():
+                return ""
+            if text := _model.transcribe(piece, rate, language_hint):
+                result.append(text)
+        return " ".join(result)
 
 
 def preload(spec: str) -> None:
@@ -411,9 +513,12 @@ def preload(spec: str) -> None:
 
 
 class LocalTranscription:
-    def __init__(self, spec: str, language_hint: str = ""):
+    def __init__(self, spec: str, language_hint: str = "", *, custom_words=()):
+        from .vocab import normalize_words
+
         self.name = spec
         self.language_hint = language_hint
+        self.custom_words = normalize_words(custom_words)
         self.last_ms = 0.0
 
     async def warm(self) -> None:
@@ -421,7 +526,15 @@ class LocalTranscription:
         await asyncio.to_thread(_run, self.name, None)
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
+        from .vocab import canonical_spelling
+
         t0 = time.perf_counter()
-        text = await asyncio.to_thread(_run, self.name, pcm, rate, self.language_hint)
+        cancelled = threading.Event()
+        try:
+            text = await asyncio.to_thread(_run, self.name, pcm, rate, self.language_hint, cancelled)
+        except asyncio.CancelledError:
+            # A worker queued behind another utterance will skip obsolete work.
+            cancelled.set()
+            raise
         self.last_ms = (time.perf_counter() - t0) * 1000
-        return text
+        return canonical_spelling(text, self.custom_words)

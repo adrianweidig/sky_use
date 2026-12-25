@@ -28,7 +28,7 @@ def measure(proc, pid, blocks, events, out, *, visual=False, feedback_first=None
 
     def call(tool, *, expect_stop=False, expect_unstable=False, **kw):
         start = time.perf_counter()
-        response = rpc("tools/call", dict(name="skydive_"+tool, arguments=kw))
+        response = rpc("tools/call", dict(name="skyuse_"+tool, arguments=kw))
         data = json.loads(response["content"][0]["text"])
         elapsed = round(1000*(time.perf_counter()-start),3)
         if expect_stop and data.get("code")=="scene_changed" and data.get("stopped"):

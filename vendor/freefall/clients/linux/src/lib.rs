@@ -10,8 +10,8 @@
 //!   drew into it. Drive-mode input with XTest. Esc twice from XInput2 raw events.
 //! - Wayland ([`portal_dbus`]): the ScreenCast portal (monitor source for full
 //!   screen, window source for Private mode) with frames from PipeWire
-//!   (`pipewire` feature); the user's choice is remembered with a restore
-//!   token ([`restore`]); drive-mode input through the RemoteDesktop portal;
+//!   (`pipewire` feature). The desktop may restore a choice only with
+//!   `FREEFALL_PORTAL_REMEMBER=1` ([`restore`]). Drive uses RemoteDesktop.
 //!   the GlobalShortcuts portal binds a stop shortcut that stops everything.
 //! - A stop on any desktop ([`stopfile`]): `freefall-linux stop` or SIGUSR1,
 //!   for desktops that bind no stop shortcut (GNOME without an app id or
@@ -43,8 +43,10 @@ pub mod pixels;
 pub mod portal;
 pub mod proc;
 pub mod restore;
+pub mod speech;
 pub mod stopfile;
 pub mod target;
+pub mod window;
 pub mod windows;
 
 #[cfg(target_os = "linux")]
@@ -76,12 +78,27 @@ pub const CLIENT_NAME: &str = concat!(
 /// Shown before the first frame: what is shared, with whom, and how to stop
 /// (the methods that are active in this run).
 pub fn disclosure(a: &Args, stops: &StopMethods) -> String {
-    let what = match &a.private {
-        Some(name) => format!("only the windows of {name} (Private mode)"),
-        None => "your full screen (display 1)".into(),
+    describe_sharing(
+        a,
+        stops,
+        display::detect(&|k| std::env::var(k).ok()) == display::DisplayServer::Wayland,
+    )
+}
+
+fn describe_sharing(a: &Args, stops: &StopMethods, wayland: bool) -> String {
+    let what = match (&a.private, wayland) {
+        (Some(name), true) => format!("the window selected in the portal and accessibility data from {name}"),
+        (None, true) => "the monitor selected in the portal".into(),
+        (Some(name), false) => format!("only the windows of {name} (Private mode)"),
+        (None, false) => "your full screen (display 1)".into(),
+    };
+    let caution = if wayland && a.private.is_some() {
+        " The portal cannot verify the window owner. Stop if the selection is wrong."
+    } else {
+        ""
     };
     format!(
-        "Freefall is sharing {what} with the brain at {} until this run ends. {}",
+        "Freefall is sharing {what} with the brain at {} until this run ends.{caution} {}",
         a.brain,
         stops.sentence()
     )
@@ -158,7 +175,7 @@ pub fn with_cause(why: String, cause: Option<String>) -> String {
 }
 
 /// The Linux client's own flag, after the shared ones in `--help`.
-pub const MAX_WIDTH_USAGE: &str = "       [--max-width N]  scale screenshots down to at most N px wide (default 1920; \
+pub const MAX_WIDTH_USAGE: &str = "       [--max-width N|--max-width=N]  scale screenshots down to at most N px wide (default 1920; \
      1280 helps a slow model on this computer, public #1225)";
 
 /// `freefall-linux stop`, after the flags in `--help`.
@@ -167,18 +184,48 @@ pub const STOP_USAGE: &str = "freefall-linux stop     stop the running client on
 /// Smallest and largest `--max-width`.
 pub const MAX_WIDTH_RANGE: std::ops::RangeInclusive<u32> = 320..=7680;
 
-/// Take `--max-width N` out of the arguments (the shared parser does not know
-/// it): the rest, and the width when given.
+/// The shared parser's options that take the next argument as their value.
+const SHARED_VALUE_OPTIONS: [&str; 9] = [
+    "--window-title",
+    "--brain",
+    "--text",
+    "--mode",
+    "--private",
+    "--seconds",
+    "--stay",
+    "--tts",
+    "--expect-provider",
+];
+
+/// Take `--max-width N` or `--max-width=N` out of the arguments (the shared
+/// parser does not know it): the rest, and the width when given.
 pub fn take_max_width(args: Vec<String>) -> Result<(Vec<String>, Option<u32>), String> {
     let mut rest = Vec::with_capacity(args.len());
     let mut width = None;
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
-        if arg != "--max-width" {
+        if SHARED_VALUE_OPTIONS.contains(&arg.as_str()) {
+            let value = it.next();
+            if value.as_deref() == Some("--max-width") {
+                return Err(format!("{arg} needs a value"));
+            }
             rest.push(arg);
+            if let Some(value) = value {
+                rest.push(value);
+            }
             continue;
         }
-        let value = it.next().ok_or("--max-width needs a value")?;
+        let value = if arg == "--max-width" {
+            it.next().ok_or("--max-width needs a value")?
+        } else if let Some(v) = arg.strip_prefix("--max-width=") {
+            if v.is_empty() {
+                return Err("--max-width needs a value".into());
+            }
+            v.to_string()
+        } else {
+            rest.push(arg);
+            continue;
+        };
         let w: u32 = value
             .parse()
             .ok()
@@ -196,22 +243,50 @@ pub fn take_max_width(args: Vec<String>) -> Result<(Vec<String>, Option<u32>), S
 }
 
 /// Run against the brain with the real Linux backends.
-pub fn run_real(a: &Args, mut output: impl FnMut(String)) -> Result<(), String> {
-    let real = real_backends(a.mode, a.private.as_deref())?;
+pub fn run_real(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
+    run_scoped(a, None, output)
+}
+
+fn run_scoped(a: &Args, title: Option<&str>, mut output: impl FnMut(String)) -> Result<(), String> {
+    let real = match title {
+        None => real_backends(a.mode, a.private.as_deref())?,
+        #[cfg(target_os = "linux")]
+        Some(title) => linux::build_window(a.private.as_deref().ok_or("--window-title needs --private APP")?, title)?,
+        #[cfg(not(target_os = "linux"))]
+        Some(_) => return Err("--window-title requires Linux".into()),
+    };
+    if a.stay.is_some() && real.monitor.is_none() {
+        return Err(with_cause(
+            "--stay requires a working stop monitor".into(),
+            real.monitor_error,
+        ));
+    }
     // Plainly, before anything acts: what stops this run, and what is missing.
     for line in real.stops.lines() {
         output(line);
     }
+    let speech = real
+        .monitor
+        .as_ref()
+        .map(|_| speech::open as freefall_client_core::speech::OpenSpeech);
     let monitor = require_monitor(a.mode, real.monitor).map_err(|why| with_cause(why, real.monitor_error))?;
+    let consent = if title.is_some() {
+        Gate::terminal(a.yes).controls_only().sharing(format!(
+            "Private window: accessible controls and text only. No desktop pixels. {}",
+            real.stops.sentence()
+        ))
+    } else {
+        Gate::terminal(a.yes).sharing(disclosure(a, &real.stops))
+    };
     let hooks = RunHooks {
         // Unused without --private (full screen binds nothing).
         target: real.target.unwrap_or(FAKE_TARGET),
         user_events: user_monitor(monitor),
         // What is shared, printed once the user said yes.
-        consent: Some(Gate::terminal(a.yes).sharing(disclosure(a, &real.stops))),
+        consent: Some(consent),
         owner_token: None,
     };
-    runner::run_with_output(CLIENT_NAME, a, real.backends, hooks, output)
+    runner::run_with_speech(CLIENT_NAME, a, real.backends, hooks, output, speech)
 }
 
 /// The core's `UserMonitor`: the session polls it between brain messages and
@@ -220,10 +295,38 @@ pub fn user_monitor(mut monitor: ChannelMonitor) -> UserMonitor {
     Box::new(move || monitor.drain())
 }
 
+fn take_window_title(args: Vec<String>) -> Result<(Vec<String>, Option<String>), String> {
+    let mut title = None;
+    let mut rest = Vec::new();
+    let mut it = args.into_iter();
+    while let Some(arg) = it.next() {
+        if arg == "--window-title" {
+            if title.is_some() {
+                return Err("give --window-title only once".into());
+            }
+            title = Some(
+                it.next()
+                    .filter(|s| !s.trim().is_empty() && s.chars().count() <= 512 && !s.chars().any(char::is_control))
+                    .ok_or("--window-title needs a visible title up to 512 characters")?,
+            );
+        } else if SHARED_VALUE_OPTIONS.contains(&arg.as_str()) {
+            rest.push(arg);
+            rest.extend(it.next());
+        } else {
+            rest.push(arg);
+        }
+    }
+    Ok((rest, title))
+}
+
 /// The binary: `--fake` runs the fake backends on any OS; otherwise the real
 /// Linux backends (Linux only).
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["--version"] || args == ["-V"] {
+        println!("freefall-linux {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
     if args.first().map(String::as_str) == Some("stop") {
         return stop_command(&args[1..], stopfile::default_path(), &mut |line| println!("{line}"));
     }
@@ -237,26 +340,43 @@ pub fn main() -> i32 {
     if let Some(width) = max_width {
         pixels::set_frame_width(width);
     }
+    let (args, title) = match take_window_title(args) {
+        Ok(parts) => parts,
+        Err(e) => return runner::exit_code(Err(e)),
+    };
     let a = match runner::parse_args(&args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             if e.starts_with("usage:") || e.contains("\nusage:") {
                 eprintln!("{MAX_WIDTH_USAGE}");
+                eprintln!("       [--window-title TITLE]  one private window's controls only. No screen pixels.");
                 eprintln!("{STOP_USAGE}");
             }
             return 2;
         }
     };
     let print = |line: String| println!("{line}");
-    // A run without --text only checks the connection: it builds no screen
+    if title.is_some()
+        && (a.private.is_none()
+            || a.mode == Mode::Guide
+            || a.fake
+            || a.show_password_managers
+            || max_width.is_some()
+            || a.text.is_none() && a.stay.is_none())
+    {
+        return runner::exit_code(Err(
+            "--window-title requires --private APP and --text or --stay. No Guide, fake or image options.".into(),
+        ));
+    }
+    // A run without --text or --stay only checks the connection: it builds no screen
     // backend at all (on Wayland that would open the screen-share dialog and
     // a PipeWire stream), so the fake ones stand in and no frame is sent.
-    let result = if a.fake || a.text.is_none() {
+    let result = if a.fake || (a.text.is_none() && a.stay.is_none()) {
         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
         runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print)
     } else {
-        run_real(&a, print)
+        run_scoped(&a, title.as_deref(), print)
     };
     runner::exit_code(result)
 }
@@ -318,8 +438,8 @@ mod linux {
     const REGISTER_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
     const REGISTER_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
-    fn atspi_candidates(src: &mut atspi_dbus::DbusSource, probe: &ProcProbe) -> Vec<Candidate> {
-        src.app_names()
+    fn atspi_candidates(src: &mut atspi_dbus::DbusSource, probe: &ProcProbe, name: &str) -> Vec<Candidate> {
+        target::registered_apps(src, Some(name))
             .into_iter()
             .filter_map(|(pid, name)| {
                 let start_time = probe.start_time(pid)?;
@@ -333,8 +453,63 @@ mod linux {
             .collect()
     }
 
+    pub fn build_window(app: &str, title: &str) -> Result<Real, String> {
+        let server = display::detect(&|k| std::env::var(k).ok());
+        if server == DisplayServer::None {
+            return Err("no graphical session".into());
+        }
+        let mut source = atspi_dbus::DbusSource::connect()?;
+        let owner = target::resolve_waiting(app, REGISTER_WAIT, REGISTER_POLL, || {
+            atspi_candidates(&mut source, &ProcProbe, app)
+        })?;
+        let window = crate::atspi::WindowTarget::select(&mut source, owner, &ProcProbe, title)?;
+        let capture = crate::window::WindowCapture::new(source.clone(), Box::new(ProcProbe), window.clone())?;
+        let (monitor, tx) = ChannelMonitor::new();
+        let mut stops = StopMethods::default();
+        let mut monitors = Vec::new();
+        match server {
+            DisplayServer::X11 => match x11::start_monitor(tx) {
+                Ok(()) => {
+                    stops.esc_twice = true;
+                    monitors.push(monitor);
+                }
+                Err(err) => stops.missing.push(format!("Esc twice: {err}")),
+            },
+            DisplayServer::Wayland => match portal_dbus::start_shortcut_monitor(tx) {
+                Ok(keys) => {
+                    stops.shortcut = Some(keys);
+                    monitors.push(monitor);
+                }
+                Err(err) => stops.missing.push(format!("the stop shortcut: {err}")),
+            },
+            DisplayServer::None => stops
+                .missing
+                .push("no graphical session (DISPLAY or WAYLAND_DISPLAY is not set)".into()),
+        }
+        add_stop_file(stopfile::default_path(), true, &mut stops, &mut monitors);
+        let (monitor, monitor_error) = joined(monitors, &stops);
+        Ok(Real {
+            backends: Backends {
+                capture: Box::new(capture),
+                ax: Box::new(ax::AtspiAx::for_window(source, Box::new(ProcProbe), window)),
+                input: Box::new(input::ElementsOnly),
+                probe: Box::new(ProcProbe),
+            },
+            target: Some(owner),
+            monitor,
+            monitor_error,
+            stops,
+        })
+    }
+
     pub fn build(mode: Mode, private: Option<&str>) -> Result<Real, String> {
         let server = display::detect(&|k| std::env::var(k).ok());
+        if server == DisplayServer::Wayland && !cfg!(feature = "pipewire") {
+            return Err(
+                "Wayland capture requires PipeWire. Use skyuse native --pipewire or rebuild with --features pipewire."
+                    .into(),
+            );
+        }
         let probe = ProcProbe;
         let (keys_monitor, tx) = ChannelMonitor::new();
         let mut stops = StopMethods::default();
@@ -355,12 +530,19 @@ mod linux {
                 let target = match (private, atspi.as_mut()) {
                     (Some(name), Some(a)) => Some(target::resolve_waiting(name, REGISTER_WAIT, REGISTER_POLL, || {
                         let mut candidates = x.candidates(&probe);
-                        candidates.extend(atspi_candidates(a, &probe));
+                        candidates.extend(atspi_candidates(a, &probe, name));
                         candidates
                     })?),
                     _ => None,
                 };
                 let capture = x11::X11Capture::new(x, target)?;
+                let windows: Option<ax::WindowList> = match target {
+                    Some(_) => {
+                        let x = x11::X11::connect()?;
+                        Some(Box::new(move |t| x.target_windows(t)))
+                    }
+                    None => None,
+                };
                 let input: Box<dyn Input> = if mode == Mode::Drive {
                     Box::new(x11::XTestInput::new(x11::X11::connect()?)?)
                 } else {
@@ -378,7 +560,7 @@ mod linux {
                 Ok(Real {
                     backends: Backends {
                         capture: Box::new(capture),
-                        ax: ax_backend(atspi),
+                        ax: ax_backend(atspi, windows),
                         input,
                         probe: Box::new(ProcProbe),
                     },
@@ -389,9 +571,14 @@ mod linux {
                 })
             }
             DisplayServer::Wayland => {
+                if let Some(name) = private {
+                    eprintln!(
+                        "Select the window for {name} in the portal. The portal cannot verify its owner. Cancel if unsure."
+                    );
+                }
                 let target = match (private, atspi.as_mut()) {
                     (Some(name), Some(a)) => Some(target::resolve_waiting(name, REGISTER_WAIT, REGISTER_POLL, || {
-                        atspi_candidates(a, &probe)
+                        atspi_candidates(a, &probe, name)
                     })?),
                     _ => None,
                 };
@@ -406,7 +593,7 @@ mod linux {
                 let session = std::rc::Rc::new(session);
                 let capture = portal_dbus::PortalCapture::new(session.clone(), frames, target)?;
                 let input: Box<dyn Input> = if mode == Mode::Drive {
-                    Box::new(portal_dbus::RemoteInput::new(session))
+                    Box::new(portal_dbus::RemoteInput::new(session, target.is_some()))
                 } else {
                     Box::new(input::ElementsOnly)
                 };
@@ -425,7 +612,7 @@ mod linux {
                 Ok(Real {
                     backends: Backends {
                         capture: Box::new(capture),
-                        ax: ax_backend(atspi),
+                        ax: ax_backend(atspi, None),
                         input,
                         probe: Box::new(ProcProbe),
                     },
@@ -438,10 +625,11 @@ mod linux {
         }
     }
 
-    fn ax_backend(atspi: Option<atspi_dbus::DbusSource>) -> Box<dyn Accessibility> {
-        match atspi {
-            Some(src) => Box::new(ax::AtspiAx::new(src, Box::new(ProcProbe))),
-            None => Box::new(NoAccessibility),
+    fn ax_backend(atspi: Option<atspi_dbus::DbusSource>, windows: Option<ax::WindowList>) -> Box<dyn Accessibility> {
+        match (atspi, windows) {
+            (Some(src), Some(list)) => Box::new(ax::AtspiAx::new(src, Box::new(ProcProbe)).with_windows(list)),
+            (Some(src), None) => Box::new(ax::AtspiAx::new(src, Box::new(ProcProbe))),
+            (None, _) => Box::new(NoAccessibility),
         }
     }
 
@@ -459,7 +647,7 @@ mod linux {
 
     #[cfg(feature = "pipewire")]
     fn frame_source(
-        fd: zbus::zvariant::OwnedFd,
+        fd: zbus::OwnedFd,
         stream: &crate::portal::Stream,
         private: bool,
     ) -> Result<Box<dyn portal_dbus::FrameSource>, String> {
@@ -468,7 +656,7 @@ mod linux {
 
     #[cfg(not(feature = "pipewire"))]
     fn frame_source(
-        _fd: zbus::zvariant::OwnedFd,
+        _fd: zbus::OwnedFd,
         _stream: &crate::portal::Stream,
         _private: bool,
     ) -> Result<Box<dyn portal_dbus::FrameSource>, String> {
@@ -513,6 +701,97 @@ mod tests {
     }
 
     #[test]
+    fn exact_window_title_is_not_parsed_from_request_text() {
+        let args = s(&[
+            "--text",
+            "--window-title",
+            "--window-title",
+            "Test Window",
+            "--private",
+            "App",
+        ]);
+        let (rest, title) = take_window_title(args).unwrap();
+        assert_eq!(title.as_deref(), Some("Test Window"));
+        assert_eq!(
+            runner::parse_args(&rest).unwrap().text.as_deref(),
+            Some("--window-title")
+        );
+        for args in [
+            &["--window-title"][..],
+            &["--window-title", "one", "--window-title", "two"],
+            &["--window-title", "  "],
+        ] {
+            assert!(take_window_title(s(args)).is_err());
+        }
+    }
+
+    #[test]
+    fn max_width_accepts_the_equals_form() {
+        let (rest, width) = take_max_width(s(&["--mode", "guide", "--max-width=1280", "--text", "hi"])).unwrap();
+        assert_eq!(rest, s(&["--mode", "guide", "--text", "hi"]));
+        assert_eq!(width, Some(1280));
+        assert_eq!(take_max_width(s(&["--max-width=7680"])).unwrap().1, Some(7680));
+        // Mixed and repeated forms: the last one wins.
+        assert_eq!(
+            take_max_width(s(&["--max-width=800", "--max-width", "960", "--max-width=1280"]))
+                .unwrap()
+                .1,
+            Some(1280)
+        );
+        assert_eq!(
+            take_max_width(s(&["--max-width", "800", "--max-width=960"])).unwrap().1,
+            Some(960)
+        );
+        assert_eq!(
+            take_max_width(s(&["--max-width="])).unwrap_err(),
+            "--max-width needs a value"
+        );
+        for bad in [
+            &["--max-width="][..],
+            &["--max-width=0"],
+            &["--max-width=100"],
+            &["--max-width=7681"],
+            &["--max-width=wide"],
+        ] {
+            assert!(take_max_width(s(bad)).is_err(), "{bad:?}");
+        }
+        assert!(MAX_WIDTH_USAGE.contains("--max-width=N"));
+    }
+
+    #[test]
+    fn max_width_leaves_the_value_of_a_shared_option_alone() {
+        for flag in SHARED_VALUE_OPTIONS {
+            let args = s(&[flag, "--max-width=1280"]);
+            let (rest, width) = take_max_width(args.clone()).unwrap();
+            assert_eq!((rest, width), (args, None), "{flag}");
+        }
+        let (rest, width) = take_max_width(s(&["--text", "--max-width=1280", "--max-width", "960"])).unwrap();
+        assert_eq!(rest, s(&["--text", "--max-width=1280"]));
+        assert_eq!(width, Some(960));
+        let a = runner::parse_args(&rest).unwrap();
+        assert_eq!(a.text.as_deref(), Some("--max-width=1280"));
+    }
+
+    #[test]
+    fn max_width_flag_after_a_shared_option_is_a_missing_value() {
+        for (flag, args, missing) in [
+            (
+                "--text",
+                &["--fake", "--text", "--max-width", "960", "hi"][..],
+                "--text needs a value",
+            ),
+            (
+                "--private",
+                &["--private", "--max-width", "960", "gedit"][..],
+                "--private needs a value",
+            ),
+        ] {
+            assert_eq!(take_max_width(s(args)).unwrap_err(), missing);
+            assert_eq!(runner::parse_args(&s(&[flag])).unwrap_err(), missing);
+        }
+    }
+
+    #[test]
     fn the_frame_width_defaults_to_1920_and_follows_the_flag() {
         assert_eq!(pixels::MAX_FRAME_WIDTH, 1920);
         let before = pixels::frame_width();
@@ -536,15 +815,18 @@ mod tests {
             esc_twice: true,
             ..Default::default()
         };
-        assert!(disclosure(&full, &x11).contains("full screen") && disclosure(&full, &x11).contains("Esc twice"));
+        let x11_full = describe_sharing(&full, &x11, false);
+        assert!(x11_full.contains("full screen") && x11_full.contains("Esc twice"));
         let private = runner::parse_args(&["--private".to_string(), "gedit".to_string()]).unwrap();
-        assert!(disclosure(&private, &x11).contains("only the windows of gedit"));
+        assert!(describe_sharing(&private, &x11, false).contains("only the windows of gedit"));
         // Wayland without a bound shortcut names only what works.
         let file_only = StopMethods {
             stop_file: Some("/h/.freefall/stop".into()),
             ..Default::default()
         };
-        let d = disclosure(&private, &file_only);
+        let d = describe_sharing(&private, &file_only, true);
+        assert!(d.contains("the window selected") && d.contains("cannot verify") && d.contains("gedit"));
+        assert!(describe_sharing(&full, &file_only, true).contains("the monitor selected"));
         assert!(d.contains("freefall-linux stop") && !d.contains("Esc twice"), "{d}");
         assert_eq!(platform_of(CLIENT_NAME), Some("linux"));
         assert!(require_monitor(Mode::DryRun, None).is_ok());

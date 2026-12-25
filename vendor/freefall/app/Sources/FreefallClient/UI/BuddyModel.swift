@@ -56,11 +56,32 @@ public final class BuddyModel: ObservableObject {
         public var summary: String
         public var total: Double
         public var start: Double
+        /// The request keeps its own deadline even while the pointer pauses the local timer.
+        var requestWindow: Double?
         public var pausedFor: Double = 0
         public var hoverStart: Double?
+
+        // The visible countdown ends in cancellation, never automatic approval.
+        static func voiceOverPrompt(_ summary: String, remaining: Double, paused: Bool = false) -> String {
+            guard remaining.isFinite, remaining > 0 else { return "Freefall confirmation timed out." }
+            let seconds = Int(min(remaining, 86400).rounded(.up))
+            let time = seconds == 1 ? "1 second" : "\(seconds) seconds"
+            let timer = paused ? "Freefall's timer is paused. \(time) until cancellation." : "Freefall cancels in \(time)."
+            let action = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            let question = action.hasSuffix("?") || action.hasSuffix("？") ? action : action + "?"
+            return "\(question) \(timer)"
+        }
+
+        public func countdown(at time: Double) -> (remaining: Double, paused: Bool) {
+            let elapsed = max(0, time - start)
+            let hover = hoverStart.map { max(0, time - $0) } ?? 0
+            let local = max(0, total - max(0, elapsed - pausedFor - hover))
+            let limit = requestWindow.map { max(0, $0 - elapsed) } ?? .infinity
+            return (min(local, limit), hoverStart != nil && local > 0 && local < limit)
+        }
+
         public func remaining(at time: Double) -> Double {
-            let paused = pausedFor + (hoverStart.map { time - $0 } ?? 0)
-            return max(0, total - (time - start - paused))
+            countdown(at: time).remaining
         }
     }
 
@@ -97,6 +118,7 @@ public final class BuddyModel: ObservableObject {
     @Published public var confirm: Confirm?
     @Published public var micLevel: Double = 0
     @Published public var ink: [Ink] = []
+    var tutorialInk: UUID?
     @Published public var visible = true
     @Published public private(set) var burstStart: Double?
     @Published public private(set) var ripple: (point: CGPoint, time: Double)? {
@@ -106,6 +128,18 @@ public final class BuddyModel: ObservableObject {
     public var followPointer = true
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
+    @Published private(set) var pillDisplay: CGDirectDisplayID?
+
+    func setPillDisplay(_ id: CGDirectDisplayID?) {
+        guard id != pillDisplay else { return }
+        pillRect = nil
+        pillDisplay = id
+    }
+
+    func setPillRect(_ frame: CGRect, on display: CGDirectDisplayID) {
+        guard display == pillDisplay else { return }
+        pillRect = frame.isNull || frame.isEmpty ? nil : frame
+    }
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
 
@@ -132,13 +166,25 @@ public final class BuddyModel: ObservableObject {
         set(state: s, text: s == .working ? String((detail ?? label).prefix(28)) : (s == .idle ? "" : label))
     }
 
+    var announceStatus: (String, Bool) -> Void = { Announcer.shared.announce($0, high: $1) }
+
     public func set(state s: BuddyState, text: String? = nil) {
+        update(state: s, text: text, announceChange: true)
+    }
+
+    func showStoppedHint(announce: Bool) {
+        let hint = "Stopped. Talk or type a new request."
+        update(state: .paused, text: hint, announceChange: false)
+        if announce { announceStatus(hint, true) }
+    }
+
+    private func update(state s: BuddyState, text: String?, announceChange: Bool) {
         let changed = s != state
         state = s
         labelText = text ?? s.word
-        if changed {
-            lastStateChange = Self.now
-            Announcer.shared.announce("Freefall is \(labelText.isEmpty ? "idle" : labelText)")
+        if changed { lastStateChange = Self.now }
+        if changed && announceChange {
+            announceStatus("Freefall is \(labelText.isEmpty ? "idle" : labelText)", false)
         }
         errorStart = s == .error ? Self.now : nil
         if s == .done { burstStart = Self.now }
@@ -189,32 +235,48 @@ public final class BuddyModel: ObservableObject {
         return injected
     }
 
-    public func requestConfirm(id: String, summary: String, countdown: Double) {
-        confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock())
+    public func requestConfirm(id: String, summary: String, countdown: Double,
+                               requestWindow: Double? = nil) {
+        if let pending = confirm {
+            guard pending.id != id else { return }  // a duplicate cannot restart the countdown
+            answerConfirm(false)
+        }
+        let safe = countdown.isFinite ? min(max(1, countdown), 86400) : 1
+        let window = requestWindow.map { $0.isFinite && $0 > 0 ? min($0, 86400) : safe }
+        let total = min(safe, window ?? .infinity)
+        confirm = Confirm(id: id, summary: summary, total: total, start: clock(), requestWindow: window)
         set(state: .waiting, text: "Waiting for you")
-        Announcer.shared.announce("Freefall wants to \(summary.lowercased()) in \(Int(countdown)) seconds", high: true)
+        Announcer.shared.announce(Confirm.voiceOverPrompt(summary, remaining: total), high: true)
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the
     /// first `approveSettle` seconds, never from input Freefall posted.
+    func answerVisible(_ request: Confirm, approved: Bool, source: ConfirmSource) {
+        guard let current = confirm, request.id == current.id, request.start == current.start else { return }
+        answerConfirm(approved, source: source)
+    }
+
     public func answerConfirm(_ approved: Bool, source: ConfirmSource = .program) {
         guard let c = confirm else { return }
-        if approved {
-            if let why = Self.approvalRefusal(sinceShown: clock() - c.start, injected: injectedReason()) {
+        let now = clock()
+        // An answer can arrive before the next animation frame checks the deadline.
+        let allow = approved && c.remaining(at: now) > 0
+        if allow {
+            if let why = Self.approvalRefusal(sinceShown: now - c.start, injected: injectedReason()) {
                 onLog?("confirmation \(c.id): approval by \(source.rawValue) ignored: \(why)")
                 return
             }
             onLog?("confirmation \(c.id) approved (\(source.rawValue))")
         }
         confirm = nil
-        if !approved { cancelPreview() }  // declined or timed out: the previewed line will not run
-        onConfirm?(c.id, approved)
-        set(state: approved ? .working : .idle)
+        if !allow { cancelPreview() }  // declined or timed out: the previewed line will not run
+        onConfirm?(c.id, allow)
+        set(state: allow ? .working : .idle)
     }
 
     public func hoverConfirm(_ inside: Bool) {
         guard var c = confirm else { return }
-        let t = Self.now
+        let t = clock()
         if inside, c.hoverStart == nil { c.hoverStart = t }
         if !inside, let h = c.hoverStart { c.pausedFor += t - h; c.hoverStart = nil }
         confirm = c
@@ -315,9 +377,10 @@ public final class BuddyModel: ObservableObject {
     var tracePath: (points: [CGPoint], start: Double, duration: Double)?
 
     /// Async variant for the executor: returns once the Drop has landed.
+    @MainActor
     public func flyAndLand(to target: CGPoint) async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { self.fly(to: target) { c.resume() } }
+            self.fly(to: target) { c.resume() }
         }
     }
 

@@ -14,6 +14,9 @@ public final class DrawingStore: ObservableObject {
     public var cardFrames: [String: CGRect] = [:]
     /// Elements drawings follow (`box #N`), re-read by the tracker.
     var elements: [String: AXNode] = [:]
+    // Anonymous dismissals decrement the current brain's count. Only drawings
+    // added since its last halt can have reserved a slot in that count.
+    private var anonymousKeeps: Set<String> = []
     /// What the brain should hear: cleared, dismissed, moved, paused.
     public var onEvent: ((DrawEvent) -> Void)?
 
@@ -26,15 +29,38 @@ public final class DrawingStore: ObservableObject {
         if paused { throw DrawError.limit("draw_paused: the user turned drawing off") }
         let evicted = try board.add(item)
         for id in evicted { forget(id) }
+        if item.spec.keep && item.name == nil { anonymousKeeps.insert(item.id) }
         if let element { elements[item.id] = element }
         now = BuddyModel.now
     }
 
+    /// A verifier can ask the planner for another turn. Keep the same readable
+    /// card and click target only while the previous reply is still on screen.
+    func showAnswer(_ item: DrawItem, previous: String?, visible: (CGRect) -> Bool) throws -> String {
+        // Each explicit keep reserves its own slot in the planner. Reuse only ordinary answers.
+        if !paused, !item.spec.keep, let previous, let old = items.last, old.id == previous,
+           item.spec.shape == .answer, item.name == nil, item.spec.nums.isEmpty, item.spec.element == nil,
+           item.window == nil, !item.onElement, old.window == nil, !old.onElement,
+           old.spec == item.spec, old.place == item.place, let text = item.spec.text,
+           old.spec.text?.utf8.elementsEqual(text.utf8) == true,
+           let frame = cardFrames[previous], !frame.isEmpty, !frame.isInfinite,
+           items.count < board.maxOnScreen, board.kept < board.maxKept, visible(frame) {
+            return previous
+        }
+        try add(item)
+        return item.id
+    }
+
     func forget(_ id: String) {
+        anonymousKeeps.remove(id)
         elements[id] = nil
         cardFrames[id] = nil
         lastMoved[id] = nil
         if hover == id { hover = nil }
+    }
+
+    func endDrawingRun() {
+        anonymousKeeps.removeAll()
     }
 
     /// `erase @id`: true when there was one.
@@ -49,7 +75,15 @@ public final class DrawingStore: ObservableObject {
     @discardableResult
     public func erase(touching r: CGRect) -> Int {
         let gone = board.erase(touching: r)
+        let anonymous = gone.filter { anonymousKeeps.contains($0.id) }.count
         gone.forEach { forget($0.id) }
+        // Only explicit `keep` uses a slot in the brain's budget. Answer
+        // cards can stay on screen without occupying one of those slots.
+        let names = gone.filter { $0.spec.keep }.compactMap(\.name)
+        if !names.isEmpty { onEvent?(DrawEvent(kind: .dismissed, ids: names, byUser: false)) }
+        for _ in 0..<anonymous {
+            onEvent?(DrawEvent(kind: .dismissed, byUser: false))
+        }
         return gone.count
     }
 
@@ -57,6 +91,7 @@ public final class DrawingStore: ObservableObject {
     public func clear(byUser: Bool) {
         let names = board.items.compactMap(\.name)
         guard board.clear() > 0 else { return }
+        anonymousKeeps.removeAll()
         elements.removeAll()
         cardFrames.removeAll()
         lastMoved.removeAll()
@@ -119,18 +154,32 @@ public final class DrawingStore: ObservableObject {
         if items.contains(where: { $0.name == nil }) { onEvent?(DrawEvent(kind: .moved, byUser: false)) }
     }
 
-    /// One frame: advance the clock, drop faded drawings.
-    func tick(_ t: Double) {
+    /// One frame: advance the clock, drop faded drawings. The clock is
+    /// published (and the layer re-rendered) only while a drawing changes
+    /// with time, plus the frame that shows where it settled: an answer card
+    /// left on screen does not re-lay itself out 60 times a second (#1855).
+    /// `force` publishes anyway (the pointer moved to another display, which
+    /// moves an answer card with no target).
+    func tick(_ t: Double, force: Bool = false) {
         settleMoves(at: t)
         guard !board.items.isEmpty else { return }
-        let before = board.items.count
-        board.expire(at: t)
-        if board.items.count != before {
+        // Writing `board` publishes a change even when nothing expired: only
+        // when a drawing is gone.
+        if board.items.contains(where: { $0.gone(at: t) }) {
+            board.expire(at: t)
             let ids = Set(board.items.map(\.id))
             for k in Array(elements.keys) where !ids.contains(k) { elements[k] = nil }
             for k in Array(cardFrames.keys) where !ids.contains(k) { cardFrames[k] = nil }
         }
-        now = t
+        if force || Self.animating(board.items, at: t) || Self.animating(board.items, at: now) { now = t }
+    }
+
+    /// Whether a drawing looks different at `t` than a moment later: drawing
+    /// on or fading in (until `start + max(fadeIn, drawTime)`; a pen's start
+    /// may still be ahead), or fading out (from `until`). Opacity and
+    /// progress are the only things that change with time (DrawLayer.swift).
+    static func animating(_ items: [DrawItem], at t: Double) -> Bool {
+        items.contains { t < $0.start + max(DrawItem.fadeIn, $0.drawTime) || t >= $0.until }
     }
 }
 
@@ -235,7 +284,7 @@ final class DrawPanel: NSPanel {
 }
 
 /// Hosting view that takes the first click (the panel is never key).
-final class FirstClickHostingView<V: View>: NSHostingView<V> {
+final class FirstClickHostingView<V: View>: OverlayHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -302,9 +351,15 @@ public final class DrawOverlayController {
         OverlayGeometry.display(for: p, in: displays).map(OverlayGeometry.frame(of:))
     }
 
+    /// The display the pointer was on at the last frame: an answer card with
+    /// no target goes to the pointer's display.
+    var pointerDisplay: CGRect?
+
     /// One frame (main thread, 60 Hz).
     func step(pointer: CGPoint, now t: Double) {
-        store.tick(t)
+        let display = bounds(for: pointer)
+        store.tick(t, force: display != pointerDisplay)
+        pointerDisplay = display
         let items = store.items
         let hit = items.isEmpty ? nil : DrawHitTest.hit(pointer, items: items, cards: store.cardFrames, hover: store.hover,
                                                         time: t, bounds: bounds(for:))
@@ -444,7 +499,7 @@ public final class DrawOverlayController {
     }
 }
 
-/// The panel's root: re-renders on every store change (60 Hz while drawings animate).
+/// The panel's root: re-renders on every store change (60 Hz only while drawings animate).
 struct DrawLayerView: View {
     @ObservedObject var store: DrawingStore
     let bounds: CGRect
@@ -484,6 +539,11 @@ final class BlockMenuItem: NSMenuItem {
 /// nothing is drawn over one.
 public enum SecureFields {
     public static func rects(pid: pid_t, maxNodes: Int = 3000) -> [CGRect] {
+        // Our own AX tree is read on main like every own-pid read (#1855):
+        // a busy main returns no fields rather than freezing the caller.
+        if pid == getpid(), !Thread.isMainThread {
+            return SecureFieldMask.onMain(limit: 0.3, fallback: []) { rects(pid: pid, maxNodes: maxNodes) }
+        }
         var out: [CGRect] = []
         var seen = 0
         var stack = AXNode.application(pid: pid).windows

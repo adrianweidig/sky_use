@@ -3,7 +3,8 @@ name = "freefall-linux"
 description = "Freefall client for Linux (X11 and Wayland)"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# zbus 6 requires Rust 1.89. Other clients retain the workspace minimum.
+rust-version = "1.89"
 license.workspace = true
 publish.workspace = true
 
@@ -26,8 +27,13 @@ jpeg-encoder = "=0.6.1"
 [target.'cfg(target_os = "linux")'.dependencies]
 # X11 (window list, root and Composite capture, Damage, XTest, XInput2), pure Rust.
 x11rb = { version = "=0.13.2", default-features = false, features = ["composite", "damage", "randr", "xinput", "xtest"] }
-# AT-SPI and the xdg-desktop-portal over D-Bus, pure Rust, blocking API.
-zbus = { version = "=5.13.2", default-features = false, features = ["blocking-api", "async-io"] }
+# AT-SPI and xdg-desktop-portal over D-Bus. Sync workers drive the client
+# futures via zbus::block_on without a separate application runtime.
+zbus = { version = "=6.8.0", default-features = false, features = ["default-rt", "proxy"] }
+# Bound the portal response wait on zbus's runtime. Dropping the timed-out
+# stream also releases its subscription, with no detached waiter per request.
+zruntime = { version = "=0.2.5", default-features = false, features = ["runtime"] }
+futures-lite = { version = "=2.6.1", default-features = false }
 pipewire = { version = "=0.9.2", optional = true }
 serde.workspace = true
 

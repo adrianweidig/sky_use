@@ -1,0 +1,50 @@
+# Sharing a desktop with SkyUse
+
+**One client controls input. Other clients can observe at the same time.** On a shared desktop, start with the window and the exact goal. Use a separate session for each client. Neither client needs the other's token.
+
+## Choose a mode
+
+| `skyuse_start.access` | What happens |
+| --- | --- |
+| `observe` | Follow the chosen window without activation, mouse or keyboard control. The worker refuses action plans, including dry runs, focus changes, launch commands and permission grants. |
+| `control` | Reserve input for this session. A second controller receives a busy result. This is the default. |
+| `auto` | Reserve control if available. If another session already owns input, open a reader only when no activation or grants were requested. Read the returned `access` field before planning further work. |
+
+A reader stays a reader after the controller exits. To take over, finish your own read session, check that control is free, and start a new authorized control session. The Wayland portal path remains read-only. Availability and capture of background windows depend on the [platform](platforms.md).
+
+## Example with two clients
+
+Codex has permission to edit an untitled practice window. Hermes has permission to verify a saved label. They both call `skyuse_windows` and use the identifier of that practice window. Each independently calls `skyuse_start`. These sample identifiers are placeholders.
+
+**Codex**
+
+```json
+{"window":"101.234","access":"control","activate":true,"goal":"Save the example form","success_label":"Saved"}
+```
+
+**Hermes**
+
+```json
+{"window":"101.234","access":"observe","goal":"Verify that the example form was saved","success_label":"Saved"}
+```
+
+1. Confirm that Hermes receives `access=observe` and `input=false`. A busy response is a reason to wait or observe. Do not stop a different session.
+2. Codex batches the authorized edits with `skyuse_run`. Only the controller can change the target using an explicit focus step. The user's goal sets context. [Task permissions](getting-started.md#delegate-a-task) determine which effects are authorized.
+3. Hermes uses `skyuse_observe` with its own session token and `verify_goal=true` to check the label when the chosen window supports it. A moving activity indicator shows a running session. Check the actual result separately.
+4. Each client ends its own session with `skyuse_stop`. Pressing **Esc** is the shared emergency stop. Respect a manual takeover and obtain a new instruction before resuming.
+
+### Privacy
+
+Observation still exposes window information to the calling client. Use `skyuse_inspect` for named controls, or request a small image explicitly with `skyuse_observe`, `preview=true` and a window-relative `region` of `[x,y,width,height]`. The Windows preview requires an allowed foreground region. Keep personal information out of previews. Do not share session tokens in logs or chat. External model access has its own scope.
+
+## Names and migration
+
+The registered plugin and MCP server are `skyuse`. Current clients advertise `skyuse_*`. A fresh chat should show SkyUse in the activity label. A host that cached an old tool list can retain its original activity label until that connection is reopened. Existing transcripts keep their historical labels. The managed Windows installer migrates owned registrations, preserving edits and in-use files. Use the same setup method for later [updates](updates.md).
+
+## What was observed
+
+In a Windows ARM64 run, a fresh Codex MCP server and a Hermes plugin opened separate read sessions on the same neutral background window while a separate session retained desktop control. Both readers received increasing frame counts and visible [indicators](companion.md). Closing the Codex reader left the Hermes reader live. The test made no clicks or focus changes. This demonstrates concurrent observation. Two clients cannot independently move one physical pointer.
+
+The fixture also exposed a timing issue. The presentation timestamp of a frame from Windows Graphics Capture could be ahead of the receipt clock by about 13.7 ms on the test machine. That caused fresh frames to be discarded. The [clock guard](../scripts/input_logic.h) bounds accepted clock lead to 50 ms, rejects non-increasing source timestamps and checks the adjusted time against the input boundary. The observation does not identify a cause in the Windows driver.
+
+[Live client fixture](../test/plugins.py) · [Session tests](../test/test_session_access.py) · [Timing checks](../test/input_policy.cpp) · [Windows capture reference](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture)

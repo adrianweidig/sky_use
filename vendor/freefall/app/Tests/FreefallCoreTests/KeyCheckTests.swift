@@ -7,6 +7,22 @@ import Testing
 
 /// The key check before saving: request shape and verdicts, with a stub network.
 @Suite struct KeyCheckTests {
+    @Test func doubaoChecksOnlyItsModelListOrItsExplicitGateway() throws {
+        let provider = "Doubao"
+        #expect(KeyCheck.vendor(provider: provider) == "ark")
+        let request = try #require(KeyCheck.request(provider: provider, key: "sample"))
+        #expect(request.url?.absoluteString == "https://ark.cn-beijing.volces.com/api/v3/models")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sample")
+        #expect(request.value(forHTTPHeaderField: "x-goog-api-key") == nil)
+        guard case .send(let gateway, true) = KeyCheck.plan(provider: provider, key: "sample",
+                                                           baseURL: "https://test.invalid/ark/") else {
+            Issue.record("The selected provider's explicit gateway should be used")
+            return
+        }
+        #expect(gateway.url?.absoluteString == "https://test.invalid/ark/models")
+        #expect(KeyCheck.plan(provider: provider, key: "sample", baseURL: "http://test.invalid") == .saveUnchecked)
+    }
+
     @Test func everyKeyProviderHasAFreeCheckWithTheKeyInAHeader() throws {
         for p in BrainLaunch.providers where p.keyAccount != nil {
             let r = try #require(KeyCheck.request(provider: p.name, key: " sk-test \n"), "\(p.name) has no check")

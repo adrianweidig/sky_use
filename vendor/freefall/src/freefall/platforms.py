@@ -17,7 +17,9 @@ THIS_COMPUTER = "this Mac" if sys.platform == "darwin" else "this computer"
 
 
 def local_platform() -> str:
-    """The brain's own OS: Windows when it runs there, else macOS."""
+    """Host shortcuts for sessions without a client platform hint."""
+    if sys.platform.startswith("linux"):
+        return "linux"
     return "windows" if sys.platform == "win32" else "macos"
 
 

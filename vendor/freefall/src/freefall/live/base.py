@@ -8,6 +8,9 @@ agent transcripts, agent audio, function calls, barge-in, usage). The
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Protocol, Sequence
 
@@ -78,6 +81,35 @@ class LiveEvent:
     usage: Usage | None = None
 
 
+def tool_event(call: object, *, arguments: str = "arguments") -> LiveEvent:
+    """Normalize native objects and JSON-encoded arguments without guessing."""
+    if not isinstance(call, dict):
+        return LiveEvent("error", text="unreadable tool call")
+    name = call.get("name")
+    cid = call.get("call_id") or call.get("id") or ""
+    raw = call.get(arguments, {})
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return LiveEvent("error", text="unreadable tool arguments")
+    if not isinstance(raw, dict) or not isinstance(name, str) or not name or not isinstance(cid, (str, int)):
+        return LiveEvent("error", text="unreadable tool call")
+    return LiveEvent("tool_call", call_id=str(cid), name=name, args=raw)
+
+
+def audio_event(data: object) -> LiveEvent:
+    """Reject malformed wire data without reflecting it in a diagnostic."""
+    if isinstance(data, str):
+        try:
+            payload = base64.b64decode(data, validate=True)
+            if payload and not len(payload) % 2:
+                return LiveEvent("audio_out", audio=payload)
+        except (ValueError, binascii.Error):
+            pass
+    return LiveEvent("error", text="invalid realtime audio packet")
+
+
 class LiveBackend(Protocol):
     name: str  # "gemini-live:gemini-4-live"
     model: str
@@ -98,12 +130,15 @@ class LiveBackend(Protocol):
 
 def resample_pcm16(pcm: bytes, src: int, dst: int) -> bytes:
     """Linear resample of mono PCM16LE. Cheap and good enough for speech."""
+    if src <= 0 or dst <= 0:
+        raise ValueError("PCM sample rate must be positive")
+    pcm = pcm[: len(pcm) // 2 * 2]
     if src == dst or not pcm:
         return pcm
     import array
 
     a = array.array("h")
-    a.frombytes(pcm[: len(pcm) // 2 * 2])
+    a.frombytes(pcm)
     n = len(a)
     m = max(1, int(n * dst / src))
     out = array.array("h", bytes(2 * m))

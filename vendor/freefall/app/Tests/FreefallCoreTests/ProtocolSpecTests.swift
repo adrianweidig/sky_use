@@ -24,6 +24,7 @@ import Testing
     }
 
     static let decoders: [String: (Data) throws -> Void] = [
+        "QueueUpdated": { _ = try JSONDecoder().decode(QueueUpdated.self, from: $0) },
         "SessionCreate": { _ = try JSONDecoder().decode(SessionCreate.self, from: $0) },
         "DisplayInfo": { _ = try JSONDecoder().decode(DisplayInfo.self, from: $0) },
         "CommandResults": { _ = try JSONDecoder().decode(CommandResults.self, from: $0) },
@@ -46,9 +47,20 @@ import Testing
         "ConfirmRequest": { _ = try JSONDecoder().decode(ConfirmRequest.self, from: $0) },
         "InkDraw": { _ = try JSONDecoder().decode(InkDraw.self, from: $0) },
         "SayEvent": { _ = try JSONDecoder().decode(SayEvent.self, from: $0) },
+        "DataResultEvent": { _ = try JSONDecoder().decode(DataResultEvent.self, from: $0) },
+        "RoutineExample": { _ = try JSONDecoder().decode(RoutineExample.self, from: $0) },
+        "RoutineTeach": { _ = try JSONDecoder().decode(RoutineTeach.self, from: $0) },
+        "RoutineDraft": { _ = try JSONDecoder().decode(RoutineDraft.self, from: $0) },
         "TaskUpdated": { _ = try JSONDecoder().decode(TaskUpdated.self, from: $0) },
         "ClockReport": { _ = try JSONDecoder().decode(ClockReport.self, from: $0) },
         "ErrorEvent": { _ = try JSONDecoder().decode(ErrorEvent.self, from: $0) },
+        "InputAudioEnd": { _ = try JSONDecoder().decode(InputAudioEnd.self, from: $0) },
+        "RequestRegion": { _ = try JSONDecoder().decode(RequestRegion.self, from: $0) },
+        "Selection": { _ = try JSONDecoder().decode(Selection.self, from: $0) },
+        "TutorialControl": { _ = try JSONDecoder().decode(TutorialControl.self, from: $0) },
+        "TutorialState": { _ = try JSONDecoder().decode(TutorialState.self, from: $0) },
+        "WatchControl": { _ = try JSONDecoder().decode(WatchControl.self, from: $0) },
+        "WatchState": { _ = try JSONDecoder().decode(WatchState.self, from: $0) },
         "LiveState": { _ = try JSONDecoder().decode(LiveState.self, from: $0) },
         "LiveTranscript": { _ = try JSONDecoder().decode(LiveTranscript.self, from: $0) },
         "LiveActivity": { _ = try JSONDecoder().decode(LiveActivity.self, from: $0) },
@@ -89,13 +101,30 @@ import Testing
         #expect(try keys(state.ax_focus!) == Set(focusProps?.keys ?? [:].keys))
         #expect(try keys(state).isSubset(of: known("ClientState")))
         let meta = FrameMeta(seq: 1, width: 2, height: 3, display: 1, scale: 2, changedRect: [], region: [0, 0, 1, 1], windows: 1,
-                             captured: 0.5)
+                             captured: 0.5, displayIndex: 2, displayCount: 2, pointer: true)
         #expect(try keys(meta).isSubset(of: known("FrameMeta")))
-        let el = AXElementInfo(role: "AXButton", title: "Go", x: 1, y: 2, w: 3, h: 4, n: 1, enabled: false,
+        let endpoints = SessionEndpoints(provider: "https://example.invalid", decider: "unknown", stt: "http://localhost")
+        #expect(try keys(endpoints) == known("SessionEndpoints"))
+        var el = AXElementInfo(role: "AXButton", title: "Go", x: 1, y: 2, w: 3, h: 4, n: 1, enabled: false,
                                help: "Go there", ancestor: "Toolbar", dialog: "Delete it?")
+        el.can_type = false
+        el.source = "text"
         #expect(try keys(AXElements(table: "t", frameSeq: 1, frame: [2, 3], elements: [el], truncated: true)).isSubset(of: known("AXElements")))
         #expect(try keys(el).isSubset(of: known("AXElement")))
         #expect(try keys(CommandResult(cmdID: "c", ok: true, at: 1, error: "x", observed: [:])).isSubset(of: known("CommandResult")))
         #expect(try keys(InputNack(scope: .escape, cmdIDs: [], released: [])).isSubset(of: known("InputNack")))
+        let click = RoutineExample(kind: "click", role: "AXButton", label: "Preview")
+        let lesson = RoutineTeach(request: "Repeat these selected controls", target: "FixtureApp", steps: [click])
+        let press = RoutineStep(action: "press", role: click.role, label: click.label)
+        let draft = RoutineDraft(plan: RoutinePlan(request: lesson.request, target: lesson.target, steps: [press]))
+        #expect(try keys(click) == known("RoutineExample"))
+        #expect(try keys(lesson) == known("RoutineTeach"))
+        #expect(try keys(draft) == known("RoutineDraft"))
+        #expect(defs["RoutineExample"]?["x-direction"] as? String == "client-to-brain")
+        #expect(defs["RoutineTeach"]?["x-direction"] as? String == "client-to-brain")
+        #expect(defs["RoutineDraft"]?["x-direction"] as? String == "brain-to-client")
+        var run = InputTextAppend(text: "run Preview")
+        run.routine_only = true
+        #expect(try keys(run).isSubset(of: known("InputTextAppend")))
     }
 }

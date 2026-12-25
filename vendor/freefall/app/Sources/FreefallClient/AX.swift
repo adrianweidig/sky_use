@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import FreefallCore
 
 /// Thin, fail-soft wrapper over the Accessibility API. Every call returns nil
 /// or false instead of throwing, so the executor can fall back to events.
@@ -170,6 +171,12 @@ public struct AXNode: CustomStringConvertible {
     /// subrole AXSecureTextField). Its value is never read back or reported.
     public var isSecure: Bool { AXSearch.isSecure(role: role, subrole: subrole) }
 
+    /// Selected text of a focused field. Never read from a secure field.
+    public var selectedText: String? {
+        guard !isSecure else { return nil }
+        return string(kAXSelectedTextAttribute)
+    }
+
     public var summary: [String: String] {
         var d = ["role": role]
         if !title.isEmpty { d["title"] = title }
@@ -197,6 +204,27 @@ public enum AXPermission {
 
 /// Finding running apps by name or bundle id.
 public enum Apps {
+    static func uniqueOwner(_ owners: [pid_t], matches: (pid_t) -> Bool) -> pid_t? {
+        let ids = Set(owners).filter { $0 > 0 && matches($0) }
+        return ids.count == 1 ? ids.first : nil
+    }
+
+    /// AppKit can expose -1 for a live app, including when looked up by PID.
+    /// Only accept a window owner that AppKit identifies as this exact instance.
+    public static func pid(of app: NSRunningApplication?) -> pid_t? {
+        guard let app, !app.isTerminated else { return nil }
+        let pid = app.processIdentifier
+        if pid > 0 { return pid }
+        guard let bundle = app.bundleURL,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                     kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let owners = windows.compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }
+        return uniqueOwner(owners) { id in
+            guard let owner = NSRunningApplication(processIdentifier: id) else { return false }
+            return owner == app && !owner.isTerminated && owner.bundleURL == bundle
+        }
+    }
+
     public static func find(_ nameOrBundle: String) -> NSRunningApplication? {
         let q = nameOrBundle.lowercased()
         let apps = NSWorkspace.shared.runningApplications
@@ -214,12 +242,79 @@ public enum Apps {
         }
         for w in info {
             guard let layer = w[kCGWindowLayer as String] as? Int, layer == 0,
-                let pid = w[kCGWindowOwnerPID as String] as? pid_t, !excluding.contains(pid),
+                let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid > 0, !excluding.contains(pid),
                 let b = w[kCGWindowBounds as String] as? [String: CGFloat]
             else { continue }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
             if r.contains(p) { return pid }
         }
         return nil
+    }
+}
+
+/// A menu bar title or menu item of a running app, for `menu "File > …"`
+/// (MenuBar in FreefallCore does the matching). Reads only that app's menus.
+public struct AXMenuItem: MenuNode {
+    public let node: AXNode
+    public let menuTitle: String
+    private let owner: pid_t
+
+    private let current: () -> Bool
+
+    private init(_ node: AXNode, owner: pid_t, current: @escaping () -> Bool) {
+        self.node = node
+        self.owner = owner
+        self.current = current
+        self.menuTitle = node.title
+    }
+
+    /// Check the cancellation ticket between AX reads so a large menu
+    /// cannot hold up an Escape indefinitely.
+    static func bar(of pid: pid_t, current: @escaping () -> Bool) -> [AXMenuItem] {
+        guard pid > 0, current() else { return [] }
+        let application = AXNode.application(pid: pid)
+        AXUIElementSetMessagingTimeout(application.element, 0.1)
+        guard let bar = application.node(kAXMenuBarAttribute), bar.pid == pid else { return [] }
+        AXUIElementSetMessagingTimeout(bar.element, 0.1)
+        var result: [AXMenuItem] = []
+        for entry in bar.children {
+            guard current() else { return [] }
+            AXUIElementSetMessagingTimeout(entry.element, 0.1)
+            guard entry.pid == pid, entry.role == kAXMenuBarItemRole,
+                  entry.identifier != "com.apple.system.apple-menu" else { continue }
+            result.append(AXMenuItem(entry, owner: pid, current: current))
+            if result.count > MenuBar.maxSiblings { break }
+        }
+        return result
+    }
+
+    public var menuEnabled: Bool {
+        current() && ((node.attr(kAXEnabledAttribute) as? Bool) ?? (node.role == kAXMenuBarItemRole))
+    }
+
+    var readyToPress: Bool {
+        current() && node.pid == owner && node.role == kAXMenuItemRole && node.title == menuTitle
+            && menuEnabled && node.children.isEmpty && node.actions.contains(kAXPressAction)
+    }
+
+    /// A title or an item with a submenu holds one AXMenu; its items are the
+    /// next level. Separators have no title and are skipped by the matcher.
+    public var menuChildren: [AXMenuItem] {
+        guard current(), node.pid == owner else { return [] }
+        var result: [AXMenuItem] = []
+        for child in node.children {
+            guard current() else { return [] }
+            guard child.pid == owner else { continue }
+            AXUIElementSetMessagingTimeout(child.element, 0.1)
+            let level = child.role == kAXMenuRole ? child.children : [child]
+            for item in level {
+                guard current() else { return [] }
+                AXUIElementSetMessagingTimeout(item.element, 0.1)
+                guard item.pid == owner, item.role == kAXMenuItemRole else { continue }
+                result.append(AXMenuItem(item, owner: owner, current: current))
+                if result.count > MenuBar.maxSiblings { return result }
+            }
+        }
+        return result
     }
 }

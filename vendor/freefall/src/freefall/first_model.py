@@ -46,6 +46,7 @@ STATIC_DEFAULTS = (
     ("openai", "gpt-6-luna"),
     ("anthropic", "claude-haiku-5-5"),
     ("gemini", "gemini-3.1-flash-lite"),
+    ("ark", "doubao-seed-2-2-turbo-261215"),
     ("deepseek", "deepseek-flash"),
 )
 
@@ -121,12 +122,21 @@ def measured_safe_order(data: dict | None = None) -> list[str]:
 
 
 def vision_model(pulled: list[str]) -> str | None:
-    """The Local default when pulled, else the first pulled name that looks like a vision model."""
-    names = [n.strip() for n in pulled if n and n.strip()]
+    """Choose a pulled local vision model, excluding text-only sizes and cloud aliases."""
+    from .safety.egress import _ollama_cloud
+
+    names = [n.strip() for n in pulled if isinstance(n, str) and n.strip()]
     if LOCAL_DEFAULT in names:
         return LOCAL_DEFAULT
     for name in names:
-        if any(h in name.lower() for h in VISION_HINTS):
+        # Freefall #1806, PRs 1814, 2044 and 3031. Match the size even with a
+        # registry prefix and a quantization suffix. Keep Swift's choices in sync.
+        leaf = name.casefold().rsplit("/", 1)[-1]
+        if _ollama_cloud(name) or any(
+            leaf == size or leaf.startswith(size + "-") for size in ("gemma3:1b", "gemma3:270m")
+        ):
+            continue
+        if any(h in leaf for h in VISION_HINTS):
             return name
     return None
 

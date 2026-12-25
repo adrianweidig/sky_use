@@ -22,23 +22,55 @@ See the Live mode section of the README.
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import time
+from io import BytesIO
+
+from PIL import Image
 
 from ..types import Frame
 from .openai import OpenAIRealtimeBackend
 
 DEFAULT_BASE_URL = "https://dashscope-intl.aliyuncs.com/api-ws/v1"
+MAX_JPEG_BYTES = (256_000 // 4) * 3  # stay within a 256 kB base64 envelope
+
+
+def _fit_jpeg(frame: Frame) -> bytes | None:
+    """Keep the original pixel space. Never crop or rescale the target."""
+    if len(frame.jpeg) <= MAX_JPEG_BYTES:
+        return frame.jpeg
+    with Image.open(BytesIO(frame.jpeg), formats=["JPEG"]) as image:
+        if image.size != (frame.width, frame.height):
+            return None
+        image.load()
+        for quality in (70, 50, 35, 20, 10):
+            buf = BytesIO()
+            image.save(buf, "JPEG", quality=quality, optimize=True)
+            if buf.tell() <= MAX_JPEG_BYTES:
+                return buf.getvalue()
+    return None
 
 
 class QwenOmniBackend(OpenAIRealtimeBackend):
-    max_fps = 1.0
+    max_fps = burst_fps = 1.0
     audio_rate = 16_000
     prefers_crops = False
     vendor = "qwen"
     function_call_event = "response.function_call_arguments.done"
 
-    def url(self) -> str:
-        return self.base_url.replace("https://", "wss://", 1) + f"/realtime?model={self.model}"
+    text_delta_events = (
+        *OpenAIRealtimeBackend.text_delta_events, "response.text.delta", "response.audio_transcript.delta"
+    )
+    audio_delta_events = (*OpenAIRealtimeBackend.audio_delta_events, "response.audio.delta")
+    _audio_started = False
+    _next_image = 0.0
+    frame_guard = None
+
+    async def connect(self, system, tools) -> None:
+        self._audio_started = False
+        self._next_image = 0.0
+        await super().connect(system, tools)
 
     def session_update(self, system: str, tools) -> dict:
         session = {
@@ -48,6 +80,8 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
             "turn_detection": {"type": "server_vad", "silence_duration_ms": self.silence_ms},
             "input_audio_transcription": {"model": "gummy-realtime-v1"},
         }
+        if self.speak and self.voice:
+            session["voice"] = self.voice
         if tools:
             session["tools"] = [
                 {"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters}
@@ -58,12 +92,21 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
     async def send_audio(self, pcm: bytes, rate: int) -> None:
         from .base import resample_pcm16
 
-        await self._send(
-            {"type": "input_audio_buffer.append", "audio": base64.b64encode(resample_pcm16(pcm, rate, 16000)).decode()}
-        )
+        audio = resample_pcm16(pcm, rate, self.audio_rate)
+        if not audio:
+            return
+        await self._send({"type": "input_audio_buffer.append", "audio": base64.b64encode(audio).decode()})
+        self._audio_started = True
 
     async def send_frame(self, frame: Frame, note: str = "") -> bool:
-        await self._send({"type": "input_image_buffer.append", "image": frame.b64()})
+        if not self._audio_started or not frame.jpeg or time.monotonic() < self._next_image:
+            return False
+        self._next_image = time.monotonic() + 1 / self.max_fps
+        ws = self._ws
+        jpeg = await asyncio.to_thread(_fit_jpeg, frame) if len(frame.jpeg) > MAX_JPEG_BYTES else frame.jpeg
+        if not jpeg or ws is not self._ws or (self.frame_guard and self.frame_guard(frame)):
+            return False
+        await self._send({"type": "input_image_buffer.append", "image": base64.b64encode(jpeg).decode()})
         self.frames_sent += 1
         return True
 

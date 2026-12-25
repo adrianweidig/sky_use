@@ -12,7 +12,8 @@ import Testing
 struct BrainReportedRecipientsTests {
     /// The app on `provider`/`model`, with consent for exactly what its own
     /// settings name, and a session that reports `created`.
-    func connected(_ created: SessionCreated, provider: String = "Local", model: String = "qwen2.5vl:7b")
+    func connected(_ created: SessionCreated, provider: String = "Local", model: String = "qwen2.5vl:7b",
+                   discloseEndpoints: Bool = false)
         -> (AppState, ClientSession, () -> Int) {
         let state = onboardingState()
         state.provider = provider
@@ -22,12 +23,25 @@ struct BrainReportedRecipientsTests {
         var disclosed = 0
         state.showDisclosure = { disclosed += 1 }
         state.pendingText = ["open Notes"]
-        let s = ClientSession(config: SessionConfig())
+        var config = SessionConfig()
+        config.discloseEndpoints = discloseEndpoints
+        let s = ClientSession(config: config)
         state.session = s
         state.status = .connecting
         state.wire(s)
         s.events.connected(created)
         return (state, s, { disclosed })
+    }
+
+    @Test func endpointDisclosureStopsBeforeAnyCaptureOrQueuedRequest() {
+        var created = SessionCreated(session: "fixture", provider: "vllm:model", decider: "local", voice_local: true)
+        created.endpoints = SessionEndpoints(provider: "https://planner.invalid:8443")
+        let (state, session, disclosed) = connected(created, discloseEndpoints: true)
+        #expect(session.capabilities.contains("disclosure.endpoints"))
+        #expect(state.recipients(includeLive: false).contains("the planner at https://planner.invalid:8443"))
+        #expect(!state.disclosureAccepted && disclosed() == 1)
+        #expect(state.session == nil && session.closed && session.capturer == nil)
+        #expect(!state.pendingText.isEmpty)
     }
 
     @Test func aBrainUsingOpenAIClosesAndAsks() {
@@ -84,7 +98,7 @@ struct BrainReportedRecipientsTests {
             state.provider = "Local"
             state.model = "qwen2.5vl:7b"
             state.voiceOn = false
-            state.consent = Disclosure.Consent(accepted: ["OpenAI"])
+            state.consent = Disclosure.Consent(accepted: ["OpenAI", "the brain at gpu-box.lan"])
             var config = SessionConfig()
             config.brainURL = URL(string: brain)!
             let s = ClientSession(config: config)
@@ -118,7 +132,7 @@ struct BrainReportedRecipientsTests {
 
         // A brain on another computer receives the frames, whatever it keeps there.
         let remote = voice(screenLocal: true, brain: "wss://gpu-box.lan:8765/v1/session")
-        #expect(remote.menuBarTitle == "Screen → OpenAI")
+        #expect(remote.menuBarTitle == "Screen → OpenAI, the brain at gpu-box.lan")
         #expect(!remote.sendingText.contains("stay on this Mac"))
     }
 
@@ -130,5 +144,24 @@ struct BrainReportedRecipientsTests {
         let (here, s, _) = connected(SessionCreated(session: "s-old2", provider: "ollama:qwen2.5vl:7b", decider: "local",
                                                      voice_local: true))
         #expect(here.status == .connected && here.session === s)
+    }
+
+    @Test func aBrainUsingGeminiDecisionMatchesAcceptedGoogleConsent() {
+        let (state, s, disclosed) = connected(SessionCreated(
+            session: "s-gemini-decider", provider: "gemini:gemini-3.1-flash-lite",
+            decider: "gemini-decision:gemini-decision-2", stt: "off", voice_local: false),
+            provider: "Gemini", model: "gemini-3.1-flash-lite")
+        #expect(state.recipients(includeLive: false) == ["Google"])
+        #expect(state.disclosureAccepted && disclosed() == 0)
+        #expect(state.status == .connected && state.session === s)
+    }
+
+    @Test func aBrainUsingGeminiDecisionNamesGoogleAndAsks() {
+        let (state, _, disclosed) = connected(SessionCreated(
+            session: "s-gemini-decider-ask", provider: "ollama:qwen2.5vl:7b",
+            decider: "gemini-decision:gemini-decision-2", stt: "off", voice_local: false))
+        #expect(state.recipients(includeLive: false) == ["Google"])
+        #expect(!state.disclosureAccepted && state.needsDisclosure && disclosed() == 1)
+        #expect(state.session == nil && state.status == .off)
     }
 }

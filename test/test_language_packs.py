@@ -1,0 +1,65 @@
+"""Translation regressions for every shipped Studio catalogue (no desktop)."""
+import ast
+from pathlib import Path
+import string
+import sys
+import unittest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+from skydive_pipeline import companion_live, local_commands, studio_commands, studio_i18n
+from skydive_pipeline.studio_strings import EN
+
+
+def labels():
+    result = set(EN.values())
+    directory = SCRIPTS / "skydive_pipeline"
+    for filename in [SCRIPTS / "skyuse_studio.py", *sorted(directory.glob("studio*.py"))]:
+        tree = ast.parse(filename.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            if node.func.id != "tr" or not node.args:
+                continue
+            de = node.args[0]
+            if len(node.args) > 1:
+                if isinstance(node.args[1], ast.Constant):
+                    result.add(node.args[1].value)
+            elif isinstance(de, ast.Constant):
+                result.add(EN[de.value])
+    return result
+
+
+def fields(text):
+    return [chunk[1:] for chunk in string.Formatter().parse(text) if chunk[1] is not None]
+
+
+class LanguagePackTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(studio_i18n.set_language, studio_i18n.language())
+
+    def catalogue(self, code):
+        messages = studio_i18n._catalogue(code)
+        self.assertEqual(set(messages), labels())
+        for key, text in messages.items():
+            self.assertTrue(text.strip(), key)
+            self.assertEqual(fields(text), fields(key), key)
+            self.assertEqual(text.count("\n"), key.count("\n"), key)
+        studio_i18n.set_language(code)
+        text = lambda value: studio_i18n.tr("", value)
+        rect = (0, 0, 800, 600)
+        self.assertEqual(studio_commands.application_search(text("Open Sky Notes")), "Sky Notes")
+        self.assertEqual(local_commands.parse(text('Click "Next".'), rect), [
+            dict(action="click", region=list(rect), via="ocr", target=text("Next"))])
+        self.assertEqual(local_commands.parse(text('Press "Tab"'), rect), [dict(action="key", key="tab")])
+        self.assertTrue(companion_live._GUIDE.fullmatch(text('Show "Save"')))
+        self.assertIn(text('Save'), text('Show "Save"'))
+        self.assertIn(text('Page 2 of 4'), text('Sky Notes   ·   Page 2 of 4'))
+
+
+def exercise(code):
+    return lambda test: test.catalogue(code)
+
+
+for locale in studio_i18n.LANGUAGES.keys() - {"en", "de"}:
+    setattr(LanguagePackTests, "test_labels_" + locale, exercise(locale))

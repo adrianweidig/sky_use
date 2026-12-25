@@ -338,6 +338,12 @@ fn first_upper(word: &str) -> bool {
     word.chars().next().is_some_and(|c| c.is_ascii_uppercase())
 }
 
+#[derive(Clone, Copy)]
+enum ElementMode<'a> {
+    Check(Option<&'a Elements>),
+    SyntaxOnly,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn element_line(
     verb: &str,
@@ -346,7 +352,7 @@ fn element_line(
     rest: &str,
     raw: &str,
     index: i64,
-    elements: Option<&Elements>,
+    elements: ElementMode<'_>,
 ) -> Option<Parsed> {
     let bad = |reason: String| rejected(raw, reason, index);
     let Some(m) = res().element.match_(rest) else {
@@ -398,6 +404,18 @@ fn element_line(
         text_arg = Some(t);
         kind = "el_type";
     }
+    let ElementMode::Check(elements) = elements else {
+        // A wire line has no model-side table. Keep the id unbound until
+        // the client's own fresh table and capability checks succeed.
+        let mut args = args! {"el" => n};
+        if let Some(text) = text_arg {
+            args.insert("text".into(), Value::String(text));
+        }
+        if let Some(label) = point_label {
+            args.insert("label".into(), Value::String(label));
+        }
+        return Some(Parsed::Command(Command::new(kind, args, raw, index)));
+    };
     let Some(elements) = elements else {
         return bad("no element table this turn; use coordinates".into());
     };
@@ -407,6 +425,14 @@ fn element_line(
     };
     if kind != "el_focus" && kind != "el_point" && el.get("enabled") == Some(&Value::Bool(false)) {
         return bad(format!("element #{n} is disabled"));
+    }
+    if el.get("source").and_then(Value::as_str) == Some("text") && !matches!(kind, "el_press" | "el_point") {
+        return bad(format!("element #{n} is OCR text. It cannot be focused or typed into."));
+    }
+    if kind == "el_type" && el.get("can_type") == Some(&Value::Bool(false)) {
+        return bad(format!(
+            "type #{n} is unavailable: the client cannot insert text in this element"
+        ));
     }
     let mut a = args! {"el" => n, "element" => el.clone(), "table" => elements.table.clone()};
     let line = if kind == "el_point" {
@@ -464,8 +490,35 @@ pub fn parse_line(
     elements: Option<&Elements>,
     windows_keys: bool,
 ) -> Option<Parsed> {
+    parse_mode(line, width, height, index, ElementMode::Check(elements), windows_keys)
+}
+
+/// Read a single canonical wire command. The caller must enforce capability,
+/// element identity, current frame bounds and platform policy before execution.
+/// The brain already removed markup and normalized delimiters. Re-cleaning a
+/// literal such as `type "It’s here"` would change the approved text.
+pub fn parse_line_syntax(line: &str, windows_keys: bool) -> Option<Parsed> {
+    if line.contains([
+        '\r', '\n', '\u{000b}', '\u{000c}', '\u{001c}', '\u{001d}', '\u{001e}', '\u{0085}', '\u{2028}', '\u{2029}',
+    ]) {
+        return rejected("", "expected one command per line", 0);
+    }
+    parse_mode(line, None, None, 0, ElementMode::SyntaxOnly, windows_keys)
+}
+
+fn parse_mode(
+    line: &str,
+    width: Option<i64>,
+    height: Option<i64>,
+    index: i64,
+    elements: ElementMode<'_>,
+    windows_keys: bool,
+) -> Option<Parsed> {
     let r = res();
-    let s = clean(line);
+    let s = match elements {
+        ElementMode::Check(_) => clean(line),
+        ElementMode::SyntaxOnly => line.trim().to_owned(),
+    };
     if s.is_empty() || s.starts_with('#') || s.starts_with("//") {
         return None;
     }
@@ -524,6 +577,9 @@ pub fn parse_line(
     }
 
     if draw::is_draw_verb(&verb) {
+        let ElementMode::Check(elements) = elements else {
+            return bad("this client lacks the draw capability".into());
+        };
         return draw::parse(&verb, &verb_word, &rest, raw, index, bounds, elements);
     }
 

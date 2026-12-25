@@ -16,6 +16,7 @@ pub const FIXTURE_JPEG: &[u8] = include_bytes!("../fixtures/frame.jpg");
 pub const FIXTURE_SIZE: [u32; 2] = [1280, 800];
 
 pub struct FakeCapture {
+    pub captured_at: Rc<std::cell::Cell<Option<std::time::Instant>>>,
     pub display: DisplayInfo,
     pub windows: Vec<WindowInfo>,
     /// The owner the next frames report (Private mode). None = full screen.
@@ -34,6 +35,7 @@ pub struct FakeCapture {
 impl FakeCapture {
     pub fn new() -> Self {
         FakeCapture {
+            captured_at: Rc::default(),
             display: DisplayInfo {
                 id: 1,
                 width_pt: 1280.0,
@@ -88,6 +90,7 @@ impl Capture for FakeCapture {
         let owner = if plan.keep.is_some() { self.owner } else { None };
         Ok(Frame {
             jpeg: FIXTURE_JPEG.to_vec(),
+            captured_at: self.captured_at.get(),
             width: FIXTURE_SIZE[0],
             height: FIXTURE_SIZE[1],
             owner,
@@ -97,6 +100,7 @@ impl Capture for FakeCapture {
 
 #[derive(Default)]
 pub struct FakeAccessibility {
+    pub cut_short: Rc<std::cell::Cell<bool>>,
     pub tree: Rc<RefCell<Vec<AxNode>>>,
     pub acted: Rc<RefCell<Vec<(String, AxAction)>>>,
     pub reads: Rc<RefCell<Vec<TargetBinding>>>,
@@ -106,6 +110,10 @@ pub struct FakeAccessibility {
 }
 
 impl Accessibility for FakeAccessibility {
+    fn cut_short(&self) -> bool {
+        self.cut_short.get()
+    }
+
     fn tree(&mut self, target: TargetBinding, _region: [f64; 4], _frame: [u32; 2]) -> Result<Vec<AxNode>, String> {
         self.reads.borrow_mut().push(target);
         if let Some(e) = self.fail.borrow().clone() {
@@ -202,6 +210,8 @@ impl ProcessProbe for FakeProbe {
 
 /// Handles to inspect the fakes after they are boxed into `Backends`.
 pub struct FakeHandles {
+    pub cut_short: Rc<std::cell::Cell<bool>>,
+    pub captured_at: Rc<std::cell::Cell<Option<std::time::Instant>>>,
     pub grabs: Rc<RefCell<u32>>,
     pub tree: Rc<RefCell<Vec<AxNode>>>,
     pub acted: Rc<RefCell<Vec<(String, AxAction)>>>,
@@ -235,6 +245,8 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
     let ax = FakeAccessibility::default();
     let input = FakeInput::default();
     let handles = FakeHandles {
+        cut_short: ax.cut_short.clone(),
+        captured_at: capture.captured_at.clone(),
         grabs: capture.grabs.clone(),
         tree: ax.tree.clone(),
         acted: ax.acted.clone(),

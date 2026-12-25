@@ -22,6 +22,20 @@
 	<string>0.3.1</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>io.github.skyuse.freefall.draft</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>skyuse-freefall</string>
+				<string>freefall</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>

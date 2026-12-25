@@ -322,7 +322,7 @@ def window_hint(result, query, lookup, *, titles=False):
                 if rows:
                     return dict(windows=rows, matched_by="local_app_index")
         return dict(result, installed_matches=found["matches"], unique=found["unique"],
-                    next="To open the requested app, give skydive_apps its exact id, apply=true and any current session. Then check skydive_windows with app_id.")
+                    next="To open the requested app, give skyuse_apps its exact id, apply=true and any current session. Then check skyuse_windows with app_id.")
     except (ValueError, KeyError, OSError):
         return result
 
@@ -410,7 +410,7 @@ def session_launch(request, task, check):
     result = _open_app(request["id"], True, authorize)
     if result["launched"]:
         task.progress([dict(action="open_app", applied=True)])
-        result["next"] = ("Check skydive_windows with app_id. If the matching window is clear, "
+        result["next"] = ("Check skyuse_windows with app_id. If the matching window is clear, "
                           "use focus with its window ID in this session. Do not repeat the launch.")
     return result
 
@@ -444,7 +444,7 @@ def _open_app(item, apply, authorize=None):
             _save(file, _replace(data, item, row, uses=min(row["uses"] + 1, 1_000_000)))
         except (OSError, ValueError):
             result["warning"] = "Could not save this preference. Check windows before retrying."
-        return dict(result, launched=True, verified=False, next="Check skydive_windows before sending input.")
+        return dict(result, launched=True, verified=False, next="Check skyuse_windows before sending input.")
 
 
 def clear(confirm=False):

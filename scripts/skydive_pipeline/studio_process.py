@@ -1,7 +1,10 @@
 """Run one Studio-owned command, with interactive consent and targeted cancellation."""
 from __future__ import annotations
 
+from .studio_i18n import tr
+
 import codecs
+import json
 import os
 import queue
 import signal
@@ -10,6 +13,8 @@ import threading
 import time
 
 from .studio_commands import command
+
+_ACTIVATE = object()
 
 
 def _interrupt_console(pid):
@@ -43,7 +48,7 @@ class _WindowsJob:
         self.handle = self.api.CreateJobObjectW(None, None)
         if not self.handle or not self.api.AssignProcessToJobObject(self.handle, int(process._handle)):
             self.close()
-            raise OSError("Die eigene Prozessgruppe konnte nicht angelegt werden.")
+            raise OSError(tr("Die eigene Prozessgruppe konnte nicht angelegt werden."))
 
     def close(self, terminate=False):
         if self.handle:
@@ -56,14 +61,35 @@ class _WindowsJob:
 class Runner:
     """UTF-8 logs go to Tk via a queue. Only the UI can answer a terminal prompt."""
 
-    def __init__(self, args, interactive=False):
+    def __init__(self, args, interactive=False, *, local_home=None, local_planner=None):
+        if local_planner is not None:
+            from .studio_bound_planner import job_environment
+            if interactive or local_home:
+                raise ValueError("Invalid isolated planner.")
+            env = job_environment(args, local_planner)
+        elif args and args[0] == "local-model":
+            from .studio_local_endpoint import probe_environment
+            if not local_home or interactive:
+                raise ValueError("Use an isolated home for the model check.")
+            env = probe_environment(local_home)
+        else:
+            env = os.environ.copy()
+            env.pop("SKYUSE_STUDIO_LOCAL_PLAN", None)
         self.events = queue.SimpleQueue()
         self.stopping = False
         self.terminal = interactive and os.name == "nt"
         self.job = None
         self.tty = None
+        self.live = bool(args and args[0] == "live" and "--stdio" in args)
+        self.allow_activation = self.live and "--activate" in args and "--report-owner" in args
+        if self.live:
+            if interactive:
+                raise ValueError("Live JSON and an interactive terminal cannot share input.")
+            self.outbox = queue.SimpleQueue()
         self._stop_done = threading.Event()
         launch = {}
+        if args and args[0] == "local-model":
+            launch["cwd"] = local_home
         slave = None
         if os.name == "nt":
             launch["creationflags"] = subprocess.CREATE_NEW_CONSOLE
@@ -80,9 +106,10 @@ class Runner:
         if not self.terminal:
             launch.update(stdin=slave if slave is not None else subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
-        env = os.environ.copy()
+        if self.live:
+            launch["stdin"] = subprocess.PIPE
         env.pop("SKYUSE_STUDIO_WRAPPER", None)
-        if args and args[0] in ("pilot", "native", "freefall", "dictate"):
+        if args and args[0] in ("pilot", "native", "freefall", "dictate", "live"):
             env["SKYUSE_STUDIO_WRAPPER"] = "1"
         env.update(FREEFALL_CONFIRMATIONS="true", FREEFALL_RISK_CHECK="mutating",
                    FREEFALL_POINTER="off", FREEFALL_STT="off", FREEFALL_GROUNDER="")
@@ -108,7 +135,50 @@ class Runner:
                 reader = threading.Thread(target=self._read, args=(stream, kind), daemon=True)
                 self.readers.append(reader)
                 reader.start()
+        if self.live:
+            threading.Thread(target=self._write_live, daemon=True).start()
         threading.Thread(target=self._wait, daemon=True).start()
+
+    def followup(self, text):
+        if not self.live or self.stopping or self.proc.poll() is not None:
+            raise OSError("Live session closed.")
+        if not isinstance(text, str) or not text.strip() or len(text) > 1024 or not text.isprintable():
+            raise ValueError("Invalid live request.")
+        self.outbox.put(text)
+
+    def grant_focus(self, owner):
+        if (not self.allow_activation or self.stopping or self.proc.poll() is not None
+                or type(owner) is not int or not 0 < owner < 0xffffffff):
+            return False
+        from .session_end import allow_focus
+        allow_focus(self.proc, owner)
+        self.outbox.put(_ACTIVATE)
+        return True
+
+    def _write_live(self):
+        # A slow receiver must never block Tk or prevent Esc from stopping the job.
+        with self.proc.stdin as pipe:
+            while True:
+                text = self.outbox.get()
+                if self.proc.poll() is not None:
+                    return
+                if self.stopping or text is None:
+                    item = {"op": "stop"}
+                elif text is _ACTIVATE:
+                    item = {"op": "activate"}
+                else:
+                    item = {"op": "ask", "text": text}
+                data = (json.dumps(item, ensure_ascii=False) + "\n").encode("utf-8")
+                try:
+                    while data:
+                        n = pipe.write(data)
+                        if not n:
+                            return
+                        data = data[n:]
+                except OSError:
+                    return
+                if item["op"] == "stop":
+                    return
 
     def _read(self, stream, kind):
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
@@ -120,6 +190,8 @@ class Runner:
 
     def _wait(self):
         code = self.proc.wait()
+        if self.live:
+            self.outbox.put(None)
         if self.stopping:
             self._stop_done.wait(6)
         for reader in self.readers:
@@ -143,6 +215,13 @@ class Runner:
 
     def _interrupt(self):
         try:
+            if self.live:
+                self.outbox.put(None)
+                try:
+                    self.proc.wait(.7)
+                    return
+                except subprocess.TimeoutExpired:
+                    pass
             if os.name == "nt":
                 from multiprocessing import get_context
                 try:

@@ -4,5 +4,8 @@
 *.png binary
 *.pdf binary
 *.mp4 binary
+*.ttf binary
+docs/site/OFL-Manrope.txt -text whitespace=-blank-at-eol
 *.cmd text eol=crlf
 vendor/freefall/** -text
+tools/freefall/*.patch -text whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

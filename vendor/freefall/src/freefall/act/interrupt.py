@@ -29,6 +29,7 @@ class UserInputMonitor:
     ):
         self.killswitch = killswitch
         self.on_user_input = on_user_input
+        self.confirm_keys = False  # enabled by an interactive Windows live CLI only
         self.on_kill = on_kill
         self.last_user_input: float | None = None  # time.monotonic
         self.user_events = 0

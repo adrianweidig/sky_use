@@ -26,8 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var hotkey: Hotkey?
     var stopHotkey: Hotkey?
     var openHotkey: Hotkey?
+    var askRegionHotkey: Hotkey?
+    let regionSelector = RegionSelectionController()
+    private var regionCaptureTask: Task<Void, Never>?
+    private var regionCaptureID = UUID()
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
-    var commandPanel: NSPanel?
+    var commandPanel: FloatingCommandPanel?
+    private var incomingLaunch = false
+    private var launched = false
+    private var launchDraft: IncomingDraft?
     private var indicatorObserver: AnyCancellable?
     /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
     /// "Check for Updates…" or turns on the daily check.
@@ -63,6 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        guard SignInHandoff.mayLaunch(in: state.defaults, confirmed: { SignInHandoff.confirmNewLaunch() }) else {
+            NSApp.terminate(nil)
+            return
+        }
         // Apps a crashed or killed run asked for their accessibility tree go back first.
         try? FileManager.default.createDirectory(at: UpdateController.profile, withIntermediateDirectories: true)
         SecureFieldMask.manualStateFile = UpdateController.profile.appendingPathComponent("manual-accessibility.json")
@@ -91,7 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.overlay.model.followPointer = state.followCursor
         state.overlay.show()
         indicatorObserver = state.$status.combineLatest(state.$live, state.$captureMode, state.$privateApp)
-            .combineLatest(state.$label, state.$listening)
+            .combineLatest(state.$screenWatch)
+            .combineLatest(state.$tutorial)
+            .combineLatest(state.$label, state.$listening, state.$iconOnlyWhenIdle)
             .sink { [weak self] _ in
                 // Published emits before the properties are set.
                 DispatchQueue.main.async { self?.refreshIndicator() }
@@ -103,22 +116,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
+        state.cancelRegionSelection = { [weak self] in self?.cancelRegionSelector() }
+        state.openRegionSelection = { [weak self] in self?.openRegionSelector() }
+        state.showIncomingDraft = { [weak self] in
+            guard let self else { return false }
+            self.showCommandPanel()
+            return self.commandPanel?.panel.isVisible == true
+        }
         registerShortcuts()
         state.recordStatus()  // what `freefall-client doctor` reports for this app, not for a terminal
         // Look for a signed-in Codex CLI up front, so a user on the Demo model
         // or without a key is offered the ChatGPT plan without opening Settings.
         // A provider the user never chose is the first model that works here
         // (ModelChoice.firstWorking); the slow checks finish before connecting.
-        if !state.onboarded {
+        launched = true
+        if incomingLaunch {
+            // Opening a link is a request to preview text only. It must not
+            // start the provider picker or a fresh capture session.
+            if !state.onboarded { show("onboarding") }
+            else if let launchDraft { _ = state.offer(launchDraft) }
+            launchDraft = nil
+        } else if !state.onboarded {
             state.pickFirstModel {}
             show("onboarding")
         } else {
             state.pickFirstModel { [weak self] in
-                guard let self else { return }
+                guard let self, !self.incomingLaunch else { return }
                 if self.state.modelOffer != nil, self.state.chatgptSignIn == .unchecked { self.state.checkChatGPTPlan() }
                 self.state.connect()
             }
         }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        incomingLaunch = true
+        guard urls.count == 1, let url = urls.first, case .ask(let ask) = AppLink.parse(url) else { return }
+        let draft = IncomingDraft(ask: ask)
+        if launched { _ = state.offer(draft) }
+        else if launchDraft == nil { launchDraft = draft }
     }
 
     /// Settings > General > Run onboarding again: a fresh flow from the welcome.
@@ -140,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// The command box: the popover under the menu-bar icon when the icon is
     /// on screen and clear of the notch, else a floating window (CommandBox).
     func openCommandBox() {
+        state.selectionSources.refresh()
         NSApp.activate(ignoringOtherApps: true)
         showCommandBox()
     }
@@ -151,15 +187,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// window opens on that screen instead (public #1007, #854).
     func showCommandBox() {
         guard !popover.isShown else { return }
-        if let p = commandPanel, p.isVisible {  // already open, maybe because the popover did not fit
-            p.makeKeyAndOrderFront(nil)
+        if let p = commandPanel, p.panel.isVisible {  // already open, maybe because the popover did not fit
+            p.panel.makeKeyAndOrderFront(nil)
             return
         }
         guard commandBoxPresentation == .popover, let b = statusItem?.button, let screen = b.window?.screen else {
             showCommandPanel()
             return
         }
-        commandPanel?.close()
+        MainActor.assumeIsolated { commandPanel?.close() }
+        commandPanel = nil
         popover.contentViewController = commandView(on: screen).makeController()
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
     }
@@ -177,12 +214,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func popoverDidShow(_ notification: Notification) {
         guard let w = popover.contentViewController?.view.window else { return }
         let check: @Sendable (Notification) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.keepPopoverOnScreen() }
+            MainActor.assumeIsolated { self?.schedulePopoverCheck() }
         }
         popoverWatch = [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map {
             NotificationCenter.default.addObserver(forName: $0, object: w, queue: .main, using: check)
         }
         keepPopoverOnScreen()
+    }
+
+    private var popoverCheckPending = false
+
+    /// AppKit notifications can arrive inside a display cycle; leave it before
+    /// checking the popover (and handing off to the floating panel).
+    private func schedulePopoverCheck() {
+        guard !popoverCheckPending else { return }
+        popoverCheckPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.popoverCheckPending = false
+                self.keepPopoverOnScreen()
+            }
+        }
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -217,11 +270,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                                        screen: screen?.frame, notch: notch)
     }
 
-    /// Keeps the floating window inside its screen's visible frame as its
-    /// content grows (an NSWindow grows up from its bottom edge); removed
-    /// when the window closes.
-    private var panelWatch: [NSObjectProtocol] = []
-
     /// The floating command box, on `screen` or else the screen the pointer
     /// is on, sized for it and placed inside its visible frame. Freefall is
     /// made the active app first, so typing and Esc go to the box even when
@@ -230,61 +278,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func showCommandPanel(on screen: NSScreen? = nil) {
         NSApp.activate(ignoringOtherApps: true)
         popover.performClose(nil)
-        if let p = commandPanel, p.isVisible, screen == nil || p.screen == screen {
-            p.makeKeyAndOrderFront(nil)
+        if let p = commandPanel, p.panel.isVisible, screen == nil || p.panel.screen == screen {
+            p.panel.makeKeyAndOrderFront(nil)
             return
         }
-        commandPanel?.close()
+        MainActor.assumeIsolated { commandPanel?.close() }
+        commandPanel = nil
         let screens = NSScreen.screens
         let pointer = CommandBox.visibleFrame(at: NSEvent.mouseLocation, screens: screens.map { ($0.frame, $0.visibleFrame) })
         guard let screen = screen ?? screens.first(where: { $0.visibleFrame == pointer }) ?? NSScreen.main else { return }
-        let host = NSHostingController(rootView: commandView(on: screen).background(P.surface))
-        host.sizingOptions = [.preferredContentSize]
-        host.view.setFrameSize(host.preferredContentSize)  // placed from its real size, as the popover
-        let p = NSPanel(contentViewController: host)
-        p.styleMask = [.titled, .closable, .fullSizeContentView]
-        p.title = "Freefall"
-        p.titleVisibility = .hidden
-        p.titlebarAppearsTransparent = true
-        p.level = .floating
-        p.hidesOnDeactivate = false
-        p.isReleasedWhenClosed = false
-        p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        p.setAccessibilityLabel("Freefall command box")
-        p.setFrameOrigin(CommandBox.floatingOrigin(size: p.frame.size, visibleFrame: screen.visibleFrame))
-        stopPanelWatch()
-        let center = NotificationCenter.default
-        panelWatch = [
-            center.addObserver(forName: NSWindow.didResizeNotification, object: p, queue: .main) { [weak p] _ in
-                MainActor.assumeIsolated {
-                    guard let p else { return }
-                    let inside = CommandBox.clamped(p.frame, to: (p.screen ?? screen).visibleFrame)
-                    if inside != p.frame { p.setFrame(inside, display: true) }
-                }
-            },
-            center.addObserver(forName: NSWindow.willCloseNotification, object: p, queue: .main) { [weak self] note in
-                MainActor.assumeIsolated {
-                    // Only this window's close: a replaced window's close must not drop the new one's watch.
-                    guard let self, (note.object as? NSWindow) === self.commandPanel else { return }
-                    self.stopPanelWatch()
-                }
-            },
-        ]
-        commandPanel = p
-        p.makeKeyAndOrderFront(nil)
+        let floating = MainActor.assumeIsolated {
+            FloatingCommandPanel(
+                state: state, screen: screen,
+                openSettings: { [weak self] in self?.show("settings") },
+                openHistory: { [weak self] in self?.show("history") },
+                onClose: { [weak self] in
+                    self?.state.incomingDraft = nil
+                    self?.commandPanel = nil
+                })
+        }
+        commandPanel = floating
+        floating.panel.makeKeyAndOrderFront(nil)
     }
 
-    func stopPanelWatch() {
-        panelWatch.forEach(NotificationCenter.default.removeObserver)
-        panelWatch = []
-    }
-
-    /// Talk (hold), open the command box, and the optional extra stop
-    /// shortcut, from Settings. Esc twice is separate (the input tap) and always on.
+    /// Talk (hold), open the command box, ask about a screen area, and the
+    /// optional extra stop shortcut, from Settings. Esc twice is separate
+    /// (the input tap) and always on.
     func registerShortcuts() {
         hotkey = nil
         stopHotkey = nil
         openHotkey = nil
+        askRegionHotkey = nil
         var taken: [String] = []
         let talk = state.companion.talk
         refreshIndicator()  // the tooltip names the chosen talk shortcut
@@ -312,14 +336,104 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                                                              systemHeld: false, registered: false)
             }
         }
+        if let region = c.askRegion, !systemHolds(region) {
+            let r = Hotkey(id: 4, keyCode: UInt32(region.keyCode), modifiers: region.carbonModifiers,
+                           down: { [weak self] in self?.openRegionSelector() }, up: {})
+            if r.registered { askRegionHotkey = r } else { taken.append(region.display) }
+        }
         state.openShortcutNote = openProblem
         let held = systemHolds(talk)
+        let regionHeld = c.askRegion.map(systemHolds) ?? false
         state.shortcutNote = !taken.isEmpty
             ? "\(taken.joined(separator: " and ")) is already used by another app. Pick another shortcut."
-            : (held ? SystemShortcuts.note(talk) : nil)
+            : (held ? SystemShortcuts.note(talk) : (regionHeld ? c.askRegion.map(SystemShortcuts.note) : nil))
+    }
+
+    func cancelRegionSelector() {
+        regionCaptureID = UUID()
+        regionCaptureTask?.cancel()
+        regionCaptureTask = nil
+        regionSelector.close()
+    }
+
+    /// Freeze the display under the pointer in a `sharingType = .none` overlay
+    /// so the user can drag a box or click a window, mark it up, blur parts,
+    /// and ask about that area alone. Esc cancels with nothing sent.
+    func openRegionSelector() {
+        if regionSelector.isOpen || regionCaptureTask != nil {
+            cancelRegionSelector()
+            return
+        }
+        guard state.disclosureAccepted else {
+            state.needsDisclosure = true
+            state.showDisclosure()
+            return
+        }
+        guard let scope = state.regionScope else {
+            if state.captureMode == .screen && (state.letModelSeeFreefall || state.session?.config.capture.includeOwnWindows == true) {
+                state.overlay.model.showError("Hide Freefall from capture and reconnect before selecting an area.")
+            } else {
+                state.overlay.model.showError("Connect in Guide and wait for an idle, shared screen.")
+            }
+            return
+        }
+        if let problem = state.checkReadiness(for: .typed) {
+            state.notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
+            return
+        }
+        popover.performClose(nil)
+        MainActor.assumeIsolated { commandPanel?.close() }
+        commandPanel = nil
+        state.incomingDraft = nil
+        let pointer = Displays.pointer
+        let mode = state.captureMode
+        let targetApp = mode == .app ? state.sharedApp : nil
+        // The markup window and the popover must never be in the frozen image.
+        let hideManagers = state.hidePasswordManagers
+        let neverTouch = Set(state.neverTouchBundleIDs)
+        let captureID = UUID()
+        regionCaptureID = captureID
+        regionCaptureTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let capture = try await ScreenCapturer.captureFrozenDisplay(
+                    at: pointer, mode: mode, targetApp: targetApp, boundTo: scope.bound,
+                    hidePasswordManagers: hideManagers, neverTouch: neverTouch
+                )
+                await MainActor.run {
+                    guard !Task.isCancelled, self.regionCaptureID == captureID else { return }
+                    self.regionCaptureTask = nil
+                    guard self.state.regionScope == scope else {
+                        self.state.overlay.model.showError("Sharing changed. Select the area again.")
+                        return
+                    }
+                    self.regionSelector.show(capture: capture, onAsk: { [weak self] text, crop in
+                        guard let self, self.regionCaptureID == captureID else { return }
+                        self.state.askRegion(text, crop: crop, scope: scope)
+                    })
+                }
+            } catch let err as RegionSelectionError {
+                await MainActor.run {
+                    guard self.regionCaptureID == captureID else { return }
+                    self.regionCaptureTask = nil
+                    guard !Task.isCancelled else { return }
+                    self.state.notify(CompanionNotice(short: err.message, full: err.message), state: .error)
+                }
+            } catch {
+                await MainActor.run {
+                    guard self.regionCaptureID == captureID else { return }
+                    self.regionCaptureTask = nil
+                    guard !Task.isCancelled else { return }
+                    self.state.notify(CompanionNotice(short: "Could not capture the screen", full: "Could not capture the selected display. Check Screen Recording permission."), state: .error)
+                }
+            }
+        }
     }
 
     func applicationWillTerminate(_ n: Notification) {
+        cancelRegionSelector()
+        state.cancelListening()
+        state.endLive(notify: false)
         state.session?.close()
         state.cancelChatGPTSignIn?()  // a `codex login` still waiting stops with the app
         state.brain.stop()  // only stops a brain this app started
@@ -331,13 +445,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func refreshIndicator() {
         guard let item = statusItem, let b = item.button else { return }
         let activity = state.menuBarActivity
-        b.image = StatusIcon.image(running: activity.isActive)
+        b.image = StatusIcon.image(running: activity.isActive || state.screenWatch.request != nil)
         let label = activity.displayLabel
         let word = label == .idle ? "" : ", \(label.word)"
         if state.status == .connected {
-            item.length = NSStatusItem.variableLength
-            b.imagePosition = .imageLeading
-            b.title = " " + state.menuBarTitle
+            let showTitle = state.showsMenuBarTitle
+            item.length = showTitle ? NSStatusItem.variableLength : NSStatusItem.squareLength
+            b.imagePosition = showTitle ? .imageLeading : .imageOnly
+            b.title = showTitle ? " " + state.menuBarTitle : ""
+            if let lesson = state.tutorial {
+                b.title += " · Guide" + (lesson.number.map { " \($0)/\(lesson.total ?? $0)" } ?? "")
+            }
             b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
             b.setAccessibilityLabel("Freefall\(word). \(state.sendingText)")
         } else {
@@ -350,6 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc func togglePopover() {
+        state.selectionSources.refresh()
         guard let b = statusItem?.button else { return }
         if let e = NSApp.currentEvent, e.type == .rightMouseUp || e.modifierFlags.contains(.control) {
             popover.performClose(nil)
@@ -358,8 +477,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         if popover.isShown {
             popover.performClose(nil)
-        } else if let p = commandPanel, p.isVisible {
-            p.close()
+        } else if let p = commandPanel, p.panel.isVisible {
+            MainActor.assumeIsolated { p.close() }
+            state.incomingDraft = nil
+            commandPanel = nil
         } else {
             showCommandBox()
         }
@@ -374,7 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             check.target = u
             check.isEnabled = u.menuEnabled
             m.addItem(check)
-            if let old = u.installer.rollbackVersion {
+            if !UpdateController.managedBySkyUse, let old = u.installer.rollbackVersion {
                 let back = NSMenuItem(title: "Go back to Freefall \(old)…", action: #selector(UpdateController.rollbackAction),
                                       keyEquivalent: "")
                 back.target = u
@@ -385,11 +506,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
+        let signIn = NSMenuItem(title: "Quit for Private Sign-In…", action: #selector(privateSignIn), keyEquivalent: "")
+        signIn.target = self
+        m.addItem(signIn)
         m.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return m
     }
 
     @objc func openSettingsWindow() { show("settings") }
+    @MainActor @objc func privateSignIn() { SignInHandoff.request(state) }
 
     /// The app menu's update item follows the update phase (title, progress, enabled).
     func refreshUpdateItem() {
@@ -439,7 +564,7 @@ enum AppWindows {
         case "history":
             view = AnyView(HistoryView(state: state))
             title = "History"
-            style.insert(.fullSizeContentView)
+            style.formUnion([.fullSizeContentView, .resizable])
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
             title = "What Freefall sends"
@@ -450,6 +575,12 @@ enum AppWindows {
         let w = NSWindow(contentViewController: host)
         w.styleMask = style
         w.title = title
+        if name == "disclosure" {
+            // Accepting closes it too, with nothing left to drop then.
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: nil) {
+                [weak state] _ in MainActor.assumeIsolated { state?.disclosureClosed() }
+            }
+        }
         if name == "onboarding" {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
@@ -458,6 +589,10 @@ enum AppWindows {
             // Quiet chrome like the mock: no visible title, content runs under the bar.
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
+        }
+        if name == "history" {
+            w.contentMinSize = HistoryView.minimumSize
+            w.setContentSize(HistoryView.defaultSize)
         }
         return w
     }

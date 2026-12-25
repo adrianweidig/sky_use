@@ -1,2 +1,2 @@
-"""Local, event-driven computer-use pipeline for Skydive Local."""
-__version__ = "4.0.0"
+"""Local, event-driven computer-use pipeline for SkyUse."""
+__version__ = "4.1.0"

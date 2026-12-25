@@ -10,11 +10,11 @@ Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwe
 - Der gewünschte Client und seine Kommandozeile müssen bereits eingerichtet sein. Es genügt ein Client. Andere MCP-Clients können den erzeugten JSON-Block übernehmen.
 - Bei der ersten Einrichtung werden die Pakete aus `requirements-core.txt` per pip in eine eigene Python-Umgebung installiert. Die Bildaufnahme und die schnelle Bildanalyse sind vorkompiliert. Für SkyUse brauchst du weder ein bestimmtes GPU-Modell noch Docker. Dein Modellserver kann eigene Anforderungen haben.
 
-## Aktualisierung auf 4.0
+## Aktualisierung auf 4.1
 
-Lade das [Paket der Version 4.0.0](https://github.com/adrianweidig/sky_use/releases/tag/v4.0.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die Installer für die bestehende ASUS-Integration und für die portable Version haben getrennte Installationspfade. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [Paket der Version 4.1.0](https://github.com/adrianweidig/sky_use/releases/tag/v4.1.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsel den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
-Öffne nach der Installation eine neue Clientsitzung. `skydive_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skydive_start` sowie `route_by_label` und `task_click` bei `skydive_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
+Öffne nach der Installation eine neue Clientsitzung. `skyuse_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skyuse_start` sowie `route_by_label` und `task_click` bei `skyuse_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 
 ## Doppelklick oder Kommandozeile
 
@@ -57,7 +57,7 @@ $argumente = $server.args
 hermes mcp add skyuse --command $server.command --args @argumente
 ```
 
-Die [Hermes-Dokumentation zu MCP](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md) beschreibt die Registrierung und Werkzeugauswahl. Der vorhandene ASUS-Adapter `skydivelocal` wird auf diesem Gerät weiterhin von `Install.ps1` verwaltet. Das portable Setup vermeidet dort eine zweite Registrierung.
+Die [Hermes-Dokumentation zu MCP](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md) beschreibt die Registrierung und Werkzeugauswahl. Der ASUS-Adapter `skyuse` wird von `Install.ps1` verwaltet. In einer neuen Unterhaltung sollen nur Werkzeuge mit dem Präfix `skyuse_` und gegebenenfalls `freefall_` erscheinen. [Gleichzeitige Sitzungen](sessions.md) und [Updates](updates.md) sind getrennt konfigurierbar. Das portable Setup vermeidet dort eine zweite Registrierung.
 
 ## Weitere Clients
 
@@ -75,7 +75,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-4.0.0.tgz
+npm install --global .\skyuse-4.1.0.tgz
 skyuse install --client codex
 skyuse model
 skyuse check
@@ -93,4 +93,4 @@ skyuse check --parallel 8
 
 - Entpacke die neue Version und rufe `setup.cmd install` mit den gewünschten Clients erneut auf. Unveränderte Dateien bleiben liegen. Bei abweichenden lokalen Änderungen an verwalteten Dateien stoppt die Installation. Das Modellprofil ist getrennt gespeichert. Beende eigene SkyUse-Sitzungen vor dem Austausch nativer Module.
 - Entferne das Plugin zuerst über die Pluginverwaltung des jeweiligen Clients. Deaktiviere es bei Hermes mit `hermes plugins disable skyuse`. Entferne einen manuell eingerichteten MCP-Eintrag separat. Bei npm lässt sich der Launcher mit `npm uninstall --global skyuse` entfernen.
-- Entferne den benutzereigenen Ordner `%LOCALAPPDATA%\SkyUse` erst, wenn kein Client den Server mehr verwendet. Sichere bei Bedarf die eigene Verbindung in `model.json`. Eine ältere `motion.json` wird ab Version 3.3 nicht mehr gelesen. Die bestehende ASUS-Installation unter `SkydiveLocal` ist unabhängig davon.
+- Entferne den benutzereigenen Ordner `%LOCALAPPDATA%\SkyUse` erst, wenn kein Client den Server mehr verwendet. Sichere bei Bedarf die eigene Verbindung in `model.json`. Eine ältere `motion.json` wird ab Version 3.3 nicht mehr gelesen. Für die verwaltete ASUS-Installation mit `managed-install.json` gilt dieser portable Deinstallationsschritt nicht.

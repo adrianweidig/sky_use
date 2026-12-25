@@ -36,6 +36,7 @@ class FakeLiveBackend:
         self.model = model or "fixture"
         self.name = f"fake:{self.model}"
         self.script = list(script if script is not None else FIXTURE_SCRIPT)
+        self.silence_ms = silence_ms
         self.silence_s = silence_ms / 1000
         self.think_s = think_s
         self.q: asyncio.Queue[LiveEvent] = asyncio.Queue()

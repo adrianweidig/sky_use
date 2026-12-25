@@ -128,7 +128,7 @@ class Adapters(unittest.TestCase):
         self.mcp = load("skytools", SCRIPTS / "skytools.py")
         spec = importlib.util.spec_from_file_location("hermes_adapter", ROOT / "hermes" / "__init__.py")
         hermes = importlib.util.module_from_spec(spec)
-        contracts = importlib.util.spec_from_file_location("skydive_contracts", SCRIPTS / "skytools.py")
+        contracts = importlib.util.spec_from_file_location("skyuse_contracts", SCRIPTS / "skytools.py")
         with patch.dict(os.environ, LOCALAPPDATA=str(ROOT)), patch("atexit.register"), \
                 patch.object(importlib.util, "spec_from_file_location", return_value=contracts):
             spec.loader.exec_module(hermes)
@@ -151,7 +151,7 @@ class Adapters(unittest.TestCase):
         with patch.object(sys, "stdin", SimpleNamespace(buffer=reader)), \
                 patch.object(sys, "stdout", SimpleNamespace(buffer=writer)), \
                 patch.object(sys, "path", list(sys.path)):
-            self.mcp.main()
+            self.mcp.serve_stdio()
         return json.loads(writer.getvalue())
 
     def respond(self, raw):
@@ -159,7 +159,7 @@ class Adapters(unittest.TestCase):
 
     def codex(self, tool, **args):
         msg = dict(jsonrpc="2.0", id=17, method="tools/call",
-                   params=dict(name="skydive_" + tool, arguments=args))
+                   params=dict(name="skyuse_" + tool, arguments=args))
         reply = self.rpc(msg)
         self.assertEqual(reply["id"], 17)
         body = reply["result"]
@@ -168,7 +168,7 @@ class Adapters(unittest.TestCase):
         return data
 
     def hermes(self, tool, **args):
-        return json.loads(self.registry["skydive_" + tool]["handler"](args))
+        return json.loads(self.registry["skyuse_" + tool]["handler"](args))
 
     def test_native_only_wait_repaint_and_check_goal_without_model(self):
         controller = self.desktop.engine
@@ -234,11 +234,11 @@ class Adapters(unittest.TestCase):
             self.assertEqual(tool["description"], entry["description"])
             self.assertIn("desktop", entry["default_platforms"])
             self.assertTrue(callable(entry["handler"]))
-        self.assertTrue({"window", "goal"} <= set(by_name["skydive_start"]["inputSchema"]["required"]))
-        control = by_name["skydive_control"]["inputSchema"]
+        self.assertTrue({"window", "goal"} <= set(by_name["skyuse_start"]["inputSchema"]["required"]))
+        control = by_name["skyuse_control"]["inputSchema"]
         self.assertEqual(set(control["required"]), {"session", "region", "allowed", "options", "apply"})
         fields = control["properties"]
-        start=by_name["skydive_start"]["inputSchema"]["properties"]
+        start=by_name["skyuse_start"]["inputSchema"]["properties"]
         for item in ("parallel","latency_target_ms","stagger_ms"):
             self.assertEqual(start[item],fields[item])
         self.assertEqual(fields["anticipate"]["type"],"boolean")
@@ -387,9 +387,9 @@ class Adapters(unittest.TestCase):
     def test_assessments_share_one_image_and_restore_proposal_order(self):
         token = self.hermes("start", **START)["session"]
         tools = self.rpc(dict(jsonrpc="2.0", id=2, method="tools/list"))["result"]["tools"]
-        observe = next(t for t in tools if t["name"] == "skydive_observe")
+        observe = next(t for t in tools if t["name"] == "skyuse_observe")
         schema = observe["inputSchema"]["properties"]["assessments"]
-        hermes = self.registry["skydive_observe"]["schema"]["parameters"]
+        hermes = self.registry["skyuse_observe"]["schema"]["parameters"]
         self.assertEqual(schema, hermes["properties"]["assessments"])
         self.assertEqual((schema["minItems"], schema["maxItems"]), (1, 16))
         for call in (self.codex, self.hermes):

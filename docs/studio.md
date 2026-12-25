@@ -1,27 +1,70 @@
 # SkyUse Studio
 
-Use Studio for a task in a chosen window, a Freefall session or the local application index. The current interface is in German. The examples below use the installed command name `skyuse`. From the extracted ZIP, replace it with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. See [setup](getting-started.md) for platform dependencies and agent connections.
+Use **SkyUse Studio** for a task in a window, ongoing Live guidance, a Freefall session or a local app search. The interface supports English and German. [Deutsche Kurzanleitung](studio.de.md).
+
+Run `skyuse studio` or open **SkyUse Studio** from your application menu. In the extracted ZIP, replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. See [setup](getting-started.md) for platform dependencies and agent connections.
 
 ![SkyUse Studio with a synthetic window selection](media/skyuse-studio.png)
 
+[Watch all six exercises in 48 seconds](media/skyuse-studio.mp4) · English captions · Silent MP4
+
+The screenshot and video show Studio 4.1 on an isolated Debian ARM64 display (Xvfb) with fictional Sky Notes data. Automated mouse and keyboard events drove the actual tutorial. The video adds captions, pointer highlights and pauses for reading. No personal desktop, microphone or model was used.
+
 ## First launch
 
-Run `skyuse studio` or open **SkyUse Studio** in the application menu. Install the optional launcher with `skyuse shortcut install` and remove it with `skyuse shortcut remove`. On macOS, look in the user's Applications folder. The launcher checks its own files and leaves unrelated shortcuts alone.
+Press **F1** or choose **Tutorial** to practice without capturing a real window. Find the sample app, choose a region in the actual window picker, write a quoted command, preview its plan, identify the success line and stop a practice session with **Esc**. The exercises use synthetic data, start no services and leave your task draft in place. At the end, **Go to task** returns to a dry run. Choose a real target separately.
 
-- **Aufgabe** selects an engine and a task. **Trockenlauf** plans without sending input. **Live** enables real input for the selected run. Activating a window can change focus in either mode.
-- **Lernmodus** scans installed applications on request. Browse the list or type to search. **Spitznamen** manages nicknames for the selected app. [What stays on the device](learning.md).
-- **Verbindung** selects the planner, decider and speech recognizer for this Studio session. Leave planning empty for a direct window instruction. `local` uses Freefall's offline heuristics. `skyuse` uses your configured local decision endpoint. Never paste an API key in a model name.
-- **Status prüfen** or `skyuse companion status --decision` reads local metadata only. `ready` means the model manager reports a current service. `configured` identifies an untested manual binding. `missing` means SkyUse has no binding. The status check never contacts a service or changes your selection.
-- **Erfolgszeile** is an optional single line you expect inside the selected crop. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
-- **Stopp** ends the current Studio job. Esc works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
+Studio starts in the system language, defaulting to English outside German locales. Choose **Deutsch** or **English** at the bottom of the sidebar. Only that choice is saved in `SkyUse/studio-language.json` under LocalAppData on Windows, Application Support on macOS or the XDG state directory on Linux. Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
+
+Use **Ctrl+1** through **Ctrl+6** to switch pages. On macOS use **Command** in place of Ctrl.
+
+| Page | What you can do |
+|---|---|
+| **Task** | Select **Window region**, **Freefall** or **Native client** where available. A **Dry run** plans without sending input. **Live** in this page enables input for one task. |
+| **Live** | Get ongoing guidance for a region, with independent choices for activation, speech, image analysis and input. |
+| **Learning** | Index installed apps on request, search locally and manage **Nicknames**. [What stays on the device](learning.md). |
+| **Memory** | Choose whether to keep local notes. Review saved entries and remove them when needed. |
+| **Connection** | Choose a planner, decider and speech recognizer for this session. Leave the planner blank for a direct command. Never enter an API key in a model name. |
+| **Tutorial** | Practice all six steps as often as you like with sample data. |
+
+**Ctrl+Enter** starts the current task's review or submits a Live request. **Stop** ends Studio's own job. **Esc** works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
+
+**Success line** is a single line you expect in the selected region. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
+
+**Check status** or `skyuse companion status --decision` reads local metadata. `ready` means the model manager reports a current service. `configured` identifies an untested manual binding. `missing` means SkyUse has no binding. The status check never contacts a service or changes your selection.
 
 Opening Studio does not activate a microphone, connect to a model or capture a window. A dry run may still read the selected pixels, change focus if requested and contact configured providers. A full-screen Freefall session has a different scope from a SkyUse crop. Read the disclosure for the selected mode.
 
+## Live guidance
+
+1. Choose **Live** in the sidebar and **Choose window**. The picker draws a diagram from window dimensions. Choose a region on Windows, macOS or X11.
+2. Try `Show "Save"`. Select **Bring to front** only if you want SkyUse to activate this window at the start and on new text requests. **Start Live** asks you to review the scope. The session captures the selected window locally and analyzes only your region for up to ten minutes.
+3. Use **Send** for another request in the same window. Guidance is the default. **Mouse and keyboard** authorizes guarded input for the initial task and follow-ups for this session. **Microphone** separately requires local speech support and an installed speech model. Start spoken requests with “SkyUse”.
+4. Choose **Stop** or press **Esc**. Voice input listens in short intervals while the target is in front. It pauses during recognition and while tasks run. You can also say “Stop” while it is listening. Live permissions reset when the session ends.
+
+**Image analysis** is optional. Enter a proposed next step to let an active local SkyUse vision service assess images from the region during the session. Advice alone never triggers input or verifies success. Live uses local services only. The optional planner must use a supported loopback connection.
+
+### Check Live from a phone
+
+When Live is running, **Phone…** opens [private phone pairing](phone-link.md). Enter the computer’s private IP and select a matching certificate already trusted on your phone. Only **Start pairing** opens the temporary HTTPS listener. The QR code is valid for one phone and 90 seconds. Status is the default. In guidance mode with a planner you may allow two fixed suggestions for desktop review. Only you can load and send the draft from Studio. **Disconnect** ends the link. Esc also stops Live.
+
+### Keep a floating bar in view
+
+Select **Floating bar** above the request field before starting Live or while a session is running. Studio shrinks to a movable, always-on-top window. Its title identifies the selected app. The bar shows guidance or control, the latest session status and whether the microphone is off, paused or active.
+
+Enter a follow-up and press **Enter** or **Send**. Typing can take focus away from the target. Select **Bring to front** at the original review if you want Live to reactivate that window on a new request. Otherwise Live pauses when focus moves. A rejected request is never replayed automatically.
+
+**Studio** restores the full view and preserves the draft. **Esc**, **Stop** and the window close button end the current session. The bar uses the same permissions and process as the Live page. It has no global keyboard listener or separate microphone control.
+
+## Application shortcut
+
+Install the optional launcher with `skyuse shortcut install` and remove it with `skyuse shortcut remove`. On macOS, look in your Applications folder. On Windows, running the install command again upgrades an unmodified old Start menu shortcut to match Studio's [Windows taskbar identity](https://learn.microsoft.com/en-us/windows/win32/shell/appids). If an older Python shortcut is pinned, unpin that shortcut and pin the new **SkyUse Studio** entry instead. The launcher leaves unrelated shortcuts alone.
+
 ## Dictate a task without sharing the screen
 
-Select **Fensterausschnitt** (one window) or **Nativer Client**, then **Mikrofon** or **WAV** and **Als Entwurf**. Review the prompt before allowing microphone access. One utterance ends after a pause or times out after 20 seconds. A WAV file can contain up to 30 seconds of mono or stereo 16-bit PCM, 8–96 kHz, up to 12 MiB. Stop words cancel the draft.
+Select **Window region** or **Native client**, then **Microphone** or **WAV** and **Draft only**. Review the prompt before allowing microphone access. One utterance ends after a pause or times out after 20 seconds. A WAV file can contain up to 30 seconds of mono or stereo 16-bit PCM, 8–96 kHz, up to 12 MiB. Stop words cancel the draft.
 
-The speech extension and a downloaded [local speech model](freefall-coverage.md#models-and-speech) are required. Install them under **Verbindung** first. Studio appends the recognized text to the draft, keeps the window selection and resets the run to dry mode. Dictation never invokes a planner or dispatches an action. You can edit the text and separately start the task. Select the **Freefall** engine explicitly for the original full-screen voice flow.
+The speech extension and a downloaded [local speech model](freefall-coverage.md#models-and-speech) are required. Install them under **Connection** first. Studio appends the recognized text to the draft, keeps the window selection and resets the run to dry mode. Dictation never invokes a planner or dispatches an action. You can edit the text and separately start the task. Select the **Freefall** engine explicitly for the original full-screen voice flow.
 
 The same local transcription is available as JSON on standard output. The text may remain in your terminal history or logs. Keep it private.
 
@@ -30,7 +73,7 @@ skyuse dictate --voice-file request.wav --stt parakeet:v3
 skyuse dictate --voice --stt parakeet:v3
 ```
 
-With **Fensterausschnitt** and no window selected, an opening request such as `Open my editor` or `Öffne „Mein Editor“` goes to [learning mode](learning.md) when you press **Starten**. It fills in a local search. Choose the app before launching.
+With **Window region** and no window selected, an opening request such as `Open my editor` or `Öffne „Mein Editor“` goes to [learning mode](learning.md) when you press **Start**. It fills in a local search. Choose the app before launching.
 
 ## Exact local instructions
 
@@ -62,9 +105,23 @@ If you use [learning mode](learning.md#address-a-visible-window-by-nickname), re
 
 Pilot uses the Freefall task loop and SkyUse's input guards. It restricts the planner to the selected crop. It forwards distinct native frames over an in-process connection at up to eight periodic updates per second by default. Choose `--fps 1` through `--fps 30` to change this. New checks immediately before input are separate. A model may sample fewer frames per turn. Repeated reads of one native frame do not count as new evidence.
 
-The planner can move, click, double-click, right-click, drag, scroll vertically, type a single line and press supported keys. Unavailable commands stop the window run. For full Freefall commands, Guide overlays, Live audio, app-specific Background or task lists, use the [compatible client](freefall-coverage.md). For an authorized multi-window workflow use the original `skydive_*` tools. The input lease prevents two engines acting at once.
+The planner can move, click, double-click, right-click, drag, scroll vertically, type a single line and press supported keys. Unavailable commands stop the window run. For full Freefall commands, Guide overlays, Live audio, app-specific Background or task lists, use the [compatible client](freefall-coverage.md). For an authorized multi-window workflow use the original `skyuse_*` tools. The input lease prevents two engines acting at once.
 
 ## Models
+
+### Test a local server
+
+With the Freefall companion enabled, choose **Connection → Check local server**. Select Ollama, vLLM, LM Studio, oMLX or OpenAI-compatible. Enter your loopback API base, for example `http://127.0.0.1:8809/v1`. The dialog accepts a local prefix ending in `/v1`, handles IPv6 loopback and converts `localhost` to `127.0.0.1` before connecting. It does not import environment keys, proxy settings or existing model URLs.
+
+1. Choose **List models** to request IDs. Select an entry or type a public model ID. Loading the list does not start a test.
+2. Choose **Test digits**. The server receives a short text prompt and a generated four-digit image. No screen content is sent. A server may load the requested model or forward requests according to its own policy. Use only a trusted local service that needs no API key.
+3. If both replies match, choose **Use for Live** or **Use for task** for one launch. This works without saving a profile. Choose the window and region, then review the exact model and address before starting. Window activation, microphone access and control each require a separate choice. A guide or dry run can still send the task and selected region to the planner.
+
+The one-time choice keeps the existing connection intact. **Reset**, leaving the page or ending the job restores it, even after an error. Follow-ups within the same Live session use the same local planner. Checks use local rules. Studio disables the second image watcher and does not inherit API keys, proxies or fallback providers for this job. The digit test checks responses at the selected address. It cannot verify the server's identity or what it does with requests.
+
+**Save new profile** writes a separate `.toml` file. It never replaces an existing file or changes the Studio connection. Editing the server, URL or model invalidates the test.
+
+To try the profile separately, use `skyuse freefall run --config "skyuse-vllm.toml" --text "Describe the selected window"` in the folder containing the saved file. Substitute its actual filename. Review any existing `FREEFALL_*_BASE_URL` overrides in that shell before starting. The profile defaults to dry-run. A real request can still share screen data with its planner. Checking four digits establishes basic text and image support only.
 
 **Freefall instant commands** such as `scroll down`, `press tab` and `type Hello` need the companion and use the English [instant command grammar](../vendor/freefall/src/freefall/instant.py). A free-form task requires an image-capable provider. A single local vision planner with the `local` decider works without a second model. For the tested Mistral 5 Nano endpoint, `FREEFALL_REASONING_EFFORT=low` was supported.
 

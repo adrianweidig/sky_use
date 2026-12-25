@@ -12,8 +12,20 @@ public enum BrainLaunch {
         public let keyAccount: String?  // Keychain account = env var name
         public let defaultModel: String
         public let keyHint: String  // where to get a key, plain words
+        /// Whether saving this provider's key alone can auto-select it on a fresh install.
+        public let autoDefault: Bool
         /// Replays a fixed script without looking at the screen: dry run only.
         public var scripted: Bool { vendor == "fake" }
+
+        public init(name: String, vendor: String, keyAccount: String?, defaultModel: String, keyHint: String,
+                    autoDefault: Bool = true) {
+            self.name = name
+            self.vendor = vendor
+            self.keyAccount = keyAccount
+            self.defaultModel = defaultModel
+            self.keyHint = keyHint
+            self.autoDefault = autoDefault
+        }
     }
 
     /// What a change of provider, model or key does to a running setup.
@@ -49,8 +61,15 @@ public enum BrainLaunch {
                  defaultModel: "claude-haiku-5-5", keyHint: "console.anthropic.com/settings/keys"),
         Provider(name: "Gemini", vendor: "gemini", keyAccount: "GEMINI_API_KEY",
                  defaultModel: "gemini-3.1-flash-lite", keyHint: "aistudio.google.com/apikey"),
+        Provider(name: "Gemini Computer Use", vendor: "gemini-computer-use", keyAccount: "GEMINI_API_KEY",
+                 defaultModel: "gemini-4-neon", keyHint: "aistudio.google.com/apikey", autoDefault: false),
+        Provider(name: "Doubao", vendor: "ark", keyAccount: "ARK_API_KEY",
+                 defaultModel: "doubao-seed-2-2-turbo-261215", keyHint: "Volcengine Ark · Beijing · console.volcengine.com/ark"),
         Provider(name: "DeepSeek", vendor: "deepseek", keyAccount: "DEEPSEEK_API_KEY",
                  defaultModel: "deepseek-flash", keyHint: "platform.deepseek.com/api_keys"),
+        // Explicit profile selection supplies the deployment and its own Keychain account.
+        Provider(name: "Azure", vendor: "azure", keyAccount: nil,
+                 defaultModel: "", keyHint: "Choose an Azure resource and deployment", autoDefault: false),
         Provider(name: "Local", vendor: "ollama", keyAccount: nil,
                  defaultModel: "qwen3-vl:4b-instruct", keyHint: "Runs on this Mac with Ollama, no key needed"),
         Provider(name: ChatGPTPlan.providerName, vendor: "chatgpt", keyAccount: nil,
@@ -59,8 +78,14 @@ public enum BrainLaunch {
                  defaultModel: "demo", keyHint: "A scripted model for a first look: no key, no network"),
     ]
 
-    /// Every Keychain account the app can store (Settings > Models > API keys).
-    public static var keyAccounts: [String] { providers.compactMap(\.keyAccount) }
+    /// Every Keychain account the app can store (Settings > Models > API keys), deduplicated in provider order.
+    public static var keyAccounts: [String] {
+        var seen: [String] = []
+        for account in providers.compactMap(\.keyAccount) where !seen.contains(account) {
+            seen.append(account)
+        }
+        return seen
+    }
 
     /// The accounts handed to the brain the app starts: the selected
     /// provider's key, the Live model's key, and the OpenAI key, which the
@@ -68,6 +93,7 @@ public enum BrainLaunch {
     /// falls back to an offline checker without one). Other saved keys stay
     /// in the Keychain.
     public static func brainKeyAccounts(provider name: String, liveProvider: String) -> [String] {
+        if provider(named: name).vendor == "azure" { return [] }  // profile-scoped, no OpenAI fallback
         let liveVendor = liveProvider.split(separator: ":").first.map { $0.lowercased() } ?? ""
         let liveKey = ["gemini-live": "GEMINI_API_KEY", "gemini": "GEMINI_API_KEY", "gemini-duplex": "GEMINI_API_KEY",
                        "openai-realtime": "OPENAI_API_KEY", "realtime": "OPENAI_API_KEY",
@@ -96,28 +122,23 @@ public enum BrainLaunch {
     /// brain quits when the app closes its stdin, so a crashed app never
     /// leaves a brain with stale keys behind. A brain started by hand keeps
     /// its own environment; this is only the app's launch.
-    public static func childEnvironment(base: [String: String], keys: [String: String],
-                                        ownerToken: String? = nil) -> [String: String] {
-        var env = base.filter { !isInheritedAPIKeyEnv($0.key) }
-        env.removeValue(forKey: ownerTokenEnv)  // only the token made for this launch
-        let given = keys.filter { !$0.value.isEmpty }
+    public static func childEnvironment(base: [String: String], keys: [String: String]) -> [String: String] {
+        let azureURL = "FREEFALL_AZURE_BASE_URL"
+        var env = base.filter { !isInheritedAPIKeyEnv($0.key) && $0.key.uppercased() != ownerTokenEnv
+            && $0.key.uppercased() != azureURL }
+        let given = keys.filter { !$0.value.isEmpty && $0.key.uppercased() != ownerTokenEnv }
         for (k, v) in given { env[k] = v }
-        if let ownerToken { env[ownerTokenEnv] = ownerToken }
-        env["FREEFALL_APP_KEYS"] = given.keys.sorted().joined(separator: ",")
+        env["FREEFALL_APP_KEYS"] = given.keys.filter { $0 != azureURL }.sorted().joined(separator: ",")
         env["FREEFALL_EXIT_WITH_APP"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
         return env
     }
 
-    /// The brain reads its owner token from here once at start and removes
-    /// it from its environment (public #958).
+    /// Old launchers used this name. Never pass it to the process (#2275).
     public static let ownerTokenEnv = "FREEFALL_OWNER_TOKEN"
 
-    /// A fresh owner token for each brain the app starts: 32 random bytes
-    /// as hex. The app sends it in session.create so the brain knows the
-    /// session is the app that started it, the only client whose Drive
-    /// consent, confirmations and Live provider count as the user's
-    /// settings. Kept in memory only: never in arguments, files or logs.
+    /// 32 fresh random bytes as lowercase hex. The local process receives
+    /// the secret once via stdin. The session carries proofs only.
     public static func newOwnerToken() -> String {
         var rng = SystemRandomNumberGenerator()  // the system CSPRNG
         return (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &rng)) }.joined()
@@ -282,6 +303,9 @@ public enum BrainLaunch {
         let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let local = provider(named: "Local")
         let name = m.isEmpty ? local.defaultModel : m
+        if Disclosure.isOllamaCloud(model: name) {
+            return "\(name) uses Ollama Cloud. Screen content goes to Ollama’s servers. Choose a local vision model to keep it on this Mac."
+        }
         let size = name == local.defaultModel ? " (a 3.3 GB download)" : ""
         return "Ollama on this Mac. No key, no cloud. Install Ollama, then run ollama pull \(name) once in "
             + "Terminal\(size). Freefall never downloads it for you."
@@ -411,7 +435,8 @@ public enum BrainLaunch {
     public static func command(install: Install?, bundlePath: String, uvCandidates: [String],
                                host: String, port: Int, providerSpec: String, extraArguments: [String] = [],
                                exists: (String) -> Bool) throws -> Command {
-        let serve = ["-m", "freefall.cli", "serve", "--host", host, "--port", String(port), "--app-provider", providerSpec]
+        let serve = ["-m", "freefall.cli", "serve", "--owner-token-stdin", "--host", host, "--port", String(port),
+                     "--app-provider", providerSpec]
             + extraArguments
         return try pythonCommand(serve, install: install, bundlePath: bundlePath, uvCandidates: uvCandidates,
                                  exists: exists)

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import threading
 from collections import deque
+from typing import Any
 
 from ..types import Frame
 
@@ -16,6 +18,9 @@ META_GRACE_S = 0.05
 class FrameRing:
     def __init__(self, size: int = 8):
         self._frames: deque[Frame] = deque(maxlen=size)
+        # At most eight negotiated, distinct screens. Keep one stable view of
+        # each even when a busier neighbour has filled the rolling history.
+        self._displays: dict[int, Frame] = {}
         self._lock = threading.Lock()
         self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
         self._seq = 0
@@ -23,12 +28,20 @@ class FrameRing:
         # Counts frames marked changed. Unlike last_changed_t it never ties
         # with a clock reading taken just before (coarse clocks on Windows).
         self.changes = 0
+        # True once any frame in this ring received `media.frame.meta`, meaning
+        # the client sends split JPEG + meta messages rather than JPEG-only.
+        self._saw_meta = False
 
     def push(self, frame: Frame, *, seq: int | None = None) -> Frame:
         with self._lock:
             self._seq = self._seq + 1 if seq is None else seq
             frame.seq = self._seq
             self._frames.append(frame)
+            index = frame.meta.get("display_index")
+            if type(index) is int and 1 <= index <= 8 and type(frame.meta.get("display")) is int:
+                self._displays[index] = frame
+            if frame.meta.get("meta_received"):
+                self._saw_meta = True
             if frame.changed:
                 self.last_changed_t = frame.t
                 self.changes += 1
@@ -40,6 +53,8 @@ class FrameRing:
         """Wake readers after a kept frame changed in place (its metadata arrived
         after the pixels): a predicate may match it now without a new push."""
         with self._lock:
+            if not self._saw_meta and any(f.meta.get("meta_received") for f in self._frames):
+                self._saw_meta = True
             waiters = self._take_waiters()
         self._wake(waiters)
 
@@ -64,6 +79,37 @@ class FrameRing:
 
     def newest(self) -> Frame | None:
         with self._lock:
+            return self._frames[-1] if self._frames else None
+
+    def latest_per_display(self) -> list[Frame]:
+        """Newest kept frame for each display, ordered by display_index then id."""
+        with self._lock:
+            if self._displays:
+                return [self._displays[i] for i in sorted(self._displays)]
+            by: dict[int, Frame] = {}
+            for f in self._frames:
+                d = f.meta.get("display")
+                if isinstance(d, int):
+                    by[d] = f
+            frames = list(by.values())
+
+        def order(f: Frame):
+            idx = f.meta.get("display_index")
+            return (idx if isinstance(idx, int) else 10**9, f.meta.get("display", 0), f.seq)
+
+        return sorted(frames, key=order)
+
+    def newest_for_display(self, display: int | None) -> Frame | None:
+        """Return None for an unknown display, never borrow another screen."""
+        with self._lock:
+            if display is not None:
+                for f in self._displays.values():
+                    if f.meta["display"] == display:
+                        return f
+                for f in reversed(self._frames):
+                    if f.meta.get("display") == display:
+                        return f
+                return None
             return self._frames[-1] if self._frames else None
 
     @property
@@ -111,7 +157,70 @@ class FrameRing:
     async def wait_first(self, timeout: float = 5.0) -> Frame | None:
         return await self.wait_for(lambda f: True, timeout)
 
-    async def wait_change_after(self, t: float, timeout: float, client_t: float | None = None) -> Frame | None:
+    async def wait_next_after(
+        self, seq: int, t: float, timeout: float, client_t: float | None, *, accepted: Frame | None = None
+    ) -> Frame | None:
+        """Wait for the newest post-input frame, including an unchanged heartbeat.
+
+        Rechecking an accepted frame can reuse its legacy grace interval.
+        """
+        loop = asyncio.get_running_loop()
+        grace: asyncio.TimerHandle | None = None
+        grace_elapsed = False
+
+        def wake() -> None:
+            nonlocal grace_elapsed
+            grace_elapsed = True
+            self.notify()
+
+        def ready(f: Frame) -> bool:
+            nonlocal grace
+            if f is not self._frames[-1] or f.seq <= seq or not shows_after(f, t, client_t):
+                return False
+            if client_t is None or _finite_time(f.meta.get("captured")) is not None or f.meta.get("meta_received"):
+                return True
+            if self._saw_meta:
+                return False
+            if f is accepted:
+                return True
+            # One grace interval for a legacy JPEG-only stream, even if a
+            # newer frame replaces this one before the timer fires.
+            if grace is None and timeout > 0:
+                grace = loop.call_later(META_GRACE_S, wake)
+            return grace_elapsed
+
+        try:
+            return await self.wait_for(ready, timeout)
+        finally:
+            if grace is not None:
+                grace.cancel()
+
+    async def wait_displays(self, count: int, ready=None, timeout: float = 3.0) -> list[Frame]:
+        """Wait for one coherent view after startup, resume or a cursor crossing."""
+        if not 2 <= count <= 8:
+            return []
+        snapshot: list[Frame] = []
+
+        def complete(_):
+            # wait_for holds the write lock while the predicate runs.
+            if len(self._displays) != count:
+                return False
+            if any(i not in self._displays for i in range(1, count + 1)):
+                return False
+            candidates = [self._displays[i] for i in range(1, count + 1)]
+            if sum(f.meta.get("pointer") is True for f in candidates) != 1:
+                return False
+            if ready is not None and not all(ready(f) for f in candidates):
+                return False
+            snapshot.extend(candidates)
+            return True
+
+        await self.wait_for(complete, timeout)
+        return snapshot
+
+    async def wait_change_after(
+        self, t: float, timeout: float, client_t: float | None = None, *, display: int | None = None
+    ) -> Frame | None:
         """First frame marked changed that shows the screen after an action.
 
         `t` is session time (for a client, when its acknowledgement arrived).
@@ -123,8 +232,8 @@ class FrameRing:
 
         Clients send a frame's JPEG before its `media.frame.meta`. With
         `client_t`, a frame whose meta has not arrived yet is not judged by its
-        arrival time at once: it waits up to META_GRACE_S for `captured`, so a
-        late frame captured before the input is not taken in that gap. A client
+        arrival time alone. Known split streams wait until metadata arrives or
+        the deadline passes. Other streams use the short grace period. A client
         that sends no metadata at all only costs that wait."""
         loop = asyncio.get_running_loop()
         seen: dict[int, float] = {}
@@ -135,10 +244,18 @@ class FrameRing:
             self.notify()
 
         def shows(f: Frame) -> bool:
+            if display is not None and f.meta.get("display") != display:
+                return False
             if not (f.changed and shows_after(f, t, client_t)):
                 return False
             if client_t is None or "captured" in f.meta or f.meta.get("meta_received"):
                 return True
+            if self._saw_meta:
+                # This client sends `media.frame.meta` separately after the
+                # JPEG: wait for this frame's metadata (bounded by `timeout`)
+                # rather than accepting it on arrival time before `captured`
+                # lands (public #2082).
+                return False
             now = loop.time()
             end = seen.setdefault(id(f), now) + META_GRACE_S
             if now >= end:
@@ -156,8 +273,21 @@ class FrameRing:
                 h.cancel()
 
 
+def _finite_time(value: Any) -> float | None:
+    if type(value) is int and value.bit_length() <= 63 or type(value) is float and math.isfinite(value):
+        return float(value)
+    return None
+
+
 def shows_after(f: Frame, t: float, client_t: float | None) -> bool:
-    captured = f.meta.get("captured")
-    if client_t is not None and isinstance(captured, (int, float)) and not isinstance(captured, bool):
-        return captured > client_t
+    if client_t is not None:
+        captured = _finite_time(f.meta.get("captured"))
+        if captured is not None:
+            return captured > client_t
+        # `captured` is always <= the frame envelope `client_ts`: a strictly
+        # earlier envelope cannot show input posted at `client_t`, even before
+        # metadata arrives (public #2082). Strict `<` preserves coarse-clock ties.
+        client_ts = _finite_time(f.meta.get("client_ts"))
+        if client_ts is not None and client_ts < client_t:
+            return False
     return f.t > t

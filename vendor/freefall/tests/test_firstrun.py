@@ -47,6 +47,10 @@ def _clear_keys(monkeypatch):
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
         "OPENROUTER_API_KEY",
+        "ARK_API_KEY",
+        "LLMTR_API_KEY",
+        "OPENCODE_API_KEY",
+        "ZG_API_KEY",
         "DEEPSEEK_API_KEY",
         "TYPESAFE_API_KEY",
     ):
@@ -72,8 +76,10 @@ def test_doctor_explains_missing_permissions_and_keys(monkeypatch):
     assert "Microphone is blocked for Terminal" in text
     assert "No model is reachable" in text and "fake:demo" in text
     assert not any("MISSING" in f for f in fixes)
-    assert "offline 'local' checker" in doctor_notes(Config())[0]
-    assert "set OPENAI_API_KEY" in doctor_notes(Config())[0]
+    assert doctor_notes(Config()) == []  # deterministic default needs no key
+    selected = Config(decider="openai:gpt-6-luna")
+    assert "offline 'local' checker" in doctor_notes(selected)[0]
+    assert "set OPENAI_API_KEY" in doctor_notes(selected)[0]
     # A Gemini Decision checker names the key it reads.
     note = doctor_notes(Config(decider="gemini-decision"))[0]
     assert "gemini-decision has no key" in note and "set GEMINI_API_KEY" in note and "OPENAI" not in note
@@ -84,6 +90,15 @@ def test_doctor_points_to_a_model_you_have_a_key_for(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     fixes = doctor_fixes(ALL_OK, {"gemini"}, set(), Config(provider="anthropic:claude-haiku-5-5"))
     assert any("needs ANTHROPIC_API_KEY" in f and "--provider gemini:" in f for f in fixes)
+
+
+def test_doctor_counts_an_llmtr_key_and_suggests_its_model(monkeypatch):
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("LLMTR_API_KEY", "x")
+    fixes = doctor_fixes(ALL_OK, {"llmtr"}, set(), Config())
+    assert not any("No model is reachable" in f for f in fixes)
+    assert any("needs OPENROUTER_API_KEY" in f and "--provider llmtr:google/gemini-3.1-flash-lite" in f for f in fixes)
+    assert doctor_fixes(ALL_OK, {"llmtr"}, set(), Config(provider="llmtr:google/gemini-3.1-flash-lite")) == []
 
 
 def test_doctor_local_server_counts_as_a_model(monkeypatch):
@@ -143,7 +158,7 @@ def test_serve_says_where_the_key_came_from(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_OR_KEY)
     monkeypatch.setenv("FREEFALL_APP_KEYS", "OPENROUTER_API_KEY")
     notes = serve_notes(Config(provider="openrouter:x/y", decider="local"))
-    assert notes[-1] == "model openrouter:x/y uses OPENROUTER_API_KEY, from Freefall.app (Keychain)"
+    assert notes[-1] == "model openrouter:x/y uses OPENROUTER_API_KEY, from SkyUse.app (Keychain)"
     assert len(notes) == 2 and "push to talk is off" in notes[0]  # no OpenAI key for speech (public #1250)
     assert not any("sk-or" in n for n in notes)
     monkeypatch.delenv("FREEFALL_APP_KEYS")
@@ -153,7 +168,7 @@ def test_serve_says_where_the_key_came_from(monkeypatch):
 def test_serve_without_key_says_who_should_supply_it(monkeypatch):
     _clear_keys(monkeypatch)
     monkeypatch.setenv("FREEFALL_APP_KEYS", "")  # started by the app, nothing saved
-    assert "not saved in Freefall.app" in serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
+    assert "not saved in SkyUse.app" in serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
     monkeypatch.delenv("FREEFALL_APP_KEYS")  # started by hand
     monkeypatch.setattr("sys.platform", "darwin")
     note = serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
@@ -166,7 +181,7 @@ def test_missing_key_advice_matches_preview_platform(monkeypatch, platform):
     monkeypatch.delenv("FREEFALL_APP_KEYS", raising=False)
     monkeypatch.setattr("sys.platform", platform)
     note = serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
-    assert "needs OPENROUTER_API_KEY" in note and "Freefall.app" not in note
+    assert "needs OPENROUTER_API_KEY" in note and "SkyUse.app" not in note
     if platform == "win32":
         assert "user environment variables" in note and "export " not in note
         assert "restart" in note
@@ -212,7 +227,7 @@ def test_doctor_names_the_selected_model_and_its_key(monkeypatch):
 
     assert selected_key_report(Config(provider="fake:demo"), *app_selection(_Run("Demo", True))) == [
         "Selected model: fake:demo (needs no key)",
-        "Freefall.app uses Demo, which needs no key.",
+        "SkyUse.app uses Demo, which needs no key.",
     ]
     assert app_selection(_Run(None, True)) == (None, None)  # app never opened
 
@@ -224,6 +239,7 @@ def test_brain_exits_when_the_app_closes_its_stdin(monkeypatch):
 
     fired = threading.Event()
     monkeypatch.setattr(os, "kill", lambda pid, sig: fired.set() if sig == signal.SIGTERM else None)
+    monkeypatch.setattr("freefall.cli.hard_stop_after", lambda seconds: None)  # it would end pytest
     r, w = os.pipe()
     exit_with_app(os.fdopen(r, "rb"))
     assert not fired.wait(0.2)  # the app is still there
@@ -420,3 +436,107 @@ def test_voice_that_stays_on_this_mac_is_never_moved_to_deepseek(monkeypatch):
     cfg = Config(provider="deepseek:deepseek-flash", decider="local")
     serve_notes(cfg)
     assert cfg.stt == "off"  # nor OpenAI without its key (public #1250)
+
+
+def test_ark_push_to_talk_requires_selected_planner_and_unconfigured_default(monkeypatch):
+    _clear_keys(monkeypatch)
+    seed = "ark:doubao-seed-2-2-turbo-261215"
+    cfg = Config(provider=seed)
+    serve_notes(cfg)
+    assert cfg.stt == "off"
+    monkeypatch.setenv("ARK_API_KEY", "test-key")
+    cfg = Config(provider=seed)
+    serve_notes(cfg)
+    assert cfg.stt == seed
+    for other in ("off", "whisper-local", "whisper-local:custom", "parakeet:v3", "openai-compatible:custom"):
+        cfg = Config(provider=seed, stt=other)
+        serve_notes(cfg)
+        assert cfg.stt == other
+    cfg = Config(provider=seed, stt="gemini:other")
+    serve_notes(cfg)
+    assert cfg.stt == "off"  # an unavailable choice must not send audio to Ark
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    cfg = Config(provider=seed, stt="gemini:other")
+    serve_notes(cfg)
+    assert cfg.stt == "gemini:other"
+    for planner in ("fake:demo", "ark:deepseek-example", "ark:ep-custom", "ark:doubao-seed-unknown"):
+        cfg = Config(provider=planner)
+        serve_notes(cfg)
+        assert cfg.stt == "off"
+    cfg = Config(provider=seed, stt="ark:ep-explicit")
+    serve_notes(cfg)
+    assert cfg.stt == "ark:ep-explicit"
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    cfg = Config(provider=seed)
+    serve_notes(cfg)
+    assert cfg.stt == Config().stt
+
+
+def test_an_ark_key_preserves_disabled_speech_for_a_local_planner(tmp_path, monkeypatch):
+    from freefall.config import load_config
+
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("ARK_API_KEY", "test")
+    monkeypatch.delenv("FREEFALL_STT", raising=False)
+    monkeypatch.setenv("FREEFALL_OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
+    settings = tmp_path / "local.toml"
+    settings.write_text("", encoding="utf-8")
+    cfg = load_config(settings, {"provider": "ollama:fixture"})
+    assert cfg.stt == "off"
+    serve_notes(cfg)
+    assert cfg.provider == "ollama:fixture" and cfg.stt == "off"
+
+
+@pytest.mark.parametrize("source", ["config", "env", "flag"])
+@pytest.mark.parametrize("with_key", [False, True])
+def test_ark_does_not_reroute_an_explicit_default_stt(tmp_path, monkeypatch, source, with_key):
+    from freefall.config import load_config
+
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("ARK_API_KEY", "test")
+    monkeypatch.delenv("FREEFALL_STT", raising=False)
+    if with_key:
+        monkeypatch.setenv("OPENAI_API_KEY", "test")
+    default = Config().stt
+    path = tmp_path / "voice.toml"
+    path.write_text(f'stt = "{default}"' if source == "config" else "", encoding="utf-8")
+    if source == "env":
+        monkeypatch.setenv("FREEFALL_STT", default)
+    cfg = load_config(
+        path, {"provider": "ark:doubao-seed-2-2-turbo-261215", "stt": default if source == "flag" else None}
+    )
+    serve_notes(cfg)
+    assert cfg.stt == (default if with_key else "off")
+
+
+def test_doctor_checks_selected_azure_profile_key(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("FREEFALL_KEYCHAIN_SERVICE", "ai.freefall.test")
+    profile = "2313BD8A-FB3D-4EB7-A6D4-3DB42A3EC7E2"
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0].endswith("defaults"):
+            return SimpleNamespace(returncode=0, stdout=(profile if argv[-1] == "azureActiveProfile" else "Azure"))
+        return SimpleNamespace(returncode=0, stdout="")
+
+    assert app_selection(run) == ("Azure", True)
+    assert calls[-1][-1] == f"FREEFALL_AZURE_{profile}_API_KEY"
+
+
+def test_skyuse_doctor_reads_only_its_app_id_and_does_not_guess_azure_accounts(monkeypatch):
+    monkeypatch.delenv("FREEFALL_KEYCHAIN_SERVICE", raising=False)
+    sample = _Run("Doubao", True)
+    assert app_selection(sample) == ("Doubao", True)
+    expected = "io.github.skyuse.freefall"
+    assert sample.calls[0] == ["/usr/bin/defaults", "read", expected, "provider"]
+    assert sample.calls[1] == [
+        "/usr/bin/security", "find-generic-password", "-s", expected, "-a", "ARK_API_KEY"
+    ]
+    malformed = _Run("Azure", True)
+    assert app_selection(malformed) == ("Azure", False)
+    assert malformed.calls[-1] == ["/usr/bin/defaults", "read", expected, "azureActiveProfile"]
+    assert all(call[0].endswith("defaults") for call in malformed.calls)
+    assert "Azure profile" in selected_key_report(Config(provider="fake:demo"), "Azure", False)[-1]

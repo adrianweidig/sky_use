@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use freefall_client_core::safety::UserEvent;
+use freefall_client_core::safety::{KillSwitch, UserEvent, UserEventKind};
 use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -34,6 +34,36 @@ fn now() -> f64 {
 /// events still go to the session, which decides Esc twice or a takeover.
 static USER_INPUT: AtomicU64 = AtomicU64::new(0);
 
+// The session drains the event channel between commands. Also latch a
+// double Esc on the hook thread itself to interrupt a long background post
+// even while a different application is in front (#2231).
+static ESCAPE_STOP: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static ESCAPES: std::cell::RefCell<KillSwitch> = std::cell::RefCell::new(KillSwitch::new());
+}
+
+pub fn escape_stopped() -> bool {
+    ESCAPE_STOP.load(Ordering::SeqCst)
+}
+
+fn stopped_by(e: &UserEvent, kill: &mut KillSwitch) -> bool {
+    hooks::counts_as_user_input(e) && matches!(e.kind, UserEventKind::KeyDown { escape: true }) && kill.on_escape(e.t)
+}
+
+#[cfg(test)]
+#[test]
+fn mid_line_escape_uses_the_real_switch_and_ignores_tagged_events() {
+    let press = |t, tag| hooks::keyboard(hooks::WM_KEYDOWN, hooks::VK_ESCAPE, tag, t).unwrap();
+    let mut kill = KillSwitch::new();
+    assert!(!stopped_by(&press(0.0, 0), &mut kill));
+    assert!(!stopped_by(
+        &press(0.5, freefall_client_core::safety::EVENT_TAG as usize),
+        &mut kill
+    ));
+    assert!(!stopped_by(&press(1.3, 0), &mut kill));
+    assert!(stopped_by(&press(1.5, 0), &mut kill));
+}
+
 /// The user-input count; `u64::MAX` once the hooks are lost (Esc twice can
 /// no longer be seen, so typing stops).
 pub fn user_input_count() -> u64 {
@@ -47,6 +77,9 @@ fn forward(e: Option<UserEvent>) {
     if let Some(e) = &e
         && hooks::counts_as_user_input(e)
     {
+        if ESCAPES.with(|kill| stopped_by(e, &mut kill.borrow_mut())) {
+            ESCAPE_STOP.store(true, Ordering::SeqCst);
+        }
         USER_INPUT.fetch_add(1, Ordering::SeqCst);
     }
     if let (Some(e), Some(sink)) = (e, SINK.get())
@@ -88,6 +121,7 @@ impl Monitor {
         let (tx, rx) = channel();
         let sink = SINK.get_or_init(|| Mutex::new(None));
         *sink.lock().map_err(|_| "monitor: poisoned")? = Some(tx);
+        ESCAPE_STOP.store(false, Ordering::SeqCst);
         now();
         let (ready_tx, ready_rx) = channel::<Result<u32, String>>();
         std::thread::Builder::new()

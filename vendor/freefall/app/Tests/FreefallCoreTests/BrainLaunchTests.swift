@@ -11,17 +11,27 @@ import Testing
         #expect(BrainLaunch.spec(provider: "Demo", model: "") == "fake:demo")
         #expect(BrainLaunch.spec(provider: "openai", model: "gpt-6-luna") == "openai:gpt-6-luna")
         #expect(BrainLaunch.keyAccounts == ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
-                                            "DEEPSEEK_API_KEY"])
+                                            "ARK_API_KEY", "DEEPSEEK_API_KEY"])
+        #expect(BrainLaunch.spec(provider: "Doubao", model: "") == "ark:doubao-seed-2-2-turbo-261215")
+        #expect(BrainLaunch.spec(provider: "Doubao", model: "ep-fixture") == "ark:ep-fixture")
+        #expect(BrainLaunch.spec(provider: "Gemini Computer Use", model: "") == "gemini-computer-use:gemini-4-neon")
+        #expect(!BrainLaunch.provider(named: "Gemini Computer Use").autoDefault)
+        #expect(BrainLaunch.spec(provider: "Gemini Computer Use", model: "gemini-3.5-flash-lite")
+            == "gemini-computer-use:gemini-3.5-flash-lite")
         #expect(BrainLaunch.spec(provider: "DeepSeek", model: "") == "deepseek:deepseek-flash")
         #expect(BrainLaunch.provider(named: "Demo").keyAccount == nil)
     }
 
     @Test func brainGetsTheSelectedProvidersKeyNotEveryKey() {
+        #expect(BrainLaunch.brainKeyAccounts(provider: "Doubao", liveProvider: "") == ["ARK_API_KEY", "OPENAI_API_KEY"])
+        #expect(!BrainLaunch.brainKeyAccounts(provider: "DeepSeek", liveProvider: "").contains("ARK_API_KEY"))
         #expect(BrainLaunch.brainKeyAccounts(provider: "OpenRouter", liveProvider: "gemini-live:gemini-4-live")
             == ["OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Anthropic", liveProvider: "openai-realtime:gpt-realtime")
             == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x") == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
+        #expect(BrainLaunch.brainKeyAccounts(provider: "Gemini Computer Use", liveProvider: "gemini-live:gemini-live-1")
+            == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
         #expect(!BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x").contains("OPENROUTER_API_KEY"))
     }
 
@@ -44,16 +54,16 @@ import Testing
         #expect(BrainLaunch.keyAccounts.allSatisfy { BrainLaunch.isInheritedAPIKeyEnv($0) })
     }
 
-    @Test func ownerTokenIsFreshAndOnlyInTheChildEnvironment() {
+    @Test func ownerTokenIsFreshAndExcludedFromTheChildEnvironment() {
         let a = BrainLaunch.newOwnerToken(), b = BrainLaunch.newOwnerToken()
         #expect(a.count == 64 && b.count == 64 && a != b)
         #expect(a.allSatisfy { $0.isHexDigit })
-        let env = BrainLaunch.childEnvironment(base: ["PATH": "/usr/bin"], keys: [:], ownerToken: a)
-        #expect(env[BrainLaunch.ownerTokenEnv] == a)
+        let env = BrainLaunch.childEnvironment(base: ["PATH": "/usr/bin"], keys: [BrainLaunch.ownerTokenEnv: a])
+        #expect(env[BrainLaunch.ownerTokenEnv] == nil)
         // A token inherited from the app's own environment never reaches a brain.
         let stale = BrainLaunch.childEnvironment(base: [BrainLaunch.ownerTokenEnv: b], keys: [:])
         #expect(stale[BrainLaunch.ownerTokenEnv] == nil)
-        #expect(BrainLaunch.childEnvironment(base: [BrainLaunch.ownerTokenEnv: b], keys: [:], ownerToken: a)[BrainLaunch.ownerTokenEnv] == a)
+        #expect(!BrainLaunch.childEnvironment(base: [BrainLaunch.ownerTokenEnv.lowercased(): b], keys: [:]).values.contains(b))
     }
 
     @Test func keyFingerprintChangesWithTheKey() {
@@ -130,7 +140,7 @@ import Testing
         #expect(BrainLaunch.rootNextTo(bundlePath: app) == "/src/freefall")
         let recorded = try command(.init(python: "/x/.venv/bin/python", root: "/x"), files: ["/x/.venv/bin/python", "/x/pyproject.toml"])
         #expect(recorded.executable == "/x/.venv/bin/python")
-        #expect(recorded.arguments == ["-m", "freefall.cli", "serve", "--host", "127.0.0.1", "--port", "8765", "--app-provider", "fake:demo"])
+        #expect(recorded.arguments == ["-m", "freefall.cli", "serve", "--owner-token-stdin", "--host", "127.0.0.1", "--port", "8765", "--app-provider", "fake:demo"])
         let near = try command(nil, files: ["/src/freefall/pyproject.toml", "/src/freefall/.venv/bin/python"])
         #expect(near.executable == "/src/freefall/.venv/bin/python")
     }
@@ -142,7 +152,7 @@ import Testing
         let cmd = try command(.init(python: "/x/.venv/bin/python", root: "/x"),
                               files: [bundled, "/x/.venv/bin/python", "/x/pyproject.toml", "/src/freefall/pyproject.toml"])
         #expect(cmd.executable == bundled && cmd.bundled)
-        #expect(cmd.arguments == ["-I", "-B", "-u", "-m", "freefall.cli", "serve", "--host", "127.0.0.1",
+        #expect(cmd.arguments == ["-I", "-B", "-u", "-m", "freefall.cli", "serve", "--owner-token-stdin", "--host", "127.0.0.1",
                                   "--port", "8765", "--app-provider", "fake:demo"])
         // Without it, the source-build order is unchanged and not marked bundled.
         let venv = try command(.init(python: "/x/.venv/bin/python", root: "/x"), files: ["/x/.venv/bin/python", "/x/pyproject.toml"])

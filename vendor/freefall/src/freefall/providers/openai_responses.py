@@ -7,8 +7,9 @@ from dataclasses import asdict
 
 import httpx
 
+from ..config import azure_resource_url
 from ._http import _safe_error_text
-from .base import Frame, Message, ProviderError, StreamTiming, parse_retry_after
+from .base import Frame, Message, ProviderError, StreamTiming, parse_retry_after, retryable_status
 
 
 def image_part(frame: Frame):
@@ -30,12 +31,19 @@ def inputs(messages, images):
 class OpenAIResponses:
     supports_images = True
     supports_audio_in = False
+    company = "OpenAI"
+    key_env = "OPENAI_API_KEY"
 
-    def __init__(self, model="gpt-6-luna", *, api_key=None, base_url="https://api.openai.com/v1"):
+    def __init__(self, model="gpt-6-luna", *, api_key=None, base_url=None, vendor="openai"):
         self.model = model
-        self.name = f"openai:{model}"
+        self.name = f"{vendor}:{model}"
+        self.vendor = vendor
+        if vendor == "azure":
+            self.key_env = "AZURE_OPENAI_API_KEY"
+            self.company = "Azure"
         self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
+        default_url = "" if vendor == "azure" else "https://api.openai.com/v1"
+        self.base_url = (base_url if base_url is not None else default_url).rstrip("/")
 
     async def stream(self, messages: list[Message], *, images=(), tools=(), max_tokens=800):
         self.timing = StreamTiming()
@@ -48,14 +56,17 @@ class OpenAIResponses:
         }
         if tools:
             body["tools"] = [{"type": "function", **asdict(t)} for t in tools]
-        key = self.api_key or os.environ.get("OPENAI_API_KEY")
+        key = self.api_key or os.environ.get(self.key_env)
         if not key:
-            raise ProviderError("no OpenAI API key (set OPENAI_API_KEY)")
+            raise ProviderError(f"no {self.company} API key (set {self.key_env})")
+        if not self.base_url:
+            raise ProviderError("Set the Azure endpoint using FREEFALL_AZURE_BASE_URL")
+        headers = {"api-key": key} if self.vendor == "azure" else {"Authorization": f"Bearer {key}"}
         async with httpx.AsyncClient(timeout=60) as client:
             async with client.stream(
                 "POST",
                 f"{self.base_url}/responses",
-                headers={"Authorization": f"Bearer {key}"},
+                headers=headers,
                 json=body,
             ) as response:
                 self.timing.mark_headers()
@@ -68,6 +79,7 @@ class OpenAIResponses:
                         f"HTTP {response.status_code} from {host}" + (f": {reason}" if reason else ""),
                         status=response.status_code,
                         retry_after=parse_retry_after(response.headers.get("retry-after")),
+                        retryable=retryable_status(response.status_code),
                     )
                 saw_event = False
                 async for line in response.aiter_lines():
@@ -98,7 +110,7 @@ class OpenAIResponses:
                         "response.incomplete",
                         "response.refusal.done",
                     ):
-                        raise ProviderError(f"OpenAI Responses: {kind}" + _event_reason(event))
+                        raise ProviderError(f"{self.company} Responses: {kind}" + _event_reason(event))
                 if not saw_event:
                     kind = response.headers.get("content-type", "").split(";")[0] or "no content type"
                     raise ProviderError(f"{host} sent no stream events (reply type {kind})")
@@ -117,9 +129,13 @@ def _event_reason(event: dict) -> str:
     return f": {text}" if text else ""
 
 
-def create(model, config):
-    return OpenAIResponses(
-        model,
-        api_key=config.api_key("openai"),
-        base_url=config.base_url("openai") or "https://api.openai.com/v1",
-    )
+def create(model, config, vendor="openai"):
+    base_url = config.base_url(vendor)
+    if vendor == "azure" and base_url:
+        # Keep the deployment and the resource separate from all OpenAI settings.
+        from ..config import azure_deployment
+        azure_deployment(model)
+        base_url = azure_resource_url(base_url) + "/openai/v1"
+    elif vendor == "openai":
+        base_url = base_url or "https://api.openai.com/v1"
+    return OpenAIResponses(model, api_key=config.api_key(vendor), base_url=base_url, vendor=vendor)

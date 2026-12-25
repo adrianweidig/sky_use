@@ -5,6 +5,88 @@ import Testing
 @testable import FreefallCore
 
 @Suite struct AXSearchTests {
+    @Test(arguments: ["AXButton", "AXSecureTextField"])
+    func restingOnAButtonOrSecureFieldDoesNotRepeatReportsOrProcessLookups(_ role: String) {
+        var reports = ClientStateReports()
+        let id = "c_000000000001"
+        let app = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
+        let state = ClientState(held: [], frontmostApp: "Fixture", pointerX: 0, pointerY: 0,
+                                axFocus: (role, "Submit"), focusAfterCmd: id)
+        reports.finished(id, at: 1)
+        reports.last = state
+        reports.read(started: 3, app: app)
+        let sent = reports.shouldSend(state, focusApp: app)
+        #expect(!sent)
+        #expect(!reports.needsIdentity(at: 4))
+    }
+
+    @Test(arguments: ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"])
+    func aStableTextFieldGetsOneSettledFocusReport(_ role: String) {
+        let id = "c_000000000001"
+        let field = ClientState(held: [], frontmostApp: "Fixture", pointerX: 0, pointerY: 0,
+                                axFocus: (role, "Name"), focusAfterCmd: id)
+        var reports = ClientStateReports()
+        let app = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
+        func sends() -> Bool { reports.shouldSend(field, focusApp: app) }
+        reports.finished(id, at: 10)
+        reports.read(started: 10.2, app: app)
+        #expect(sends())  // first change
+        #expect(!sends())  // no new read
+        reports.read(started: 11.1, app: app)  // even if this read finishes late
+        #expect(!sends())
+        reports.read(started: 11.3, app: app)
+        #expect(sends())
+        reports.read(started: 12, app: app)
+        #expect(!sends())
+    }
+
+    @Test func focusRefreshNeedsTheSameCommandAndApp() {
+        var reports = ClientStateReports()
+        let id = "c_000000000002"
+        reports.finished(id, at: 1)
+        var state = ClientState(held: [], frontmostApp: "Fixture", pointerX: 0, pointerY: 0,
+                                axFocus: ("AXTextArea", "Body"), focusAfterCmd: "c_000000000001")
+        let app = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
+        let reused = ProcessIdentity(pid: 42, startSec: 2, startUsec: 0)
+        func sends(_ current: ProcessIdentity?) -> Bool { reports.shouldSend(state, focusApp: current) }
+        #expect(sends(app))
+        reports.read(started: 3, app: app)
+        #expect(!sends(app))
+        state.ax_focus?.after_cmd = id
+        #expect(sends(app))
+        reports.read(started: 4, app: app)
+        #expect(!sends(reused))
+        #expect(!sends(app))
+        reports.read(started: 5, app: app)
+        #expect(!sends(nil))
+        reports.read(started: 6, app: app)
+        #expect(sends(app))
+        state.ax_focus = nil
+        #expect(sends(app))
+    }
+
+    @Test func missingFocusCannotConsumeTheOnlyRefresh() {
+        var reports = ClientStateReports()
+        let current = ProcessIdentity(pid: 8, startSec: 1, startUsec: 0)
+        let empty = ClientState(held: [], frontmostApp: "Fixture", pointerX: 0, pointerY: 0)
+        reports.last = empty
+        reports.finished("c_000000000011", at: 1)
+        reports.read(started: 4, app: current)
+        let sent = reports.shouldSend(empty, focusApp: current)
+        #expect(!sent && reports.needsIdentity(at: 5))
+    }
+
+    @Test func readBelongsOnlyToTheCurrentReceiver() {
+        let original = ProcessIdentity(pid: 42, startSec: 1, startUsec: 0)
+        let reused = ProcessIdentity(pid: 42, startSec: 2, startUsec: 0)
+        #expect(ClientStateReports.receiver(original, keysPID: 42, bound: original, frontPID: 42, drive: true) == original)
+        #expect(ClientStateReports.receiver(original, keysPID: 41, bound: nil, frontPID: 42, drive: false) == nil)
+        #expect(ClientStateReports.receiver(original, keysPID: 42, bound: reused, frontPID: 42, drive: false) == nil)
+        #expect(ClientStateReports.receiver(original, keysPID: 42, bound: original, frontPID: 41, drive: true) == nil)
+        #expect(ClientStateReports.receiver(original, keysPID: nil, bound: nil, frontPID: 42, drive: false) == nil)
+        #expect(ClientStateReports.receiver(nil, keysPID: 42, bound: original, frontPID: 42, drive: false) == nil)
+    }
+
     @Test func targetSetButNotFoundReadsNoApp() {
         // Whatever app is frontmost, a missing target never falls back to it.
         let missing = "freefall-no-such-app-\(UUID().uuidString)"
@@ -13,6 +95,12 @@ import Testing
         let (name, els) = AXSearch.elements(of: AXSearch.app(target: missing), mapping: m)
         #expect(name == nil && els.isEmpty)
         #expect(AXSearch.windowRects(of: AXSearch.app(target: missing), mapping: m).isEmpty)
+    }
+
+    @Test func aQueryNamingAnotherAppDoesNotWidenTheRead() {
+        #expect(ClientSession.axTarget(sessionTarget: nil, queryApp: "Mail") == nil)
+        #expect(ClientSession.axTarget(sessionTarget: "Notes", queryApp: "Mail") == "Notes")
+        #expect(ClientSession.axTarget(sessionTarget: "Notes", queryApp: nil) == "Notes")
     }
 
     @Test func boundTargetThatExitedReadsNoApp() throws {
@@ -69,6 +157,7 @@ import Testing
 
     @Test func secureFieldsAreNeverListed() {
         #expect(AXSearch.isSecure(role: "AXTextField", subrole: "AXSecureTextField"))
+        #expect(AXSearch.isSecure(role: "AXComboBox", subrole: "AXSecureTextField"))
         #expect(AXSearch.isSecure(role: "AXSecureTextField", subrole: ""))
         #expect(!AXSearch.isSecure(role: "AXTextField", subrole: ""))
     }

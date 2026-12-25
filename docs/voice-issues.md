@@ -1,0 +1,149 @@
+# Voice and Live integration
+
+[SkyUse Live](live.md) is the local, window-scoped companion. The optional Freefall runtime also supports native realtime event streams. This page separates what the code does from what an upstream request proposed.
+
+## A local Realtime server
+
+Use an already running server that accepts the OpenAI Realtime WebSocket protocol, including image conversation items and function calls. A server exposing only chat completions will not work. The example uses placeholder model names and ports. Replace them with your own local services in your trusted Freefall user configuration.
+
+```toml
+provider = "vllm:your-local-vision-planner"
+decider = "local"
+grounder = ""
+stt = "off"
+live_provider = "local-realtime:your-realtime-model"
+
+[base_urls]
+vllm = "http://127.0.0.1:8000/v1"
+local-realtime = "http://127.0.0.1:8178/v1"
+```
+
+Choose Live in a connected client and grant the intended screen and microphone scope. The service must already be running. `stt = "off"` disables separate push-to-talk transcription. **Live sends microphone input directly to the chosen Realtime model** while the session is active. The adapter requests text output by default. Local operation requires that the services you control also keep the data local.
+
+Only an explicit `http` or `https` endpoint on literal `127.0.0.1` or `[::1]`, an explicit port and the `/v1` path are accepted. The adapter binds the model and endpoint for the session, sends no credentials, disables proxies, refuses redirects and has no automatic fallback. The planner, backups, pointer, decider and optional grounder must remain local. An empty grounder uses accessibility data where the client supplies it. The model-free local decider cannot verify a visual claim by itself. Use a configured local image-capable verifier for `expected` checks.
+
+For separate on-device speech recognition, set `stt` to an installed supported local model or a verified `whisper-local` service. Set `stt_language = "de"` and optionally `stt_custom_words = ["SkyUse", "Example Lab"]` **above** the `[base_urls]` section. The custom list accepts up to 64 entries, 64 printable characters per entry and 1,024 characters overall. On-device recognition restores the spelling of exact terms. Loopback Whisper also receives the list as a prompt. Hosted STT requests never include this list. It does not configure the separate Realtime server.
+
+## Optional hosted voice
+
+The Freefall brain accepts `--live-provider VENDOR:MODEL` separately from the task planner. This covers [#2910](https://github.com/walidboulanouar/freefall/issues/2910) and parts of [#2613](https://github.com/walidboulanouar/freefall/pull/2613), [#2964](https://github.com/walidboulanouar/freefall/pull/2964) and [#3004](https://github.com/walidboulanouar/freefall/pull/3004). Configure the key outside the repository. In the example above, keep the local helpers, set `grounder = ""` for accessibility only and replace `live_provider` with one exact value from this table.
+
+| Live choice | Key | Data sent when an authorized client starts Live |
+|---|---|---|
+| `xai-realtime:grok-voice-3.0` or `xai-realtime:grok-voice-latest` | `XAI_API_KEY` | Microphone audio, text and tool results to xAI. Grok Voice gets **no screen images**. It must ask local tools to locate or verify controls. Results can include visible labels or task details. |
+| `openrouter-realtime:openai/gpt-realtime-2.1` or `openrouter-realtime:openai/gpt-realtime-2.1-mini` | `OPENROUTER_API_KEY` | Microphone audio, screen images, text and tool results through OpenRouter to OpenAI. Caller transcription is an additional billable input. |
+
+Use the trusted user config, `FREEFALL_LIVE_PROVIDER` or a one-process override such as `skyuse freefall brain --live-provider xai-realtime:grok-voice-3.0`. The option only selects a provider. A compatible client still needs a separate `live.start` action. These choices do not enable hosted services in `skyuse live`, the local SkyUse workflow. An API key, a text planner or a general provider grant cannot select either service. Local-only speech settings block hosted Live. The two adapters also require local planners, backups, pointers, deciders and an empty or local grounder. They refuse custom service origins, redirects, proxy routing and automatic fallback.
+
+The [Grok WebSocket protocol](https://docs.grok.com/developers/model-capabilities/audio/speech-to-speech) uses server turn detection. Corrected [transcript updates](https://docs.grok.com/developers/rest-api-reference/inference/voice) replace earlier partial captions. The user must opt into reply playback even when the provider produces audio. The cost estimate uses the [published Grok server-VAD rate](https://docs.grok.com/developers/models/speech-to-speech) of $0.08 per connected minute and $0.004 per text message, excluding tool results.
+
+For a voice preset, add `--live-voice eve` to the Grok example, or use `live_voice` in the trusted profile. Use the preset names of the selected service. The setting is sent only for clients asking for spoken replies. A preset cannot turn on audio or start a session. The isolated tests also check the preset field for local Realtime, OpenAI, OpenRouter, Gemini Live, Gemini Duplex and Qwen. Grok tool responses resume once after the whole group of results arrives.
+
+The [OpenRouter Realtime alpha](https://openrouter.ai/docs/guides/overview/multimodal/realtime) uses the GA event format with [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) limited to OpenAI. The last cumulative provider estimate is reported when available. Missing or invalid totals remain unknown in the benchmark. Both estimates can differ from invoices.
+
+[Isolated wire tests](../vendor/freefall/tests/test_skyuse_hosted_realtime.py) verify selection, disclosure, exact origins, turn handling, image behavior and cost reporting with simulated replies. No paid endpoint, recording or audible output was used. Account access, endpoint availability and actual speech latency require a separate online check.
+
+## Local speech and visual guidance
+
+For [#959](https://github.com/walidboulanouar/freefall/issues/959), [SkyUse Live direct preparation](live.md#prepare-a-direct-command-during-a-pause) is an opt-in CLI feature for Show and Click. A partial can perform one local lookup. Only an independently confirmed transcript and unchanged window crop may use the result. No action runs on partial speech. [Offline tests](../test/test_live_preparation.py) cover revisions, interrupted recognition, stopped sessions, changed pixels, ambiguous labels and lease loss. [The GTK fixture](../test/live_prepare_xvfb.sh) supplies scripted transcripts to an isolated Linux display. It checks zero early input, one anchored native click and the new visible label. This provides no hardware STT latency measurement.
+
+The [local speech workflow](live.md#speak-to-a-local-vision-planner) addresses [#2389](https://github.com/walidboulanouar/freefall/issues/2389) through SkyUse Guide and Pilot. Local VAD and transcription feed a text-and-image planner with the latest crop. It does not require the Realtime protocol. This path has visual output and no hosted Responses integration.
+
+For [#2653](https://github.com/walidboulanouar/freefall/issues/2653), Studio can reopen the Live page by choice. Permissions, microphone capture, the window and the prompt always start fresh.
+
+For [#2596](https://github.com/walidboulanouar/freefall/issues/2596), the isolated tests reproduce one reason a typing request can need confirmation. A space can press an unknown focused control. Planned typing now requires a verified editable field and a matching identity at dispatch. A realtime turn that finishes with no usable reply or tool call displays a notice. The [speech bridge tests](../test/test_live_speech_bridge.py) exercise Unicode typing, an absent field and a field change in an unchanged image. The [isolated GTK test](../test/live_focus_xvfb.sh) runs the full input path with a scripted transcript and planner. These tests do not establish the cause of the original macOS and Gemini incident.
+
+## Native spoken replies
+
+### Push-to-talk feedback
+
+For #264, a malformed push-to-talk packet now discards the entire recording through release. Record the full request again. A new complete utterance starts cleanly. [Packet tests](../vendor/freefall/tests/test_skyuse_push_to_talk.py) use inert markers and replace transcription with a test double.
+
+For #2552 and #2889, an idle companion shows **Transcribing** while recognition runs. A pending confirmation keeps its current label. An expired confirmation and an explicit refusal both withhold the command. Expiration now has a specific stop reason.
+
+With opt-in run logging, inspect a local recording of events using `skyuse freefall replay PATH`. Replay separates the wait after key release from the planner's time to first token. Measured zeroes stay visible, and unknown timings remain absent. Keep these logs private because other events may contain task details. The [feedback tests](../vendor/freefall/tests/test_skyuse_speech_feedback.py) use simulated providers. They establish the event sequence, without estimating a subscriber's service latency.
+
+### Windows and Linux speech
+
+On Windows and Linux, opt in for a single session. Replace `APP` with the intended application. Choose a trusted local planner in the Freefall configuration if screen data must stay local.
+
+```sh
+skyuse native --private APP --mode guide --tts system --text "Describe this window"
+```
+
+The equivalent `skyuse freefall --tts system …` route uses the same native client. The default is `--tts off`. Windows uses the local SAPI voice. Linux looks for `/usr/bin/espeak-ng` or `/usr/bin/espeak`. If local speech or the stop monitor is unavailable, the client displays the answer as text. The flag never opens the microphone. Only the assistant’s `say` replies are eligible for playback. They can still mention visible information, so consider who can hear them. Extracted `data.result` text is a separate terminal opt-in via `--show-data`.
+
+Press Esc twice on Windows or X11. On Linux, `skyuse native stop` also stops the session. Stopping cancels queued speech and interrupts the client’s own output. The [speech worker tests](../vendor/freefall/clients/core/src/speech.rs) use a recording of control events in memory. The [Linux process test](../vendor/freefall/clients/linux/src/speech.rs) exercises cancellation with a silent stand-in and checks that an unrelated process keeps running. These tests cover [#161](https://github.com/walidboulanouar/freefall/issues/161) without measuring physical audio latency or voice quality.
+
+### Other voice requests
+
+| Request | Available behavior and limits |
+| --- | --- |
+| [#145 Hands-free](https://github.com/walidboulanouar/freefall/issues/145) | SkyUse Live accepts a wake phrase during a visible, time-limited microphone session. A standalone stop phrase or Esc ends it. There is no adaptive speaker identification or log of ignored speech. |
+| [#146 Custom terms](https://github.com/walidboulanouar/freefall/issues/146) | Local dictation also reads `stt_language` and `stt_custom_words` from the trusted user configuration. `FREEFALL_STT_LANGUAGE` and comma-separated `FREEFALL_STT_CUSTOM_WORDS` override those values. Spelling restoration matches exact terms. |
+| [#147 Dictation](https://github.com/walidboulanouar/freefall/issues/147) | `skyuse dictate --voice --stt whisper:small` produces a draft with an installed model. To type into the selected window use Live, grant input and say “SkyUse type …”. There is no system-wide dictation shortcut. |
+| [#148 Voice approvals](https://github.com/walidboulanouar/freefall/issues/148) | A spoken “yes” cannot approve a pending action. Use the visible confirmation. |
+| [#149 Interruptions](https://github.com/walidboulanouar/freefall/issues/149) | Native speech starts on a complete `say` event and can be cancelled. It does not listen for interruptions or stream fragments of an unfinished reply. A separate Realtime session can handle its provider’s interruption events when microphone access is granted. |
+
+### Mac client checks
+
+| Reports | Source and remaining validation |
+| --- | --- |
+| #321 | [AppState](../vendor/freefall/app/Sources/FreefallApp/AppState.swift) defaults to voice off. Quiet sessions suppress spoken replies even if the preference is on. |
+| #1207, #2285 | [MicStreamer](../vendor/freefall/app/Sources/FreefallClient/Audio.swift) selects a compatible input format, stops the input engine before tap removal and drops callbacks from an earlier recording. [Tap format](../vendor/freefall/app/Tests/FreefallClientTests/MicTapFormatTests.swift) and [lifecycle](../vendor/freefall/app/Tests/FreefallClientTests/MicStreamerLifecycleTests.swift) fixtures still need a native macOS run. No physical microphone was used. |
+| #2091 | [History](../vendor/freefall/app/Sources/FreefallApp/HistoryView.swift) can copy a summary when the task has no actions. [Task book checks](../vendor/freefall/app/Tests/FreefallAppTests/TaskBookTests.swift) cover omission of the task text. The original cause of the zero-action failure remains unknown. |
+| #2288 | [Input-tap diagnostics](../vendor/freefall/app/Tests/FreefallClientTests/InputTapStartTests.swift) and [focus checks](../vendor/freefall/app/Tests/FreefallClientTests/AXSearchTests.swift) address different failures. Neither grants macOS permissions or verifies a live TextEdit session. |
+
+## Issue coverage
+
+The source inventory covers **75 distinct issues** in the upstream snapshot. Of these, 30 are linked by the relevant pull requests and 45 additional titles mention voice, audio, Live, captions, transcription or related speech engines. A row can identify a neighboring component without claiming a fix for it.
+
+| Area | Upstream issues | Implementation or remaining work |
+| --- | --- | --- |
+| Audio input and endpoints | [#1017](https://github.com/walidboulanouar/freefall/issues/1017), [#1791](https://github.com/walidboulanouar/freefall/issues/1791), [#2333](https://github.com/walidboulanouar/freefall/issues/2333) | Validation now precedes WAV writes. A 10 ms onset gate prevents a short noise from borrowing entire packet lengths. An explicit Mandarin hint delays finalization to 600 ms and disables partial actions. |
+| STT configuration and answers | [#80](https://github.com/walidboulanouar/freefall/issues/80), [#82](https://github.com/walidboulanouar/freefall/issues/82), [#146](https://github.com/walidboulanouar/freefall/issues/146), [#166](https://github.com/walidboulanouar/freefall/issues/166), [#2902](https://github.com/walidboulanouar/freefall/issues/2902) | Preserves language selection and keyless compatible servers. New local spelling hints, explicit malformed-response errors and the planner’s Gemini token budget. Partial, blocked and malformed answers never become tasks. |
+| Session lifecycle | [#73](https://github.com/walidboulanouar/freefall/issues/73), [#85](https://github.com/walidboulanouar/freefall/issues/85), [#119](https://github.com/walidboulanouar/freefall/issues/119), [#1359](https://github.com/walidboulanouar/freefall/issues/1359), [#1374](https://github.com/walidboulanouar/freefall/issues/1374) | The tested paths include proxy selection, startup refusal, bounded shutdown, a single acting turn and late disconnects. Real microphone hardware and host-specific reconnection UI remain outside this test. |
+| Live screen control | [#71](https://github.com/walidboulanouar/freefall/issues/71), [#1765](https://github.com/walidboulanouar/freefall/issues/1765), [#2823](https://github.com/walidboulanouar/freefall/issues/2823), [#3026](https://github.com/walidboulanouar/freefall/issues/3026), [#3027](https://github.com/walidboulanouar/freefall/issues/3027) | Current geometry, command-aware backslashes, fresh named references, single primary-click grounding, page scroll verification and platform-specific app opening. A stale or held frame cannot provide positive verification. |
+| Provider events | [#1634](https://github.com/walidboulanouar/freefall/issues/1634), [#1734](https://github.com/walidboulanouar/freefall/issues/1734), [#1799](https://github.com/walidboulanouar/freefall/issues/1799), [#1807](https://github.com/walidboulanouar/freefall/issues/1807), [#2524](https://github.com/walidboulanouar/freefall/issues/2524) | Serialized response requests, same-family fallback normalization, explicit reconnect handling, complete captions and exclusion of older speech IDs. Wire tests use scripted event sequences. |
+| Local Live and sharing | [#957](https://github.com/walidboulanouar/freefall/issues/957), [#1598](https://github.com/walidboulanouar/freefall/issues/1598), [#2045](https://github.com/walidboulanouar/freefall/issues/2045), [#2389](https://github.com/walidboulanouar/freefall/issues/2389), [#2910](https://github.com/walidboulanouar/freefall/issues/2910) | The loopback-only Realtime adapter is separate from [optional hosted voice](#optional-hosted-voice). [SkyUse Live](live.md) can combine on-device recognition and vision. |
+| Installation and verified file reuse | [#1720](https://github.com/walidboulanouar/freefall/issues/1720), [#1935](https://github.com/walidboulanouar/freefall/issues/1935), [#1959](https://github.com/walidboulanouar/freefall/issues/1959), [#2059](https://github.com/walidboulanouar/freefall/issues/2059), [#2156](https://github.com/walidboulanouar/freefall/issues/2156), [#2470](https://github.com/walidboulanouar/freefall/issues/2470), [#2696](https://github.com/walidboulanouar/freefall/issues/2696) | Existing upstream revisions, hashes and fallbacks remain in place. Repairs reuse verified bytes and avoid opening an HTTP client when every required file is local. Offline fixtures exercise replacement and missing-revision behavior. Current upstream download availability remains unverified. |
+| Speech streaming policy | [#2513](https://github.com/walidboulanouar/freefall/issues/2513) | For known server VAD settings, keep 200 ms of pre-roll and at least 500 ms of real quiet audio, extending the tail to the server threshold plus 120 ms where needed. Then stop forwarding idle audio. Gemini Live receives an end marker. Full-duplex and unknown protocols remain continuous. Compare received `audio_s` and forwarded `audio_sent_s` in the session summary. [Tests](../vendor/freefall/tests/test_skyuse_audio_gate.py) cover short stop requests, long speech and interrupted sends. |
+| Client permissions, capture and settings | [#1156](https://github.com/walidboulanouar/freefall/issues/1156), [#1182](https://github.com/walidboulanouar/freefall/issues/1182), [#1237](https://github.com/walidboulanouar/freefall/issues/1237), [#1260](https://github.com/walidboulanouar/freefall/issues/1260), [#1642](https://github.com/walidboulanouar/freefall/issues/1642), [#1778](https://github.com/walidboulanouar/freefall/issues/1778), [#1834](https://github.com/walidboulanouar/freefall/issues/1834), [#1861](https://github.com/walidboulanouar/freefall/issues/1861), [#2101](https://github.com/walidboulanouar/freefall/issues/2101), [#2131](https://github.com/walidboulanouar/freefall/issues/2131), [#2497](https://github.com/walidboulanouar/freefall/issues/2497), [#2551](https://github.com/walidboulanouar/freefall/issues/2551), [#2596](https://github.com/walidboulanouar/freefall/issues/2596), [#2653](https://github.com/walidboulanouar/freefall/issues/2653), [#2702](https://github.com/walidboulanouar/freefall/issues/2702), [#2862](https://github.com/walidboulanouar/freefall/issues/2862), [#2912](https://github.com/walidboulanouar/freefall/issues/2912) | Client or packaging work. The runtime can detect missing chunks and report a disconnect. Native hotkeys, consent screens and OS permissions require their own platform tests. |
+| Host speech and output | [#1612](https://github.com/walidboulanouar/freefall/issues/1612), [#1731](https://github.com/walidboulanouar/freefall/issues/1731), [#1812](https://github.com/walidboulanouar/freefall/issues/1812), [#2047](https://github.com/walidboulanouar/freefall/issues/2047), [#2171](https://github.com/walidboulanouar/freefall/issues/2171), [#2321](https://github.com/walidboulanouar/freefall/issues/2321), [#2344](https://github.com/walidboulanouar/freefall/issues/2344), [#2578](https://github.com/walidboulanouar/freefall/issues/2578) | Client playback and fallback handling need host-level evidence. Runtime output modalities honor the explicit session setting. No sound was played during this validation. |
+| Requests needing separate designs | [#147](https://github.com/walidboulanouar/freefall/issues/147), [#148](https://github.com/walidboulanouar/freefall/issues/148), [#379](https://github.com/walidboulanouar/freefall/issues/379), [#932](https://github.com/walidboulanouar/freefall/issues/932), [#1281](https://github.com/walidboulanouar/freefall/issues/1281), [#1526](https://github.com/walidboulanouar/freefall/issues/1526), [#1609](https://github.com/walidboulanouar/freefall/issues/1609), [#2125](https://github.com/walidboulanouar/freefall/issues/2125), [#2342](https://github.com/walidboulanouar/freefall/issues/2342), [#2701](https://github.com/walidboulanouar/freefall/issues/2701) | Separate opt-ins or product integrations. This pass introduces no wake word, gaze tracking, command-backed speech adapters, automatic confirmation by voice, external callbacks or new hosted recipients. |
+| CLI lifecycle, static types and benchmarks | [#1611](https://github.com/walidboulanouar/freefall/issues/1611), [#1673](https://github.com/walidboulanouar/freefall/issues/1673), [#2000](https://github.com/walidboulanouar/freefall/issues/2000), [#2511](https://github.com/walidboulanouar/freefall/issues/2511) | Tracked outside the audio and Live modules. No benchmark or project-wide typing claim follows from these runtime tests. |
+
+## Offline evidence
+
+The focused tests use isolated controls, model replies, existing upstream recordings where available, and a loopback-only WebSocket peer. They do not measure hosted model latency, recognition accuracy on a new microphone, or a successful production model download.
+
+From the optional Freefall environment in the repository root, run
+
+```sh
+python -m pytest vendor/freefall/tests/test_skyuse_voice_cases.py \
+  vendor/freefall/tests/test_skyuse_live_cases.py \
+  vendor/freefall/tests/test_skyuse_local_realtime.py
+```
+
+Set `FREEFALL_TEST_VOICE` to a read-only copy of the upstream `tests/fixtures/voice` directory to include the optional recording checks. The core SkyUse package omits those recordings. The [scope tests](../vendor/freefall/tests/test_skyuse_live_scope.py) cover the server's consent checks separately.
+
+<details>
+<summary>Pull request inventory by primary topic</summary>
+
+All 335 source snapshots changing files under `src/freefall/audio/` or `src/freefall/live/` are listed once. A topic groups overlapping implementations, fixes and proposals. It is not a tally of features installed. Six snapshots lacked a matching pull request metadata row, so their commit subjects were used. Resolve a number at [Freefall pull requests](https://github.com/walidboulanouar/freefall/pulls?q=is%3Apr).
+
+| Topic | Count | Pull requests |
+| --- | ---: | --- |
+| Optional hosted, device and experimental adapters | 47 | #69 #78 #183 #202 #254 #279 #369 #380 #396 #474 #478 #545 #585 #649 #650 #766 #988 #1008 #1010 #1012 #1030 #1134 #1310 #1315 #1507 #1707 #1811 #1878 #2127 #2132 #2401 #2402 #2447 #2495 #2574 #2613 #2634 #2637 #2645 #2730 #2802 #2820 #2914 #2954 #2984 #2990 #3004 |
+| Local Realtime bridge | 2 | #1241 #2964 |
+| Cross-cutting voice bundles and build integration | 32 | #33 #172 #246 #360 #483 #798 #899 #1013 #1145 #1181 #1318 #1505 #1653 #1658 #1683 #1690 #1695 #1701 #1735 #1916 #1974 #2011 #2081 #2110 #2152 #2410 #2501 #2502 #2873 #2929 #2957 #2961 |
+| Capture, resampling, WAV and VAD | 40 | #4 #53 #220 #225 #226 #238 #315 #338 #372 #419 #560 #590 #674 #699 #705 #714 #773 #784 #821 #894 #982 #1277 #1400 #1589 #1749 #1794 #2169 #2348 #2396 #2446 #2460 #2566 #2591 #2714 #2782 #2790 #2807 #2852 #2950 #3023 |
+| Language, stop words, intent and speculation | 39 | #12 #180 #251 #277 #297 #345 #351 #363 #387 #445 #668 #702 #718 #794 #838 #870 #914 #966 #998 #1023 #1034 #1047 #1464 #1540 #1551 #1886 #1942 #1963 #2041 #2076 #2155 #2209 #2212 #2217 #2724 #2771 #2787 #2919 #2956 |
+| Local recognition and model storage | 35 | #115 #252 #414 #418 #421 #487 #500 #535 #580 #601 #704 #994 #1005 #1392 #1724 #1742 #1750 #1964 #1972 #2107 #2134 #2147 #2258 #2281 #2358 #2430 #2533 #2697 #2721 #2762 #2776 #2796 #2838 #2883 #2915 |
+| Speech-to-text wire and configuration | 24 | #20 #68 #83 #101 #116 #186 #196 #234 #326 #552 #566 #581 #628 #644 #687 #698 #711 #897 #898 #1223 #1328 #2905 #2970 #3006 |
+| Target resolution and grounding | 22 | #109 #307 #378 #692 #710 #789 #834 #1056 #1125 #1366 #1506 #1633 #1784 #1961 #2245 #2308 #2750 #2818 #2824 #2854 #2946 #2978 |
+| Realtime and Qwen transport | 13 | #293 #761 #1184 #1254 #1339 #1371 #1581 #1636 #1644 #1693 #2486 #2529 #2571 |
+| Gemini Live and Interactions | 13 | #179 #783 #1180 #1430 #1664 #1721 #1792 #1800 #1815 #1818 #1872 #1880 #2255 |
+| Live session, tools, screen and feedback | 68 | #87 #104 #110 #117 #204 #244 #285 #287 #302 #329 #346 #388 #403 #408 #453 #476 #556 #568 #571 #686 #706 #741 #924 #945 #947 #1018 #1020 #1118 #1224 #1231 #1298 #1312 #1369 #1432 #1436 #1445 #1553 #1556 #1560 #1722 #1747 #1786 #1802 #1837 #1922 #1924 #1937 #2148 #2176 #2235 #2262 #2341 #2421 #2438 #2515 #2523 #2536 #2667 #2685 #2725 #2839 #2861 #2870 #2923 #2966 #2980 #3029 #3030 |
+
+</details>

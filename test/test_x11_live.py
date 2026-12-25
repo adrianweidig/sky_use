@@ -107,7 +107,7 @@ def exercise():
         nonlocal n
         n += 1
         req = dict(jsonrpc="2.0",id=n,method="tools/call",
-                   params=dict(name="skydive_"+tool,arguments=args))
+                   params=dict(name="skyuse_"+tool,arguments=args))
         if tool not in ("windows","start","status"):
             args["session"] = token
         server.stdin.write(json.dumps(req)+"\n")

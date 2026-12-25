@@ -15,6 +15,7 @@ __all__ = ["get_provider", "VENDORS", "Provider", "Message", "Frame", "ToolSpec"
 VENDORS: dict[str, str] = {
     "openai": "openai_responses",
     "openai-responses": "openai_responses",
+    "azure": "openai_responses",
     "openai-realtime": "openai_realtime",
     "realtime": "openai_realtime",
     "anthropic": "anthropic",
@@ -24,14 +25,22 @@ VENDORS: dict[str, str] = {
     "gemini-live": "gemini_live",
     "gemini-computer-use": "gemini_computer_use",
     "openrouter": "openrouter",
+    "ark": "ark",
     "deepseek": "deepseek",
+    "opencode-go": "opencode_go",
     "vercel": "vercel",
+    "llmtr": "llmtr",
+    "0g": "zerog",
     "openai-compatible": "openai_compatible",
     "ollama": "openai_compatible",
+    "omlx": "openai_compatible",
     "lmstudio": "openai_compatible",
     "vllm": "openai_compatible",
     "chatgpt": "chatgpt",
     "codex": "chatgpt",
+    "github-copilot": "github_copilot",
+    "xai": "xai",
+    "grok": "xai",
     "fake": "fake",
 }
 
@@ -58,6 +67,16 @@ def spec_problem(spec: str) -> str | None:
     """Why a provider spec can never make a provider (an unknown vendor, a
     vendor without a model), or None. Builds nothing and needs no key."""
     vendor, model = split_spec(spec)
+    if vendor == "cursor":
+        return (
+            "Cursor planning is disabled. The CLI cannot confirm all tools, MCP, web and "
+            "subagents are off before the first turn. Choose chatgpt: or ollama:<model>."
+        )
+    if vendor == "acp":
+        return (
+            "Generic ACP planning is disabled. Agents can run their own tools without "
+            "requesting client permission. Choose chatgpt: or ollama:<model>."
+        )
     if VENDORS.get(vendor) is None:
         return f"unknown provider vendor {vendor!r}; known: {', '.join(sorted(VENDORS))}"
     if not model and vendor not in ("fake", "chatgpt", "codex"):  # chatgpt: = Codex's default model
@@ -75,5 +94,5 @@ def get_provider(spec: str, config: Config | None = None) -> Provider:
         module = importlib.import_module(f"{__name__}.{mod_name}")
     except ModuleNotFoundError as exc:
         raise ConfigError(f"provider {vendor!r} is not available in this build ({exc.name})") from exc
-    extra = {"vendor": vendor} if mod_name == "openai_compatible" else {}
+    extra = {"vendor": vendor} if mod_name == "openai_compatible" or vendor == "azure" else {}
     return instantiate(module, "Provider", model, config, **extra)

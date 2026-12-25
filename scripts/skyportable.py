@@ -21,7 +21,7 @@ from skydive_pipeline.config import Settings
 from skydive_pipeline.inference import live_schedule
 from skydive_pipeline.gesture import Drag
 from skydive_pipeline.preview_target import ChangedTarget
-from skydive_pipeline import ownership
+from skydive_pipeline import ownership, session_access
 from skydive_pipeline.feedback import GuardStop
 from skydive_pipeline.label_wait import LabelGate, LabelStop
 from skydive_pipeline.motion import architecture
@@ -53,7 +53,7 @@ def lease():
         return fd
     except BlockingIOError:
         os.close(fd)
-        raise RuntimeError("Live-Sitzung belegt.") from None
+        raise session_access.ControlBusy(session_access.BUSY) from None
     except Exception:
         os.close(fd)
         raise
@@ -65,6 +65,7 @@ class Desktop:
     def __init__(self):
         self.driver = self.guard = self.dll = self.live = self.task = self.watcher = None
         self.window = self.token = self.fd = None
+        self.access = "control"
         self.lock = threading.RLock()
         self.generation = self.idle = self.until = 0
         self.busy = False
@@ -181,14 +182,33 @@ class Desktop:
         self.until = clock()+self.idle
         self.guard = Guard(self.io, self.window, self.dll,
                            lambda: float("inf") if self.busy or not self.idle else self.until)
-        if self.task.settings.appearance.cursor:self.guard.enable_cursor()
+        if self.access=="control" and self.task.settings.appearance.cursor:self.guard.enable_cursor()
         self.lookup = Lookup(self.io, self.window, self.dll, self.task)
         threading.Thread(target=self._expire, args=(self.token,self.dll), daemon=True).start()
 
-    def start(self, window, goal, success_label=None, activate=False, idle_seconds=600, **opts):
+    def acquire(self, mode):
+        self.access = "observe" if mode == "observe" else "control"
+        if self.access == "observe":
+            return
+        try:
+            self.fd = lease()
+            self._input_owner = ownership.reserve()
+        except session_access.ControlBusy:
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
+            if mode != "auto":
+                raise
+            self.access = "observe"
+
+    def start(self, window, goal, success_label=None, activate=False, idle_seconds=600, access=None, **opts):
         if self.token and self.dll.closed.is_set():
             self.close()
         require(not self.token, "Live-Sitzung belegt.")
+        if access is None:
+            access = "observe" if self.io.read_only else "control"
+        mode = session_access.select(access,activate,portal=self.io.read_only,
+                                     permissions=bool({"simulation_rules","task_permissions"} & set(opts)))
         require(not ("model_watch" in opts and "assessments" in opts), "Nur eine Bewertungsart angeben.")
         self.idle = number(idle_seconds, 0, 3600, "idle_seconds")
         settings = Settings.load()
@@ -202,11 +222,9 @@ class Desktop:
             require_input(settings,"image")
         if question is not None and getattr(settings.decision,"remote",False):
             require(not self.io.read_only and region is not None,"Aktives Fenster und model_region erforderlich.")
-        self.fd = lease()
         self.token = secrets.token_hex(12)
         try:
-            if not self.io.read_only:
-                self._input_owner = ownership.reserve()
+            self.acquire(mode)
             self.attach(window, activate)
             if "simulation_rules" in opts or "task_permissions" in opts:
                 from skydive_pipeline.simulation import request as request_simulation
@@ -222,7 +240,7 @@ class Desktop:
                 self.watcher = DecisionStream(self.dll, self.task, self.stats(), question, region,
                                               self.io.foreground, **schedule)
             self.until = clock() + self.idle
-            return dict(session=self.token, stream=self.stats(), idle_seconds=self.idle)
+            return session_access.report(dict(session=self.token, stream=self.stats(), idle_seconds=self.idle),self.access)
         except BaseException:
             self.close()
             raise
@@ -239,7 +257,7 @@ class Desktop:
         result = dict(window=win.token,bounds=list(win.bounds),generation=self.generation,
                       foreground=self.io.foreground() == win.xid, frames=frame.frame,
                       last_frame_age_ms=round((clock()-frame.at)*1000,1), backend=self.io.name,
-                      input=bool(self.io.input and not self.io.read_only),task=self.task.describe())
+                      input=bool(self.io.input and self.access=="control" and not self.io.read_only),task=self.task.describe())
         if self.watcher:
             result["model_stream"] = self.watcher.report()
         if getattr(self.task,"simulation",None):
@@ -250,7 +268,7 @@ class Desktop:
         if self.io.read_only:
             result.pop("foreground")
             result.update(portal_selected=True,read_only=True)
-        return result
+        return session_access.report(result,self.access)
 
     def native(self, name, **params):
         if name == "stats":
@@ -304,6 +322,9 @@ class Desktop:
 
     def observe(self, opts, previous=None):
         require(not ("assess" in opts and "assessments" in opts), "Nur eine Bewertungsart angeben.")
+        if "preview" in opts or "marks" in opts:
+            from skydive_pipeline.vision_marks import validate_preview
+            validate_preview(opts)
         if "facts" in opts:
             require("assess" in opts and not opts.get("preview"),"facts erfordert assess ohne Vorschau.")
         threshold = opts.get("threshold", 0)
@@ -337,11 +358,29 @@ class Desktop:
         if opts.get("preview"):
             require((state.get("foreground") or state.get("portal_selected")) and "region" in opts and region[2:] != self.dll.size
                     and region[2]*region[3] <= 4_000_000, "Vorschau nur für einen engen Vordergrund-Ausschnitt.")
-            data = jpeg(frame.crop(region), 1024)
+            crop = frame.crop(region)
+            require(crop.size == region[2:], "Abweichender Bildausschnitt verworfen.")
+            marked = opts.get("marks", False)
+            target = {}
+            if marked:
+                # jpeg() thumbnails its argument. Run OCR on the original crop
+                # first, without a second feed read or an accessibility lookup.
+                from portable_targets import ocr
+                from skydive_pipeline.vision_marks import mark_preview
+                rows = ocr(crop, region)
+                data, target = mark_preview(jpeg(crop, 1024), region, rows)
+                current = self.io.current(self.window)
+                require(current.token == state["window"] and list(current.bounds) == state["bounds"]
+                        and self.generation == state["generation"], INTERRUPTED)
+            else:
+                data = jpeg(crop, 1024)
             require(len(data)<=1_350_000, "Vorschau zu groß. Ausschnitt verkleinern.")
             self.check()
             require(self.io.foreground()==self.window.xid, INTERRUPTED)
-            target={} if self.io.read_only else self.task.anchors.preview(state,region,data)
+            if marked:
+                self.task.anchors.last_preview = None
+            elif not self.io.read_only:
+                target = self.task.anchors.preview(state,region,data)
             result.update(_preview_jpeg=base64.b64encode(data).decode("ascii"),
                           preview=dict(frame=frame.frame, region=list(region), mimeType="image/jpeg",**target))
             return result
@@ -495,8 +534,13 @@ class Desktop:
         with self.lock:
             self.busy = True
             try:
-                if self.task and args.get("session")==self.token:self.task.before_input(args)
-                result=self.dispatch(name.removeprefix("skydive_"), args)
+                key=name.removeprefix("skyuse_")
+                if self.task and self.token and args.get("session")==self.token:
+                    session_access.require_access(self.access,key)
+                    self.task.before_input(args)
+                result=self.dispatch(key,args)
+                if self.token and args.get("session")==self.token:
+                    session_access.report(result,self.access)
                 return self.task.receipt(result) if self.task else result
             finally:
                 self.until = clock()+self.idle
@@ -515,6 +559,7 @@ class Desktop:
         if key == "start":
             return self.start(**args)
         require(self.token and secrets.compare_digest(args["session"],self.token), "Unbekannte Sitzung.")
+        session_access.require_access(self.access,key)
         if key == "stop":
             self.close()
             return dict(stopped=True)
@@ -548,6 +593,59 @@ class Desktop:
         raise ValueError("Unbekanntes Werkzeug.")
 
 
-_local = Desktop()
+class Sessions:
+    """Multiple window streams in one stdio host. Each has a separate driver."""
+    def __init__(self):
+        self.discovery = Desktop()
+        self.sessions = {}
+        self.lock = threading.RLock()
+
+    def invoke(self, name, args):
+        with self.lock:
+            for token, session in list(self.sessions.items()):
+                if session.dll is not None and session.dll.closed.is_set():
+                    # Preserve the last reason for the next scoped call, then
+                    # discard the expired stream on that call or a new start.
+                    if name=="skyuse_start":
+                        self.sessions.pop(token)
+                        session.close()
+            if name=="skyuse_start":
+                desktop=Desktop()
+                try:
+                    result=desktop.invoke(name,args)
+                    self.sessions[desktop.token]=desktop
+                    return result
+                except BaseException:
+                    desktop.close()
+                    raise
+            if "session" not in args:
+                value=self.discovery.invoke(name,args)
+                if name=="skyuse_status":
+                    living=[s for s in self.sessions.values() if s.dll and not s.dll.closed.is_set()]
+                    value.update(active=bool(living),session_modes=["observe"] if value.get("read_only") else list(session_access.MODES),
+                                 own_readers=sum(s.access=="observe" for s in living),
+                                 own_controller=any(s.access=="control" for s in living))
+                return value
+            token=args["session"]
+            require(token in self.sessions,"Unbekannte Sitzung.")
+            desktop=self.sessions[token]
+        try:
+            return desktop.invoke(name,args)
+        finally:
+            if not desktop.token or (desktop.dll and desktop.dll.closed.is_set()):
+                with self.lock:
+                    if self.sessions.get(token) is desktop:
+                        self.sessions.pop(token)
+                        desktop.close()
+
+    def close(self):
+        with self.lock:
+            for session in self.sessions.values():
+                session.close()
+            self.sessions.clear()
+            self.discovery.close()
+
+
+_local = Sessions()
 invoke = _local.invoke
 atexit.register(_local.close)

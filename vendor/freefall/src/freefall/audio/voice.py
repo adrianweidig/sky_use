@@ -11,6 +11,7 @@ and the brain can start. The final transcript is delivered later through
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from typing import AsyncIterator, Awaitable, Callable
 from ..decide import base as dq
 from ..decide.base import Decider
 from .early import EarlyTranscriber
-from .stt import STT
+from .stt import STT, normalize_language
 from .utterance import clean_transcript
 from .vad import EnergyVAD
 
@@ -51,6 +52,13 @@ class TranscriptionFailed(RuntimeError):
 
 class VoiceDecisionFailed(RuntimeError):
     """The decider could not judge a final transcript and no request was accepted."""
+
+
+def make_voice_vad(rate: int, stt_language: str = "") -> EnergyVAD:
+    """Leave room for a Mandarin negation after a 500–560 ms pause (#1017)."""
+    if normalize_language(stt_language) == "zh":
+        return EnergyVAD(rate=rate, hangover_ms=600)
+    return EnergyVAD(rate=rate)
 
 
 def stt_failure_reason(exc: BaseException) -> str:
@@ -87,6 +95,16 @@ class VoicePipeline:
     had_final_decision_failure: bool = field(default=False, init=False)
     on_intent: Callable[[str], Awaitable[None] | None] | None = None
     on_final: Callable[[str], Awaitable[None] | None] | None = None
+    stt_language: str = ""
+
+    @property
+    def language(self) -> str:
+        hint = self.stt_language or getattr(self.stt, "language", "") or getattr(self.stt, "language_hint", "")
+        return normalize_language(hint)
+
+    @property
+    def final_only(self) -> bool:
+        return self.language == "zh"
 
     async def _addressed(self, text: str, partial: bool = False) -> tuple[float | None, float]:
         """P(addressed to agent). For partials, batch `intent_complete` in the
@@ -101,8 +119,16 @@ class VoicePipeline:
         try:
             async with asyncio.timeout(5.0):
                 answers = await self.decider.decide(questions, text=text)
-            probs = [a.probability for a in answers if a.probability is not None]
-            return (min(probs) if probs else None), (time.perf_counter() - t0) * 1000
+            probs = {
+                a.name: a.probability
+                for a in answers
+                if a.kind == "predicate"
+                and type(a.probability) in (float, int)
+                and math.isfinite(a.probability)
+                and 0 <= a.probability <= 1
+            }
+            complete = len(answers) == len(questions) and set(probs) == {q.name for q in questions}
+            return (min(probs.values()) if complete else None), (time.perf_counter() - t0) * 1000
         except Exception:
             return None, (time.perf_counter() - t0) * 1000
 
@@ -123,6 +149,7 @@ class VoicePipeline:
         pending_fired = False
         accept_partials = False
         early: EarlyTranscriber | None = None
+        final_only = self.final_only
 
         async def partial(pcm: bytes, rate: int) -> None:
             nonlocal pending_fired
@@ -165,7 +192,14 @@ class VoicePipeline:
         try:
             async for pcm, rate in chunks:
                 if vad is None:
-                    vad = EnergyVAD(rate=rate)
+                    vad = make_voice_vad(rate, self.language)
+                elif vad.rate != rate:
+                    raise ValueError("sample rate changed during a voice request")
+                if pending is not None and pending.done():
+                    # Preserve callback failures before another partial reuses this slot.
+                    await pending
+                    pending = None
+                    pending_fired = False
                 # Copy the utterance so far only when we can submit it.
                 partial_due = (
                     accept_partials
@@ -178,9 +212,11 @@ class VoicePipeline:
                         if self.early:
                             # Starts from the floor the VAD has learned, so a
                             # fan heard before the request is not taken for voice.
-                            early = EarlyTranscriber(self.stt, rate, noise_db=vad.noise_db)
+                            # The VAD already heard speech. Very short requests can
+                            # end entirely in the pre-roll.
+                            early = EarlyTranscriber(self.stt, rate, noise_db=vad.noise_db, _heard=True)
                         fed = True  # this chunk is the VAD's pre-roll, not the pause
-                        accept_partials = True
+                        accept_partials = not final_only
                         last_partial = time.monotonic()
                         self._fired = False
                     elif ev.kind == "speech":

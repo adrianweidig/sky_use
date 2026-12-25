@@ -402,6 +402,16 @@ final class FakeSink: PCMSink {
         tts.stop()
     }
 
+    @Test func speechFallbackMessageMatchesPlayback() {
+        let error = OpenAISpeech.FetchError.status(503)
+        let cutOff = OpenAISpeech.failureMessage(error, played: true, hasFallback: true)
+        #expect(cutOff.contains("cut off") && !cutOff.contains("on-device"))
+        let beforeAudio = OpenAISpeech.failureMessage(error, played: false, hasFallback: true)
+        #expect(beforeAudio.contains("using the on-device voice"))
+        let noFallback = OpenAISpeech.failureMessage(error, played: false, hasFallback: false)
+        #expect(!noFallback.contains("on-device") && noFallback.contains("skipped"))
+    }
+
     @Test func cloudErrorsFallBackAndNeverShowTheKey() async {
         let fallback = FakeSpeech()
         let errors = Box<[String]>([])

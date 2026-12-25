@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::num::NonZeroU64;
 
 use crate::{BRAIN_TO_CLIENT, CLIENT_TO_BRAIN, Envelope, Mode, NackScope, ev};
 
@@ -42,6 +43,10 @@ pub struct Display {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SessionCreate {
+    /// Only a client that negotiated task.queue with its local brain
+    /// supplies this installation key. The one-shot clients omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_key: Option<QueueKey>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,6 +70,8 @@ pub struct SessionCreate {
     pub platform: Option<Platform>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_notes: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_min_confidence: Option<f64>,
     /// The app that started the brain proves its owner token with a fresh
     /// nonce and HMAC-SHA256(token, "freefall owner app\n" + nonce); the
     /// token itself never crosses the socket.
@@ -76,8 +83,47 @@ pub struct SessionCreate {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct Selection {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trimmed: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RequestRegion {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub display: u32,
+    pub scale: f64,
+    pub jpeg: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_seq: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct InputAudioEnd {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<Point>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct InputTextAppend {
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<RequestRegion>,
     /// A History replay: the task starts with origin model, never remembered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<bool>,
@@ -194,6 +240,12 @@ pub struct FrameMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_index: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_count: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_rect: Option<Vec<i64>>,
@@ -205,6 +257,10 @@ pub struct FrameMeta {
     /// command result's `at` (never later than `ts`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captured: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks_table: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -221,6 +277,9 @@ pub struct LiveStart {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct AxElement {
+    /// Local OCR label. It has no accessibility handle or editable value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub n: Option<u32>,
     pub role: String,
@@ -236,6 +295,8 @@ pub struct AxElement {
     pub value: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_type: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -330,6 +391,113 @@ pub struct RoutinesSet {
     pub routines: Vec<Routine>,
 }
 
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[serde(try_from = "String")]
+pub struct QueueKey(String);
+
+impl TryFrom<String> for QueueKey {
+    type Error = &'static str;
+    fn try_from(key: String) -> Result<Self, Self::Error> {
+        if key.len() != 32 || !key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            return Err("invalid queue key");
+        }
+        Ok(Self(key))
+    }
+}
+
+impl std::fmt::Debug for QueueKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("QueueKey(<redacted>)")
+    }
+}
+
+const QUEUE_LIMIT: usize = 32;
+
+fn text_fits(s: &str, limit: usize) -> bool {
+    !s.trim().is_empty() && s.chars().take(limit + 1).count() <= limit
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct QueueAdd {
+    pub text: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct QueueCancel {
+    pub id: NonZeroU64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct QueueReorder {
+    pub ids: Vec<NonZeroU64>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct QueueItem {
+    pub id: NonZeroU64,
+    pub text: String,
+    pub mode: Mode,
+    pub compatible: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct QueueUpdated {
+    pub paused: bool,
+    pub items: Vec<QueueItem>,
+}
+
+impl QueueUpdated {
+    pub(crate) fn valid(&self) -> bool {
+        self.items.len() <= QUEUE_LIMIT
+            && self.items.iter().enumerate().all(|(i, item)| {
+                text_fits(&item.text, 4096) && !self.items[..i].iter().any(|other| other.id == item.id)
+            })
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ExampleKind {
+    Click,
+    Key,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum ExampleRole {
+    AXButton,
+    AXCheckBox,
+    AXRadioButton,
+    AXTab,
+    AXDisclosureTriangle,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RoutineExample {
+    pub kind: ExampleKind,
+    pub role: ExampleRole,
+    pub label: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RoutineTeach {
+    pub request: String,
+    pub target: String,
+    pub steps: Vec<RoutineExample>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RoutineDraft {
+    pub plan: RoutinePlan,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct AnswerInsert {
@@ -363,12 +531,50 @@ pub struct DrawEvent {
     pub by: Option<DrawBy>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TutorialAction {
+    Start,
+    Next,
+    Back,
+    Stop,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TutorialControl {
+    pub id: String,
+    pub action: TutorialAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum WatchAction {
+    Start,
+    Cancel,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WatchControl {
+    pub id: String,
+    pub action: WatchAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl_s: Option<u32>,
+}
+
 /// A decoded client event, as the brain receives it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClientEvent {
     SessionCreate(SessionCreate),
     InputTextAppend(InputTextAppend),
-    InputAudioEnd,
+    InputAudioEnd(InputAudioEnd),
     CommandResults(CommandResults),
     InputNack(InputNack),
     TaskActivate(TaskAction),
@@ -383,8 +589,16 @@ pub enum ClientEvent {
     AxElements(AxElements),
     MemorySet(MemorySet),
     RoutinesSet(RoutinesSet),
+    RoutineTeach(RoutineTeach),
+    QueueAdd(QueueAdd),
+    QueuePause,
+    QueueResume,
+    QueueCancel(QueueCancel),
+    QueueReorder(QueueReorder),
     AnswerInsert(AnswerInsert),
     DrawEvent(DrawEvent),
+    TutorialControl(TutorialControl),
+    WatchControl(WatchControl),
 }
 
 /// One received text frame: the envelope's fields and the decoded event.
@@ -406,7 +620,7 @@ impl ClientEvent {
         Ok(match kind {
             ev::SESSION_CREATE => ClientEvent::SessionCreate(d(kind, data)?),
             ev::INPUT_TEXT_APPEND => ClientEvent::InputTextAppend(d(kind, data)?),
-            ev::INPUT_AUDIO_END => d::<Empty>(kind, data).map(|_| ClientEvent::InputAudioEnd)?,
+            ev::INPUT_AUDIO_END => ClientEvent::InputAudioEnd(d(kind, data)?),
             ev::COMMAND_RESULTS => ClientEvent::CommandResults(d(kind, data)?),
             ev::INPUT_NACK => ClientEvent::InputNack(d(kind, data)?),
             ev::TASK_ACTIVATE => ClientEvent::TaskActivate(d(kind, data)?),
@@ -414,15 +628,60 @@ impl ClientEvent {
             ev::TASK_FINISH => ClientEvent::TaskFinish(d(kind, data)?),
             ev::CONFIRM_REPLY => ClientEvent::ConfirmReply(d(kind, data)?),
             ev::CLIENT_STATE => ClientEvent::ClientState(d(kind, data)?),
-            ev::FRAME_META => ClientEvent::FrameMeta(d(kind, data)?),
+            ev::FRAME_META => {
+                let meta: FrameMeta = d(kind, data)?;
+                if meta.display_index.is_some_and(|x| !(1..=8).contains(&x))
+                    || meta.display_count.is_some_and(|x| !(2..=8).contains(&x))
+                    || matches!((meta.display_index, meta.display_count), (Some(i), Some(n)) if i > n)
+                {
+                    return Err("bad display index or count".into());
+                }
+                ClientEvent::FrameMeta(meta)
+            }
             ev::LIVE_START => ClientEvent::LiveStart(d(kind, data)?),
             ev::LIVE_STOP => d::<Empty>(kind, data).map(|_| ClientEvent::LiveStop)?,
             ev::AX_RESULT => ClientEvent::AxResult(d(kind, data)?),
             ev::AX_ELEMENTS => ClientEvent::AxElements(d(kind, data)?),
             ev::MEMORY_SET => ClientEvent::MemorySet(d(kind, data)?),
             ev::ROUTINES_SET => ClientEvent::RoutinesSet(d(kind, data)?),
+            ev::ROUTINES_TEACH => {
+                let teach: RoutineTeach = d(kind, data)?;
+                if !text_fits(&teach.request, 512)
+                    || !text_fits(&teach.target, 256)
+                    || !(1..=40).contains(&teach.steps.len())
+                    || !teach.steps.iter().all(|step| text_fits(&step.label, 200))
+                {
+                    return Err("bad routines.teach data".into());
+                }
+                ClientEvent::RoutineTeach(teach)
+            }
+            ev::QUEUE_ADD => {
+                let add: QueueAdd = d(kind, data)?;
+                if !text_fits(&add.text, 4096) {
+                    return Err("bad queue.add data".into());
+                }
+                ClientEvent::QueueAdd(add)
+            }
+            ev::QUEUE_PAUSE => d::<Empty>(kind, data).map(|_| ClientEvent::QueuePause)?,
+            ev::QUEUE_RESUME => d::<Empty>(kind, data).map(|_| ClientEvent::QueueResume)?,
+            ev::QUEUE_CANCEL => ClientEvent::QueueCancel(d(kind, data)?),
+            ev::QUEUE_REORDER => {
+                let reorder: QueueReorder = d(kind, data)?;
+                if reorder.ids.len() > QUEUE_LIMIT
+                    || reorder
+                        .ids
+                        .iter()
+                        .enumerate()
+                        .any(|(i, id)| reorder.ids[..i].contains(id))
+                {
+                    return Err("bad queue.reorder data".into());
+                }
+                ClientEvent::QueueReorder(reorder)
+            }
             ev::ANSWER_INSERT => ClientEvent::AnswerInsert(d(kind, data)?),
             ev::DRAW_EVENT => ClientEvent::DrawEvent(d(kind, data)?),
+            ev::TUTORIAL_CONTROL => ClientEvent::TutorialControl(d(kind, data)?),
+            ev::WATCH_CONTROL => ClientEvent::WatchControl(d(kind, data)?),
             other if BRAIN_TO_CLIENT.contains(&other) => return Err(format!("{other} goes brain to client")),
             other => return Err(format!("unknown event {other}")),
         })
@@ -433,7 +692,7 @@ impl ClientEvent {
         match self {
             ClientEvent::SessionCreate(_) => ev::SESSION_CREATE,
             ClientEvent::InputTextAppend(_) => ev::INPUT_TEXT_APPEND,
-            ClientEvent::InputAudioEnd => ev::INPUT_AUDIO_END,
+            ClientEvent::InputAudioEnd(_) => ev::INPUT_AUDIO_END,
             ClientEvent::CommandResults(_) => ev::COMMAND_RESULTS,
             ClientEvent::InputNack(_) => ev::INPUT_NACK,
             ClientEvent::TaskActivate(_) => ev::TASK_ACTIVATE,
@@ -448,8 +707,16 @@ impl ClientEvent {
             ClientEvent::AxElements(_) => ev::AX_ELEMENTS,
             ClientEvent::MemorySet(_) => ev::MEMORY_SET,
             ClientEvent::RoutinesSet(_) => ev::ROUTINES_SET,
+            ClientEvent::RoutineTeach(_) => ev::ROUTINES_TEACH,
+            ClientEvent::QueueAdd(_) => ev::QUEUE_ADD,
+            ClientEvent::QueuePause => ev::QUEUE_PAUSE,
+            ClientEvent::QueueResume => ev::QUEUE_RESUME,
+            ClientEvent::QueueCancel(_) => ev::QUEUE_CANCEL,
+            ClientEvent::QueueReorder(_) => ev::QUEUE_REORDER,
             ClientEvent::AnswerInsert(_) => ev::ANSWER_INSERT,
             ClientEvent::DrawEvent(_) => ev::DRAW_EVENT,
+            ClientEvent::TutorialControl(_) => ev::TUTORIAL_CONTROL,
+            ClientEvent::WatchControl(_) => ev::WATCH_CONTROL,
         }
     }
 }
@@ -532,6 +799,8 @@ pub struct ClockReport {
     pub app: Option<f64>,
     #[serde(default)]
     pub fb: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -548,12 +817,61 @@ pub enum InkShape {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct InkDraw {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_seq: Option<u32>,
     pub shape: InkShape,
     pub params: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl_ms: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TutorialPhase {
+    Planning,
+    Step,
+    Hint,
+    Completed,
+    Stopped,
+    Error,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TutorialState {
+    pub id: String,
+    pub state: TutorialPhase,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_seq: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum WatchPhase {
+    Active,
+    Matched,
+    Cancelled,
+    Expired,
+    Error,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WatchState {
+    pub id: String,
+    pub state: WatchPhase,
+    pub message: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -85,6 +85,7 @@ class LiveSessionConfig:
     proactive_video: bool = False
     max_reconnects: int = 3
     recv_timeout_s: float = DEFAULT_RECV_TIMEOUT_S
+    voice: str | None = None
 
     def clamped_min_frame_interval(self) -> float:
         fps = min(max(self.max_fps, 0.05), MAX_VIDEO_FPS)
@@ -111,6 +112,8 @@ def build_setup_message(
         gen_cfg["mediaResolution"] = cfg.media_resolution
     if cfg.thinking_level:
         gen_cfg["thinkingConfig"] = {"thinkingLevel": cfg.thinking_level}
+    if cfg.voice:
+        gen_cfg["speechConfig"] = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": cfg.voice}}}
 
     setup: dict[str, Any] = {
         "model": model_resource,

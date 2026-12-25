@@ -690,6 +690,17 @@ def test_live_agent_end_to_end_with_fake_backend():
     assert seen and any(t.get("vad") == "end" for t in trace)
 
 
+def test_act_drops_a_list_item_with_a_quoted_line_feed():
+    session, _ = local_session()
+    session.live_act = AsyncMock(return_value=[])
+    agent = LiveAgent(session, FakeLiveBackend(), None, None)
+    line = 'type "a\nb"'
+    result = asyncio.run(agent.tool_act([line]))
+    session.live_act.assert_not_awaited()
+    assert result == {"ok": False, "done": [], "error": "Each act item must be one nonempty command. No lines ran."}
+    assert line not in str(result)
+
+
 def test_act_rejects_raw_coordinates_and_unknown_refs():
     async def run():
         s, _ = local_session()
@@ -1130,7 +1141,7 @@ def live_confirm_session(monkeypatch):
     from freefall.safety.gate import SafetyGate, Verdict
     from freefall.server import dispatch
 
-    async def risky(self, cmd, frame=None, context="", under="", targets=(), held=(), app=None, screen=(), blind=""):
+    async def risky(self, cmd, frame=None, context="", under="", targets=(), held=(), app=None, screen=(), blind="", task=""):
         return Verdict("confirm", "risk 0.90 >= 0.6", 0.9)
 
     monkeypatch.setattr(SafetyGate, "assess", risky)

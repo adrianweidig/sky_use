@@ -2,12 +2,13 @@ import Foundation
 
 /// An app, plain folder, web link or mail draft.
 ///
-/// Pure: the file system is injected, so tests need no real apps. Paths
-/// resolve only to existing plain folders (never a file, a package or a
-/// program); names resolve to a well-known home folder ("downloads",
-/// "desktop") or to `<name>.app` in the usual application folders,
-/// case-insensitively. The client opens folders in Finder and apps with
-/// NSWorkspace; nothing here launches anything.
+/// Pure: the file system is injected so tests need no real apps. A path
+/// resolves to an existing plain folder or to an app bundle standing
+/// directly inside a usual application folder. Names resolve to a well
+/// known home folder ("downloads" and "desktop") or to `<name>.app` in
+/// the usual application folders. Matching ignores case. The client opens
+/// folders in Finder and apps with NSWorkspace. Nothing here launches
+/// anything.
 public enum OpenTarget: Equatable, Sendable {
     case folder(path: String)
     case app(path: String)
@@ -55,6 +56,49 @@ public enum OpenTarget: Equatable, Sendable {
          home + "/Applications"]
     }
 
+    /// The error for trying to open an app on the Never touch list.
+    public static let neverTouchError = "never_touch_app"
+
+    /// Why `target` must not be opened, or nil when it may be opened. An app
+    /// is refused when the requested name/bundle id or the resolved app
+    /// bundle's identifier is in `neverTouch`. A link is refused when the app
+    /// that would open it (the bound `browser` when set, else `handler(url)`)
+    /// matches the list or cannot be resolved while the list is active. A
+    /// folder opens in Finder, so it is refused only when Finder is listed.
+    public static func neverTouchRefusal(_ target: OpenTarget, requested name: String, neverTouch: Set<String>,
+                                         bundleID: (String) -> String?,
+                                         handler: (URL) -> URL? = { _ in nil }) -> String? {
+        guard NeverTouchApps.isActive(neverTouch) else { return nil }
+        if NeverTouchApps.matches(bundleID: name, ids: neverTouch) || NeverTouchApps.matchesAppName(name, ids: neverTouch) {
+            return neverTouchError
+        }
+        switch target {
+        case .app(let path):
+            if NeverTouchApps.blocksApp(bundleID: bundleID(path), ids: neverTouch) {
+                return neverTouchError
+            }
+        case .link(let url, let browser):
+            // The app that will handle the link: the bound target browser
+            // when set, otherwise the system default handler. While the list
+            // is active an unresolvable handler fails closed.
+            guard let app = browser ?? handler(url), let id = bundleID(app.path),
+                  !NeverTouchApps.normalize(id).isEmpty else { return neverTouchError }
+            if NeverTouchApps.matches(bundleID: id, ids: neverTouch) { return neverTouchError }
+        case .folder:
+            // Folders always open in Finder (Executor.performOpen).
+            if NeverTouchApps.matches(bundleID: "com.apple.finder", ids: neverTouch) {
+                return neverTouchError
+            }
+        }
+        return nil
+    }
+
+    public static func isNeverTouch(_ target: OpenTarget, requested name: String, neverTouch: Set<String>,
+                                    bundleID: (String) -> String?,
+                                    handler: (URL) -> URL? = { _ in nil }) -> Bool {
+        neverTouchRefusal(target, requested: name, neverTouch: neverTouch, bundleID: bundleID, handler: handler) != nil
+    }
+
     /// - Parameters:
     ///   - isFolder: true when `path` is an existing plain folder (not a package).
     ///   - list: the entry names of a directory.
@@ -64,8 +108,21 @@ public enum OpenTarget: Equatable, Sendable {
         guard !n.isEmpty, !n.contains("\0") else { return nil }
         if n.hasPrefix("/") || n == "~" || n.hasPrefix("~/") {
             let raw = n.hasPrefix("~") ? home + n.dropFirst() : n
+            let components = raw.lowercased().split(separator: "/")
+            guard !components.dropLast().contains(where: { $0.hasSuffix(".app") }) else { return nil }
             let path = (raw as NSString).standardizingPath
-            return isFolder(path) ? .folder(path: path) : nil
+            let parent = (path as NSString).deletingLastPathComponent
+            let base = (path as NSString).lastPathComponent
+            guard base.lowercased().hasSuffix(".app") else {
+                return isFolder(path) ? .folder(path: path) : nil
+            }
+            guard raw == path, base.count > 4 else { return nil }
+            for dir in appDirectories(home: home) where parent.lowercased() == dir.lowercased() {
+                let hits = list(dir).filter { $0.lowercased() == base.lowercased() }
+                guard hits.count == 1, let hit = hits.first else { return nil }
+                return .app(path: dir + "/" + hit)
+            }
+            return nil
         }
         let low = n.lowercased()
         if let sub = folders[low] {

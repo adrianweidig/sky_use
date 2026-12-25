@@ -62,6 +62,24 @@ class MacAppTests(unittest.TestCase):
         info = plistlib.loads((self.dir / "app/Resources/Freefall-Info.plist").read_bytes())
         self.assertEqual(info["SkyUsePython"], str(self.python))
         self.assertEqual(info["CFBundleIdentifier"], app.APP_ID)
+        self.assertEqual(app.APP, "SkyUse.app")
+        for field in ("CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"):
+            self.assertEqual(info[field], "SkyUse")
+        self.assertEqual(info["CFBundleShortVersionString"], app.product_version())
+        self.assertFalse(any("Freefall" in v for k, v in info.items() if k.endswith("UsageDescription")))
+        bundle = (self.dir / "app/scripts/bundle.sh").read_text("utf-8")
+        self.assertIn('make_app "SkyUse" FreefallApp', bundle)
+        self.assertIn('if [ "$name" = SkyUse ]; then', bundle)
+        self.assertNotIn("$OUT/Freefall.app", bundle)
+        self.assertIn('Text("SkyUse")', (src / "FreefallApp/PopoverView.swift").read_text("utf-8"))
+        self.assertIn("Includes Freefall (MIT)", (src / "FreefallApp/SettingsView.swift").read_text("utf-8"))
+        self.assertIn("Application Support/SkyUse/Freefall/readiness.json",
+                      (src / "FreefallCore/InputReadiness.swift").read_text("utf-8"))
+        self.assertIn("skyuse companion install --local-stt", (src / "FreefallApp/SpeechModel.swift").read_text("utf-8"))
+        self.assertEqual((src / "FreefallCore/Protocol.swift").read_text("utf-8"),
+                         (self.root / "app/Sources/FreefallCore/Protocol.swift").read_text("utf-8"))
+        self.assertIn("Freefall.defaultBrainURL", (src / "FreefallApp/AppState.swift").read_text("utf-8"))
+        self.assertIn("guard !Self.managedBySkyUse", (src / "FreefallApp/UpdateController.swift").read_text("utf-8"))
         self.assertIn("NSMicrophoneUsageDescription", info)
         self.assertIn("NSScreenCaptureUsageDescription", info)
         swift = (src / "FreefallCore/BrainLaunch.swift").read_text("utf-8")
@@ -75,7 +93,9 @@ class MacAppTests(unittest.TestCase):
         self.assertIn('else { return vendor }', disclosure)
         self.assertIn("skyuse app build", (src / "FreefallApp/UpdateController.swift").read_text("utf-8"))
         self.assertNotIn("SkyUsePython", (self.root / "app/Sources/FreefallCore/BrainLaunch.swift").read_text("utf-8"))
-        self.assertTrue((self.dir / "app/Resources/AppIcon.icns").is_file())
+        icon = (self.dir / "app/Resources/AppIcon.icns").read_bytes()
+        self.assertEqual(icon[:4], b"icns")
+        self.assertNotEqual(icon, (self.root / "app/Resources/AppIcon.icns").read_bytes())
         self.assertTrue((self.dir / "src/freefall/model_picks.json").is_file())
 
     def test_build_ignores_signing_and_provider_environment(self):
@@ -106,7 +126,7 @@ class MacAppTests(unittest.TestCase):
             contents = output / app.APP / "Contents"
             (contents / "MacOS").mkdir(parents=True)
             (contents / "Info.plist").write_bytes((folder / "app/Resources/Freefall-Info.plist").read_bytes())
-            (contents / "MacOS/Freefall").touch()
+            (contents / "MacOS/SkyUse").touch()
             fixture = output / app.FIXTURE / "Contents/MacOS"
             fixture.mkdir(parents=True)
             (fixture / "FixtureApp").touch()
@@ -136,6 +156,19 @@ class MacAppTests(unittest.TestCase):
             self.assertEqual(self.run_app("build", "--rebuild"), 1)
             self.assertEqual(compile_bundle.call_count, 2)
             self.assertTrue((self.current / app.CLIENT).exists())
+            # Only the previous managed bundle may migrate, even under a valid marker.
+            legacy = self.current / "Freefall.app"
+            (self.current / app.APP).rename(legacy)
+            plist = legacy / "Contents/Info.plist"
+            before = plist.read_bytes()
+            plist.write_bytes(plistlib.dumps({"CFBundleIdentifier": "ai.freefall.app"}))
+            self.assertEqual(self.run_app("build"), 1)
+            self.assertTrue(legacy.is_dir())
+            plist.write_bytes(before)
+            compile_bundle.side_effect = compiler
+            self.assertEqual(self.run_app("build"), 0, self.err.getvalue())
+            self.assertTrue((self.current / app.APP).is_dir())
+            self.assertFalse(legacy.exists())
             call.reset_mock()
             run.side_effect = subprocess.CalledProcessError(1, "bad signature")
             with patch.object(app, "check_runtime"):

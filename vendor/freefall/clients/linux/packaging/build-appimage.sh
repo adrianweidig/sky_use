@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build Freefall-x86_64.AppImage: the Linux client plus the brain on a
+# Build Freefall-<arch>.AppImage: the Linux client plus the brain on a
 # standalone CPython, in one file. Builds only; never uploads or publishes.
 #
 #   clients/linux/packaging/build-appimage.sh [--no-pipewire]
 #
-# Linux x86_64 only. Needs: cargo (pinned toolchain), libpipewire-0.3-dev and
+# Native Linux x86_64 or aarch64. Needs: cargo (pinned toolchain), libpipewire-0.3-dev and
 # clang (unless --no-pipewire), curl, sha256sum, tar, file. Every download is
 # pinned and checked against its SHA-256 before use; the brain's Python
 # dependencies are the exact pins in pyproject.toml, wheels only.
 #
-# Output: .scratch/appimage/Freefall-x86_64.AppImage
+# Output: .scratch/appimage/Freefall-$(uname -m).AppImage
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -17,17 +17,41 @@ OUT="$ROOT/.scratch/appimage"
 CACHE="$OUT/cache"
 APPDIR="$OUT/Freefall.AppDir"
 FEATURES="--features pipewire"
-[ "${1:-}" = "--no-pipewire" ] && FEATURES=""
-
-if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
-  echo "build-appimage.sh runs on Linux x86_64 only" >&2
+if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != "--no-pipewire" ]; }; then
+  echo "usage: build-appimage.sh [--no-pipewire]" >&2
+  exit 2
+fi
+[ "$#" -eq 1 ] && FEATURES=""
+if [ -n "${FREEFALL_APPIMAGE_MAX_GLIBC:-}" ] && [[ ! $FREEFALL_APPIMAGE_MAX_GLIBC =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+  echo "FREEFALL_APPIMAGE_MAX_GLIBC requires a version such as 2.35" >&2
   exit 2
 fi
 
+# All three downloads must match the host: the build runs Python and
+# appimagetool, and the runtime becomes the executable part of the image.
+arch=$(uname -m)
+case "$(uname -s)-$arch" in
+  Linux-x86_64)
+    python_sha=6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461
+    tool_sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+    runtime_sha=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+    ;;
+  Linux-aarch64)
+    python_sha=2e6b3576f96d5b8861e4c265ea6db3d19eb24027bbd6c22f044544989444b20b
+    tool_sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+    runtime_sha=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    ;;
+  *)
+    echo "build-appimage.sh needs Linux x86_64 or aarch64" >&2
+    exit 2
+    ;;
+esac
+image="$OUT/Freefall-$arch.AppImage"
+
 # name|url|sha256
-PYTHON="cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz|https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-x86_64-unknown-linux-gnu-install_only.tar.gz|6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461"
-TOOL="appimagetool-1.9.1-x86_64.AppImage|https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage|ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
-RUNTIME="runtime-20251108-x86_64|https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64|2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+PYTHON="cpython-3.12.16+20261124-$arch-unknown-linux-gnu-install_only.tar.gz|https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-$arch-unknown-linux-gnu-install_only.tar.gz|$python_sha"
+TOOL="appimagetool-1.9.1-$arch.AppImage|https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage|$tool_sha"
+RUNTIME="runtime-20251108-$arch|https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch|$runtime_sha"
 
 fetch() { # spec -> prints the verified local path
   local name url sum
@@ -50,7 +74,11 @@ echo "1/6 client (release$( [ -n "$FEATURES" ] && echo ', pipewire'))"
 # the repo, the cargo home and the home directory are remapped. Whichever
 # mapping wins for a path under both, neither real prefix stays.
 CARGO_HOME_DIR=${CARGO_HOME:-$HOME/.cargo}
-export RUSTFLAGS="--remap-path-prefix=$HOME=/build-home --remap-path-prefix=$CARGO_HOME_DIR=/cargo --remap-path-prefix=$ROOT=/freefall"
+printf -v CARGO_ENCODED_RUSTFLAGS '%s\037%s\037%s' \
+  "--remap-path-prefix=$HOME=/build-home" \
+  "--remap-path-prefix=$CARGO_HOME_DIR=/cargo" \
+  "--remap-path-prefix=$ROOT=/freefall"
+export CARGO_ENCODED_RUSTFLAGS
 # Its own target dir: other RUSTFLAGS would rebuild the normal one.
 export CARGO_TARGET_DIR="$OUT/target"
 # shellcheck disable=SC2086
@@ -60,6 +88,19 @@ echo "2/6 AppDir"
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin"
 install -m 0755 "$CARGO_TARGET_DIR/release/freefall-linux" "$APPDIR/usr/bin/freefall-linux"
+if [ -n "${FREEFALL_APPIMAGE_MAX_GLIBC:-}" ]; then
+  # A release aimed at an older distribution must be built there or with
+  # its sysroot. Detect accidental builds on newer glibc before bundling.
+  if ! versions=$(LC_ALL=C objdump -T "$APPDIR/usr/bin/freefall-linux" \
+      | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -Vu); then
+    echo "failed to inspect GLIBC symbols in freefall-linux" >&2
+    exit 1
+  fi
+  if ! printf '%s\n%s\n' "$versions" "$FREEFALL_APPIMAGE_MAX_GLIBC" | sort -V -C; then
+    echo "freefall-linux requires newer GLIBC than $FREEFALL_APPIMAGE_MAX_GLIBC" >&2
+    exit 1
+  fi
+fi
 install -m 0755 "$ROOT/clients/linux/packaging/AppRun" "$APPDIR/AppRun"
 install -m 0644 "$ROOT/clients/linux/packaging/freefall.desktop" "$APPDIR/freefall.desktop"
 install -m 0644 "$ROOT/clients/linux/packaging/freefall.svg" "$APPDIR/freefall.svg"
@@ -86,24 +127,46 @@ for f in "$APPDIR"/python/lib/python3*/site-packages/*.dist-info/direct_url.json
   rm -f "$f"
   sed -i "\#^$(basename "$dist")/direct_url.json,#d" "$dist/RECORD"
 done
+# Byte-compile once here, as the DMG and the MSI do: the image is read-only,
+# so without this every start would compile the brain again and keep nothing.
+# unchecked-hash: valid whatever the file times are in the image. -s and -p:
+# no build folder in the .pyc files. -B and -f: the modules compileall imports
+# itself would otherwise be cached with full paths first and then skipped.
+"$APPDIR/python/bin/python3" -I -B -m compileall -f -q -j 0 --invalidation-mode unchecked-hash \
+  -s "$APPDIR/python" -p / "$APPDIR/python/lib"
 
 echo "5/6 no build machine paths in what we ship"
-SITE=$(echo "$APPDIR"/python/lib/python3*/site-packages)
+SITES=("$APPDIR"/python/lib/python3*/site-packages)
+if [ "${#SITES[@]}" -ne 1 ] || [ ! -d "${SITES[0]}/freefall" ]; then
+  echo "the bundled Freefall package is missing or ambiguous" >&2
+  exit 1
+fi
+SITE=${SITES[0]}
 OURS=("$APPDIR/usr" "$APPDIR/AppRun" "$APPDIR/freefall.desktop" "$SITE/freefall" "$SITE"/freefall-*.dist-info)
-LEAKS=$(grep -rlF --binary-files=text -e "$HOME" -e "$ROOT" "${OURS[@]}" || true)
+# /org/a11y/atspi/accessible/root is an AT-SPI object, not the build home.
+# Keep matching plain /root, files below it, and NUL-separated paths.
+HOME_PATTERN=$HOME
+if [ "$HOME_PATTERN" = /root ]; then
+  HOME_PATTERN=/root/
+fi
+LEAKS=$(LC_ALL=C grep -rlF --binary-files=text -e "$HOME_PATTERN" -e "$ROOT" "${OURS[@]}" || [ "$?" = 1 ])
+if [ "$HOME" = /root ] && [ -z "$LEAKS" ]; then
+  LEAKS=$(LC_ALL=C grep -rlE --binary-files=text \
+    -e '(^|[^[:alnum:]_./-]|file://)/root($|[^[:alnum:]_./-])' "${OURS[@]}" || [ "$?" = 1 ])
+fi
 if [ -n "$LEAKS" ]; then
   echo "build machine paths found in:" >&2
   echo "$LEAKS" >&2
   exit 1
 fi
-echo "clean: no $HOME or $ROOT in the client, the brain or its metadata"
+echo "clean: no build machine paths in the client, the brain or its metadata"
 
 echo "6/6 AppImage"
 TOOL_PATH=$(fetch "$TOOL")
 RUNTIME_PATH=$(fetch "$RUNTIME")
 chmod +x "$TOOL_PATH"
 # --appimage-extract-and-run: no FUSE needed on build machines.
-ARCH=x86_64 "$TOOL_PATH" --appimage-extract-and-run --runtime-file "$RUNTIME_PATH" --no-appstream \
-  "$APPDIR" "$OUT/Freefall-x86_64.AppImage"
-sha256sum "$OUT/Freefall-x86_64.AppImage"
-echo "built $OUT/Freefall-x86_64.AppImage (not published)"
+ARCH="$arch" "$TOOL_PATH" --appimage-extract-and-run --runtime-file "$RUNTIME_PATH" --no-appstream \
+  "$APPDIR" "$image"
+sha256sum "$image"
+echo "built $image (not published)"

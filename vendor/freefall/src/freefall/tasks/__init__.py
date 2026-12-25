@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..typed_text import scrub as scrub_typed
+from ..private_fs import ensure_private_dir, make_owner_only
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -53,9 +54,17 @@ class TaskStore:
         in_memory = str(path) == ":memory:"
         if not in_memory:
             # Private like the brain's control socket, which shares this folder.
-            Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            ensure_private_dir(Path(path).parent)
+            make_owner_only(path)
+            for suffix in ("-wal", "-shm", "-journal"):
+                make_owner_only(str(path) + suffix, create=False)
         self.db = sqlite3.connect(str(path))
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.executescript(SCHEMA)
+        except BaseException:
+            self.db.close()
+            raise
+        self._scope = ""
         self.session = session
         self.next_id = next_id
         self.on_disk = not in_memory
@@ -66,6 +75,52 @@ class TaskStore:
 
     def close(self) -> None:
         self.db.close()
+
+    def isolate_request(self) -> None:
+        """One CLI invocation. Other sessions' task IDs never become implicit instructions."""
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS request_archive (
+              id INTEGER PRIMARY KEY, title TEXT NOT NULL, reason TEXT NOT NULL,
+              created REAL NOT NULL, updated REAL NOT NULL
+            );
+            CREATE TEMP TABLE run_ids (id INTEGER PRIMARY KEY);
+            CREATE TEMP TRIGGER remember_request AFTER INSERT ON main.tasks
+            BEGIN
+              INSERT INTO run_ids(id) VALUES (NEW.id);
+            END;
+        """)
+        # A constant SQL fragment, never populated with request content.
+        self._scope = " AND id IN (SELECT id FROM temp.run_ids)"
+
+    def archive_request(self, reason: str) -> None:
+        """Leave finished jobs alone. Preserve the IDs and notes of unfinished jobs."""
+        if not self._scope:
+            raise RuntimeError("archive requires an isolated request")
+        with self.db:
+            self.db.execute(
+                "INSERT INTO request_archive(id,title,reason,created,updated) "
+                "SELECT id,title,?,created,? FROM tasks WHERE status!='done'" + self._scope,
+                (reason, time.time()),
+            )
+            for (key,) in self.db.execute("SELECT id FROM tasks WHERE status!='done'" + self._scope):
+                self._write_history("task_archived", reason, key)
+            self.db.execute("DELETE FROM tasks WHERE status!='done'" + self._scope)
+
+    def resume_request(self, task_id: int) -> Task | None:
+        """Operator-only, before the planner sees a frame. Never invoked by a task line."""
+        if not self._scope or not 1 <= task_id <= (1 << 63) - 1:
+            return None
+        with self.db:
+            restored = self.db.execute(
+                "INSERT INTO tasks(id,title,status,created,updated) "
+                "SELECT id,title,'active',created,? FROM request_archive WHERE id=?",
+                (time.time(), task_id),
+            )
+            if not restored.rowcount:
+                return None
+            self.db.execute("DELETE FROM request_archive WHERE id=?", (task_id,))
+            self._write_history("task_resumed", "", task_id)
+        return self.get(task_id)
 
     def _row(self, r) -> Task:
         return Task(r[0], r[1], r[2])
@@ -92,7 +147,7 @@ class TaskStore:
         return Task(cur.lastrowid, title, status)
 
     def _deactivate(self) -> None:
-        self.db.execute("UPDATE tasks SET status='queued', updated=? WHERE status='active'", (time.time(),))
+        self.db.execute("UPDATE tasks SET status='queued', updated=? WHERE status='active'" + self._scope, (time.time(),))
 
     def activate(self, task_id: int) -> Task | None:
         if self.get(task_id) is None:
@@ -112,25 +167,25 @@ class TaskStore:
         return self.get(task_id)
 
     def get(self, task_id: int) -> Task | None:
-        r = self.db.execute("SELECT id, title, status FROM tasks WHERE id=?", (task_id,)).fetchone()
+        r = self.db.execute("SELECT id, title, status FROM tasks WHERE id=?" + self._scope, (task_id,)).fetchone()
         return self._row(r) if r else None
 
     def active(self) -> Task | None:
         r = self.db.execute(
-            "SELECT id, title, status FROM tasks WHERE status='active' ORDER BY updated DESC"
+            "SELECT id, title, status FROM tasks WHERE status='active'" + self._scope + " ORDER BY updated DESC"
         ).fetchone()
         return self._row(r) if r else None
 
     def list(self, status: str | None = None) -> list[Task]:
         if status:
-            rows = self.db.execute("SELECT id, title, status FROM tasks WHERE status=? ORDER BY id", (status,))
+            rows = self.db.execute("SELECT id, title, status FROM tasks WHERE status=?" + self._scope + " ORDER BY id", (status,))
         else:
-            rows = self.db.execute("SELECT id, title, status FROM tasks ORDER BY id")
+            rows = self.db.execute("SELECT id, title, status FROM tasks WHERE 1" + self._scope + " ORDER BY id")
         return [self._row(r) for r in rows]
 
     def recent(self, limit: int) -> list[Task]:
         """The last tasks, in the same order as list()."""
-        rows = self.db.execute("SELECT id, title, status FROM tasks ORDER BY id DESC LIMIT ?", (limit,))
+        rows = self.db.execute("SELECT id, title, status FROM tasks WHERE 1" + self._scope + " ORDER BY id DESC LIMIT ?", (limit,))
         return [self._row(r) for r in rows][::-1]
 
     def note_targets_since(self, note_id: int) -> list[tuple[int, int | None]]:
@@ -159,6 +214,8 @@ class TaskStore:
         self.db.commit()
 
     def notes(self, task_id: int | None = None, limit: int = 10) -> list[str]:
+        if self._scope and (task_id is None or self.get(task_id) is None):
+            return []
         if task_id is None:
             rows = self.db.execute("SELECT id, text FROM notes ORDER BY id DESC LIMIT ?", (limit,))
         else:
@@ -178,5 +235,5 @@ class TaskStore:
         )
 
     def summary(self) -> str:
-        rows = self.db.execute("SELECT id, title, status FROM tasks WHERE status!='done' ORDER BY id")
+        rows = self.db.execute("SELECT id, title, status FROM tasks WHERE status!='done'" + self._scope + " ORDER BY id")
         return "\n".join(f"#{task_id} [{status}] {title}" for task_id, title, status in rows) or "none"

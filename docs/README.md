@@ -1,0 +1,103 @@
+# SkyUse documentation
+
+> Use SkyUse to inspect a selected window, carry out authorized desktop actions and check the result.
+
+[Start here](getting-started.md) · [Connect an MCP client](mcp-clients.md) · [Check for updates](updates.md)
+
+## Pages
+
+- [SkyUse Studio · Desktop control](https://adrianweidig.github.io/sky_use/)
+- [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
+- [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
+
+## Install and update
+
+- [Start with SkyUse](getting-started.md)
+- [SkyUse downloads](distribution.md)
+- [Check for SkyUse updates](updates.md)
+- [Windows · SkyUse Studio launcher](windows-setup.md)
+- [SkyUse 4.1.0 on macOS](mac-release-issues.md)
+
+## Use SkyUse
+
+- [SkyUse Studio](studio.md)
+- [Test and measure visual control (German)](control.md)
+- [Learn local application names](learning.md)
+- [Sharing a desktop with SkyUse](sessions.md)
+- [Memory on this device](memory.md)
+- [Give Guide a local reference](guide-references.md)
+- [Numbered previews and target tables](vision-marks.md)
+- [A private browser task in SkyUse](browser.md)
+
+## Connect clients and models
+
+- [Connect SkyUse to another MCP client](mcp-clients.md)
+- [Let one MCP host use one private app](local-mcp.md)
+- [Provider support and limits](provider-issues.md)
+- [Planner accounts and API access](account-issues.md)
+- [Local decision models in SkyUse](decision-issues.md)
+
+## Voice and companion
+
+- [SkyUse Live](live.md)
+- [Phone status during Live](phone-link.md)
+- [SkyUse Companion on Windows](companion.md)
+- [Freefall inside SkyUse](freefall-coverage.md)
+
+## Privacy and safety
+
+- [SkyUse security and privacy review](security-review.md)
+- [Who receives a native session?](client-privacy-issues.md)
+
+## Measurements and costs
+
+- [What does one hour of SkyUse cost?](costs.md)
+- [SkyUse Live in 32 seconds](live-evidence.md)
+- [SkyUse 4.0 validation notes](validation-v4.md)
+- [Benchmark methods and evidence](benchmark-issues.md)
+
+## Platform and issue notes
+
+- [Windows input and evidence in the native client](windows-issues.md)
+- [macOS source review](mac-issues.md)
+- [Linux client coverage](linux-issues.md)
+- [Linux native client and D-Bus](linux-dbus.md)
+- [Windows and Linux native clients](native-issues.md)
+- [Input bridge compatibility notes](input-issues.md)
+- [Planner and input changes](planner-issues.md)
+- [Voice and Live integration](voice-issues.md)
+- [Engineering evidence for the Freefall import](engineering-issues.md)
+- [Reproducing reports with incomplete evidence](reproduction-issues.md)
+
+## Contribute
+
+- [SkyUse contributor roadmap](roadmap.md)
+- [Updating the optional Freefall source](upstream.md)
+
+## German guides
+
+- [Install SkyUse on Windows](installation.md)
+- [SkyUse Studio](studio.de.md)
+- [Memory on this device](memory.de.md)
+- [Connect your decision model](models.md)
+- [Windows, macOS and Linux](platforms.md)
+- [Choose a level of parallelism](performance.md)
+- [Record a SkyUse session](video.md)
+
+## More guides
+
+- [SkyUse · Handbuch und Messungen](handbook.de.md)
+- [SkyUse reliability checks](reliability-issues.md)
+
+## Repository
+
+- [Project overview](../README.md)
+- [Project overview in German](../README.de.md)
+- [Research paper and data](../paper/README.md)
+- [Parallel request experiments](../paper/v41/README.md)
+- [Contributor guide](../CONTRIBUTING.md)
+- [Third-party notices](../LICENSES.md)
+
+## Maintain this index
+
+Run `python tools/check_docs.py --write` from the repository root after changing pages or titles. It rebuilds this index, [llms.txt](llms.txt) and the [sitemap](sitemap.xml). Use `--check` to verify the generated files and local links offline.

@@ -22,10 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FLAGS = ["-I", "-B", "-X", "utf8"]
 FREEFALL = {"freefall_" + name for name in (
     "observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")}
-CORE = {"skydive_" + name for name in (
-    "apps", "control", "windows", "status", "start", "inspect", "observe", "run", "stop")}
+CORE = {"skyuse_" + name for name in (
+    "apps", "memory", "control", "windows", "status", "start", "inspect", "observe", "run", "stop")}
 if sys.platform == "win32":
-    CORE.update({"skydive_demo", "skydive_pipeline"})
+    CORE.update({"skyuse_demo", "skyuse_pipeline"})
 
 
 def sandbox(work: Path) -> tuple[Path, dict[str, str]]:
@@ -95,11 +95,11 @@ def check_mac_index(home: Path, env: dict[str, str], bundle: Path):
                 shutil.copytree(bundle, target, symlinks=True)
                 summary = learning.scan()
                 assert summary["apps"] == 1 and summary["launchable"] == 1, summary
-                match = learning.find("SkyUse Freefall")
+                match = learning.find("SkyUse")
                 entry, = learning.browse()["matches"]
                 assert match["unique"] and match["matches"] == [{**entry, "score": 100}]
                 item = match["matches"][0]["id"]
-                assert learning.app_inventory.valid_target("mac_bundle", str(target), "SkyUse Freefall")
+                assert learning.app_inventory.valid_target("mac_bundle", str(target), "SkyUse")
             try:
                 learning.open_app(item, apply=True)
             except ValueError as exc:
@@ -141,8 +141,8 @@ def check_mcp(home: Path, python: Path, item: str, run):
          "capabilities": {}, "clientInfo": {"name": "skyuse-compatibility", "version": "1"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list"},
-        {"id": 3, "method": "tools/call", "params": {"name": "skydive_apps", "arguments": {"query": "Pencil"}}},
-        {"id": 4, "method": "tools/call", "params": {"name": "skydive_apps", "arguments": {"id": item}}},
+        {"id": 3, "method": "tools/call", "params": {"name": "skyuse_apps", "arguments": {"query": "Pencil"}}},
+        {"id": 4, "method": "tools/call", "params": {"name": "skyuse_apps", "arguments": {"id": item}}},
     ]
     wire = "".join(json.dumps({"jsonrpc": "2.0", **call}) + "\n" for call in calls)
     raw = run([spec["command"], *spec["args"]], input=wire)
@@ -188,6 +188,18 @@ def main():
         run([sys.executable, *FLAGS, archive, "--verify"], stream=True)
         run([sys.executable, *FLAGS, archive, "install", "--with-freefall"], timeout=900, stream=True)
         assert python.is_file() and launcher.is_file()
+        features = json.loads(run([launcher, "capabilities", "--json"]))
+        assert features["name"] == "SkyUse" and {t["name"] for t in features["tools"]} == CORE
+        assert features["version"] == json.loads((ROOT / "package.json").read_bytes())["version"]
+        # These tests use private profiles, isolated kernel names and mocked HTTP.
+        # Run in separate interpreters so imported platform stubs cannot leak.
+        targets = ["session_access", "codex_migration", "update", "managed_update",
+                   "memory", "studio_launcher_migration", "docs_check", "export", "release_check"]
+        if os.name == "nt":
+            targets.extend(["indicator_cli", "indicator_activity"])
+        for target in targets:
+            run([python, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
+                 "-p", f"test_{target}.py", "-v"], timeout=180, stream=True)
         status = json.loads(run([launcher, "companion", "status"]))
         assert status["enabled"] and set(status["tools"]) == FREEFALL
         assert not any(status[key] for key in ("local_stt", "capture_started", "model_started"))

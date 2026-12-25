@@ -55,6 +55,21 @@ pub fn is_xtest_device(name: &str) -> bool {
 pub const STOP_SHORTCUT_ID: &str = "freefall-stop";
 pub const STOP_SHORTCUT_TRIGGER: &str = "LOGO+Escape";
 
+/// GNOME reserves Super+Escape for restoring shortcuts (#820). KDE uses
+/// Ctrl+Super+Escape for an unrelated desktop action, so keep the GNOME
+/// alternate specific to that environment.
+pub fn gnome(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|s| s.split(':').any(|name| name.trim().eq_ignore_ascii_case("GNOME")))
+}
+
+pub fn preferred_trigger(gnome: bool) -> &'static str {
+    if gnome {
+        "CTRL+LOGO+Escape"
+    } else {
+        STOP_SHORTCUT_TRIGGER
+    }
+}
+
 /// What the OS side sends to the session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Signal {
@@ -78,6 +93,20 @@ pub fn bound_trigger(shortcuts: &[(String, String)]) -> Result<String, String> {
         .find(|(id, trigger)| id == STOP_SHORTCUT_ID && !trigger.trim().is_empty())
         .map(|(_, trigger)| trigger.trim().to_string())
         .ok_or_else(|| "the compositor bound no keys to the stop shortcut".into())
+}
+
+pub fn usable_trigger(shortcuts: &[(String, String)], gnome: bool) -> Result<String, String> {
+    let keys = bound_trigger(shortcuts)?;
+    if gnome
+        && keys.split_whitespace().any(|key| {
+            ["<Super>Escape", "Super+Escape", "Super+Esc", "LOGO+Escape"]
+                .iter()
+                .any(|reserved| key.eq_ignore_ascii_case(reserved))
+        })
+    {
+        return Err("GNOME reserves Super+Escape. Bind a different stop shortcut.".into());
+    }
+    Ok(keys)
 }
 
 /// The app id Freefall registers with the portal before binding the stop
@@ -428,5 +457,14 @@ mod tests {
         assert!(bound_trigger(&[s(STOP_SHORTCUT_ID, "  ")]).is_err());
         assert!(bound_trigger(&[s("other", "Ctrl+Q")]).is_err());
         assert!(bound_trigger(&[]).is_err());
+        assert!(gnome(Some("ubuntu:GNOME")));
+        assert!(!gnome(Some("KDE")));
+        assert!(!gnome(Some("my-gnome-addon")));
+        assert_eq!(preferred_trigger(true), "CTRL+LOGO+Escape");
+        assert_eq!(preferred_trigger(false), "LOGO+Escape");
+        let legacy = [s(STOP_SHORTCUT_ID, "Press <Super>Escape")];
+        assert!(usable_trigger(&legacy, true).is_err());
+        assert!(usable_trigger(&legacy, false).is_ok());
+        assert!(usable_trigger(&[s(STOP_SHORTCUT_ID, "<Ctrl><Super>Escape")], true).is_ok());
     }
 }

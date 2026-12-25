@@ -28,7 +28,7 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="4.0.0"
+VERSION="4.1.0"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin")
 sys.path.insert(0,str(SOURCE/"scripts"))
@@ -181,6 +181,8 @@ def deploy(folder,files,marker):
 
 
 def install():
+    if WIN and (ROOT/"managed-install.json").exists():
+        raise RuntimeError("Die lokale SkyUse-Laufzeit wird bereits verwaltet. Bitte SkyUse update oder Install.ps1 verwenden.")
     files=payload()
     if not PYTHON.is_file():
         extra=["--system-site-packages"] if sys.platform=="linux" else []
@@ -236,8 +238,8 @@ def connect_hermes(binary,client):
     default=BASE/"hermes" if (BASE/"hermes"/"config.yaml").is_file() else Path.home()/".hermes"
     home=Path(os.environ.get("HERMES_HOME",default)).expanduser().resolve()
     dest=home/"plugins"/"skyuse"
-    if (home/"plugins"/"skydivelocal"/"plugin.yaml").exists():
-        print("Hermes nutzt bereits die verwaltete Integration skydivelocal. Keine zweite Registrierung.")
+    if any((home/"plugins"/name/"plugin.yaml").exists() for name in ("skyuse","skydivelocal")):
+        print("Hermes nutzt bereits die verwaltete Integration SkyUse. Keine zweite Registrierung.")
         return
     state=hermes_state(home)
     if state=="conflict":
@@ -295,8 +297,8 @@ def connect(client):
         existing=next((m for m in markets if m["name"]=="skyuse-local"),None)
         if existing and Path(existing["root"]).resolve()!=ROOT.resolve():
             raise RuntimeError("Gleichnamiger Codex-Katalog ist bereits anderweitig registriert.")
-        if any(m["name"]=="asus-local" for m in markets) and (BASE/"SkydiveLocal"/"install.json").exists():
-            print("Codex nutzt bereits die verwaltete Integration skydivelocal. Keine zweite Registrierung.")
+        if any(m["name"]=="asus-local" for m in markets) and ((ROOT/"managed-install.json").exists() or (BASE/"SkydiveLocal"/"install.json").exists()):
+            print("Codex nutzt bereits die verwaltete Integration SkyUse. Keine zweite Registrierung.")
             return
         if not existing:run([binary,"plugin","marketplace","add",ROOT])
         run([binary,"plugin","add","skyuse@skyuse-local"])
@@ -322,12 +324,14 @@ def main():
         interpreter=target/"pipeline-venv"/companion.PY
         raise SystemExit(subprocess.call([interpreter,*FLAGS,script,*sys.argv[1:]]))
     parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse desktop tools.",
-        epilog="After installation: studio, shortcut, learn, windows, pilot, dictate, freefall <command>, native, app, companion status. Run freefall --help for the compatible CLI.")
+        epilog="After installation: status, capabilities, studio, shortcut, learn, memory, windows, pilot, live, dictate, freefall <command>, references, native, local-mcp, app, companion status. Run freefall --help for the compatible CLI.")
     parser.add_argument("--version",action="version",version="SkyUse "+VERSION)
     parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
     parser.add_argument("--client",choices=CLIENTS,action="append",default=[])
     parser.add_argument("--with-freefall",action="store_true",help="Include the isolated Freefall CLI and nine extra MCP tools.")
     parser.add_argument("--shortcut",action="store_true",help="Add a per-user SkyUse Studio launcher.")
+    parser.add_argument("--register-launcher", action="store_true",
+                        help="Also list the Start menu launcher in Windows Installed apps. Requires --shortcut.")
     parser.add_argument("--local-stt",action="store_true",help="Also install on-device speech libraries on Python 3.12/3.13.")
     if sys.argv[1:2] in (["model"],["check"]):
         extras=sys.argv[2:]
@@ -336,6 +340,8 @@ def main():
         args=parser.parse_args()
         extras=[]
     action=args.action
+    if args.register_launcher and (not WIN or not args.shortcut):
+        parser.error("--register-launcher requires Windows and --shortcut")
     if (args.with_freefall or args.local_stt or args.shortcut) and action not in (None,"setup","install"):
         parser.error("--with-freefall, --local-stt and --shortcut are install options")
     if action in (None,"setup","install"):
@@ -347,6 +353,8 @@ def main():
             companion.install(ROOT,local_stt=args.local_stt or current.get("local_stt",False))
         if args.shortcut:
             run([PYTHON,*FLAGS,ROOT/"scripts"/"skyuse_companion.py","shortcut","install"])
+            if args.register_launcher:
+                run([PYTHON,*FLAGS,ROOT/"scripts"/"skyuse_companion.py","launcher","register"])
         if action in (None,"setup") and not args.client:
             clients=input("Gewünschte Clients eingeben (codex claude hermes, leer für MCP) ").lower().replace(","," ").split()
             if any(c not in CLIENTS for c in clients):raise ValueError("Unbekannter Client.")

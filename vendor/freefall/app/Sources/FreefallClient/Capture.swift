@@ -25,12 +25,16 @@ public struct CapturedFrame: Sendable {
     /// When ScreenCaptureKit captured the pixels (session clock, at most `ts`);
     /// nil when unknown, e.g. the gray placeholder frame.
     public var captured: Double?
+    public var displayIndex: Int?
+    public var displayCount: Int?
+    public var pointer: Bool?
 
     public var mapping: Mapping { Mapping(shotW: width, shotH: height, display: display) }
     public var meta: FrameMeta {
         FrameMeta(seq: seq, width: width, height: height, display: display.id, scale: display.scale, changedRect: changedRect,
                   region: cropped ? [display.x, display.y, display.widthPt, display.heightPt] : nil, windows: windows,
-                  captured: captured.map { min($0, ts) })
+                  captured: captured.map { min($0, ts) }, displayIndex: displayIndex,
+                  displayCount: displayCount, pointer: pointer)
     }
 }
 
@@ -51,6 +55,9 @@ public struct CaptureOptions: Sendable {
     /// The app input is aimed at (name, bundle id or pid). In `app` mode
     /// only its windows are captured, at their screen positions.
     public var targetApp: String?
+    /// Bundle ids of apps the user chose to never touch: excluded from the
+    /// ScreenCaptureKit filter when possible and blacked out per frame.
+    public var neverTouchBundleIDs: Set<String> = []
     /// Private mode with a target app: mask, crop and bind to its process.
     public var guardsFrames: Bool { mode.guardsFrames(targetApp: targetApp) }
     /// How long a just-launched target app gets to appear on screen.
@@ -60,8 +67,56 @@ public struct CaptureOptions: Sendable {
     /// Fewer pixels to encode and upload, fewer image tokens, and larger
     /// targets for the model to point at. The window mask still applies.
     public var cropToTarget = true
-    public var displayID: CGDirectDisplayID = CGMainDisplayID()
+    public var displayID: CGDirectDisplayID = CGMainDisplayID() {
+        didSet { displayPinned = true }
+    }
+    private(set) var displayPinned = false
     public init() {}
+}
+
+/// Whole-display ScreenCaptureKit filter composition. Pure, so exclusions are
+/// testable without real windows: Freefall's own app is excluded by
+/// application (not by a snapshot of its current windows), and running Never
+/// touch apps are excluded by application as well.
+public enum CaptureFilterComposition: Equatable, Sendable {
+    case excludeApplications(pids: Set<pid_t>, exceptingWindowIDs: Set<UInt32>)
+    case excludeWindows(Set<UInt32>)
+
+    public var excludedApplicationPIDs: Set<pid_t> {
+        switch self {
+        case .excludeApplications(let pids, _): return pids
+        case .excludeWindows: return []
+        }
+    }
+}
+
+/// Tracks which running never-touch apps the live SCStream filter was last
+/// rebuilt for. Both the refresh check and the recorded set come from the
+/// same NSWorkspace running-app source; ScreenCaptureKit's app list can omit
+/// windowless helpers. A launch or a new pid (an app relaunched or a helper
+/// opening) triggers a fresh SCContentFilter.
+public struct NeverTouchFilterTracker: Equatable, Sendable {
+    private let neverTouch: Set<String>
+    private(set) var appliedPIDs: Set<pid_t>
+
+    public init(neverTouch: Set<String>, apps: [(pid: pid_t, bundleID: String?)]) {
+        self.neverTouch = NeverTouchApps.normalized(neverTouch)
+        self.appliedPIDs = Self.matchingPIDs(apps: apps, ids: self.neverTouch)
+    }
+
+    public static func matchingPIDs(apps: [(pid: pid_t, bundleID: String?)], ids: Set<String>) -> Set<pid_t> {
+        let active = NeverTouchApps.normalized(ids)
+        guard !active.isEmpty else { return [] }
+        return Set(apps.filter { NeverTouchApps.matches(bundleID: $0.bundleID, ids: active) }.map(\.pid))
+    }
+
+    public func needsRefresh(apps: [(pid: pid_t, bundleID: String?)]) -> Bool {
+        Self.matchingPIDs(apps: apps, ids: neverTouch) != appliedPIDs
+    }
+
+    public mutating func markApplied(apps: [(pid: pid_t, bundleID: String?)]) {
+        appliedPIDs = Self.matchingPIDs(apps: apps, ids: neverTouch)
+    }
 }
 
 /// Continuous ScreenCaptureKit capture of one display, change-gated by
@@ -80,6 +135,11 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// never sent to the brain.
     public var onLog: ((String) -> Void)?
     var stream: SCStream?
+    var requiredProcess: ProcessIdentity?
+
+    func acceptsProcess(_ candidate: ProcessIdentity) -> Bool {
+        requiredProcess == nil || requiredProcess == candidate
+    }
     let queue = DispatchQueue(label: "freefall.capture")
     var gate = FrameGate()
     var seq: UInt32 = 0
@@ -98,6 +158,15 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     public static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
+
+    /// Error code for a Private-mode target on the Never touch list; the
+    /// session maps it to an explicit user-facing message.
+    public static let neverTouchErrorCode = 4
+
+    static func neverTouchError(_ target: String) -> NSError {
+        NSError(domain: "Freefall", code: neverTouchErrorCode, userInfo: [NSLocalizedDescriptionKey:
+            "never_touch_app: target app '\(target)' is on the Never touch list; not capturing anything"])
+    }
 
     /// The running process for `targetApp`: a pid, or the same lookup the
     /// executor uses (bundle id, then name), so capture and input agree on
@@ -129,15 +198,24 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             let deadline = Date().addingTimeInterval(options.targetWait)
             while true {
                 running = Self.targetProcess(target)
-                if let pid = running?.processIdentifier { targetApp = Self.capturableApp(pid: pid, in: content) }
+                if NeverTouchApps.blocksTarget(targetApp: target, bundleID: running?.bundleIdentifier, ids: options.neverTouchBundleIDs)
+                    || (running != nil && NeverTouchApps.blocksApp(bundleID: running?.bundleIdentifier, ids: options.neverTouchBundleIDs)) {
+                    throw Self.neverTouchError(target)
+                }
+                if let pid = Apps.pid(of: running) { targetApp = Self.capturableApp(pid: pid, in: content) }
                 if targetApp != nil || !(Date() < deadline) { break }  // `<` only: see #1167
                 try await Task.sleep(nanoseconds: 250_000_000)
                 content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
             }
         }
         if stopped { throw Self.stoppedError }  // stop() during the startup wait
-        let plan = CaptureSource.choose(mode: options.mode, targetApp: options.targetApp, appCapturable: targetApp != nil)
+        let plan = CaptureSource.choose(mode: options.mode, targetApp: options.targetApp, appCapturable: targetApp != nil,
+                                        targetBundleID: running?.bundleIdentifier, neverTouch: options.neverTouchBundleIDs)
         if plan == .refuse {
+            if NeverTouchApps.blocksTarget(targetApp: options.targetApp, bundleID: running?.bundleIdentifier,
+                                           ids: options.neverTouchBundleIDs) {
+                throw Self.neverTouchError(options.targetApp ?? "")
+            }
             let why = options.targetApp.map { "target app '\($0)' has no capturable window; not capturing anything else" }
                 ?? "Private mode needs an app to share; not capturing anything"
             throw NSError(domain: "Freefall", code: 2, userInfo: [NSLocalizedDescriptionKey: why])
@@ -145,12 +223,14 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         // With a target app, capture the display that holds its first
         // on-screen window (it may live on a secondary display).
         var displayID = options.displayID
-        if let app = targetApp, let w = content.windows.first(where: {
+        if !options.displayPinned, let app = targetApp, let w = content.windows.first(where: {
             $0.owningApplication?.processID == app.processID && $0.isOnScreen && $0.windowLayer == 0
         }), let d = content.displays.first(where: { $0.frame.contains(CGPoint(x: w.frame.midX, y: w.frame.midY)) }) {
             displayID = d.displayID
         }
-        guard let scDisplay = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+        // The display may have disappeared since it was selected. Never
+        // substitute an arbitrary display for the one chosen by the session.
+        guard let scDisplay = content.displays.first(where: { $0.displayID == displayID }) else {
             throw NSError(domain: "Freefall", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display to capture"])
         }
         fullDisplay = Displays.geometry(for: scDisplay.displayID)
@@ -162,6 +242,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             // Bind to this process instance (pid + start time) for the whole
             // capture; a later owner of the same pid is never captured.
             guard let app = targetApp, let id = ProcessIdentity.of(app.processID) else { throw Self.stoppedError }
+            guard acceptsProcess(id) else { throw Self.stoppedError }
             filter = Self.appFilter(scDisplay, app: app)
             bound = id
             // Crop only here, to the process matched and bound above.
@@ -173,7 +254,12 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         case .display:
             // Whole display: only in screen mode, never in Private mode.
             guard options.mode == .screen else { throw Self.stoppedError }
-            filter = Self.displayFilter(scDisplay, content: content, includeOwn: options.includeOwnWindows, me: me)
+            filter = Self.displayFilter(scDisplay, content: content, includeOwn: options.includeOwnWindows, me: me,
+                                        neverTouch: options.neverTouchBundleIDs)
+            if !options.neverTouchBundleIDs.isEmpty {
+                protectedDisplay = scDisplay
+                protectedApps = NeverTouchFilterTracker(neverTouch: options.neverTouchBundleIDs, apps: Self.neverTouchRunningApps())
+            }
             followDrawLayer(scDisplay)
         case .refuse:
             throw Self.stoppedError  // handled above; never capture on refuse
@@ -194,6 +280,14 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// emitted afterwards.
     private let stopLock = NSLock()
     private var _stopped = false
+    // A system stop ends this stream, but the session still needs to see
+    // stopped == false to schedule a new capturer.
+    private var streamEnded = false
+    var canSendFrames: Bool {
+        stopLock.lock(); defer { stopLock.unlock() }
+        return !_stopped && !streamEnded
+    }
+
     var stopped: Bool {
         stopLock.lock(); defer { stopLock.unlock() }
         return _stopped
@@ -348,7 +442,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     func refreshRegionIfDue() {
         guard let id = bound, !regionPending, clock.now() - lastRegionCheck >= 1 else { return }
         lastRegionCheck = clock.now()
-        if followDisplay(id) { return }
+        if !options.displayPinned && followDisplay(id) { return }
         guard let pid = targetPID, let s = stream else { return }
         if let onLog {
             // Diagnostics: every change in the process's windows (any layer,
@@ -405,7 +499,10 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     /// Capture-queue state for region switches (see refreshRegionIfDue).
-    var regionPending = false
+    var regionBegan: Double = 0
+    var regionPending = false {
+        didSet { if regionPending && !oldValue { regionBegan = clock.now() } }
+    }
     var regionSince: UInt64 = 0
 
     /// The geometry `pb` was captured with, or nil when the frame may belong
@@ -418,10 +515,65 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         return display
     }
 
+    public static func filterComposition(includeOwn: Bool, drawVisible: Bool, drawWindows: [UInt32], me: pid_t,
+                                         apps: [(pid: pid_t, bundleID: String?)],
+                                         windows: [(id: UInt32, pid: pid_t)] = [],
+                                         neverTouch: Set<String>) -> CaptureFilterComposition
+    {
+        let neverTouchPIDs = NeverTouchFilterTracker.matchingPIDs(apps: apps, ids: neverTouch)
+        let draw = Set(drawWindows)
+        if !includeOwn {
+            // Exclude Freefall's whole application so pills/popovers created
+            // after capture starts are still hidden; only visible drawings
+            // (if any) are excepted.
+            return .excludeApplications(pids: neverTouchPIDs.union([me]),
+                                        exceptingWindowIDs: drawVisible ? draw : [])
+        }
+        if !drawVisible, !draw.isEmpty {
+            if neverTouchPIDs.isEmpty { return .excludeWindows(draw) }
+            let ownVisible = Set(windows.filter { $0.pid == me && !draw.contains($0.id) }.map(\.id))
+            return .excludeApplications(pids: neverTouchPIDs.union([me]), exceptingWindowIDs: ownVisible)
+        }
+        if neverTouchPIDs.isEmpty { return .excludeWindows([]) }
+        return .excludeApplications(pids: neverTouchPIDs, exceptingWindowIDs: [])
+    }
+
+    static func appSnapshots(_ apps: [SCRunningApplication]) -> [(pid: pid_t, bundleID: String?)] {
+        apps.map { (pid: $0.processID, bundleID: $0.bundleIdentifier) }
+    }
+
+    /// Running apps as NSWorkspace reports them: the single source for both
+    /// the Never touch refresh check and the set recorded as applied.
+    /// ScreenCaptureKit's applications can omit windowless helpers, so mixing
+    /// the two lists would keep needsRefresh true forever.
+    static func neverTouchRunningApps() -> [(pid: pid_t, bundleID: String?)] {
+        NSWorkspace.shared.runningApplications.map { (pid: $0.processIdentifier, bundleID: $0.bundleIdentifier) }
+    }
+
+    static func windowSnapshots(_ windows: [SCWindow]) -> [(id: UInt32, pid: pid_t)] {
+        windows.compactMap { w in
+            guard let pid = w.owningApplication?.processID else { return nil }
+            return (id: w.windowID, pid: pid)
+        }
+    }
     /// The whole display, with Freefall's own windows left out except the
     /// drawing layer while the model may see its drawings (OwnWindowFilter).
-    static func displayFilter(_ d: SCDisplay, content: SCShareableContent, includeOwn: Bool, me: pid_t) -> SCContentFilter {
+    static func displayFilter(_ d: SCDisplay, content: SCShareableContent, includeOwn: Bool, me: pid_t,
+                              neverTouch: Set<String> = []) -> SCContentFilter {
         let layer = OwnWindows.drawLayer()
+        if !neverTouch.isEmpty {
+            let plan = filterComposition(includeOwn: includeOwn, drawVisible: layer.visible, drawWindows: layer.ids, me: me,
+                                         apps: appSnapshots(content.applications), windows: windowSnapshots(content.windows),
+                                         neverTouch: neverTouch)
+            switch plan {
+            case .excludeApplications(let pids, let keep):
+                let apps = content.applications.filter { pids.contains($0.processID) }
+                let exceptions = content.windows.filter { keep.contains($0.windowID) && $0.owningApplication?.processID == me }
+                return SCContentFilter(display: d, excludingApplications: apps, exceptingWindows: exceptions)
+            case .excludeWindows(let ids):
+                return SCContentFilter(display: d, excludingWindows: content.windows.filter { ids.contains($0.windowID) })
+            }
+        }
         let choice = OwnWindowFilter.choose(includeOwn: includeOwn, drawVisible: layer.visible, drawWindows: layer.ids)
         switch choice {
         case .excludeApp(let except):
@@ -434,6 +586,32 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     var drawObserver: NSObjectProtocol?
+    private var protectedDisplay: SCDisplay?
+    private var protectedApps: NeverTouchFilterTracker?
+    private var refreshingProtectedApps = false
+    private var lastAppCheck: Double = -1
+
+    /// Refresh the native exclusion when a protected app or helper launches.
+    /// Per-frame masking remains in effect while the new filter is pending.
+    func refreshProtectedAppsIfDue() {
+        guard let d = protectedDisplay, let tracker = protectedApps, let s = stream,
+              !refreshingProtectedApps, !stopped, clock.now() - lastAppCheck >= 0.5 else { return }
+        lastAppCheck = clock.now()
+        let apps = Self.neverTouchRunningApps()
+        guard tracker.needsRefresh(apps: apps) else { return }
+        refreshingProtectedApps = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.queue.async { self.refreshingProtectedApps = false } }
+            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+                  !self.stopped, self.stream === s else { return }
+            let filter = Self.displayFilter(d, content: content, includeOwn: self.options.includeOwnWindows,
+                                            me: getpid(), neverTouch: self.options.neverTouchBundleIDs)
+            do { try await s.updateContentFilter(filter) } catch { return }
+            self.setSnapshotFilter(filter)
+            self.queue.async { self.protectedApps?.markApplied(apps: apps) }
+        }
+    }
 
     /// The drawing panels were rebuilt or the user hid or showed them to the
     /// model: rebuild the filter of a running full-display capture.
@@ -447,8 +625,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                 guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
                 else { return }
                 let me = ProcessInfo.processInfo.processIdentifier
-                let filter = Self.displayFilter(d, content: content, includeOwn: includeOwn, me: me)
-                try? await s.updateContentFilter(filter)
+                let filter = Self.displayFilter(d, content: content, includeOwn: includeOwn, me: me,
+                                                neverTouch: self.options.neverTouchBundleIDs)
+                do { try await s.updateContentFilter(filter) } catch { return }
                 self.setSnapshotFilter(filter)  // quiet-stream snapshots see the same windows
             }
         }
@@ -460,9 +639,19 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         _stopped = true
         stopLock.unlock()
         stopWatchdog()
+        retire { _ in }
+    }
+
+    /// The watchdog also uses this after ending delivery. Leave stopped
+    /// false in that case so the session can schedule its replacement.
+    func retire(_ done: @escaping (Bool) -> Void) {
         let s = stream
         stream = nil
-        Task { try? await s?.stopCapture() }
+        guard let s else { return done(true) }
+        Task {
+            let stopped = (try? await s.stopCapture()) != nil
+            DispatchQueue.main.async { done(stopped) }
+        }
     }
 
     /// The target process instance this capture is bound to (nil without a target app).
@@ -493,11 +682,43 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         "Freefall needs Accessibility access to hide password fields, so no screen is sent until it is allowed in System Settings > Privacy & Security > \(page)."
     }
 
+    /// Derive masks from all layers, including floating app windows. If the
+    /// native list is unavailable or malformed, mask the entire display.
+    static func protectedRects(_ list: [[String: Any]]?, ids: Set<String>, display: DisplayGeometry,
+                               windowServer: pid_t?, bundle: (pid_t) -> String?) -> [CGRect] {
+        guard !ids.isEmpty else { return [] }
+        guard let list, !list.isEmpty else { return [display.bounds] }
+        var windows: [CaptureSource.Window] = []
+        var known: [pid_t: String] = [:]
+        for w in list {
+            if let a = (w[kCGWindowAlpha as String] as? NSNumber)?.doubleValue, a <= 0 { continue }
+            guard let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: b as CFDictionary), !rect.isInfinite, !rect.isNull,
+                  rect.minX.isFinite, rect.minY.isFinite, rect.width.isFinite, rect.height.isFinite else {
+                return [display.bounds]
+            }
+            let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? -1
+            if known[pid] == nil { known[pid] = pid > 0 ? (bundle(pid) ?? "") : "" }
+            windows.append(.init(pid: pid, onScreen: true, layer: w[kCGWindowLayer as String] as? Int ?? 0,
+                                 x: rect.minX, y: rect.minY, w: rect.width, h: rect.height, bundleID: known[pid]))
+        }
+        return CaptureSource.protectedWindows(windows, neverTouch: ids, windowServer: windowServer)
+            .map { CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h) }
+    }
+
     /// Password manager windows on screen now (Quartz points), blacked out
     /// with the password fields. Replaceable in tests.
-    var passwordManagerWindows: () -> [CGRect] = {
+    lazy var passwordManagerWindows: () -> [CGRect] = { [weak self] in
+        guard let self else { return [] }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        return PasswordManagers.rects(list ?? []) { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        let target = self.options.guardsFrames ? self.bound?.pid : nil
+        let bundle: (pid_t) -> String? = { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        var masks = self.options.hidePasswordManagers ? PasswordManagers.rects(list ?? [], capturedPID: target, bundleOf: bundle) : []
+        if !self.options.neverTouchBundleIDs.isEmpty && target == nil {
+            masks += Self.protectedRects(list, ids: self.options.neverTouchBundleIDs, display: self.display,
+                                         windowServer: WindowServerProcess.pid, bundle: bundle)
+        }
+        return masks
     }
 
     /// The list read for the previous frame: it was current before this
@@ -508,7 +729,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// now, after it arrived: a vault that opened or closed in between is
     /// blacked out either way.
     func hiddenWindows() -> [CGRect] {
-        guard options.hidePasswordManagers else { return [] }
+        guard options.hidePasswordManagers || !options.neverTouchBundleIDs.isEmpty else { return [] }
         let now = passwordManagerWindows()
         defer { lastPasswordManagerWindows = now }
         return lastPasswordManagerWindows + now
@@ -547,6 +768,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// then the watchdog must not take the dead stream's silence for a quiet
     /// screen and send pictures of its old display.
     func streamStopped(_ error: Error) {
+        stopLock.lock()
+        streamEnded = true
+        stopLock.unlock()
         stopWatchdog()
         onError?("capture stopped: \(error.localizedDescription)")
         onStop?(error)
@@ -554,21 +778,24 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
 
     public func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen else { return }
-        lastCallback = clock.now()
-        guard sb.isValid, let pb = sb.imageBuffer else { return }
+        guard canSendFrames, sb.isValid, let pb = sb.imageBuffer else { return }
         let info = (CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first
         let displayTime = (info?[.displayTime] as? NSNumber)?.uint64Value
         // When these pixels were on screen (an idle frame: nothing changed
         // since), so the brain can place the frame after an input it saw
         // posted even when the frame beats that input's acknowledgement.
         let captured = displayTime.flatMap { clock.at(hostTicks: $0) }
-        let status = (info?[.status] as? Int).flatMap { SCFrameStatus(rawValue: $0) }
+        let raw = info?[.status] as? Int
+        let status = raw.flatMap { SCFrameStatus(rawValue: $0) }
+        if raw != nil && status == nil { return }
         process(pb, status: status, displayTime: displayTime, captured: captured)
     }
 
     // MARK: Quiet streams (public #1307)
 
-    /// When the stream last called back (session clock).
+    var lastDisplayCheck: Double = -.infinity
+    var snapshotTried = false
+    /// Last usable sample or snapshot, including idle and privacy-held frames.
     var lastCallback: Double = -1
     var snapshotPending = false
     var watchdog: DispatchSourceTimer?
@@ -589,9 +816,28 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// frame: same geometry check, Private-mode binding and password mask.
     /// New pixels, never an old frame with a new time. Runs on the capture queue.
     func quietTick() {
-        guard !stopped, !snapshotPending, !regionPending else { return }
+        guard canSendFrames else { return }
         let asked = clock.now()
+        // The display can disappear without a stop callback. Compare the
+        // actual source even if the old stream keeps delivering idle frames.
+        if asked - lastDisplayCheck >= 1 {
+            lastDisplayCheck = asked
+            guard displays().contains(fullDisplay) else {
+                streamStopped(CaptureInterruption.display)
+                return
+            }
+        }
+        // Give the quiet-screen fallback a chance first. One good sample
+        // while a snapshot is outstanding buys time but cannot disarm this.
+        let timeout = max(5, 4 * options.heartbeat)
+        if ((snapshotTried || snapshotPending) && asked - lastCallback >= timeout) ||
+            (regionPending && asked - regionBegan >= timeout) {
+            streamStopped(CaptureInterruption.silent)
+            return
+        }
+        guard !snapshotPending, !regionPending else { return }
         guard asked - lastCallback >= options.heartbeat, asked - lastSent >= options.heartbeat else { return }
+        snapshotTried = true
         snapshotPending = true
         let generation = filterGeneration
         snapshot(configuration(for: display)) { [weak self] pb in
@@ -600,7 +846,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
                 self.snapshotPending = false
                 // A stream callback since speaks for the screen itself; a
                 // filter change since (display move) makes the picture stale.
-                guard let pb, !self.stopped, self.lastCallback < asked, self.filterGeneration == generation else { return }
+                guard let pb, self.canSendFrames, self.lastCallback < asked, self.filterGeneration == generation else { return }
                 // The pixels were taken after `asked`: that is the earliest they can date from.
                 self.process(pb, status: nil, displayTime: nil, captured: asked)
             }
@@ -611,7 +857,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         queue.async { [self] in
             snapshotFilter = filter
             lastCallback = clock.now()
-            if !stopped { startWatchdog() }
+            if canSendFrames { startWatchdog() }
         }
     }
 
@@ -644,12 +890,15 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// One picture from the stream or a quiet-stream snapshot. `status` nil:
     /// a complete frame.
     func process(_ pb: CVPixelBuffer, status: SCFrameStatus?, displayTime: UInt64?, captured: Double?) {
+        guard canSendFrames else { return }
         refreshRegionIfDue()
         // This frame's own geometry: masking and mapping never use another config's.
         guard let area = geometry(of: pb, displayTime: displayTime) else { return }
         // Only complete frames carry new pixels; idle/blank/suspended do not.
         if let status, status != .complete {
             if status != .idle { return }
+            lastCallback = clock.now()
+            snapshotTried = false
             heartbeatIfDue(pb, area: area, captured: captured)
             return
         }
@@ -661,6 +910,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         CVPixelBufferUnlockBaseAddress(pb, .readOnly)
         guard let grid else { return }
+        lastCallback = clock.now()
+        snapshotTried = false
         let changed = gate.feed(grid, width: w, height: h)
         if changed != nil || clock.now() - lastSent >= options.heartbeat {
             // An empty rect marks a heartbeat: same picture, nothing to re-check.
@@ -675,6 +926,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func emit(_ pb: CVPixelBuffer, width: Int, height: Int, changed: [Int]?, area: DisplayGeometry, captured: Double? = nil) {
         guard !stopped else { return }
+        refreshProtectedAppsIfDue()
         let jpeg: Data?
         var windows: Int?
         if options.guardsFrames {
@@ -692,7 +944,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             // The process may have exited while encoding: drop the frame.
             guard boundAlive(id) else { return }
         } else {
-            guard let fields = maskFields(.screen(front: Apps.frontmost?.processIdentifier)) else { return }
+            guard let fields = maskFields(.screen(front: Apps.pid(of: Apps.frontmost))) else { return }
             let image = Self.redacted(CIImage(cvPixelBuffer: pb), fields: fields + hiddenWindows(), width: width, height: height,
                                       area: area)
             jpeg = Self.jpeg(image, quality: options.jpegQuality, context: ci)
@@ -784,5 +1036,236 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         guard let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(dest) ? data as Data : nil
+    }
+}
+
+/// One frozen snapshot of the display under the pointer for the region-selection overlay.
+public struct FrozenDisplayCapture: @unchecked Sendable {
+    public var image: CGImage
+    public var display: DisplayGeometry
+    /// Front-to-back selectable normal windows on `display` (Quartz global points).
+    public var windows: [RegionWindow]
+    /// Non-nil in Private mode: selections outside `targetWindows` are refused.
+    public var privateTargetApp: String?
+    public var targetWindows: [CGRect]
+
+    public init(image: CGImage, display: DisplayGeometry, windows: [RegionWindow],
+                privateTargetApp: String? = nil, targetWindows: [CGRect] = []) {
+        self.image = image
+        self.display = display
+        self.windows = windows
+        self.privateTargetApp = privateTargetApp
+        self.targetWindows = targetWindows
+    }
+}
+
+extension ScreenCapturer {
+    /// Extract front-to-back selectable layer-0 windows on `display` from
+    /// `CGWindowListCopyWindowInfo` rows. Pure, so window hit-testing and
+    /// Private mode filtering are unit-tested without reading the live screen.
+    public static func regionWindows(from info: [[String: Any]], on display: DisplayGeometry, ownPID: pid_t,
+                                     targetPID: pid_t? = nil, includeOwn: Bool = false) -> [RegionWindow] {
+        var out: [RegionWindow] = []
+        for w in info {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  let ownerPID = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+                  (includeOwn || ownerPID != ownPID),
+                  ((w[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1) > 0,
+                  let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { continue }
+            let clipped = display.bounds.intersection(r)
+            guard !clipped.isNull, clipped.width >= RegionSelectionLogic.minSelectionPt,
+                  clipped.height >= RegionSelectionLogic.minSelectionPt else { continue }
+            let id = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0
+            let owner = w[kCGWindowOwnerName as String] as? String
+            let title = w[kCGWindowName as String] as? String
+            let isTarget = targetPID.map { ownerPID == $0 } ?? true
+            out.append(RegionWindow(id: id, pid: ownerPID, owner: owner, title: title, frame: clipped, isTarget: isTarget))
+        }
+        return out
+    }
+
+    /// Evaluate `SecureFieldMask` for a one-shot frozen display capture.
+    /// Fails closed on any hold (no Accessibility, uncheckable field, or a
+    /// focused password field without bounds) and runs a synchronous scan for
+    /// the target/frontmost app so first-shot captures also redact unfocused
+    /// password fields.
+    public static func frozenSecureFields(
+        scope: SecureFieldMask.Scope,
+        verdict: (SecureFieldMask.Scope) -> SecureFieldMask.Verdict = { SecureFieldMask.shared.verdict($0) },
+        scan: ((pid_t) -> SecureFieldMask.Scan)? = nil
+    ) -> Result<[CGRect], RegionSelectionError> {
+        switch verdict(scope) {
+        case .hold(let why):
+            return .failure(.secureHold(why.overlayText))
+        case .mask(var fields):
+            let pid: pid_t?
+            switch scope {
+            case .app(let p): pid = p
+            case .screen(let front): pid = front
+            }
+            if let pid, pid != getpid() {
+                let scanner = scan ?? { SecureFieldMask.scanSecure(pid: $0) }
+                let result = scanner(pid)
+                guard !result.capped else { return .failure(.secureHold(SecureFieldMask.Hold.webPageTooLarge.overlayText)) }
+                fields += result.rects
+            }
+            return .success(fields)
+        }
+    }
+
+    /// Async wrapper for `frozenSecureFields` used by one-shot frozen display
+    /// capture: web pages (`AXWebArea`) start an asynchronous page check on
+    /// first touch and transiently return `.webFieldUnknown` / `.webPageHidden`
+    /// until that check finishes. Retries briefly for those transient holds,
+    /// then fails closed on any remaining hold.
+    public static func frozenSecureFieldsAsync(
+        scope: SecureFieldMask.Scope,
+        verdict: @escaping (SecureFieldMask.Scope) -> SecureFieldMask.Verdict = { SecureFieldMask.shared.verdict($0) },
+        scan: ((pid_t) -> SecureFieldMask.Scan)? = nil,
+        maxAttempts: Int = 10,
+        retryDelayNs: UInt64 = 50_000_000
+    ) async -> Result<[CGRect], RegionSelectionError> {
+        let attempts = max(1, maxAttempts)
+        for attempt in 0..<attempts {
+            switch verdict(scope) {
+            case .hold(let why) where (why == .webFieldUnknown || why == .webPageHidden) && attempt < attempts - 1:
+                if retryDelayNs > 0 { try? await Task.sleep(nanoseconds: retryDelayNs) }
+                if Task.isCancelled { return .failure(.secureHold(why.overlayText)) }
+            case .hold(let why):
+                return .failure(.secureHold(why.overlayText))
+            case .mask(let fields):
+                return frozenSecureFields(scope: scope, verdict: { _ in .mask(fields) }, scan: scan)
+            }
+        }
+        return .failure(.secureHold(SecureFieldMask.Hold.webFieldUnknown.overlayText))
+    }
+
+    /// Black out any secure-field rects (Quartz global points) on a frozen
+    /// display capture before it enters the selection overlay or crop encoder.
+    /// Fails closed (returns `nil`) if `fields` is non-empty and rendering fails.
+    public static func redactFrozenImage(
+        _ shot: CGImage,
+        fields: [CGRect],
+        display: DisplayGeometry,
+        context: CIContext = CIContext(options: [.cacheIntermediates: false]),
+        render: ((CIImage, CGRect) -> CGImage?)? = nil
+    ) -> CGImage? {
+        guard !fields.isEmpty else { return shot }
+        let out = Self.redacted(CIImage(cgImage: shot), fields: fields, width: shot.width, height: shot.height, area: display)
+        let bounds = CGRect(x: 0, y: 0, width: shot.width, height: shot.height)
+        let makeImage = render ?? { context.createCGImage($0, from: $1) }
+        return makeImage(out, bounds)
+    }
+
+    /// Capture one frozen frame of the display under `pointer` for the region
+    /// selection overlay. Enforces `SecureFieldMask` (failing closed when
+    /// Accessibility is off or a focused field cannot be checked, and blacking
+    /// out password fields before the overlay or crop sees them) and respects
+    /// Private mode: in `.app` mode, binds to the target app process instance,
+    /// captures only its windows, masks everything else black, and fails closed
+    /// if the target app has no window on screen.
+    public static func captureFrozenDisplay(at pointer: CGPoint, mode: CaptureMode, targetApp: String?,
+                                            boundTo expected: ProcessIdentity?, hidePasswordManagers: Bool = true,
+                                            neverTouch: Set<String> = []) async throws -> FrozenDisplayCapture {
+        let frontPID = Apps.frontmost?.processIdentifier
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let pointerDisplay = Displays.containing(pointer),
+              let scDisplay = content.displays.first(where: { $0.displayID == pointerDisplay.id }) else {
+            throw NSError(domain: "Freefall", code: 1, userInfo: [NSLocalizedDescriptionKey: "No display available to capture."])
+        }
+        let display = Displays.geometry(for: scDisplay.displayID)
+        let me = ProcessInfo.processInfo.processIdentifier
+
+        let cfg = SCStreamConfiguration()
+        cfg.width = max(1, Int((display.widthPt * display.scale).rounded()))
+        cfg.height = max(1, Int((display.heightPt * display.scale).rounded()))
+        cfg.pixelFormat = kCVPixelFormatType_32BGRA
+        cfg.showsCursor = false
+        cfg.scalesToFit = true
+
+        let ci = CIContext(options: [.cacheIntermediates: false])
+
+        func windowList() throws -> [[String: Any]] {
+            try Task.checkCancellation()
+            guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                        kCGNullWindowID) as? [[String: Any]] else {
+                throw RegionSelectionError.encodingFailed
+            }
+            return list
+        }
+        func vaults(_ windows: [[String: Any]]) -> [CGRect] {
+            let bundle: (pid_t) -> String? = { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+            var masks = hidePasswordManagers ? PasswordManagers.rects(windows, capturedPID: expected?.pid, bundleOf: bundle) : []
+            if mode == .screen && !neverTouch.isEmpty {
+                masks += Self.protectedRects(windows, ids: neverTouch, display: display,
+                                             windowServer: WindowServerProcess.pid, bundle: bundle)
+            }
+            return masks
+        }
+
+        if mode == .app {
+            guard let targetName = targetApp, !targetName.isEmpty else {
+                throw RegionSelectionError.noTargetWindow("your chosen app")
+            }
+            guard let bound = expected, ProcessIdentity.stillBound(bound, current: ProcessIdentity.of(bound.pid)),
+                  let scApp = Self.capturableApp(pid: bound.pid, in: content),
+                  !NeverTouchApps.blocksApp(bundleID: scApp.bundleIdentifier, ids: neverTouch) else {
+                throw RegionSelectionError.noTargetWindow(targetName)
+            }
+            let scope = SecureFieldMask.Scope.app(bound.pid)
+            var secureFields = try await Self.frozenSecureFieldsAsync(scope: scope).get()
+            let preRawList = try windowList()
+            secureFields += vaults(preRawList)
+            let preWindows = Self.regionWindows(from: preRawList, on: display, ownPID: me, targetPID: bound.pid, includeOwn: false)
+                .filter(\.isTarget)
+            guard !preWindows.isEmpty else {
+                throw RegionSelectionError.noTargetWindow(targetName)
+            }
+            let filter = SCContentFilter(display: scDisplay, including: [scApp], exceptingWindows: [])
+            let shot = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+            guard ProcessIdentity.stillBound(bound, current: ProcessIdentity.of(bound.pid)) else {
+                throw RegionSelectionError.noTargetWindow(targetName)
+            }
+            let rawList = try windowList()
+            secureFields += vaults(rawList)
+            secureFields += try await Self.frozenSecureFieldsAsync(scope: scope).get()
+            let windows = Self.regionWindows(from: rawList, on: display, ownPID: me, targetPID: bound.pid, includeOwn: false)
+                .filter(\.isTarget)
+            let targetRects = windows.map(\.frame)
+            let rawBounds = targetRects.map { (x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height)) }
+            let maskRects = CaptureSource.maskRects(windows: rawBounds, mapping: Mapping(shotW: shot.width, shotH: shot.height, display: display))
+            let redactedImg = Self.redacted(CIImage(cgImage: shot), fields: secureFields, width: shot.width, height: shot.height, area: display)
+            guard !targetRects.isEmpty, !maskRects.isEmpty,
+                  let maskedCG = ci.createCGImage(Self.masked(redactedImg, rects: maskRects, height: shot.height),
+                                                  from: CGRect(x: 0, y: 0, width: shot.width, height: shot.height)) else {
+                throw RegionSelectionError.noTargetWindow(targetName)
+            }
+            return FrozenDisplayCapture(image: maskedCG, display: display, windows: windows,
+                                        privateTargetApp: targetName, targetWindows: targetRects)
+        }
+
+        guard expected == nil, targetApp == nil else { throw RegionSelectionError.encodingFailed }
+        let before = try windowList()
+        let externalPID = Self.regionWindows(from: before, on: display, ownPID: me).first?.pid
+        let scope = SecureFieldMask.Scope.screen(front: frontPID == me ? externalPID : (frontPID ?? externalPID))
+        var secureFields = try await Self.frozenSecureFieldsAsync(scope: scope).get()
+        secureFields += vaults(before)
+        try Task.checkCancellation()
+        let filter = Self.displayFilter(scDisplay, content: content, includeOwn: false, me: me, neverTouch: neverTouch)
+        let shot = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+        guard Apps.frontmost?.processIdentifier == frontPID else {
+            throw RegionSelectionError.secureHold("The active app changed. Select the area again.")
+        }
+        let rawList = try windowList()
+        secureFields += vaults(rawList)
+        secureFields += try await Self.frozenSecureFieldsAsync(scope: scope).get()
+        guard let redactedShot = Self.redactFrozenImage(shot, fields: secureFields, display: display, context: ci) else {
+            throw RegionSelectionError.encodingFailed
+        }
+        let windows = Self.regionWindows(from: rawList, on: display, ownPID: me).filter {
+            neverTouch.isEmpty || !NeverTouchApps.blocksApp(bundleID: NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier, ids: neverTouch)
+        }
+        return FrozenDisplayCapture(image: redactedShot, display: display, windows: windows)
     }
 }

@@ -109,6 +109,36 @@ pub fn copy_from_fd(fd: BorrowedFd<'_>, start: usize, len: usize) -> Option<Vec<
     Some(out)
 }
 
+/// The Niri exporter in #2005 advertises a full linear DMA-BUF as a
+/// one-byte chunk in a one-byte block (#2371). Only that pair may defer
+/// the size check to the descriptor. A short SHM chunk is never a marker.
+fn chunk_layout(
+    [width, height]: [u32; 2],
+    stride: i32,
+    size: usize,
+    flags: spa::buffer::ChunkFlags,
+    linear_marker: bool,
+) -> Result<(usize, usize), Skip> {
+    // SPA_CHUNK_FLAG_EMPTY (spa/buffer/buffer.h), absent from libspa 0.9.
+    const EMPTY: i32 = 1 << 1;
+    if flags.contains(spa::buffer::ChunkFlags::CORRUPTED) {
+        return Err(Skip::Corrupted);
+    }
+    if flags.bits() & EMPTY != 0 || size == 0 {
+        return Err(Skip::Empty);
+    }
+    let stride = if stride == 0 {
+        (width as usize).checked_mul(4).ok_or(Skip::ShortBuffer)?
+    } else {
+        usize::try_from(stride).map_err(|_| Skip::ShortBuffer)?
+    };
+    let need = pixels::frame_bytes(width as usize, height as usize, stride).ok_or(Skip::ShortBuffer)?;
+    if size < need && !(size == 1 && linear_marker) {
+        return Err(Skip::ShortBuffer);
+    }
+    Ok((stride, need))
+}
+
 /// Read `len` bytes starting at `offset` from a PipeWire buffer data block.
 /// `linear`: the negotiated format carries the linear modifier, so a DMA-BUF
 /// is rows of pixels; a DMA-BUF under any other format is not read.
@@ -131,8 +161,9 @@ fn read_buffer(d: &mut spa::buffer::Data, offset: usize, len: usize, linear: boo
             copy_from_fd(borrowed, start, len).ok_or(Skip::ShortBuffer)
         }
         spa::buffer::DataType::DmaBuf if linear => {
-            let max = d.as_raw().maxsize as usize;
-            read_dmabuf(d.fd(), offset, len, max).ok_or(Skip::ShortBuffer)
+            let raw = d.as_raw();
+            let fd = RawFd::try_from(raw.fd).map_err(|_| Skip::ShortBuffer)?;
+            read_dmabuf(fd, raw.mapoffset as usize, offset, len).ok_or(Skip::ShortBuffer)
         }
         _ => Err(Skip::NotMapped),
     }
@@ -141,9 +172,13 @@ fn read_buffer(d: &mut spa::buffer::Data, offset: usize, len: usize, linear: boo
 /// Copies `len` bytes at `offset` out of a DMA-BUF, mapped read-only and
 /// bracketed by `DMA_BUF_IOCTL_SYNC` so the GPU's writes are visible.
 /// `PW_STREAM_FLAG_MAP_BUFFERS` maps no DMA-BUF, so `Data::data` is `None`
-/// for them. `max` is the buffer's size as PipeWire gives it (0: unknown).
-/// From public #1496 by pdl-clay.
-fn read_dmabuf(fd: i32, offset: usize, len: usize, max: usize) -> Option<Vec<u8>> {
+/// for them. PipeWire's `maxsize` is not a bound for a DMA-BUF (niri sets
+/// it to 1), so it is ignored: the bound is the size the buffer itself
+/// reports through `lseek(SEEK_END)`. Refuse an unknown extent as even a
+/// successful mapping can still fault during readback.
+/// https://docs.pipewire.org/page_dma_buf.html
+/// From public #1496 by pdl-clay; maxsize ignored from public #1857 by sx4im.
+fn read_dmabuf(fd: i32, map_offset: usize, offset: usize, len: usize) -> Option<Vec<u8>> {
     const PROT_READ: i32 = 1;
     const MAP_SHARED: i32 = 1;
     const MAP_FAILED: *mut std::ffi::c_void = !0usize as *mut std::ffi::c_void;
@@ -163,21 +198,56 @@ fn read_dmabuf(fd: i32, offset: usize, len: usize, max: usize) -> Option<Vec<u8>
             prot: i32,
             flags: i32,
             fd: i32,
-            offset: i64,
+            offset: std::ffi::c_long,
         ) -> *mut std::ffi::c_void;
+        fn lseek(fd: i32, offset: std::ffi::c_long, whence: i32) -> std::ffi::c_long;
         fn munmap(addr: *mut std::ffi::c_void, length: usize) -> i32;
         fn ioctl(fd: i32, request: std::ffi::c_ulong, ...) -> i32;
     }
 
-    let map_len = offset.checked_add(len)?;
-    if fd < 0 || len == 0 || (max > 0 && map_len > max) {
+    let relative_end = offset.checked_add(len)?;
+    let start = map_offset.checked_add(offset)?;
+    let end = start.checked_add(len)?;
+    if fd < 0 || len == 0 || end > isize::MAX as usize {
         return None;
     }
     // SAFETY: fd is the buffer's descriptor, valid while process() runs.
-    // The mapping is read-only, at most the buffer's size (the kernel
-    // refuses a longer DMA-BUF mapping), and unmapped before returning.
+    // DMA-BUF supports SEEK_END and SEEK_SET with zero displacement.
+    // The read-only mapping is released after copying the requested bytes.
     unsafe {
-        let ptr = mmap(std::ptr::null_mut(), map_len, PROT_READ, MAP_SHARED, fd, 0);
+        const SEEK_END: i32 = 2;
+        const SEEK_SET: i32 = 0;
+        let size = lseek(fd, 0, SEEK_END);
+        if size >= 0 {
+            let _ = lseek(fd, 0, SEEK_SET);
+            if end > size as usize {
+                return None;
+            }
+        } else {
+            return None;
+        }
+
+        // Prefer the short mapping even for very large offsets. Some GPU
+        // exporters reject nonzero mmap offsets with EINVAL. Only retry
+        // with the prefix when the entire range fits the descriptor.
+        let mut map_len = relative_end;
+        let mut skip = offset;
+        let mut ptr = mmap(
+            std::ptr::null_mut(),
+            map_len,
+            PROT_READ,
+            MAP_SHARED,
+            fd,
+            std::ffi::c_long::try_from(map_offset).ok()?,
+        );
+        if ptr == MAP_FAILED
+            && map_offset != 0
+            && std::io::Error::last_os_error().kind() == std::io::ErrorKind::InvalidInput
+        {
+            map_len = end;
+            skip = start;
+            ptr = mmap(std::ptr::null_mut(), map_len, PROT_READ, MAP_SHARED, fd, 0);
+        }
         if ptr == MAP_FAILED {
             return None;
         }
@@ -185,7 +255,7 @@ fn read_dmabuf(fd: i32, offset: usize, len: usize, max: usize) -> Option<Vec<u8>
             flags: DMA_BUF_SYNC_READ,
         };
         let _ = ioctl(fd, DMA_BUF_IOCTL_SYNC, &mut sync);
-        let bytes = std::slice::from_raw_parts((ptr as *const u8).add(offset), len).to_vec();
+        let bytes = std::slice::from_raw_parts((ptr as *const u8).add(skip), len).to_vec();
         sync.flags = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_END;
         let _ = ioctl(fd, DMA_BUF_IOCTL_SYNC, &mut sync);
         munmap(ptr, map_len);
@@ -343,7 +413,7 @@ struct Negotiated {
 impl PipeWireFrames {
     /// `private`: the stream is a Private-mode window, so frames that are not
     /// drawn yet are dropped ([`FrameSlot::private`]).
-    pub fn start(fd: zbus::zvariant::OwnedFd, portal_stream: &Stream, private: bool) -> Result<PipeWireFrames, String> {
+    pub fn start(fd: zbus::OwnedFd, portal_stream: &Stream, private: bool) -> Result<PipeWireFrames, String> {
         let portal_stream = portal_stream.clone();
         let fd: std::os::fd::OwnedFd = fd.into();
         let slot = Arc::new(if private {
@@ -429,7 +499,11 @@ impl PipeWireFrames {
                                 .fail("the compositor ended the screen-capture stream; run again to pick a new source");
                             state_quit.quit();
                         }
-                        StreamState::Connecting | StreamState::Paused | StreamState::Streaming => {
+                        StreamState::Connecting | StreamState::Paused => {
+                            state_slot.clear_frame();
+                            n.active = true;
+                        }
+                        StreamState::Streaming => {
                             n.active = true;
                         }
                         StreamState::Unconnected => {}
@@ -473,6 +547,7 @@ impl PipeWireFrames {
                         negotiate_buffers(stream, n.linear);
                     })
                     .process(move |stream, n| {
+                        let captured_at = std::time::Instant::now();
                         // Always dequeue first: leaving a buffer queued can stall the stream.
                         let Some(mut buffer) = stream.dequeue_buffer() else {
                             return;
@@ -486,45 +561,33 @@ impl PipeWireFrames {
                             proc_slot.skip(Skip::ShortBuffer);
                             return;
                         };
-                        let (offset, size, stride, corrupted) = {
+                        let (offset, size, stride, flags) = {
                             let c = d.chunk();
-                            (
-                                c.offset() as usize,
-                                c.size() as usize,
-                                c.stride(),
-                                c.flags().contains(spa::buffer::ChunkFlags::CORRUPTED),
-                            )
+                            (c.offset() as usize, c.size() as usize, c.stride(), c.flags())
                         };
-                        if corrupted {
-                            proc_slot.skip(Skip::Corrupted);
-                            return;
-                        }
+                        let marker = n.linear && d.type_() == spa::buffer::DataType::DmaBuf && d.as_raw().maxsize == 1;
+                        let (stride, need) = match chunk_layout(n.size, stride, size, flags, marker) {
+                            Ok(pair) => pair,
+                            Err(why) => {
+                                proc_slot.clear_frame();
+                                proc_slot.skip(why);
+                                return;
+                            }
+                        };
                         let [w, h] = n.size;
-                        let Some(stride) = (if stride > 0 {
-                            Some(stride as usize)
-                        } else {
-                            (w as usize).checked_mul(4)
-                        }) else {
-                            proc_slot.skip(Skip::ShortBuffer);
-                            return;
-                        };
-                        let Some(need) = pixels::frame_bytes(w as usize, h as usize, stride) else {
-                            proc_slot.skip(Skip::ShortBuffer);
-                            return;
-                        };
-                        if size < need {
-                            proc_slot.skip(Skip::ShortBuffer);
-                            return;
-                        }
                         match read_buffer(d, offset, need, n.linear) {
                             Ok(data) => proc_slot.put(RawFrame {
+                                captured_at: Some(captured_at),
                                 width: w,
                                 height: h,
                                 stride,
                                 format,
                                 data,
                             }),
-                            Err(why) => proc_slot.skip(why),
+                            Err(why) => {
+                                proc_slot.clear_frame();
+                                proc_slot.skip(why);
+                            }
                         }
                     })
                     .register();
@@ -552,13 +615,26 @@ impl PipeWireFrames {
                 ) {
                     return fail(&ready_tx, e);
                 }
-                let _ = ready_tx.send(Ok(()));
+                if ready_tx.send(Ok(())).is_err() {
+                    return;
+                }
                 mainloop.run();
                 exit_slot.fail("the screen-capture stream stopped");
             })
             .map_err(|e| format!("pipewire thread: {e}"))?;
-        ready_rx.recv().map_err(|_| "pipewire thread ended".to_string())??;
-        Ok(PipeWireFrames { slot, stop })
+        let frames = PipeWireFrames { slot, stop };
+        // The portal's remote registry may never finish its first roundtrip.
+        // Dropping frames also tells a waiting main loop to exit.
+        wait_ready(&ready_rx, crate::portal::FIRST_FRAME_TIMEOUT)?;
+        Ok(frames)
+    }
+}
+
+fn wait_ready(rx: &std::sync::mpsc::Receiver<Result<(), String>>, timeout: Duration) -> Result<(), String> {
+    match rx.recv_timeout(timeout) {
+        Ok(result) => result,
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err("pipewire thread ended".into()),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err("pipewire remote did not become ready in time".into()),
     }
 }
 
@@ -601,6 +677,58 @@ fn remote_nodes(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn niri_marker_requires_a_complete_bounded_descriptor() {
+        use std::os::fd::AsRawFd;
+
+        let flags = spa::buffer::ChunkFlags::empty();
+        let shape = [1920, 1080];
+        assert_eq!(chunk_layout(shape, 7680, 1, flags, true), Ok((7680, 8_294_400)));
+        assert_eq!(chunk_layout(shape, 7680, 1, flags, false), Err(Skip::ShortBuffer));
+        assert_eq!(chunk_layout(shape, 7680, 2, flags, true), Err(Skip::ShortBuffer));
+
+        // A tiny local file models only the fd bounds and mapping offsets.
+        // No real DMA-BUF, compositor or recording is involved.
+        let path = std::env::temp_dir().join(format!("skyuse-chunk-{}.bin", std::process::id()));
+        let mut file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        std::fs::remove_file(path).unwrap();
+        file.write_all(&[0, 0, 0, 0, 1, 2, 3, 4]).unwrap();
+        let (_, need) = chunk_layout([1, 1], 0, 1, flags, true).unwrap();
+        assert_eq!(read_dmabuf(file.as_raw_fd(), 0, 4, need), Some(vec![1, 2, 3, 4]));
+        assert_eq!(read_dmabuf(file.as_raw_fd(), 0, 5, need), None);
+        assert_eq!(read_dmabuf(file.as_raw_fd(), 4, 1, need), None);
+    }
+
+    #[test]
+    fn empty_corrupt_reversed_and_short_chunks_are_not_frames() {
+        let flags = spa::buffer::ChunkFlags::empty();
+        let empty = spa::buffer::ChunkFlags::from_bits_retain(1 << 1);
+        let corrupt = spa::buffer::ChunkFlags::CORRUPTED;
+        assert_eq!(chunk_layout([2, 2], 8, 16, empty, true), Err(Skip::Empty));
+        assert_eq!(chunk_layout([2, 2], 8, 0, flags, true), Err(Skip::Empty));
+        assert_eq!(chunk_layout([2, 2], 8, 16, corrupt, true), Err(Skip::Corrupted));
+        assert_eq!(chunk_layout([2, 2], -8, 16, flags, false), Err(Skip::ShortBuffer));
+        assert_eq!(chunk_layout([2, 2], 7, 16, flags, false), Err(Skip::ShortBuffer));
+        assert_eq!(chunk_layout([2, 2], 12, 19, flags, false), Err(Skip::ShortBuffer));
+        assert_eq!(chunk_layout([2, 2], 12, 20, flags, false), Ok((12, 20)));
+        assert_eq!(chunk_layout([2, 2], 0, 16, flags, false), Ok((8, 16)));
+    }
+
+    #[test]
+    fn a_missing_remote_roundtrip_cannot_block_client_start() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(super::wait_ready(&rx, Duration::ZERO).unwrap_err().contains("in time"));
+        tx.send(Err("connection closed".into())).unwrap();
+        assert_eq!(super::wait_ready(&rx, Duration::ZERO).unwrap_err(), "connection closed");
+        drop(tx);
+        assert!(super::wait_ready(&rx, Duration::ZERO).unwrap_err().contains("ended"));
+    }
+
     use std::io::Write;
     use std::os::fd::AsFd;
 
@@ -733,18 +861,70 @@ mod tests {
         // is ignored, as on a buffer that needs no sync.
         use std::os::fd::AsRawFd;
         let path = std::env::temp_dir().join(format!("freefall-dmabuf-{}", std::process::id()));
-        let mut file = std::fs::File::create(&path).unwrap();
-        let bytes: Vec<u8> = (0..=255).cycle().take(8192).collect();
+        let mut file = std::fs::File::create_new(&path).unwrap();
+        // 64 KiB aligns on Linux systems with 4, 16 or 64 KiB pages. The
+        // two regions differ, so accidentally mapping at zero cannot pass.
+        let map_offset = 65_536;
+        let mut bytes: Vec<u8> = (0..=255).cycle().take(map_offset * 2).collect();
+        for b in &mut bytes[map_offset..] {
+            *b ^= 0x7d;
+        }
         file.write_all(&bytes).unwrap();
         let file = std::fs::File::open(&path).unwrap();
         let fd = file.as_raw_fd();
-        assert_eq!(read_dmabuf(fd, 10, 20, 8192).unwrap(), bytes[10..30]);
-        assert_eq!(read_dmabuf(fd, 4096, 4096, 0).unwrap(), bytes[4096..]);
+        // Exercise the stream's dispatch too. The chunk offset alone points
+        // into the first region and must not select those bytes.
+        let mut raw = spa::sys::spa_data {
+            type_: spa::buffer::DataType::DmaBuf.as_raw(),
+            flags: 0,
+            fd: fd.into(),
+            mapoffset: map_offset as u32,
+            maxsize: 1, // A placeholder must not truncate the read.
+            data: std::ptr::null_mut(),
+            chunk: std::ptr::null_mut(),
+        };
+        // SAFETY: Data is transparent over spa_data. The file lives through
+        // the reads, which take the chunk offset and length separately.
+        let block = unsafe { &mut *std::ptr::from_mut(&mut raw).cast::<spa::buffer::Data>() };
+        assert_eq!(read_buffer(block, 10, 20, false), Err(Skip::NotMapped));
+        assert_eq!(
+            read_buffer(block, 10, 20, true).unwrap(),
+            bytes[map_offset + 10..map_offset + 30]
+        );
+        let remaining = bytes.len() - map_offset;
+        assert_eq!(read_buffer(block, remaining - 1, 2, true), Err(Skip::ShortBuffer));
+
+        assert_eq!(read_dmabuf(fd, 0, 10, 20).unwrap(), bytes[10..30]);
+        assert_eq!(read_dmabuf(fd, 0, 4096, 4096).unwrap(), bytes[4096..8192]);
+        // spa_data.mapoffset is the mmap base, not extra image bytes.
+        assert_eq!(
+            read_dmabuf(fd, map_offset, 0, 20).unwrap(),
+            bytes[map_offset..map_offset + 20]
+        );
+        assert_eq!(
+            read_dmabuf(fd, map_offset, 10, 20).unwrap(),
+            bytes[map_offset + 10..map_offset + 30]
+        );
+        // An unaligned file offset forces the same EINVAL as a DMA-BUF
+        // exporter that only accepts mmap at zero.
+        assert_eq!(
+            read_dmabuf(fd, map_offset + 1, 7, 20).unwrap(),
+            bytes[map_offset + 8..map_offset + 28]
+        );
+        // An exact descriptor end works even with a nonzero mapping base.
+        let tail = bytes.len() - 9;
+        assert_eq!(read_dmabuf(fd, map_offset, remaining - 9, 9).unwrap(), bytes[tail..]);
+        assert_eq!(read_dmabuf(fd, map_offset, remaining - 9, 10), None);
+        assert_eq!(read_dmabuf(fd, map_offset + 1, remaining - 1, 1), None);
+        assert_eq!(read_dmabuf(fd, map_offset, usize::MAX, 1), None);
+        assert_eq!(read_dmabuf(fd, map_offset, 1, usize::MAX - map_offset), None);
+        assert_eq!(read_dmabuf(fd, 0xffff_f000, 4103, 1), None);
         // Past the buffer's size, empty, or no descriptor: nothing is mapped.
-        assert_eq!(read_dmabuf(fd, 4096, 4097, 8192), None);
-        assert_eq!(read_dmabuf(fd, 0, 0, 8192), None);
-        assert_eq!(read_dmabuf(-1, 0, 4, 8192), None);
-        assert_eq!(read_dmabuf(fd, usize::MAX, 2, 0), None);
+        assert_eq!(read_dmabuf(fd, 0, bytes.len() - 1, 2), None);
+        assert_eq!(read_dmabuf(fd, 0, 0, 0), None);
+        assert_eq!(read_dmabuf(-1, 0, 0, 4), None);
+        assert_eq!(read_dmabuf(fd, 0, usize::MAX, 2), None);
+        assert_eq!(read_dmabuf(fd, usize::MAX, 0, 2), None);
         let _ = std::fs::remove_file(&path);
     }
 

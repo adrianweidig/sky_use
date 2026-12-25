@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import Darwin
 import Foundation
 import FreefallCore
 import ServiceManagement
@@ -27,6 +28,45 @@ public enum AnswerActions {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return false }
         return pasteboard.write(t)
+    }
+}
+
+/// Open the temporary file with owner-only permissions before writing the
+/// first byte. Failed writes leave the previous history or export intact.
+public enum PrivateFile {
+    public static func write(_ data: Data, to destination: URL) throws {
+        guard destination.isFileURL, !destination.path.utf8.contains(0) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let temp = destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        let fd = Darwin.open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o600))
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        try handle.close()
+        guard Darwin.rename(temp.path, destination.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+}
+
+/// Data read off the screen (`data.result`): Copy and Save keep the text
+/// exactly as the brain checked it.
+public enum DataActions {
+    @discardableResult
+    public static func copy(_ data: DataResultEvent, to pasteboard: PasteboardWriting) -> Bool {
+        guard data.isValid else { return false }
+        return pasteboard.write(data.text)
+    }
+
+    /// Write the data to the file the user picked (UTF-8, a final newline).
+    public static func save(_ data: DataResultEvent, to url: URL) throws {
+        guard data.isValid else { throw CocoaError(.fileWriteUnknown) }
+        try PrivateFile.write(Data((data.text + "\n").utf8), to: url)
+    }
+
+    /// The default name in the Save panel: freefall-data.csv, .json or .md.
+    public static func suggestedName(_ data: DataResultEvent) -> String {
+        "freefall-data.\(data.fileExtension)"
     }
 }
 

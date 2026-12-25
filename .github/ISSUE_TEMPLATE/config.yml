@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security issue privately
+    url: https://github.com/adrianweidig/sky_use/security/advisories/new
+    about: Use a private report for suspected vulnerabilities or unintended exposure of sensitive data.
+  - name: Find related work
+    url: https://github.com/adrianweidig/sky_use/issues?q=is%3Aissue
+    about: Search open and closed issues before starting a new report.

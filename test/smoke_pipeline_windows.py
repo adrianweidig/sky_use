@@ -32,7 +32,7 @@ def surface():
 def shared_test(window):
     import skytools
     def invoke(tool, **params):
-        response=skytools.invoke("skydive_"+tool,params)
+        response=skytools.invoke("skyuse_"+tool,params)
         if response.get("error"):
             raise RuntimeError(response["error"])
         return response

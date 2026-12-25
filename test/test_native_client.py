@@ -57,6 +57,25 @@ class NativeLauncherTests(unittest.TestCase):
     def invoke(self, *args):
         return native.run(list(args), **self.launch)
 
+    def test_local_ocr_requires_explicit_scope_and_an_additional_exact_background_label(self):
+        opts = ["--private", "Fixture", "--text", "Find Export", "--local-ocr"]
+        allowed = [*opts, "--mode", "background", "--ocr-press", "Export"]
+        forwarded = native._client_args(native._args(allowed))
+        self.assertIn("--local-ocr", forwarded)
+        self.assertEqual(forwarded[forwarded.index("--ocr-press") + 1], "Export")
+        for bad in (
+            ["--ocr-press", "Export"], ["--text", "Find", "--local-ocr"],
+            [*opts, "--mode", "background"], [*opts, "--ocr-press", "Export"], [*opts, "--yes"],
+            [*opts, "--brain", URL], [*opts, "--fake"], [*opts, "--show-password-managers"],
+            [*opts, "--runs-dir", "saved"], [*allowed[:-1], " Export"], [*allowed[:-1], "\u202eExport"],
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.invoke(*bad), 2)
+        with patch.object(native.sys, "platform", "linux"):
+            self.assertEqual(self.invoke(*opts), 2)
+        self.build.assert_not_called()
+        self.start.assert_not_called()
+
     def test_usage_and_invalid_inputs_never_build_or_act(self):
         self.assertEqual(0, self.invoke("--help"))
         self.assertIn("--text", self.stdout.getvalue())
@@ -64,12 +83,40 @@ class NativeLauncherTests(unittest.TestCase):
             ["--mode", "drive"], ["--mode", "background"], ["--max-width", "640"], ["stop"],
             ["--pipewire"], ["--text", " "], ["--private", " "], ["build", "--yes"],
             ["--seconds", "-1"], ["--seconds", str(2**64)], ["--fake", "--provider", "fake:demo"],
+            ["--seconds", "0", "--text", "demo"], ["--expect-provider", "fake:demo"],
+            ["--brain", URL, "--expect-provider", ""], ["--brain", URL, "--expect-provider", "http://host"],
+            ["--brain", URL, "--expect-provider", "demo\nspec"], ["--brain", URL, "--expect-provider", "--yes"],
+            ["--marks"], ["build", "--marks"], ["--private", "Fixture", "--marks", "--fake"],
+            ["--brain", URL, "--private", "Fixture", "--marks"],
             ["--brain", URL, "--config", "config.toml"], ["--y"],
         ]:
             with self.subTest(flags=flags):
                 self.assertEqual(2, self.invoke(*flags))
         self.build.assert_not_called()
         self.start.assert_not_called()
+
+    def test_existing_server_selects_the_model_and_only_the_expected_spec_reaches_rust(self):
+        self.assertEqual(2, self.invoke("--brain", URL, "--provider", "fake:demo"))
+        self.assertIn("--expect-provider", self.stderr.getvalue())
+        self.assertNotIn("fake:demo", self.stderr.getvalue())
+        self.start.assert_not_called()
+        for spec in ("fake:demo", "ollama:example-vision:7b", "vllm:example/model_1.2"):
+            with self.subTest(spec=spec):
+                args = ["--brain", URL, "--expect-provider", spec, "--text", "fixture", "--fake"]
+                self.assertEqual(0, self.invoke(*args))
+                self.assertEqual(args, self.start.call_args.args[0][1:])
+
+    def test_extracted_text_needs_an_explicit_display_option(self):
+        opts = ["--text", "fixture"]
+        self.assertEqual(native._client_args(native._args(opts)), opts)
+        shown = opts + ["--show-data"]
+        self.assertEqual(native._client_args(native._args(shown)), shown)
+
+    def test_private_marks_configures_the_server_and_keeps_rust_permissions(self):
+        args = ["--private", "Fixture", "--marks", "--text", "demo"]
+        self.assertEqual(0, self.invoke(*args))
+        self.assertEqual(args, self.start.call_args.args[0][7:])
+        self.assertEqual(["--text", "demo", "--private", "Fixture"], native._client_args(native._args(args)))
 
     def test_loopback_only_and_no_credentials_or_suffixes(self):
         for url in [
@@ -94,18 +141,22 @@ class NativeLauncherTests(unittest.TestCase):
         self.assertNotIn("--yes", cmd)
         self.assertNotIn("--show-password-managers", cmd)
 
-    def test_disclosure_uses_toml_overrides_and_omits_keys_and_paths(self):
+    def test_disclosure_receives_no_keys_paths_or_owner_from_environment(self):
         bases = {"ollama": "https://example.invalid:8000/inference", "vllm": "http://[::1]:8100/v1"}
         cfg = SimpleNamespace(provider="ollama:x", decider="structured: vllm:x", stt="off",
                               key_envs={"ollama": ["SYNTHETIC_KEY"]}, base_url=bases.get)
-        with patch.dict(os.environ, {"SYNTHETIC_KEY": "test", "ECLIPSE_DECISION_API_KEY": "test"}):
-            env = native._client_env(cfg, URL, "owner")
+        with patch.dict(os.environ, {
+            "SYNTHETIC_KEY": "test", "ECLIPSE_DECISION_API_KEY": "test",
+            "FREEFALL_OWNER_TOKEN": "old", "FREEFALL_OWNER_PIPE": "5", "FREEFALL_OLLAMA_BASE_URL": "old",
+        }, clear=True):
+            env = native._client_env(cfg, URL)
         self.assertNotIn("SYNTHETIC_KEY", env)
         self.assertNotIn("ECLIPSE_DECISION_API_KEY", env)
-        self.assertEqual("https://example.invalid", env["FREEFALL_OLLAMA_BASE_URL"])
-        self.assertEqual("http://[::1]", env["FREEFALL_VLLM_BASE_URL"])
+        self.assertNotIn("FREEFALL_OLLAMA_BASE_URL", env)
+        self.assertNotIn("FREEFALL_VLLM_BASE_URL", env)
         self.assertEqual(URL, env["FREEFALL_OWNER_BRAIN"])
-        self.assertEqual("owner", env["FREEFALL_OWNER_TOKEN"])
+        self.assertNotIn("FREEFALL_OWNER_TOKEN", env)
+        self.assertNotIn("FREEFALL_OWNER_PIPE", env)
 
     def test_managed_python_and_private_brain_overrides(self):
         args = ["--text", "demo", "--provider", "fake:demo", "--decider", "local", "--config", "cfg with spaces"]
@@ -174,6 +225,60 @@ class NativeLauncherTests(unittest.TestCase):
             self.assertEqual(2, self.invoke("--max-width", width))
 
 
+@unittest.skipUnless(importlib.util.find_spec("freefall"), "requires the isolated companion environment")
+class NativeOcrConfigTests(unittest.TestCase):
+    def test_local_ocr_configuration_refuses_remote_or_secondary_recipients(self):
+        from freefall.config import Config
+
+        with patch.object(native.sys, "platform", "win32"):
+            opts = native._args(["--private", "Fixture", "--text", "Inspect", "--local-ocr"])
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {}, clear=True):
+            def read(**overrides):
+                settings = {"provider": "vllm:example", "decider": "local",
+                            "base_urls": {"vllm": "http://127.0.0.1:8123/v1"}, **overrides}
+                with patch("freefall.config.load_config", return_value=Config(**settings)):
+                    return native._configuration(opts, work)
+
+            cfg = read(log_sessions=True)
+            self.assertEqual((cfg.stt, cfg.grounder, cfg.data_dir), ("off", "", work))
+            self.assertFalse(cfg.app_notes or cfg.log_sessions)
+            for bad in (
+                {"base_urls": {"vllm": "https://example.invalid:8443/v1"}}, {"decider": "openai:example"},
+                {"provider": "ollama:example-cloud"}, {"confirmations": False}, {"fallback": ["vllm:other"]},
+                {"mcp_servers": {"other": {}}}, {"browser_lane": {"tab": "other"}}, {"pointer": "dexter"},
+            ):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "requires a local planner"):
+                    read(**bad)
+
+
+class SyntheticPipeTests(unittest.TestCase):
+    def test_child_inherits_only_a_private_pipe_and_can_still_read_stdin(self):
+        import asyncio
+
+        child = """
+import os, sys
+pipe = int(os.environ['FREEFALL_OWNER_PIPE'])
+if os.name == 'nt':
+    import msvcrt
+    pipe = msvcrt.open_osfhandle(pipe, os.O_RDONLY | os.O_BINARY)
+assert os.read(pipe, 65) == b'a' * 64 + b'\\n'
+assert 'FREEFALL_OWNER_TOKEN' not in os.environ
+assert sys.stdin.readline() == 'consent fixture\\n'
+"""
+
+        async def run():
+            env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "SYSTEMDRIVE") if k in os.environ}
+            with native._owner_pipe("a" * 64) as (descriptor, kwargs):
+                env["FREEFALL_OWNER_PIPE"] = descriptor
+                p = await asyncio.create_subprocess_exec(
+                    sys.executable, "-I", "-B", "-c", child, stdin=subprocess.PIPE, env=env, **kwargs
+                )
+            await asyncio.wait_for(p.communicate(b"consent fixture\n"), timeout=10)
+            self.assertEqual(p.returncode, 0)
+
+        asyncio.run(run())
+
+
 @unittest.skipUnless(os.getenv("SKYUSE_NATIVE_TEST_HOME") and os.getenv("SKYUSE_NATIVE_TEST_PYTHON"),
                      "requires the isolated native build and brain environment")
 class NativeLoopbackTests(unittest.TestCase):
@@ -218,7 +323,7 @@ class NativeLoopbackTests(unittest.TestCase):
             ["--provider", "vllm:example", "--decider", "local"],
             config='[base_urls]\nvllm = "https://example.invalid:8443/models"\n',
         )
-        self.assertIn("the vLLM server at example.invalid (planner)", output)
+        self.assertIn("the vLLM server at https://example.invalid:8443 (planner)", output)
         self.assertNotIn("/models", output)
         self.assertIn("no screen sent", output)
 

@@ -13,6 +13,12 @@ private final class FakeMic: MicrophoneStreaming {
     var startError: Error?
     private(set) var starts = 0
     private(set) var stops = 0
+    private(set) var ducking: [Bool] = []
+
+    func start(duckOthers: Bool) throws {
+        ducking.append(duckOthers)
+        try start()
+    }
 
     func start() throws {
         starts += 1
@@ -49,6 +55,28 @@ private func watchState(_ mic: FakeMic) -> AppState {
 }
 
 // MARK: - Pure watchdog
+
+@MainActor @Test func optionalDuckingEndsAtStopWithoutSubmittingAPartialRequest() throws {
+    let mic = FakeMic()
+    let state = watchState(mic)
+    let session = try #require(state.session)
+    state.wire(session)
+    #expect(!state.duckWhileTalking)
+    state.startListening()
+    #expect(mic.ducking == [false])
+    state.stop()
+    #expect(!state.listening && mic.stops == 1)
+    state.duckWhileTalking = true
+    state.startListening()
+    #expect(mic.ducking == [false, true])
+    session.userStop()
+    state.stopListening()
+    #expect(!state.listening && mic.stops == 2)
+    state.setLive(true)
+    #expect(state.live && mic.starts == 3 && mic.ducking == [false, true])
+    state.stop()
+    #expect(!state.live && mic.stops == 3)
+}
 
 @Test func watchWarnsOnceAfterNoAudioAndRecoversWhenAudioReturns() {
     var watch = MicrophoneAudioWatch(timeout: 2)

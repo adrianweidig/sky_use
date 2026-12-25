@@ -16,10 +16,11 @@ import sys
 from typing import Any, AsyncIterator, Mapping, Sequence
 
 from ..act.keys import normalize_key
-from ..commands import MAX_TYPE_CHARS, MAX_WAIT_MS
+from ..commands import MAX_OPEN_CHARS, MAX_TYPE_CHARS, MAX_WAIT_MS
+from ..open_links import link_error
 from ._http import sse_json
 from .gemini import output_budget
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec, retryable_status
 from .gemini import _drop_thinking_for_retry, default_thinking
 
 DEFAULT_MODEL = "gemini-4-neon"
@@ -108,6 +109,21 @@ def denormalize_magnitude(magnitude: int | float, axis_size: int) -> int:
         raise ValueError(f"invalid scroll magnitude: {magnitude!r}")
     clamped = max(0.0, min(float(GRID_SIZE), abs(float(magnitude))))
     return max(1, int(round((clamped / float(GRID_SIZE)) * axis_size)))
+
+
+def pixel_magnitude(magnitude: int | float, axis_size: int) -> int:
+    """Keep a scroll magnitude that is already in screenshot pixels as sent.
+
+    The value is a distance, not a position on the axis, so it may equal the
+    axis size for a full-screen scroll. As in denormalize_magnitude, the sign
+    is ignored because the direction carries it, and the result is at least
+    one pixel.
+    """
+    if axis_size <= 0:
+        raise ValueError(f"axis dimension must be positive, got {axis_size}")
+    if isinstance(magnitude, bool) or not isinstance(magnitude, (int, float)) or not math.isfinite(magnitude):
+        raise ValueError(f"invalid scroll magnitude: {magnitude!r}")
+    return max(1, int(round(min(abs(float(magnitude)), float(axis_size)))))
 
 
 def normalize_gemini_key(raw: str) -> str | None:
@@ -236,16 +252,19 @@ def action_to_lines(
             if pt is None:
                 pt = denormalize_point(500, 500, width, height)
         direction = str(data.get("direction", "down")).strip().lower()
+        # magnitude_in_pixels is already a pixel distance; only the plain
+        # magnitude key is a 0-999 grid value that needs rescaling.
+        convert = pixel_magnitude if "magnitude_in_pixels" in data else denormalize_magnitude
         raw_mag = data.get("magnitude_in_pixels", data.get("magnitude", DEFAULT_SCROLL_MAGNITUDE))
         try:
             if direction == "down":
-                dx, dy = 0, denormalize_magnitude(raw_mag, height)
+                dx, dy = 0, convert(raw_mag, height)
             elif direction == "up":
-                dx, dy = 0, -denormalize_magnitude(raw_mag, height)
+                dx, dy = 0, -convert(raw_mag, height)
             elif direction == "right":
-                dx, dy = denormalize_magnitude(raw_mag, width), 0
+                dx, dy = convert(raw_mag, width), 0
             elif direction == "left":
-                dx, dy = -denormalize_magnitude(raw_mag, width), 0
+                dx, dy = -convert(raw_mag, width), 0
             else:
                 return [_unsupported_say(action, data, f"unknown scroll direction {direction!r}")]
         except ValueError as exc:
@@ -333,6 +352,26 @@ def action_to_lines(
         lines.append(f"hold mouse {button}" if action == "mouse_down" else "release mouse")
         return lines
 
+    # The open command already opens an app or a link with its own checks and the safety
+    # gate still applies to it. Only a target that passes the same checks the parser
+    # makes is mapped. Anything else stays a say line so nothing is silently dropped.
+    if action in {"open_app", "navigate"}:
+        raw = data.get("app_name" if action == "open_app" else "url")
+        if isinstance(raw, str):
+            target = raw.strip()
+            spaced = action == "navigate" and any(c.isspace() for c in target)
+            if (
+                target
+                and not spaced
+                and len(target) <= MAX_OPEN_CHARS
+                and target.isprintable()
+                and link_error(target) is None
+            ):
+                return [f"open {quote_arg(target)}"]
+            detail = f"app={raw}" if action == "open_app" else f"url={raw}"
+            return [_unsupported_say(action, data, detail)]
+        return [_unsupported_say(action, data)]
+
     # Known Gemini actions without a direct command grammar equivalent, plus any unknown action:
     # always produce a `say` line so nothing is silently dropped.
     detail_parts: list[str] = []
@@ -340,10 +379,6 @@ def action_to_lines(
         pt = _extract_xy(data, width, height)
         if pt is not None:
             detail_parts.append(f"at ({pt[0]}, {pt[1]})")
-    elif action == "navigate" and isinstance(data.get("url"), str):
-        detail_parts.append(f"url={data['url']}")
-    elif action == "open_app" and isinstance(data.get("app_name"), str):
-        detail_parts.append(f"app={data['app_name']}")
     return [_unsupported_say(action or "unknown", data, ", ".join(detail_parts))]
 
 
@@ -501,7 +536,10 @@ class GeminiComputerUseProvider:
                 ):
                     if "error" in event:
                         status = event["error"].get("status") or event["error"].get("code") or "unknown"
-                        raise ProviderError(f"Gemini Computer Use error: {status}")
+                        raise ProviderError(
+                            f"Gemini Computer Use error: {status}",
+                            retryable=retryable_status(event["error"].get("code") or status),
+                        )
 
                     usage = event.get("usageMetadata")
                     if isinstance(usage, Mapping):
@@ -544,7 +582,7 @@ class GeminiComputerUseProvider:
                                         yielded = True
                                         yield pending
             except ProviderError as exc:
-                if not yielded and _drop_thinking_for_retry(payload, exc):
+                if not yielded and _drop_thinking_for_retry(payload, exc, max_tokens):
                     retried = True
                     self.timing = StreamTiming()
                     continue

@@ -40,8 +40,37 @@ import Testing
         var why: String?
         session.events.disconnected = { why = $0 }
         session.start()
-        #expect(why == "Drive requires Input Monitoring")
+        #expect(why == ClientSession.driveNeedsInputTap)
         #expect(session.connection.task == nil)
         session.close()
+    }
+
+    @MainActor @Test func driveCannotPostWithOnlyTheTakeoverTap() {
+        var cfg = SessionConfig()
+        cfg.brainURL = URL(string: "ws://127.0.0.1:9/v1/session")!
+        cfg.mode = .drive
+        cfg.driveConsent = true
+        cfg.captureEnabled = false
+        let session = ClientSession(config: cfg)
+        let fake = Self.tap(SessionClock(), enabled: true)
+        session.makeTap = { _ in fake }
+        session.mayPostInput = { false }
+        var why: String?
+        session.events.disconnected = { why = $0 }
+        session.start()
+        #expect(why == ClientSession.driveNeedsPostAccess)
+        #expect(fake.tap == nil && fake.source == nil && session.tap == nil)
+        #expect(session.connection.task == nil)
+        session.close()
+    }
+
+    @Test func requestAloneCannotEnableDrive() {
+        var checks = 0, requests = 0
+        func checkDenied() -> Bool { checks += 1; return false }
+        func requestOnly() -> Bool { requests += 1; return true }
+        #expect(!CGEventPoster.enableDrive(false, preflight: checkDenied, request: requestOnly))
+        #expect(checks == 0 && requests == 0)
+        #expect(!CGEventPoster.enableDrive(true, preflight: checkDenied, request: requestOnly))
+        #expect(checks == 2 && requests == 1)
     }
 }

@@ -1,6 +1,8 @@
 # Third-party notices
 
-SkyUse includes [Freefall 0.3.1](https://github.com/walidboulanouar/freefall/tree/88548c8f4d5e2bd84ec94f2fb47c63e7241db218), copyright © 2026 Freefall contributors, under the [MIT license](vendor/freefall/LICENSE). The source and runtime distributions retain the complete copyright and permission notice. See the [integration notes](docs/freefall-coverage.md). This notice applies to Freefall. It does not change the license of SkyUse or third-party models, services or dependencies.
+The project website includes [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope), copyright 2018 The Manrope Project Authors, under the [SIL Open Font License 1.1](docs/site/OFL-Manrope.txt). It is served from the repository.
+
+SkyUse includes [Freefall 0.3.1](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209), copyright © 2026 Freefall contributors, under the [MIT license](vendor/freefall/LICENSE). The source and runtime distributions retain the complete copyright and permission notice. See the [integration notes](docs/freefall-coverage.md). This notice applies to Freefall. It does not change the license of SkyUse or third-party models, services or dependencies.
 
 The optional companion has its own [Python dependencies](vendor/freefall/pyproject.toml) and the native clients have a [Cargo lockfile](vendor/freefall/clients/Cargo.lock). Their upstream licenses apply. Weights and access to provider accounts are separate. Python packages are installed by the user's package manager.
 
@@ -59,4 +61,4 @@ Ein weiteres getestetes Entscheidungsmodell ist [NVIDIA Nemotron 3.5 Decision 8B
 - [Rust](https://rust-lang.org/policies/licenses/) stellt Compiler und Standardbibliothek bereit. Der Bildkern enthält keine externen Cargo-Abhängigkeiten. Die eigene Bibliothek wird für Windows mitgeliefert und unter macOS und Linux vor Ort gebaut.
 - [python-xlib](https://pypi.org/project/python-xlib/) ist als LGPL-2.1-or-later ausgewiesen. [PyObjC](https://pypi.org/project/pyobjc-core/) verwendet die MIT-Lizenz. pip installiert die jeweils benötigten Pakete.
 - [Tesseract](https://github.com/tesseract-ocr/tesseract), [AT-SPI](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/), PipeWire und [GStreamer](https://gstreamer.freedesktop.org/documentation/app/appsink.html) sind Funktionen der jeweiligen lokalen Umgebung. Der Installer liefert sie nicht mit. Die optionale Aufzeichnung nutzt ein separat installiertes FFmpeg.
-- Der [Frameworkvergleich](README.de.md#weitere-werkzeuge-für-desktopsteuerung) verweist auf unabhängige Projekte. Ihre Implementierungen wurden nicht in SkyUse kopiert. Die Demo zeigt eine externe, lokal vorhandene Anwendung. Der Quellcode dieser Anwendung ist kein Teil von SkyUse.
+- Der [Frameworkvergleich](docs/handbook.de.md#weitere-werkzeuge-für-desktopsteuerung) verweist auf unabhängige Projekte. Ihre Implementierungen wurden nicht in SkyUse kopiert. Die Demo zeigt eine externe, lokal vorhandene Anwendung. Der Quellcode dieser Anwendung ist kein Teil von SkyUse.

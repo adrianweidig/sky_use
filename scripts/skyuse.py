@@ -35,7 +35,7 @@ else:
             return self
 
         def __exit__(self,*exc):
-            if self.token:self.invoke("skydive_stop",session=self.token)
+            if self.token:self.invoke("skyuse_stop",session=self.token)
 
         def invoke(self,name,**params):
             return skytools.invoke(name,params,local=self)

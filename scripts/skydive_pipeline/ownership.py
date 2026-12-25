@@ -21,7 +21,13 @@ def reserve(home=None):
     actor = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(actor)
     guard = actor.acting()
-    guard.__enter__()
+    try:
+        guard.__enter__()
+    except actor.LockUnavailable:
+        raise
+    except actor.AgentActing:
+        from .session_access import ControlBusy, BUSY
+        raise ControlBusy(BUSY + " Another agent is acting on this computer.") from None
     return guard
 
 

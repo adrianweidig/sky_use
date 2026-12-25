@@ -35,17 +35,17 @@ def test_live(observer=None):
         assert window.endswith("."+str(child.pid))
         hwnd=int(window.split(".")[0])
         with Desktop() as app:
-            found=app.invoke("skydive_windows",query="Testfeld",titles=False)["windows"]
+            found=app.invoke("skyuse_windows",query="Testfeld",titles=False)["windows"]
             assert sum(r["window"]==window for r in found)==1
             reserve.close()
-            opened=app.invoke("skydive_start",window=window,goal="Grünen Punkt verfolgen und den gelben Kreis treffen.",
+            opened=app.invoke("skyuse_start",window=window,goal="Grünen Punkt verfolgen und den gelben Kreis treffen.",
                               activate=True,idle_seconds=30)
             s=opened["session"]
             overlay=engine.indicator
             layer=overlay.cursor_hwnd
             assert layer and not visible(layer)
             def execute(step,apply=True):
-                result=app.invoke("skydive_run",session=s,plan=[step],apply=apply)
+                result=app.invoke("skyuse_run",session=s,plan=[step],apply=apply)
                 assert not result.get("error"),result.get("error")
                 return result["steps"][0]
             if preview:
@@ -55,7 +55,7 @@ def test_live(observer=None):
                 _,_,w,h=opened["stream"]["bounds"]
                 region=[10,h-231,w-20,210]
                 time.sleep(.2)
-                item=app.invoke("skydive_observe",session=s,region=region,preview=True)
+                item=app.invoke("skyuse_observe",session=s,region=region,preview=True)
                 with Image.open(BytesIO(b64decode(item["_preview_jpeg"]))) as im:
                     pts=[(x,y) for y in range(im.height) for x in range(im.width)
                          if (lambda r,g,b:r>235 and 185<g<225 and b<100)(*im.getpixel((x,y)))]
@@ -118,7 +118,7 @@ def test_live(observer=None):
                 assert (hits["click"],hits["star"],hits["other"])==(1,1,0) and hits["moves"]>0
                 print("Verified",hits["moves"],"moves observed,",hit["samples"],
                       "samples, two hits, no misses, exact physical hotspot, focus, click-through and expiry.")
-            assert app.invoke("skydive_stop",session=s)["stopped"]
+            assert app.invoke("skyuse_stop",session=s)["stopped"]
             assert not overlay.cursor_hwnd and not visible(layer)
     finally:
         reserve.close()

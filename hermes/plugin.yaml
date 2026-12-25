@@ -1,21 +1,22 @@
-name: skydivelocal
+name: skyuse
 label: SkyUse
 kind: standalone
-version: "4.0.0"
+version: "4.1.0"
 author: Lokale ASUS-Integration
 description: SkyUse steuert Windows lokal mit Sitzungsziel, Livebild, Maus und Tastatur.
 provides_tools:
-  - skydive_control
-  - skydive_pipeline
-  - skydive_demo
-  - skydive_windows
-  - skydive_apps
-  - skydive_status
-  - skydive_start
-  - skydive_inspect
-  - skydive_observe
-  - skydive_run
-  - skydive_stop
+  - skyuse_control
+  - skyuse_pipeline
+  - skyuse_demo
+  - skyuse_windows
+  - skyuse_apps
+  - skyuse_memory
+  - skyuse_status
+  - skyuse_start
+  - skyuse_inspect
+  - skyuse_observe
+  - skyuse_run
+  - skyuse_stop
   - freefall_observe
   - freefall_run_task
   - freefall_task_status

@@ -67,16 +67,16 @@ extension AppState {
         brainSettingsChanged()
     }
 
-    /// Look for the Codex CLI and ask it whether it is signed in. Runs only
-    /// `codex login status`; its output becomes a category and is dropped.
+    /// Probe trusted candidates with `--version` and classify `codex login status`.
     /// Codex's own credential files are never opened.
     func checkChatGPTPlan(then done: (() -> Void)? = nil) {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let result: ChatGPTPlan.SignIn
-            if let launch = Self.codexLaunch() {
+            let lookup = Self.codexLookup()
+            if let launch = lookup.launch {
                 result = Self.loginStatus(launch.codex, env: launch.env, home: launch.home)
             } else {
-                result = .missing
+                result = lookup.state
             }
             DispatchQueue.main.async {
                 self?.chatgptSignIn = result
@@ -87,15 +87,18 @@ extension AppState {
 
     /// The trusted `codex` on this Mac and the trimmed environment it runs
     /// with (no keys, trusted PATH folders only); nil when it is not installed.
-    static func codexLaunch() -> CodexLaunch? {
+    static func codexLookup() -> (launch: CodexLaunch?, state: ChatGPTPlan.SignIn) {
         let env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let nvm = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.nvm/versions/node"))?
             .map { "\(home)/.nvm/versions/node/\($0)/bin" } ?? []
-        guard let codex = ChatGPTPlan.find(path: env["PATH"], home: home, explicit: env["FREEFALL_CODEX_BIN"],
-                                           nvmBins: nvm, isTrusted: { ChatGPTPlan.trustedExecutable($0) }) else { return nil }
-        return CodexLaunch(codex: codex, env: ChatGPTPlan.childEnvironment(env, codex: codex, home: home, nvmBins: nvm),
-                           home: home)
+        switch AgentAccounts.resolveCodex(env: env, home: home, nvmBins: nvm) {
+        case .missing: return (nil, .missing)
+        case .broken: return (nil, .broken)
+        case .ready(let codex):
+            let child = ChatGPTPlan.childEnvironment(env, codex: codex, home: home, nvmBins: nvm)
+            return (CodexLaunch(codex: codex, env: child, home: home), .unchecked)
+        }
     }
 
     // MARK: - Sign in with ChatGPT
@@ -107,12 +110,33 @@ extension AppState {
     /// brain restarts so the next request uses the new sign-in at once.
     func signInToChatGPT() {
         if case .waiting = chatgptSigningIn { return }
-        guard let launch = findCodex() else {
-            chatgptSignIn = .missing
-            chatgptSigningIn = .failed("The Codex CLI is not installed. Install it (github.com/openai/codex), then sign in here.")
-            return
-        }
+        let ticket = UUID()
+        codexDiscovery = ticket
         chatgptSigningIn = .waiting(page: nil)
+        cancelChatGPTSignIn = { [weak self] in
+            guard let self, self.codexDiscovery == ticket else { return }
+            self.codexDiscovery = nil
+            self.cancelChatGPTSignIn = nil
+            self.chatgptSigningIn = .failed("Sign-in cancelled.")
+        }
+        let find = findCodex
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let launch = find()
+            DispatchQueue.main.async {
+                guard let self, self.codexDiscovery == ticket, case .waiting = self.chatgptSigningIn else { return }
+                self.codexDiscovery = nil
+                self.cancelChatGPTSignIn = nil
+                guard let launch else {
+                    self.chatgptSignIn = .broken
+                    self.chatgptSigningIn = .failed(ChatGPTPlan.SignIn.broken.summary)
+                    return
+                }
+                self.beginCodexLogin(launch)
+            }
+        }
+    }
+
+    private func beginCodexLogin(_ launch: CodexLaunch) {
         var cancelled = false
         var loginEnded = false
         var abandoned = false  // cancelled while only the status check ran
@@ -176,7 +200,7 @@ extension AppState {
         p.standardError = out
         let state = LoginOutput()
         out.fileHandleForReading.readabilityHandler = { h in
-            let chunk = h.availableData
+            let chunk = PipeRead.available(h)  // never availableData: it raises on EAGAIN (#591)
             guard !chunk.isEmpty, let url = state.add(chunk) else { return }
             DispatchQueue.main.async { page(url) }
         }
@@ -256,6 +280,7 @@ extension AppState {
                 case .apiKeyOnly?: self.chatgptSignIn = .apiKey
                 case .signedOut?: self.chatgptSignIn = .signedOut
                 case .missing?: self.chatgptSignIn = .missing
+                case .broken?: self.chatgptSignIn = .broken
                 default: self.chatgptSignIn = .unknown
                 }
             }
@@ -263,21 +288,9 @@ extension AppState {
     }
 
     private static func loginStatus(_ codex: String, env: [String: String], home: String) -> ChatGPTPlan.SignIn {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: codex)
-        p.arguments = ["login", "status"]
-        p.environment = env  // trimmed: no keys, trusted PATH folders only
-        p.currentDirectoryURL = URL(fileURLWithPath: home)
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = out
-        p.standardInput = FileHandle.nullDevice
-        do { try p.run() } catch { return .unknown }
-        let deadline = Date().addingTimeInterval(10)
-        while p.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        if p.isRunning { stop(p); return .unknown }
-        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return ChatGPTPlan.classify(exitCode: p.terminationStatus, output: text)
+        guard let result = CLIProbe.run(codex, ["login", "status"], environment: env, directory: home, timeout: 10)
+        else { return .unknown }
+        return ChatGPTPlan.classify(exitCode: result.exitCode, output: result.output)
     }
 }
 
@@ -318,7 +331,8 @@ struct ChatGPTSignInControls: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Finish signing in on the page Codex opened in your browser.").font(T.callout).foregroundStyle(P.ink2)
+                    Text(state.codexDiscovery == nil ? "Finish signing in on the page Codex opened in your browser." :
+                        "Checking the Codex CLI…").font(T.callout).foregroundStyle(P.ink2)
                     Button("Cancel") { state.cancelChatGPTSignIn?() }.buttonStyle(LinkButton())
                 }
                 if let page {
@@ -330,7 +344,7 @@ struct ChatGPTSignInControls: View {
         case .failed(let why):
             HStack(spacing: 8) {
                 Text(why).font(T.callout).foregroundStyle(P.cutaway).fixedSize(horizontal: false, vertical: true)
-                if state.chatgptSignIn != .missing {
+                if state.chatgptSignIn.canSignIn {
                     Button("Try again") { state.signInToChatGPT() }.buttonStyle(LinkButton())
                 }
             }

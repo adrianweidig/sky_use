@@ -6,13 +6,13 @@ SkyUse 3.5 löste im isolierten Linux-ARM64-Test unter Xvfb und Openbox mit eine
 
 Ein einzelner Funktionstest mit realen X11-Ereignissen und Tesseract belegt die Ausführung unter diesen Bedingungen. Er misst die Zeit vom Aufruf bis zur bestätigten Abschlussanzeige, ohne Sitzungsstart oder Modellaufrufe. Die Aufgabe verwendete statische Texte und virtuelle Punkte. Ein direkter Vergleich mit Windows, der Spielrunde oder der Ausführungszeit eines vollständigen Agentenauftrags ist daraus nicht ableitbar. [Testcode](../test/simulation_lab.py) · [Testumgebung](platforms.md#portabilität-selbst-überprüfen)
 
-**Mehrere mögliche Klicks im selben Bild** lassen sich mit `skydive_observe` und `assessments` zusammen prüfen. Das spart wiederholte Bildübertragungen. **Bei laufender Bewegung** hängt die Reaktion davon ab, wie alt das Bild bei der Entscheidung ist. Verwende dafür `parallel` mit einem Latenzziel. **Bei wiederkehrenden Richtungswechseln** kann `anticipate` die nächste Richtung vorbereiten.
+**Mehrere mögliche Klicks im selben Bild** lassen sich mit `skyuse_observe` und `assessments` zusammen prüfen. Das spart wiederholte Bildübertragungen. **Bei laufender Bewegung** hängt die Reaktion davon ab, wie alt das Bild bei der Entscheidung ist. Verwende dafür `parallel` mit einem Latenzziel. **Bei wiederkehrenden Richtungswechseln** kann `anticipate` die nächste Richtung vorbereiten.
 
 Die [vLLM-Beschreibung für Clef-Flash](https://docs.vllm.ai/en/latest/models/structured_decisions_models/) erklärt, wie das Modell mehrere Fragen gemeinsam bearbeitet. Videodateien werden dort mit zwei Bildern pro Sekunde abgetastet. Deshalb hält SkyUse den lokalen Windows-Bildstrom offen und übermittelt jeweils den jüngsten verfügbaren Bildstand an einen freien Modellplatz. Es entstehen keine Videodateien. Der beschriebene Modellanschluss stellt keine durchgehende Videoverbindung zur GPU des Modellservers her.
 
 ## Eingabe und Rückmeldung
 
-Bei interaktiven Aufgaben zählt die Zeit vom Auftrag bis zum geprüften Ergebnis. Trenne dafür drei Abschnitte. Der Agent wählt eine Handlung, SkyUse führt sie aus, dann wertet der Agent das Ergebnis aus. `goal_region` und `preview_region` in [skydive_run](control.md#eingabe-und-prüfung-in-einem-aufruf) sparen den zweiten Werkzeugaufruf. Auch wenn der lokale Dienst nur wenige Millisekunden benötigt, kann die zusätzliche Übergabe an einen entfernten Agenten länger dauern. Ihre Dauer hängt vom Client ab.
+Bei interaktiven Aufgaben zählt die Zeit vom Auftrag bis zum geprüften Ergebnis. Trenne dafür drei Abschnitte. Der Agent wählt eine Handlung, SkyUse führt sie aus, dann wertet der Agent das Ergebnis aus. `goal_region` und `preview_region` in [skyuse_run](control.md#eingabe-und-prüfung-in-einem-aufruf) sparen den zweiten Werkzeugaufruf. Auch wenn der lokale Dienst nur wenige Millisekunden benötigt, kann die zusätzliche Übergabe an einen entfernten Agenten länger dauern. Ihre Dauer hängt vom Client ab.
 
 | SkyUse 3.3, Median | Erst Klick, danach gezielter Bildabruf | Klick und Bild in einem Aufruf | Lokale Mehrzeit | Treffer |
 |---|---:|---:|---:|---:|
@@ -105,7 +105,7 @@ python -I -B benchmarks/receipts.py --index
 Der folgende optionale Windows-Test aktiviert zwei nacheinander geöffnete, eigene Fenster und bewegt die echte Maus. Nur auf einem freien Desktop mit ausdrücklicher Freigabe und neuem Ausgabepfad ausführen. Bei manueller Übernahme gestoppt lassen.
 
 ```powershell
-& "$env:LOCALAPPDATA\SkydiveLocal\pipeline-venv\Scripts\python.exe" -I -B test\feedback_lab.py --apply --out windows-feedback.json
+& "$env:LOCALAPPDATA\SkyUse\pipeline-venv\Scripts\python.exe" -I -B test\feedback_lab.py --apply --out windows-feedback.json
 ```
 
 ## Ein Bild, mehrere mögliche Schritte
@@ -127,7 +127,7 @@ Bis zu 16 unterschiedliche Vorschläge mit je 180 Zeichen und insgesamt höchste
 
 ### Laufend mehrere Möglichkeiten prüfen
 
-Mit `assessments` bei `skydive_start` bewertet SkyUse dieselbe Liste auf fortlaufend aktualisierten Bildern. Verwende entweder `model_watch` für einen Schritt oder `assessments` für eine Liste. Das Modell prüft hier pro Bild drei Vorschläge gemeinsam. Für die Verarbeitung verschiedener Bildstände sind höchstens acht Anfragen gleichzeitig zugelassen.
+Mit `assessments` bei `skyuse_start` bewertet SkyUse dieselbe Liste auf fortlaufend aktualisierten Bildern. Verwende entweder `model_watch` für einen Schritt oder `assessments` für eine Liste. Das Modell prüft hier pro Bild drei Vorschläge gemeinsam. Für die Verarbeitung verschiedener Bildstände sind höchstens acht Anfragen gleichzeitig zugelassen.
 
 ```json
 {
@@ -146,11 +146,11 @@ Mit `assessments` bei `skydive_start` bewertet SkyUse dieselbe Liste auf fortlau
 }
 ```
 
-Ersetze Kennung und Bildausschnitt mit Werten der tatsächlich sichtbaren App im Vordergrund. `skydive_status` mit `session` liefert die letzten Hinweise unter `model_stream.latest.items`, ohne eine neue Modellanfrage auszulösen. Prüfe `state`, `generation` und `age_ms`. Nur aktuelle Ergebnisse im passenden Fenster sind verwendbar. Die laufende Bewertung allein löst keine Eingabe aus. `skydive_stop` beendet sie mit der Sitzung.
+Ersetze Kennung und Bildausschnitt mit Werten der tatsächlich sichtbaren App im Vordergrund. `skyuse_status` mit `session` liefert die letzten Hinweise unter `model_stream.latest.items`, ohne eine neue Modellanfrage auszulösen. Prüfe `state`, `generation` und `age_ms`. Nur aktuelle Ergebnisse im passenden Fenster sind verwendbar. Die laufende Bewertung allein löst keine Eingabe aus. `skyuse_stop` beendet sie mit der Sitzung.
 
 ## Aufeinanderfolgende Bilder
 
-Der ASUS-Client verwendet die folgenden Werte. Bei eigenen Verbindungen sendet SkyUse ohne weitere Einstellungen eine Anfrage gleichzeitig. [So speicherst du dein eigenes Profil](models.md). Füge diese Felder beim Start mit `model_watch` oder `assessments` sowie in einen Aufruf von `skydive_control` ein. Die Einstellungen gelten jeweils für diesen Aufruf. Bei laufender Steuerung pausiert die Hintergrundbewertung.
+Der ASUS-Client verwendet die folgenden Werte. Bei eigenen Verbindungen sendet SkyUse ohne weitere Einstellungen eine Anfrage gleichzeitig. [So speicherst du dein eigenes Profil](models.md). Füge diese Felder beim Start mit `model_watch` oder `assessments` sowie in einen Aufruf von `skyuse_control` ein. Die Einstellungen gelten jeweils für diesen Aufruf. Bei laufender Steuerung pausiert die Hintergrundbewertung.
 
 ```json
 {

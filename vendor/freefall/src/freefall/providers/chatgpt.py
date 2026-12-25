@@ -41,12 +41,15 @@ import json
 import os
 import re
 import subprocess
+import sys
+import time
 from collections import deque
 from glob import glob
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Sequence
 
 from .. import __version__
+from ..private_fs import ensure_private_dir
 from .base import Delta, Frame, Message, ProviderError, StreamTiming, ToolSpec
 
 TOOL_NAME = "freefall_commands"
@@ -120,6 +123,10 @@ _V1_APPROVALS = {"execCommandApproval", "applyPatchApproval"}
 _V2_APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}
 
 SIGN_IN_HINT = "Run `codex login` in Terminal and choose Sign in with ChatGPT."
+BROKEN_HINT = (
+    "The selected Codex CLI could not start or list its features. Check `codex --version`, "
+    "repair the installation or set codex_bin / FREEFALL_CODEX_BIN to a working absolute path."
+)
 INSTALL_HINT = (
     "Freefall could not find a trusted Codex CLI. Install it yourself (see developers.openai.com/codex), "
     "run `codex login`, or set codex_bin / FREEFALL_CODEX_BIN to its absolute path."
@@ -181,6 +188,8 @@ def _candidate_dirs(home: Path) -> list[str]:
         str(home / ".cargo/bin"),
     ]
     dirs += sorted(glob(str(home / ".nvm/versions/node/*/bin")), reverse=True)
+    if sys.platform == "darwin":
+        dirs.append("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin")
     return dirs
 
 
@@ -239,30 +248,63 @@ def _path_dirs(env: dict[str, str]) -> list[str]:
     return out
 
 
-def find_codex(config: Any = None, env: dict[str, str] | None = None, home: Path | None = None) -> str | None:
-    """Absolute path to the user's Codex CLI, or None. Looks only; never installs.
+def _configured_cli(config: Any, env: dict[str, str]) -> str:
+    return (getattr(config, "codex_bin", "") or env.get("FREEFALL_CODEX_BIN") or "").strip()
+
+
+def _version_ok(path: str, env: dict[str, str], home: Path, timeout: float) -> bool:
+    """Only for a trusted executable and a selected planner. Discard all output."""
+    try:
+        return subprocess.run(
+            [path, "--version"],
+            cwd=str(home),
+            env=child_env(path, env, home),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+        ).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def find_codex(
+    config: Any = None, env: dict[str, str] | None = None, home: Path | None = None, *, runnable: bool = False
+) -> str | None:
+    """Path to the user's Codex CLI. Passive by default. Never installs.
 
     An explicit `codex_bin` / FREEFALL_CODEX_BIN must be an absolute path to
     a trusted executable, and nothing else is tried. Otherwise the usual install
     folders come first, then absolute PATH folders (empty, relative and
     current-folder entries are skipped). Every candidate must pass
-    `trusted_executable`. Callers keep the returned path and use it for every
-    Codex command they run."""
+    `trusted_executable`. A selected planner may probe `--version` to skip a
+    broken automatic candidate (#2124). An explicit path never falls through."""
     if ownership_issue():
         return None
     env = os.environ if env is None else env
-    explicit = (getattr(config, "codex_bin", "") or env.get("FREEFALL_CODEX_BIN") or "").strip()
+    home = home or Path.home()
+    explicit = _configured_cli(config, env)
     if explicit:
         p = os.path.expanduser(explicit)
-        return trusted_executable(p) if os.path.isabs(p) else None
+        found = trusted_executable(p) if os.path.isabs(p) else None
+        if found and runnable and not _version_ok(found, env, home, 3.0):
+            return None
+        return found
     seen: set[str] = set()
-    for folder in [*_candidate_dirs(home or Path.home()), *_path_dirs(env)]:
+    deadline = time.monotonic() + 6.0
+    for folder in [*_candidate_dirs(home), *_path_dirs(env)]:
         if folder in seen or not _safe_owner(Path(folder)):
             continue
         seen.add(folder)
         found = trusted_executable(os.path.join(folder, "codex"))
         if found:
-            return found
+            if not runnable:
+                return found
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            if _version_ok(found, env, home, min(3.0, left)):
+                return found
     return None
 
 
@@ -335,8 +377,10 @@ def login_status(codex: str, run: Callable[..., Any] = _run) -> str:
     if r is None:
         return "unknown"
     text = f"{r.stdout or ''}\n{r.stderr or ''}".lower()
-    if r.returncode != 0 or "not logged in" in text:
+    if "not logged in" in text:
         return "signed-out"
+    if r.returncode != 0:
+        return "unknown"
     if "chatgpt" in text:
         return "chatgpt"
     if "api key" in text:
@@ -380,6 +424,8 @@ def launch_argv(codex: str, run: Callable[..., Any] = _run) -> list[str]:
     """The locked-down `codex app-server` command line. Raises ProviderError when
     this Codex cannot be locked down (fail closed)."""
     features = available_features(codex, run)
+    if not features:
+        raise ProviderError(BROKEN_HINT)
     missing = [f for f in REQUIRED_DISABLED if f not in features]
     if missing:
         raise ProviderError(
@@ -750,6 +796,7 @@ class ChatGPTProvider:
         model: str = "",
         *,
         codex_bin: str | None = None,
+        auto_discover: bool = False,
         workdir: str | None = None,
         effort: str = "low",
         argv: list[str] | None = None,
@@ -759,6 +806,7 @@ class ChatGPTProvider:
         self.model = "" if model in ("", "default") else model
         self.name = f"chatgpt:{self.model or 'default'}"
         self.codex_bin = codex_bin
+        self._auto_discover = auto_discover
         self.workdir = workdir
         self.effort = effort
         self._argv = argv
@@ -770,13 +818,22 @@ class ChatGPTProvider:
         if self._argv is None:
             if not self.codex_bin:
                 raise ProviderError(ownership_issue() or INSTALL_HINT)
+            if self._auto_discover:
+                # Only launch the version probe here, outside the event loop.
+                # Listing providers and constructing an inactive planner stay passive.
+                selected = find_codex(runnable=True)
+                if not selected:
+                    raise ProviderError(BROKEN_HINT)
+                self.codex_bin = selected
             self._argv = launch_argv(self.codex_bin)
         return self._argv
 
     async def _client(self) -> CodexClient:
         argv = await asyncio.to_thread(self._launch) if self._argv is None else self._argv
         if self.workdir:
-            Path(self.workdir).mkdir(mode=0o700, parents=True, exist_ok=True)
+            if Path(self.workdir).name == "chatgpt-workdir":
+                ensure_private_dir(Path(self.workdir).parent)
+            ensure_private_dir(self.workdir)
         client = await shared_client(argv, self.workdir, self._factory)
         if not client.account:
             raise ProviderError(f"the Codex CLI is not signed in. {SIGN_IN_HINT}")
@@ -954,9 +1011,12 @@ class ChatGPTProvider:
 
 def create(model: str, config: Any) -> ChatGPTProvider:
     data_dir = Path(getattr(config, "data_dir", "") or Path.home() / ".freefall").expanduser()
+    # The Codex workdir below can be the first thing a fresh install writes, and
+    # it lives in the data folder: keep that folder owner-only from the start.
     return ChatGPTProvider(
         model,
         codex_bin=find_codex(config),
+        auto_discover=not _configured_cli(config, os.environ),
         workdir=str(data_dir / "chatgpt-workdir"),
         effort=getattr(config, "codex_effort", "low"),
     )

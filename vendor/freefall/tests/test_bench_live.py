@@ -1,6 +1,7 @@
 """Offline regressions for FixtureApp benchmark setup (no Mac, capture, or input)."""
 
 import asyncio
+import threading
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -22,6 +23,25 @@ class StubProcess:
 
     async def wait(self):
         return self.returncode
+
+
+def test_replay_packet_timestamps_use_the_last_sample_including_short_tail():
+    # 53 ms of input, then a 45 ms tail. This inspects offsets without audio I/O.
+    packets = list(bench_live.replay_packets(53 * 48, 24000, 0.045))
+    assert [r[:2] for r in packets] == [(0, 1920), (1920, 2544), (2544, 4464), (4464, 4704)]
+    assert [r[2] for r in packets] == pytest.approx([0.04, 0.053, 0.093, 0.098])
+    assert [r[3] for r in packets] == [False, False, True, True]
+    with pytest.raises(ValueError):
+        list(bench_live.replay_packets(5, 24000, 0))
+
+
+def test_replay_stop_before_delivery_does_not_send_a_packet(monkeypatch):
+    stop = asyncio.Event()
+    session = AsyncMock()
+    monkeypatch.setattr(bench_live.asyncio, "sleep", AsyncMock(side_effect=lambda _: stop.set()))
+    # Supply a byte count only. Slicing the stand-in would fail if cancellation were late.
+    asyncio.run(bench_live.Bench.stream_audio(None, session, range(2400), 24000, tail_s=0, stop=stop))
+    session.media.assert_not_called()
 
 
 def make_bench(tmp_path):
@@ -194,6 +214,46 @@ def test_first_action_marks_split_where_the_time_went():
     assert r.frame_to_decided_ms == 1000 and r.decided_to_posted_ms is None and r.posted_to_acked_ms is None
 
 
+@pytest.mark.parametrize("posted", [10.9999, 11.0341, 11.05])
+def test_inconsistent_first_post_keeps_the_run_but_neither_split(posted):
+    r = run(i=2, ok=False, end_to_first_ms=-120)
+    bench_live.first_marks(r, [dict(frame_t=10.0, decided_t=11.0, posted_t=posted, acked_t=11.034)])
+    assert r.first_posted == posted and r.frame_to_decided_ms == 1000
+    assert r.decided_to_posted_ms is None and r.posted_to_acked_ms is None
+    assert r.notes
+    valid = run(i=1, decided_to_posted_ms=30, posted_to_acked_ms=4)
+    row = bench_live.summary([valid, r])[0]
+    assert row["failed_runs"] == [2] and row["end_to_first_ms"]["median"] == -120
+    assert row["decided_to_posted_ms"] == {"n": 1, "median": 30, "p95": 30}
+    assert row["posted_to_acked_ms"] == {"n": 1, "median": 4, "p95": 4}
+
+
+def test_first_post_tied_with_ack_after_clock_conversion():
+    # Subtracting two client-clock readings can put an exact tie a fraction of a nanosecond past the ack.
+    r = run()
+    posted = 10.630 + (0.104 - 10.100)
+    bench_live.first_marks(r, [dict(frame_t=0.104, decided_t=0.6, posted_t=posted, acked_t=0.634)])
+    assert (r.decided_to_posted_ms, r.posted_to_acked_ms) == (34, 0)
+    assert not r.notes
+
+
+def test_first_action_round_trip_uses_the_session_clock_even_without_a_usable_post_time():
+    results = []
+    for i, posted in enumerate((11.031, 11.048, 11.095, None), 1):
+        r = run(i=i)
+        bench_live.first_marks(r, [dict(frame_t=10.0, decided_t=11.0, posted_t=posted, acked_t=11.079)])
+        results.append(r)
+    row = bench_live.summary(results)[0]
+    assert row["decided_to_acked_ms"] == {"n": 4, "median": 79, "p95": 79}
+    assert row["posted_to_acked_ms"]["n"] == 2
+    table = bench_live.table(results)
+    assert "| First action decision to acknowledgement (ms) | 79 / 79 (4) |" in table
+    assert table.count("(estimated ms)") == 2
+    raw = bench_live.asdict(results[0])
+    assert "decided_to_acked_ms" not in raw
+    assert bench_live.RunResult(**raw).decided_to_acked_ms == 79
+
+
 def test_summary_and_table_report_runs_success_rate_median_p95_and_failures():
     results = [
         run(i=1, end_to_first_ms=-200, end_to_verified_ms=4000, decided_to_posted_ms=40),
@@ -237,16 +297,43 @@ def test_bench_runs_each_client_and_writes_the_summary(monkeypatch, tmp_path):
     monkeypatch.setattr(bench_live, "__file__", str(tmp_path / "src/freefall/bench_live.py"))
     (tmp_path / "app/build/FixtureApp.app").mkdir(parents=True)
     (tmp_path / "app/build/freefall-client").touch()
-    monkeypatch.setattr(bench_live, "read_wav", lambda _path: (b"\x00\x00" * 480, 24000))
-    monkeypatch.setattr(bench_live.subprocess, "run", lambda *a, **k: None)
+    operations = []
+    loop_thread = threading.get_ident()
+
+    def make_wav(text, out):
+        assert threading.get_ident() != loop_thread
+        operations.append(("make_wav", text, out))
+        return out
+
+    def read_wav(path):
+        assert threading.get_ident() != loop_thread
+        operations.append(("read_wav", path))
+        return b"\x00\x00" * 480, 24000
+
+    async def fake_exec(*args, **_kwargs):
+        operations.append(("subprocess", args))
+        return StubProcess()
+
+    def blocking_run(*_args, **_kwargs):
+        raise AssertionError("subprocess.run blocks the event loop")
+
+    # No --wav below: the request WAV is made through this stub, off the loop.
+    monkeypatch.setattr(bench_live, "make_wav", make_wav)
+    monkeypatch.setattr(bench_live, "read_wav", read_wav)
+    monkeypatch.setattr(bench_live.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(bench_live.subprocess, "run", blocking_run)
     seen = []
 
     class FakeBench(bench_live.Bench):
         async def start_brain(self):
-            self.server = type("S", (), {"close": lambda self: None})()
+            def close():
+                operations.append(("listener_close",))
+
+            self.server = type("S", (), {"close": staticmethod(close)})()
 
         async def run_one(self, mode, i, *_a, client="headless", **_k):
             seen.append((mode, client, i))
+            operations.append(("run_one", mode, client, i))
             return run(mode, i, client, ok=client == "headless", end_to_first_ms=100 * i)
 
     monkeypatch.setattr(bench_live, "Bench", FakeBench)
@@ -254,8 +341,6 @@ def test_bench_runs_each_client_and_writes_the_summary(monkeypatch, tmp_path):
         [
             "bench",
             "live",
-            "--wav",
-            "x.wav",
             "--out-dir",
             str(tmp_path),
             "--runs",
@@ -283,6 +368,18 @@ def test_bench_runs_each_client_and_writes_the_summary(monkeypatch, tmp_path):
         ("overlay", 2, 0),
     ]
     assert len(data["runs"]) == 4 and {r["client"] for r in data["runs"]} == {"headless", "overlay"}
+    # Every operation, in order: WAV made and read, each run, then the final
+    # FixtureApp stop through the fake subprocess and the listener cleanup.
+    assert operations == [
+        ("make_wav", bench_live.REQUEST, tmp_path / "request.wav"),
+        ("read_wav", tmp_path / "request.wav"),
+        ("run_one", "planner", "headless", 1),
+        ("run_one", "planner", "overlay", 1),
+        ("run_one", "planner", "headless", 2),
+        ("run_one", "planner", "overlay", 2),
+        ("subprocess", ("pkill", "-x", "FixtureApp")),
+        ("listener_close",),
+    ]
 
 
 def test_bench_refuses_an_unknown_client_before_any_run(monkeypatch, tmp_path):

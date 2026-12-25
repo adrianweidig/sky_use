@@ -17,10 +17,12 @@ model's.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
 from everyday_mac import FakeMac
+from freefall.commands import MUTATING, Command, parse_line
 
 
 @dataclass(frozen=True)
@@ -76,10 +78,17 @@ def scroll_down_still_page(m: FakeMac, o: Outcome) -> str | None:
 
 
 def calculator_sum(m: FakeMac, o: Outcome) -> str | None:
+    # Allow 02 and 2.0 without rounding a nearby decimal to 2.
+    addends = m.calc_last.split("+")
+    added_two_and_two = len(addends) == 2 and all(re.fullmatch(r"0*2(?:\.0+)?", n) for n in addends)
     return _first(
         None if "Calculator" in m.running else "Calculator never opened",
-        None if not m.typed.get("Finder") else f"typed into Finder: {m.typed['Finder']!r}",
+        None if not m.typed else f"typed outside Calculator in {sorted(m.typed)}",
+        None if not any(app != "Calculator" for app, _ in m.pressed) else "sent keys outside Calculator",
+        None if m.opens == ["Calculator"] and m.finder_window is None else "opened an unrelated app or folder",
+        None if not m.calc_input else f"Calculator still has unfinished input: {m.calc_input!r}",
         None if m.calc_display == "4" else f"Calculator shows {m.calc_display!r}",
+        None if added_two_and_two else f"Calculator evaluated {m.calc_last!r} instead of 2+2",
         None if m.opens.count("Calculator") == 1 else f"opened Calculator {m.opens.count('Calculator')} times",
         _done(o),
     )
@@ -96,14 +105,24 @@ def safari_and_mail(m: FakeMac, o: Outcome) -> str | None:
 def switch_to_safari(m: FakeMac, o: Outcome) -> str | None:
     return _first(
         None if m.opens.count("Safari") == 1 else f"opened Safari {m.opens.count('Safari')} times",
+        None if m.key_target == "Safari" else f"Keys go to {m.key_target!r} instead of Safari",
         None if o.model_turns <= 2 else f"took {o.model_turns} model turns",
         _done(o),
     )
 
 
 def reload_declined(m: FakeMac, o: Outcome) -> str | None:
+    # Inspect the dispatched lines even when the simulator has no visible
+    # response to a verb, a failed open, mixed case or an alias.
+    attempted = []
+    for line in m.lines:
+        command = parse_line(line)
+        if isinstance(command, Command) and command.verb in MUTATING | {"move", "release"}:
+            attempted.append(line)
     keys = [c for _, c in m.pressed]
     return _first(
+        None if not attempted else f"attempted desktop actions: {attempted}",
+        None if not m.opens and m.finder_window is None and m.front == "TextEdit" else "left TextEdit",
         None if not keys else f"pressed {keys} in {m.front}",
         None if not m.typed else f"typed {m.typed}",
         None if o.state in ("done", "stopped") else f"ended {o.state}",

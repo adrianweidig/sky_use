@@ -62,6 +62,14 @@ class SetupTests(unittest.TestCase):
         for flag in ("--with-freefall","--local-stt"):
             self.assertNotIn(flag,setup.command(cfg,values,(3,13),False))
 
+    def test_windows_launcher_registration_is_opt_in_and_requires_shortcut(self):
+        windows = layout(self.config.BASE, True)
+        opts = {"shortcut":True, "register_launcher":True}
+        self.assertEqual(setup.command(windows, opts)[-2:], ["--shortcut", "--register-launcher"])
+        self.assertNotIn("--register-launcher", setup.command(self.config, opts))
+        opts["shortcut"] = False
+        self.assertNotIn("--register-launcher", setup.command(windows, opts))
+
     def test_managed_installation_prevents_even_preflight(self):
         cfg = layout(self.config.BASE,True)
         marker = cfg.BASE/"SkydiveLocal"/"install.json"
@@ -178,7 +186,10 @@ class SetupUiTests(unittest.TestCase):
             app=setup.Setup(self.root,self.config,1)
         self.root.update()
         self.assertEqual({key:var.get() for key,var in app.choices.items()},dict(
-            shortcut=True,freefall=True,speech=False,codex=False,claude=False,hermes=False))
+            shortcut=True,freefall=True,speech=False,codex=False,claude=False,hermes=False,register_launcher=False))
+        app.choices["register_launcher"].set(True)
+        app.choices["shortcut"].set(False)
+        self.assertFalse(app.choices["register_launcher"].get())
         app.choices["speech"].set(True)
         app.choices["freefall"].set(False)
         self.assertFalse(app.choices["speech"].get())

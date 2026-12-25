@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use freefall_client_core::backend::{Capture, Frame};
+use freefall_client_core::marks::{FrameMarks, Layout};
 use freefall_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo, black_out};
 use freefall_client_core::protocol::DisplayInfo;
 use windows::Foundation::TypedEventHandler;
@@ -22,7 +23,7 @@ use windows::Graphics::Capture::{
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::Win32::Foundation::{HMODULE, LPARAM, RECT};
+use windows::Win32::Foundation::{HMODULE, LPARAM, RECT, S_OK};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
@@ -133,8 +134,41 @@ impl D3d {
     }
 }
 
-/// The newest frame Windows has sent that nobody has read yet.
-type Newest = Arc<Mutex<Option<Direct3D11CaptureFrame>>>;
+/// The latest update can also be a failure. Only a successful null
+/// interface (Error::empty in windows-rs) means no new pixels (#2548).
+type Pending<T> = Mutex<Option<Result<T, String>>>;
+type Newest = Arc<Pending<(Direct3D11CaptureFrame, Instant)>>;
+type Sample = (Bgra, Instant);
+
+fn receive<T>(slot: &Pending<T>, mut next: impl FnMut() -> windows::core::Result<T>, mut close: impl FnMut(T)) {
+    loop {
+        let (old, failed) = {
+            // Serialize acquisition and replacement across concurrent callbacks.
+            let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let update = match next() {
+                Err(e) if e.code() == S_OK => return,
+                result => result.map_err(err("next frame")),
+            };
+            let failed = update.is_err();
+            (slot.replace(update), failed)
+        };
+        if let Some(Ok(old)) = old {
+            close(old);
+        }
+        if failed {
+            return;
+        }
+    }
+}
+
+fn take_update<T, U>(slot: &Pending<T>, cache: &mut Option<U>) -> Result<Option<T>, String> {
+    let update = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if update.is_some() {
+        // Invalidate before any operation that could fail, including readback.
+        *cache = None;
+    }
+    update.transpose()
+}
 
 /// A started capture: its frame pool, its session, and where its frames land.
 type Running = (Direct3D11CaptureFramePool, GraphicsCaptureSession, Newest);
@@ -147,9 +181,7 @@ struct Stream {
     session: GraphicsCaptureSession,
     newest: Newest,
     size: SizeInt32,
-    last: Option<Bgra>,
-    /// The running capture has sent no frame yet.
-    waiting: bool,
+    last: Option<Sample>,
     /// The content size the capture was last started again for.
     regrown: Option<SizeInt32>,
 }
@@ -165,7 +197,6 @@ impl Stream {
             newest,
             size,
             last: None,
-            waiting: true,
             regrown: None,
         })
     }
@@ -185,11 +216,16 @@ impl Stream {
         pool.FrameArrived(&TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new(
             move |pool, _| {
                 if let Some(pool) = pool.as_ref() {
-                    while let Ok(f) = pool.TryGetNextFrame() {
-                        if let Some(old) = slot.lock().unwrap_or_else(PoisonError::into_inner).replace(f) {
+                    // This callback can run well before the client reads the
+                    // queue. Keep that time with the pixels through readback.
+                    let arrived = Instant::now();
+                    receive(
+                        &slot,
+                        || pool.TryGetNextFrame().map(|frame| (frame, arrived)),
+                        |(old, _)| {
                             let _ = old.Close();
-                        }
-                    }
+                        },
+                    );
                 }
                 Ok(())
             },
@@ -200,13 +236,9 @@ impl Stream {
         Ok((pool, session, newest))
     }
 
-    fn take(&self) -> Option<Direct3D11CaptureFrame> {
-        self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
-    }
-
     /// The newest frame, read back. Waits for the first frame of a capture;
     /// later, an unchanged screen reuses the previous one.
-    fn latest(&mut self, d3d: &D3d) -> Result<&Bgra, String> {
+    fn latest(&mut self, d3d: &D3d) -> Result<&Sample, String> {
         let mut deadline = Instant::now()
             + if self.last.is_none() {
                 FIRST_FRAME_WAIT
@@ -214,33 +246,33 @@ impl Stream {
                 Duration::ZERO
             };
         loop {
-            if let Some(f) = self.take() {
+            if let Some((f, acquired)) = take_update(&self.newest, &mut self.last)? {
                 let read = Self::read(d3d, &f);
                 let _ = f.Close(); // hands the buffer back to the pool
-                // A minimized window can send a frame with no pixels: the last
-                // frame with pixels stands, and no buffers are made for it.
-                if let Some((img, content)) = read? {
-                    self.last = Some(img);
-                    self.waiting = false;
-                    let cut_off = frame::cut_off([content.Width, content.Height], [self.size.Width, self.size.Height]);
-                    if cut_off && self.regrown != Some(content) {
-                        // The window or monitor grew past the buffers, so this
-                        // frame holds only their part of it. New buffers alone
-                        // would leave it that way until the window next redraws.
-                        // A capture always sends a first frame: start one at the
-                        // new size and wait for it. Once per size, so this cannot
-                        // loop; without that frame the cut-off one stands (still
-                        // only this item's own pixels).
-                        let (pool, session, newest) = Self::start(d3d, &self.item, content)?;
-                        self.close();
-                        (self.pool, self.session, self.newest, self.size) = (pool, session, newest, content);
-                        self.regrown = Some(content);
-                        self.waiting = true;
-                        deadline = Instant::now() + FIRST_FRAME_WAIT;
+                let (img, content) = read?.ok_or("capture: window temporarily has no pixels")?;
+                let cut_off = frame::cut_off([content.Width, content.Height], [self.size.Width, self.size.Height]);
+                if cut_off {
+                    if self.regrown == Some(content) {
+                        return Err("capture: window outgrew the frame buffers".into());
                     }
+                    // A restarted capture sends a complete first frame even if
+                    // the target does not redraw. Do not retain the partial one.
+                    let (pool, session, newest) = Self::start(d3d, &self.item, content)?;
+                    self.close();
+                    (self.pool, self.session, self.newest, self.size) = (pool, session, newest, content);
+                    self.regrown = Some(content);
+                    deadline = Instant::now() + FIRST_FRAME_WAIT;
+                } else {
+                    self.last = Some((img, acquired));
                 }
+            } else if self.last.is_some() {
+                // A removed device can stop producing callbacks altogether.
+                // SAFETY: this queries the capture's own live D3D11 device.
+                unsafe { d3d.device.GetDeviceRemovedReason() }
+                    .inspect_err(|_| self.last = None)
+                    .map_err(err("device status"))?;
             }
-            if (self.last.is_some() && !self.waiting) || Instant::now() >= deadline {
+            if self.last.is_some() || Instant::now() >= deadline {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -271,7 +303,7 @@ impl Stream {
     fn close(&self) {
         let _ = self.session.Close();
         let _ = self.pool.Close();
-        if let Some(f) = self.take() {
+        if let Ok(Some((f, _))) = take_update(&self.newest, &mut None::<Sample>) {
             let _ = f.Close();
         }
     }
@@ -280,6 +312,47 @@ impl Stream {
 impl Drop for Stream {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+    use windows::Win32::Foundation::RO_E_CLOSED;
+    use windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED;
+    use windows::core::Error;
+
+    #[test]
+    fn no_frame_keeps_static_pixels_but_a_consumed_update_clears_them_before_readback() {
+        let slot = Pending::<u8>::default();
+        let mut cache = Some(Bgra::black(2, 1));
+        let mut closed = vec![];
+        receive(&slot, || Err(Error::empty()), |_| unreachable!());
+        assert_eq!(take_update(&slot, &mut cache).unwrap(), None);
+        assert!(cache.is_some());
+        let mut frames = [1, 2, 3].into_iter();
+        receive(&slot, || frames.next().ok_or_else(Error::empty), |old| closed.push(old));
+        assert_eq!(closed, [1, 2]);
+        assert_eq!(take_update(&slot, &mut cache).unwrap(), Some(3));
+        // Even a readback failure followed by another empty poll may not
+        // silently resurrect the image from before the update.
+        assert_eq!(take_update(&slot, &mut cache).unwrap(), None);
+        assert!(cache.is_none());
+    }
+
+    #[test]
+    fn closed_pool_and_removed_device_invalidate_queued_and_cached_pixels() {
+        for reason in [RO_E_CLOSED, DXGI_ERROR_DEVICE_REMOVED] {
+            let slot = Pending::<u8>::default();
+            let mut cache = Some(Bgra::black(2, 1));
+            let mut closed = vec![];
+            let mut frames = [Ok(1), Ok(2), Err(Error::from_hresult(reason))].into_iter();
+            receive(&slot, || frames.next().unwrap(), |old| closed.push(old));
+            receive(&slot, || Err(Error::empty()), |_| unreachable!());
+            assert_eq!(closed, [1, 2]);
+            assert!(take_update(&slot, &mut cache).unwrap_err().contains("next frame"));
+            assert!(cache.is_none());
+        }
     }
 }
 
@@ -320,6 +393,7 @@ fn monitors() -> Vec<Monitor> {
 }
 
 pub struct WinCapture {
+    ocr: super::ocr::WindowsReader,
     d3d: D3d,
     jpeg: Jpeg,
     monitors: Vec<Monitor>,
@@ -346,6 +420,7 @@ impl WinCapture {
             return Err("capture: no monitor".into());
         }
         Ok(WinCapture {
+            ocr: super::ocr::WindowsReader::default(),
             d3d: D3d::new()?,
             jpeg: Jpeg::new()?,
             monitors,
@@ -376,7 +451,7 @@ impl WinCapture {
         self.monitors = fresh;
     }
 
-    fn monitor_stream(&mut self, display: u32) -> Result<(&Bgra, [i32; 4]), String> {
+    fn monitor_stream(&mut self, display: u32) -> Result<(&Sample, [i32; 4]), String> {
         self.refresh_layout();
         let m = *self
             .monitors
@@ -390,24 +465,35 @@ impl WinCapture {
             self.streams.insert(key, Stream::open(&self.d3d, item)?);
         }
         let d3d = &self.d3d;
-        let img = self.streams.get_mut(&key).unwrap().latest(d3d)?;
+        let img = self
+            .streams
+            .get_mut(&key)
+            .ok_or("capture: monitor stream unavailable")?
+            .latest(d3d)?;
         Ok((img, m.rect))
     }
 
-    fn window_image(&mut self, hwnd: isize) -> Result<&Bgra, String> {
+    fn window_image(&mut self, hwnd: isize, live: &[isize]) -> Result<&Sample, String> {
         if !self.streams.contains_key(&hwnd) {
             // SAFETY: a top-level window handle of the bound target, checked by the caller.
             let item: GraphicsCaptureItem =
-                unsafe { Self::interop()?.CreateForWindow(probe::hwnd(hwnd)) }.map_err(err("window item"))?;
+                unsafe { Self::interop()?.CreateForWindow(probe::hwnd(hwnd)) }.map_err(|error| {
+                    // SAFETY: sample only the current foreground handle for the error.
+                    let foreground = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+                    winlist::window_item_error(live, hwnd, foreground.0 as isize, error.code().0 as u32)
+                })?;
             self.streams.insert(hwnd, Stream::open(&self.d3d, item)?);
         }
         let d3d = &self.d3d;
-        self.streams.get_mut(&hwnd).unwrap().latest(d3d)
+        self.streams
+            .get_mut(&hwnd)
+            .ok_or("capture: window stream unavailable")?
+            .latest(d3d)
     }
 
-    fn encode(&self, img: Bgra, owner: Option<TargetBinding>) -> Result<Frame, String> {
-        let img = frame::fit(img, frame::MAX_EDGE);
+    fn encode(&self, img: Bgra, owner: Option<TargetBinding>, captured_at: Instant) -> Result<Frame, String> {
         Ok(Frame {
+            captured_at: Some(captured_at),
             jpeg: self.jpeg.encode(&img)?,
             width: img.width,
             height: img.height,
@@ -461,19 +547,33 @@ impl Capture for WinCapture {
     }
 
     fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String> {
+        self.grab_with_marks(display, plan, None)
+    }
+
+    fn grab_with_marks(
+        &mut self,
+        display: u32,
+        plan: &CapturePlan,
+        marks: Option<&mut FrameMarks<'_>>,
+    ) -> Result<Frame, String> {
         let Some(keep) = &plan.keep else {
             // Full screen: the monitor, cropped to the plan's region.
-            let (img, rect) = self.monitor_stream(display)?;
+            let ((img, at), rect) = self.monitor_stream(display)?;
+            let captured_at = *at;
             let mut img = frame::crop(img, [rect[0] as f64, rect[1] as f64], plan.region)?;
             let hide = plan.hidden_after_grab(probe::password_manager_windows);
             black_out(&mut img.data, img.width, img.height, 4, plan.region, &hide);
-            return self.encode(img, None);
+            return self.encode(frame::fit(img, frame::MAX_EDGE), None, captured_at);
         };
         // Private mode: only the bound instance's own windows, each from its
         // own capture item. Anything missing fails closed.
         let target = self.target.ok_or("capture: Private mode without a bound target")?;
         let windows = probe::windows();
         let order = winlist::paint_order(&windows, target);
+        let single_surface = order.len() == 1;
+        if marks.as_ref().is_some_and(|m| m.wants_text()) && !single_surface {
+            return Err("local_ocr: choose an app with only one visible window".into());
+        }
         let mut wanted: Vec<(isize, [f64; 4], [f64; 4])> = Vec::new();
         for (hwnd, rect) in order {
             // The app the window belongs to (a Store app frame: the app, not the frame host).
@@ -494,8 +594,9 @@ impl Capture for WinCapture {
         let live: Vec<isize> = wanted.iter().map(|(h, _, _)| *h).collect();
         self.streams.retain(|k, _| *k < 0 || live.contains(k));
         let mut images: Vec<(Bgra, [f64; 4], [f64; 4])> = Vec::new();
+        let mut captured_at = None;
         for (hwnd, rect, part) in wanted {
-            let img = self.window_image(hwnd)?.clone();
+            let (img, acquired) = self.window_image(hwnd, &live)?.clone();
             // Checked again after the read: a Store frame can be handed to
             // another app between the check above and the capture. Its pixels
             // are dropped, never composited.
@@ -504,11 +605,12 @@ impl Capture for WinCapture {
                 self.streams.remove(&hwnd);
                 continue;
             }
+            // WGC emits only changed windows. Timestamp the composite with
+            // the newest accepted layer, never the JPEG encode time.
+            captured_at = captured_at.max(Some(acquired));
             images.push((img, rect, part));
         }
-        if images.is_empty() {
-            return Err("capture: no window of the target app on screen".into());
-        }
+        let captured_at = captured_at.ok_or("capture: no window of the target app on screen")?;
         let layers: Vec<Layer> = images
             .iter()
             .map(|(image, rect, part)| Layer {
@@ -520,7 +622,28 @@ impl Capture for WinCapture {
         let mut img = frame::composite(plan.region, &layers);
         let hide = plan.hidden_after_grab(probe::password_manager_windows);
         black_out(&mut img.data, img.width, img.height, 4, plan.region, &hide);
-        self.encode(img, Some(target))
+        let mut img = frame::fit(img, frame::MAX_EDGE);
+        if let Some(marks) = marks {
+            let mut read = |pixels: &[u8], size| self.ocr.read(pixels, size);
+            let reader =
+                if marks.wants_text() && single_surface && live.len() == 1 && super::ocr::eligible(live[0], target) {
+                    Some(freefall_client_core::local_ocr::Reader {
+                        window: live[0],
+                        read: &mut read,
+                    })
+                } else {
+                    None
+                };
+            marks.paint_with_reader(
+                &mut img.data,
+                [img.width, img.height],
+                Layout::Bgra,
+                Some(target),
+                &hide,
+                reader,
+            )?;
+        }
+        self.encode(img, Some(target), captured_at)
     }
 
     fn password_manager_windows(&self) -> Vec<[f64; 4]> {

@@ -8,83 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
 import threading
 from time import perf_counter
 
 from freefall.config import ConfigError
-from freefall.decide.base import Answer, MalformedDecision
-from freefall.decide.structured import levels, validate
+from freefall.decide import choice_wire
+from freefall.decide.base import MalformedDecision
+from freefall.decide.structured import validate
 from skydive_pipeline import connection, text_choice, transport
 from skydive_pipeline.config import Settings, model_file
-from skydive_pipeline.decision import answer_map, trusted_choice
-
-
-def _options(q):
-    if q.kind == "predicate":
-        return ["No", "Yes"]
-    if q.kind == "score":
-        return levels(q)
-    return list(q.options)
-
-
-def _wire_question(q, name):
-    return {
-        "name": name,
-        "type": "choice",
-        "instructions": q.instructions,
-        "choices": [{"value": f"C{i}", "description": label} for i, label in enumerate(_options(q))],
-    }
-
-
-def _row(raw, name, size):
-    """Validate a named System One answer and put its scores in option order."""
-    keys = [f"C{i}" for i in range(size)]
-    if raw.get("type", "choice") != "choice" or raw.get("name", name) != name:
-        raise ValueError()
-    probs = raw["probabilities"]
-    values = probs if isinstance(probs, dict) else {p["value"]: p["probability"] for p in probs}
-    if len(probs) != size or set(values) != set(keys):
-        raise ValueError()
-    winner = keys.index(raw["choice"])
-    confidence = raw["confidence"]
-    if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
-        raise ValueError()
-    if not math.isclose(confidence, values[raw["choice"]], abs_tol=0.001):
-        raise ValueError()
-    return winner, [values[k] for k in keys]
-
-
-def _answer(q, winner, weights, settings, visual):
-    options = _options(q)
-    if (type(winner) is not int or not 0 <= winner < len(options)
-            or not isinstance(weights, list) or len(weights) != len(options)
-            or any(type(p) not in (float, int) or not 0 <= p <= 1 for p in weights)
-            or not math.isclose(sum(weights), 1.0, abs_tol=0.001)
-            or weights[winner] != max(weights)):
-        raise ValueError()
-    total = sum(weights)
-    weights = [p / total for p in weights]
-    distribution = dict(zip(options, weights, strict=True))
-    if q.name in ("target", "risk"):
-        # Keep uncertainty visible to the gate and the Live element chooser.
-        threshold = settings.min_visual_confidence if visual and q.name == "target" else settings.min_confidence
-        choice, _ = trusted_choice(
-            {"choice": options[winner], "probabilities": distribution},
-            options, threshold, settings.min_margin,
-        )
-        if choice is None:
-            raise ValueError()
-    a = Answer(q.name, q.kind, backend=SkyUseDecider.name)
-    if q.kind == "predicate":
-        a.probability = weights[1]
-    elif q.kind == "score":
-        a.score = sum(i * p for i, p in enumerate(weights))
-    else:
-        a.choice = options[winner]
-        a.probabilities = distribution
-        a.confidence = weights[winner]
-    return a
+from skydive_pipeline.decision import answer_map
 
 
 class SkyUseDecider:
@@ -128,7 +61,7 @@ class SkyUseDecider:
             raise ConfigError("SkyUse decision service changed or stopped. Start a new session.") from None
 
     def _systemone(self, questions, evidence, frames):
-        wire = {f"Q{i}": _wire_question(q, f"Q{i}") for i, q in enumerate(questions)}
+        wire = {f"Q{i}": choice_wire.question(q, f"Q{i}") for i, q in enumerate(questions)}
         result = transport.post(self.endpoint, "/v1/systemone", {
             "state": evidence, "questions": wire,
             "images": [transport.image_url(frame.jpeg) for frame in frames],
@@ -136,12 +69,12 @@ class SkyUseDecider:
         rows = answer_map(result)
         if set(rows) != set(wire):
             raise ValueError()
-        return [_row(rows[k], k, len(wire[k]["choices"])) for k in wire]
+        return [choice_wire.row(rows[k], k, len(wire[k]["choices"])) for k in wire]
 
     def _decide(self, q, context):
-        options = _options(q)
+        options = choice_wire.options(q)
         # Live can list 40 elements plus a rejection choice. This transport
-        # validates the pin, checkpoint and response size. _answer checks
+        # validates the pin, checkpoint and response size. choice_wire checks
         # option order and scores before any reply can reach Freefall.
         row = text_choice._decide(self.endpoint, context, q.instructions, options)
         index = row.get("choice_index")
@@ -211,7 +144,15 @@ class SkyUseDecider:
                 frames = () if self.text_only else images
                 rows = await self._request(self._systemone, questions, evidence, frames)
             visual = bool(images) and not self.text_only
-            results = [_answer(q, *row, self.settings, visual) for q, row in zip(questions, rows, strict=True)]
+            results = [
+                choice_wire.answer(
+                    q, *row, backend=self.name,
+                    minimum=(self.settings.min_visual_confidence if visual and q.name == "target"
+                             else self.settings.min_confidence),
+                    margin=self.settings.min_margin,
+                )
+                for q, row in zip(questions, rows, strict=True)
+            ]
             self.check_binding()
         except Exception:
             # Do not expose context, images, transport details or the response body.

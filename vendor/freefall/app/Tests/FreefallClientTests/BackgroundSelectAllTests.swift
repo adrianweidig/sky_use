@@ -106,6 +106,31 @@ import Testing
         #expect(input.writes.count == 1 && ex.postedCount == 0)
     }
 
+    @Test func anEmptySearchBoxCanRefuseAnUnnecessaryRangeWrite() {
+        let ex = executor(), input = Field()
+        input.value = ""
+        input.range = NSRange(location: 0, length: 0)
+        var field = input.field()
+        field.isSettable = { $0 == kAXValueAttribute }
+        field.setRange = { _ in Issue.record("Existing empty selection must stay untouched"); return false }
+        #expect(ex.selectAll(field: field, pid: 42, planned: []) { _ in input.focused }.ok)
+        #expect(ex.execute(.type(text: "example"), mapping: nil).ok)
+        #expect(input.value == "example" && input.writes.count == 1 && ex.postedCount == 0)
+    }
+
+    @Test func losingFocusDuringAWriteStopsBeforeReadingBackOrPostingKeys() {
+        let ex = executor(), input = Field()
+        var field = input.field()
+        let write = field.set
+        field.set = { name, text in
+            input.focused = false
+            return write(name, text)
+        }
+        _ = ex.selectAll(field: field, pid: 42, planned: []) { _ in input.focused }
+        #expect(ex.execute(.type(text: "example"), mapping: nil).error == "replacement_unverified")
+        #expect(input.writes.count == 1 && input.reads == 2 && ex.postedCount == 0)
+    }
+
     @Test func stopAndInterveningCommandsDiscardTheSelection() {
         let ex = executor(), input = Field()
         _ = ex.selectAll(field: input.field(), pid: 42, planned: []) { _ in true }

@@ -96,8 +96,8 @@ class TransferAudit(unittest.TestCase):
     def test_installed_package(self):
         if "LOCALAPPDATA" not in os.environ:
             self.skipTest("No Windows installation")
-        target = (Path(os.environ["LOCALAPPDATA"]) / "SkydiveLocal").resolve()
-        if not (target / "install.json").is_file():
+        target = (Path(os.environ["LOCALAPPDATA"]) / "SkyUse").resolve()
+        if not (target / "managed-install.json").is_file():
             self.skipTest("No managed installation")
         self.check_package(target)
         changed = []

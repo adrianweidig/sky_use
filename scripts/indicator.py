@@ -9,16 +9,19 @@ import threading
 import time
 from PIL import Image,ImageDraw,ImageFilter,ImageFont
 from skydive_pipeline.pointer import Pointer
-from skydive_pipeline.brand import MAX_DPI,arrow,gradient,status_origin
+from skydive_pipeline.brand import MAX_DPI,arrow,gradient
+from skydive_pipeline.indicator_activity import LIST_SECONDS, Slot, activity, animate, placement
 
 U=C.WinDLL('user32',use_last_error=True)
 G=C.WinDLL('gdi32',use_last_error=True)
+K=C.WinDLL('kernel32',use_last_error=True)
 P=C.c_void_p
 I=C.c_int
 clock=time.monotonic
 FONT=Path(os.environ['WINDIR'])/'Fonts'
 CAPTION="SkyUse"
 STATUS={
+ "windows":"Fensterliste", "paused":"Pausiert",
  "starting":"Startet", "warming":"Lädt", "live":"Beobachtet", "native_only":"Bereit",
  "background":"Im Hintergrund", "error":"Unterbrochen", "focus":"Fensterwechsel",
  "move":"Bewegt Maus", "follow":"Folgt dem Ziel", "click":"Klickt", "double":"Doppelklick",
@@ -46,12 +49,18 @@ create=api(U,'CreateWindowExW',P,W.DWORD,W.LPCWSTR,W.LPCWSTR,W.DWORD,I,I,I,I,P,P
 destroy=api(U,'DestroyWindow',I,P)
 fore=api(U,'GetForegroundWindow',P)
 monitorOf=api(U,'MonitorFromWindow',P,P,W.DWORD)
+monitorAt=api(U,'MonitorFromPoint',P,W.POINT,W.DWORD)
 infoOf=api(U,'GetMonitorInfoW',I,P,P)
 dpiOf=api(U,'GetDpiForWindow',W.UINT,P)
 update=api(U,'UpdateLayeredWindow',I,P,P,P,P,P,P,W.DWORD,P,W.DWORD)
 position=api(U,'SetWindowPos',I,P,P,I,I,I,I,W.UINT)
 physical=api(U,'GetPhysicalCursorPos',I,P)
 show=api(U,'ShowWindow',I,P,I)
+visible=api(U,'IsWindowVisible',I,P)
+minimized=api(U,'IsIconic',I,P)
+createSlot=api(K,'CreateMutexW',P,P,W.BOOL,W.LPCWSTR)
+openSlot=api(K,'OpenMutexW',P,W.DWORD,W.BOOL,W.LPCWSTR)
+closeSlot=api(K,'CloseHandle',I,P)
 createDC=api(G,'CreateCompatibleDC',P,P)
 deleteDC=api(G,'DeleteDC',I,P)
 makeDib=api(G,'CreateDIBSection',P,P,P,W.UINT,P,P,W.DWORD)
@@ -64,8 +73,49 @@ def checked(value):
     if not value:raise C.WinError(C.get_last_error())
     return value
 
-def geometry(target,sensor=None):
-    monitor=checked(monitorOf(target,2))
+_NAMES="Local\\SkyUse.Status.v1."
+_ACTIVE=_NAMES+"active"
+
+
+def _unique(name):
+    # Merely keep a unique local name alive while this slot is visible.
+    # No owner, wait, signalling, access token or shared session data.
+    C.set_last_error(0)
+    handle = createSlot(None,False,name)
+    code = C.get_last_error()
+    if handle and code == 183:  # ERROR_ALREADY_EXISTS
+        closeSlot(handle)
+        return None
+    if not handle and code == 5:  # a badge at another integrity level
+        return None
+    return checked(handle)
+
+
+def reserve_slot(screen,index):
+    return _unique(_NAMES+".".join(map(str,(*screen,index))))
+
+
+def _present(name):
+    handle=openSlot(0x00100000,False,name)  # SYNCHRONIZE, no mutation
+    if not handle:
+        if C.get_last_error()==2:return False
+        if C.get_last_error()==5:return True  # another integrity level
+        raise C.WinError(C.get_last_error())
+    closeSlot(handle)
+    return True
+
+
+def _activity_present():
+    return _present(_ACTIVE)
+
+
+def standby_owner():
+    """Whether an idle renderer owns the shared slot, also when hidden."""
+    return _present(_NAMES+"ready")
+
+
+def geometry(target,sensor=None,point=None):
+    monitor=checked(monitorAt(W.POINT(*point),2) if point is not None else monitorOf(target,2 if target else 1))
     info=Monitor(C.sizeof(Monitor))
     checked(infoOf(monitor,C.byref(info)))
     r=info.box
@@ -85,11 +135,18 @@ def place(target):
 SIZE=250,50
 
 
-def font(name,size):return ImageFont.truetype(str(FONT/(name+'.ttf')),size)
+@lru_cache(maxsize=24)
+def font(name,size):
+    for face in (name,"segoeui","arial"):
+        try:
+            return ImageFont.truetype(str(FONT/(face+'.ttf')),size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size=size)
 
 
 @lru_cache(maxsize=6)
-def plate(z,active):
+def plate(z,active,access="control"):
     n=lambda v:round(v*z)
     def box(*a):return tuple(n(v) for v in a)
     img=Image.new("RGBA",box(*SIZE))
@@ -115,25 +172,33 @@ def plate(z,active):
         glow.putalpha(aura.filter(ImageFilter.GaussianBlur(n(5.2))))
         img.alpha_composite(glow)
     icon=arrow(n(35),small=True)
-    if not active:
-        dim=icon.convert("LA").convert("RGBA")
-        icon=Image.blend(icon,dim,.84)
     img.alpha_composite(icon,(n(20)-icon.width//2,n(16.4)-icon.height//2))
     d=ImageDraw.Draw(img)
-    d.text(box(39.5,23),CAPTION,font=font("seguisb",n(12.5)),anchor="lm",fill="#f9fbff")
+    if access=="listing":
+        d.text(box(39.5,23),CAPTION,font=font("seguisb",n(12.5)),anchor="lm",fill="#f9fbff")
+    else:
+        d.text(box(39.5,17.4),CAPTION,font=font("seguisb",n(11.9)),anchor="lm",fill="#f9fbff")
+        observer=access=="observe"
+        d.text(box(39.5,29.8),"Nur lesen" if observer else "Steuern",
+               font=font("seguisb",n(9.4)),anchor="lm",fill="#91e0ff" if observer else "#ffaacf")
     d.rounded_rectangle(box(88,17,88.8,30),n(.4),fill="#4b5a74")
+    if access=="listing":
+        # Listing windows does not acquire a session or install an Esc hook.
+        d.rounded_rectangle(box(208,17,223,27),n(2),outline="#d7e4ff",width=n(1.1))
+        d.rounded_rectangle(box(212,21,227,31),n(2),fill="#152033",outline="#ff9ace",width=n(1.1))
+        return img
     d.rounded_rectangle(box(200,14,232,33.2),n(5.6),fill="#1b243a",outline="#51627e",width=n(.75))
     d.rounded_rectangle(box(200.9,14.9,231.1,31.25),n(4.8),fill="#304059")
     d.text(box(216,22.55),"Esc",font=font("seguisb",n(10.7)),anchor="mm",fill="#f0f5ff")
     return img
 
 
-@lru_cache(maxsize=72)
-def render(key,dpi):
+@lru_cache(maxsize=24)
+def render(key,dpi,access="control"):
     # Draw all typography from the outline at the requested display scale.
     z=max(5,math.ceil(dpi/96*2.5))
-    active=key!="background"
-    img=plate(z,active).copy()
+    active=key not in ("background","paused")
+    img=plate(z,active,"listing" if key=="windows" else access).copy()
     d=ImageDraw.Draw(img)
     label=STATUS.get(key,STATUS["live"])
     size=round(11.9*z)
@@ -141,7 +206,7 @@ def render(key,dpi):
     while d.textlength(label,font=face)>96*z and size>10*z:
         size-=1
         face=font("seguisb",size)
-    d.text((round(97*z),23*z),label,font=face,anchor="lm",fill="#deebff" if active else "#aec1d8")
+    d.text((round(97*z),22*z),label,font=face,anchor="lm",fill="#f3f6ff" if active else "#d2def2")
     return img.resize(tuple(round(v*dpi/96) for v in SIZE),Image.Resampling.LANCZOS)
 
 
@@ -193,11 +258,16 @@ class Layer:
             src,dest,size=W.POINT(0,0),W.POINT(x,y),W.SIZE(w,h)
             blend=Blend(0,0,255,1)
             checked(update(self.hwnd,None,C.byref(dest),C.byref(size),dc,C.byref(src),0,C.byref(blend),2))
-            checked(position(self.hwnd,P(-1),0,0,0,0,0x53))
+            self.reveal()
         finally:
             if old:select(dc,old)
             if bitmap:release(bitmap)
             deleteDC(dc)
+
+    def reveal(self):
+        # Topmost and click-through without activating or moving an owner.
+        checked(position(self.hwnd,P(-1),0,0,0,0,0x253))
+        checked(visible(self.hwnd))
 
     def close(self):
         if self.hwnd:destroy(self.hwnd)
@@ -227,12 +297,165 @@ class CursorLayer:
         self.layer.close()
 
 
+_listing_lock=threading.Lock()
+_listing=None
+
+
+def window_notice(show_list=True):
+    """One brief notice for MCP list requests. No capture, Esc hook or focus change."""
+    global _listing
+    with _listing_lock:
+        if not show_list:
+            if _listing is not None:
+                _listing.closed.set()
+                _listing=None
+            return
+        if _listing is not None and not _listing.closed.is_set():
+            _listing.until=clock()+LIST_SECONDS
+            return
+        notice=_WindowNotice()
+        notice.start()
+        _listing=notice
+
+
+class _WindowNotice(threading.Thread):
+    def __init__(self):
+        super().__init__(name="SkyUse windows",daemon=True)
+        self.closed=threading.Event()
+        self.until=clock()+LIST_SECONDS
+
+    def run(self):
+        layers=[]
+        slot=Slot(reserve_slot,closeSlot)
+        present=None
+        try:
+            present=createSlot(None,False,_ACTIVE)
+            checked(U.SetThreadDpiAwarenessContext(P(-4)))
+            target=fore()
+            layers.append(Layer())
+            layers.append(Layer())
+            msg=W.MSG()
+            painted=None
+            while not self.closed.is_set():
+                with _listing_lock:
+                    now=clock()
+                    if now>=self.until:
+                        self.closed.set()
+                        break
+                while peek(C.byref(msg),None,0,0,1):dispatch(C.byref(msg))
+                left,top,w,h,dpi=geometry(target,layers[1].hwnd)
+                screen=left,top,w,h
+                index=slot.choose(screen,now)
+                _,phase=activity("windows",now,True,"pink")
+                if painted!=(screen,dpi,index,phase):
+                    img=render("windows",dpi)
+                    location=placement(screen,img.size,index)
+                    if self.closed.is_set():
+                        break
+                    layers[0].paint(*location,animate(img,phase,True))
+                    painted=screen,dpi,index,phase
+                self.closed.wait(.1)
+        except (OSError,ValueError,RuntimeError):
+            # Listing is read-only and has no worker to interrupt. A real
+            # session always requires its own confirmed, visible indicator.
+            pass
+        finally:
+            self.closed.set()
+            for layer in reversed(layers):layer.close()
+            slot.close()
+            if present:closeSlot(present)
+
+
+@lru_cache(maxsize=3)
+def ready_badge(dpi):
+    """A smaller, static badge without an Esc key, stream animation or border."""
+    z=max(4,math.ceil(dpi/96*2))
+    img=Image.new("RGBA",(142*z,36*z))
+    draw=ImageDraw.Draw(img)
+    draw.rounded_rectangle((2*z,3*z,140*z,32*z),14*z,fill="#142035ec",
+                           outline="#8295adba",width=max(1,round(z*.78)))
+    img.alpha_composite(arrow(28*z,small=True),(0,round(-1*z)))
+    draw.text((30*z,17*z),CAPTION,font=font("seguisb",round(12*z)),anchor="lm",fill="#f7f9ff")
+    draw.ellipse((76*z,16*z,79*z,19*z),fill="#ff97ca")
+    draw.text((87*z,17*z),"Bereit",font=font("seguisb",round(11.5*z)),anchor="lm",fill="#d2dfef")
+    return img.resize((round(142*dpi/96),round(36*dpi/96)),Image.Resampling.LANCZOS)
+
+
+_standby=None
+
+
+def standby(enabled):
+    """Explicit process-local opt-in. Only one idle badge per Windows session."""
+    global _standby
+    with _listing_lock:
+        if enabled is not True:
+            if _standby is not None:
+                _standby.closed.set()
+                _standby=None
+            return
+        if _standby is not None and not _standby.closed.is_set():
+            return
+        worker=_Standby()
+        worker.start()
+        _standby=worker
+
+
+class _Standby(threading.Thread):
+    def __init__(self,*,takeover=True):
+        super().__init__(name="SkyUse standby",daemon=True)
+        self.closed=threading.Event()
+        self.takeover=takeover
+
+    def run(self):
+        handle=None
+        layers=[]
+        try:
+            # The owner closes its display name on exit. Other opted-in
+            # hosts can take over, without polling processes or open apps.
+            while not self.closed.is_set():
+                handle=_unique(_NAMES+"ready")
+                if handle:break
+                if not self.takeover:return
+                self.closed.wait(2)
+            if self.closed.is_set():return
+            checked(U.SetThreadDpiAwarenessContext(P(-4)))
+            layers.append(Layer())
+            layers.append(Layer())
+            badge,sensor=layers
+            msg=W.MSG()
+            last=None
+            while not self.closed.is_set():
+                while peek(C.byref(msg),None,0,0,1):dispatch(C.byref(msg))
+                if _activity_present():
+                    if last is not None:show(badge.hwnd,0)
+                    last=None
+                else:
+                    # Primary monitor only. No user windows, pointer, hotkeys,
+                    # screen capture, model, input session or task are queried.
+                    screen=geometry(None,sensor.hwnd)
+                    if screen!=last or not visible(badge.hwnd):
+                        img=ready_badge(screen[4])
+                        badge.paint(*placement(screen[:4],img.size,0),img)
+                        last=screen
+                self.closed.wait(.35)
+        except (OSError,ValueError,RuntimeError):
+            pass
+        finally:
+            self.closed.set()
+            for layer in reversed(layers):layer.close()
+            if handle:closeSlot(handle)
+
+
 class Indicator:
-    def __init__(self,target,phase,appearance=None):
+    def __init__(self,target,phase,appearance=None,*,access="control"):
+        if access not in ("observe","control"):
+            raise ValueError("Unbekannter SkyUse-Zugriff.")
+        self.access=access
         if appearance is None:
             from skydive_pipeline.config import Settings
             appearance=Settings.load().appearance
         self.appearance=appearance
+        self.current_glow="blue" if self.access=="observe" else appearance.glow
         self.edge_count=0
         self.painted=None
         self.target=target
@@ -242,7 +465,7 @@ class Indicator:
         self.ready=threading.Event()
         self.closed=threading.Event()
         self.change=threading.Event()
-        self.pointer=Pointer(getattr(appearance,"cursor",True),self.change)
+        self.pointer=Pointer(access=="control" and getattr(appearance,"cursor",True),self.change)
         self.cursor_visible=False
         self.cursor_hwnd=None
         self.activity=("starting",clock()+.35)
@@ -273,6 +496,7 @@ class Indicator:
 
     def state(self):
         key,until=self.activity
+        if minimized(self.target) or not visible(self.target):return "paused"
         if key=="focus" and clock()<until:return key
         if fore()!=self.target:return "background"
         return key if clock()<until else self.phase()
@@ -280,50 +504,80 @@ class Indicator:
     def worker(self):
         layers=[]
         cursor=None
+        slot=Slot(reserve_slot,closeSlot)
+        present=None
         try:
-            U.SetThreadDpiAwarenessContext(P(-4))
+            present=createSlot(None,False,_ACTIVE)
+            checked(U.SetThreadDpiAwarenessContext(P(-4)))
             # WS_EX_LAYERED | NOACTIVATE | TRANSPARENT | TOOLWINDOW | TOPMOST.
             for _ in range(4):layers.append(Layer())
-            layers.append(Layer(CAPTION))
+            # The caption is painted, never exposed as a controllable app
+            # in subsequent skyuse_windows queries.
+            layers.append(Layer())
             sensor=Layer()
             layers.append(sensor)
             if self.pointer.enabled:
                 cursor=CursorLayer()
                 self.cursor_hwnd=cursor.layer.hwnd
-            last_frame=visible=None
+            last_frame=painted=None
+            next_check=0.
             warm=None
             msg=W.MSG()
             a=self.appearance
             while not self.closed.is_set():
                 self.change.clear()
                 while peek(C.byref(msg),None,0,0,1):dispatch(C.byref(msg))
-                left,top,w,h,dpi=geometry(self.target,sensor.hwnd)
+                now=clock()
                 key=self.state()
-                frame=(left,top,w,h,dpi,key!="background")
+                foreground=key!="paused" and fore()==self.target
+                observed=self.pointer.last
+                hotspot=None
+                if cursor is not None and foreground and observed:
+                    point=W.POINT()
+                    if physical(C.byref(point)) and observed.point==(point.x,point.y):
+                        hotspot=observed.point
+                left,top,w,h,dpi=geometry(self.target,sensor.hwnd,hotspot)
+                screen=left,top,w,h
+                index=slot.choose(screen,now)
+                theme,phase=activity(key,now,foreground,a.glow,hotspot is not None)
+                if self.access=="observe":theme="blue"
+                frame=(left,top,w,h,dpi,foreground,theme)
                 if frame!=last_frame:
-                    strips=edges(w,h,dpi,a.glow,a.intensity,a.width_dip,frame[-1])
+                    strips=edges(w,h,dpi,theme,a.intensity,a.width_dip,foreground)
                     for layer,(dx,dy,img) in zip(layers,strips):
                         layer.paint(left+dx,top+dy,img)
                     self.edge_count=len(strips)
+                    self.current_glow=theme
                     last_frame=frame
+                    next_check=now+1
+                elif now>=next_check:
+                    # A program can hide a layered window without destroying its HWND.
+                    # Reassert the strips without allocating new full-width bitmaps.
+                    for layer in layers[:4]:
+                        layer.reveal()
+                    next_check=now+1
                 if cursor is not None and warm!=dpi:
                     arrow(2*round(34*dpi/96))
                     warm=dpi
                 sprite=None
                 if cursor is not None and (self.pointer.last or self.cursor_visible):
-                    observed=self.pointer.last
-                    point=W.POINT()
-                    active=(key!="background" and fore()==self.target and physical(C.byref(point)))
                     if self.pointer.last is not observed:continue
-                    sprite=self.pointer.frame((point.x,point.y),active,dpi)
+                    if hotspot is not None:
+                        # A DPI transition or the first glow paint may take
+                        # longer than a mouse move. Never show a stale hit.
+                        current=W.POINT()
+                        if (fore()!=self.target or not physical(C.byref(current))
+                                or hotspot!=(current.x,current.y)):
+                            hotspot=None
+                    sprite=self.pointer.frame(hotspot,hotspot is not None,dpi)
                     cursor.draw(sprite)
                     self.cursor_visible=sprite is not None
-                img=render(key,dpi)
-                location=status_origin(frame[:4],img.size,sprite)
-                if visible!=(frame,key,location):
-                    layers[4].paint(*location,img)
+                img=render(key,dpi,self.access)
+                location=placement(screen,img.size,index,sprite)
+                if painted!=(frame,key,location,phase):
+                    layers[4].paint(*location,animate(img,phase,foreground,self.access=="observe"))
                     self.hwnd=layers[4].hwnd
-                    visible=frame,key,location
+                    painted=frame,key,location,phase
                     self.painted=key
                     self.ready.set()
                 self.change.wait(.012 if self.cursor_visible else .1)
@@ -339,3 +593,5 @@ class Indicator:
             self.ready.set()
             if cursor:cursor.close()
             for layer in reversed(layers):layer.close()
+            slot.close()
+            if present:closeSlot(present)

@@ -1,0 +1,55 @@
+name: Bug report
+description: Report unexpected SkyUse behavior with a small, reproducible example.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. [Report a security issue privately](https://github.com/adrianweidig/sky_use/security/advisories/new).
+        Use invented examples. Omit personal data, tokens, private URLs, screenshots of real work, recordings and raw logs.
+        Search [issues](https://github.com/adrianweidig/sky_use/issues?q=is%3Aissue) and [pull requests](https://github.com/adrianweidig/sky_use/pulls?q=is%3Apr) first.
+  - type: checkboxes
+    id: related
+    attributes:
+      label: Related work
+      options:
+        - label: I searched existing issues and pull requests for the component and symptom.
+          required: true
+  - type: input
+    id: environment
+    attributes:
+      label: SkyUse version, client, operating system and CPU architecture
+      description: Include the affected app version, display scale or X11/Wayland when relevant.
+      placeholder: SkyUse x.y.z, Studio, Windows 11 ARM64, 150% scaling
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model, if relevant
+      description: Use public model names only. Omit keys, addresses and account identifiers.
+      placeholder: Local planner, hosted provider or no model
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Describe the selected test window, permission mode and smallest sequence that shows the problem.
+      placeholder: |
+        1. Open a sample form with two buttons named Next.
+        2. Select a region that contains only the second button.
+        3. Ask Guide to show Next.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should the user see or be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: Include frequency, any visible change and a short sanitized error if useful.
+    validations:
+      required: true

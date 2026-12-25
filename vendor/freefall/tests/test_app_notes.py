@@ -4,6 +4,9 @@ that app, stay capped, can be turned off, and never weaken safety."""
 import asyncio
 import json
 import sys
+from contextlib import redirect_stderr, redirect_stdout
+from io import BytesIO, TextIOWrapper
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,6 +17,7 @@ from freefall.config import Config
 from freefall.server.session import Session
 from freefall.types import Frame
 
+from brain_host import as_brain_host
 from test_brain import make
 
 MAIL_NOTE = "Sign emails with 'Best, Sam'"
@@ -218,6 +222,43 @@ def test_session_uses_the_target_app_before_the_reported_front_app(tmp_path):
         s.tasks.close()
 
 
+@pytest.mark.parametrize(
+    "platform, target, expected",
+    [
+        ("windows", r"C:\Fixture\System32\NOTEPAD.EXE", "short note"),
+        ("windows", "C:/Program Files/Tools/notepad.exe", "short note"),
+        ("windows", r"C:\Custom\notepad.exe", "specific note"),
+        ("windows", r"C:\Fixture\notepad++.exe", None),
+        ("windows", r"C:\Fixture\Notepad", None),
+        ("macos", "C:/Fixture/notepad.exe", None),
+        ("linux", r"C:\Fixture\notepad.exe", None),
+    ],
+)
+def test_private_notes_use_the_windows_executable_name_only_as_a_fallback(
+    tmp_path, store, monkeypatch, platform, target, expected
+):
+    from freefall.providers.fake import FakeProvider
+
+    as_brain_host(monkeypatch, platform)
+    store.add("Notepad", "short note")
+    store.add(r"C:\Custom\Notepad.exe", "specific note")
+    store.add("Paint", "unrelated note")
+    s = session(tmp_path)
+    try:
+        asyncio.run(s.create({"platform": platform, "target_app": target}))
+        s.state["frontmost_app"] = "Paint"
+        s.ring.push(Frame(b"\xff\xd8jpeg", 1280, 800, s.clock.now()))
+        provider = FakeProvider(script='done "ok"\n')
+        brain = s.brain(planning=True, model=provider)
+        assert asyncio.run(brain.run("check")).status == "done"
+        context = provider.calls[0]["messages"][1].content
+        seen = [note for note in ("short note", "specific note", "unrelated note") if note in context]
+        assert seen == ([expected] if expected else [])
+        assert s.target_app == target
+    finally:
+        s.tasks.close()
+
+
 def test_notes_off_in_the_config_sends_none(tmp_path):
     s = session(tmp_path, app_notes=False)
     try:
@@ -252,6 +293,67 @@ def cli(tmp_path, capsys):
         return code, out.out, out.err
 
     return run
+
+
+@pytest.mark.parametrize("winerror", [5, 32])
+def test_failed_replace_keeps_the_saved_notes_after_retries(cli, store, monkeypatch, winerror):
+    store.add("Mail", MAIL_NOTE)
+    original = store.path.read_bytes()
+    other = store.path.with_name("app-notes.json.tmp")
+    other.write_bytes(b"another writer")
+    before = set(store.path.parent.iterdir())
+    attempts = []
+
+    def locked(src, dst):
+        attempts.append(src)
+        raise _sharing_error(winerror)
+
+    with monkeypatch.context() as m:
+        m.setattr("freefall.app_notes.SHARING_RETRY_S", (0.0, 0.0))
+        m.setattr("freefall.app_notes.os.replace", locked)
+        code, out, err = cli("add", "Mail", "unsaved text")
+    assert len(attempts) == 3 and code == 2 and not out
+    assert "app-notes.json" in err and "cannot access" in err and "unsaved text" not in err
+    assert store.path.read_bytes() == original and other.read_bytes() == b"another writer"
+    assert set(store.path.parent.iterdir()) == before
+    assert cli("add", "Mail", "retry")[0] == 0
+    assert store.for_app("Mail") == ("Mail", [MAIL_NOTE, "retry"])
+
+
+@pytest.mark.parametrize("args", [("remove", "Mail"), ("clear",)])
+def test_failed_delete_does_not_report_success(cli, store, monkeypatch, args):
+    store.add("Mail", MAIL_NOTE)
+
+    def locked(path, **kwargs):
+        raise PermissionError(13, "file in use")
+
+    with monkeypatch.context() as m:
+        m.setattr(type(store.path), "unlink", locked)
+        code, out, err = cli(*args)
+    assert code == 2 and not out and "app-notes.json" in err and "file in use" in err
+    assert store.for_app("Mail") == ("Mail", [MAIL_NOTE])
+    assert cli(*args)[0] == 0 and not store.path.exists()
+
+
+def test_cli_add_reports_a_notes_folder_it_cannot_create(cli, store):
+    store.path.parent.write_bytes(b"occupied")
+    code, out, err = cli("add", "Mail", MAIL_NOTE)
+    assert code == 2 and not out and "app-notes.json" in err
+    assert store.path.parent.read_bytes() == b"occupied"
+
+
+def test_cli_json_returns_the_saved_notes_when_replace_fails(cli, store, monkeypatch):
+    store.add("Mail", MAIL_NOTE)
+
+    def locked(src, dst):
+        raise PermissionError(13, "file in use")
+
+    monkeypatch.setattr("freefall.app_notes.os.replace", locked)
+    code, out, err = cli("--json", "add", "Mail", "unsaved text")
+    got = json.loads(out)
+    assert code == 1 and not err and not got["ok"]
+    assert "file in use" in got["error"] and "unsaved text" not in out
+    assert got["apps"] == {"Mail": [MAIL_NOTE]}
 
 
 def test_cli_adds_lists_removes_and_clears_notes(cli, tmp_path):
@@ -305,6 +407,70 @@ def test_cli_json_for_the_app(cli):
     assert code == 1 and json.loads(out)["error"] == "no notes for Courrier"
 
 
+@pytest.mark.parametrize(
+    "encoding, app, note",
+    [("cp1252", r"\u90ae\u4ef6", r"café \u4f60\u597d"), ("utf-8", "邮件", "café 你好")],
+)
+def test_cli_redirected_notes(cli, tmp_path, encoding, app, note):
+    buf = BytesIO()
+    with TextIOWrapper(buf, encoding=encoding, write_through=True) as out, redirect_stdout(out):
+        assert cli("add", "邮件", "café 你好")[0] == 0
+        assert AppNotes.in_data_dir(tmp_path / "data").all() == {"邮件": ["café 你好"]}
+        assert cli("list")[0] == 0
+        assert cli("remove", "邮件")[0] == 0
+        assert cli("remove", "邮件")[0] == 1
+        assert out.encoding == encoding and out.errors == "strict"
+        lines = buf.getvalue().decode(encoding).splitlines()
+    assert lines[:3] == [f"{app}: 1 of {MAX_LINES} notes", f"{app}:", f"  - {note}"]
+    assert lines[-2:] == [f"removed the notes for {app}", f"no notes for {app}"]
+
+
+def test_cli_redirected_notes_path_and_error(tmp_path):
+    data = tmp_path / "書"
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(f"data_dir = '{data}'\n", encoding="utf-8")
+    args = ["notes", "--config", str(cfg)]
+    buf = BytesIO()
+    with TextIOWrapper(buf, encoding="cp1252", write_through=True) as out, redirect_stdout(out):
+        assert main(args) == 0
+        assert r"\u66f8" in buf.getvalue().decode("cp1252")
+    data.mkdir()
+    (data / "app-notes.json").write_text("broken", encoding="utf-8")
+    buf = BytesIO()
+    with TextIOWrapper(buf, encoding="cp1252", write_through=True) as err, redirect_stderr(err):
+        assert main(args) == 2
+        message = buf.getvalue().decode("cp1252")
+    assert message.startswith("error: cannot read ") and r"\u66f8" in message
+
+
+def test_redirected_confirmation_uses_the_stored_app_name(cli, tmp_path):
+    store = AppNotes.in_data_dir(tmp_path / "data")
+    store.add("\u212a", "First")  # Kelvin sign case-folds to k.
+    buf = BytesIO()
+    with TextIOWrapper(buf, encoding="cp1252", write_through=True) as out, redirect_stdout(out):
+        assert cli("add", "k.exe", "Second")[0] == 0
+        assert buf.getvalue().decode("cp1252").splitlines() == [f"\\u212a: 2 of {MAX_LINES} notes"]
+    assert store.all() == {"\u212a": ["First", "Second"]}
+
+
+def test_notes_confirm_the_saved_note_when_stdout_has_no_encoding(cli, tmp_path):
+    buf = BytesIO()
+    with TextIOWrapper(buf, encoding="ascii", write_through=True) as out:
+        with redirect_stdout(SimpleNamespace(write=out.write, flush=out.flush, encoding=None)):
+            assert cli("add", "書", MAIL_NOTE)[0] == 0
+        assert buf.getvalue().decode("ascii").splitlines() == [rf"\u66f8: 1 of {MAX_LINES} notes"]
+    assert AppNotes.in_data_dir(tmp_path / "data").all() == {"書": [MAIL_NOTE]}
+
+
+def test_redirected_hint_escapes_the_localized_app_name(cli, monkeypatch):
+    monkeypatch.setattr("freefall.cli._running_apps", lambda: [("Mail.app", "\u90ae\u4ef6")])
+    buf = BytesIO()
+    with TextIOWrapper(buf, encoding="cp1252", write_through=True) as err, redirect_stderr(err):
+        code, out, _ = cli("add", "Mail", MAIL_NOTE)
+        assert code == 0 and out == f"Mail: 1 of {MAX_LINES} notes\n"
+        assert r'freefall notes add "\u90ae\u4ef6"' in buf.getvalue().decode("cp1252")
+
+
 def test_a_working_folder_config_cannot_turn_notes_back_on(tmp_path, monkeypatch, capsys):
     import freefall.config as config
 
@@ -345,16 +511,10 @@ def test_cli_json_is_ascii_and_works_under_a_latin1_locale(tmp_path):
     cfg.write_text(f"data_dir = '{tmp_path / 'data'}'\n", encoding="utf-8")
     note = "Signe \u00ab Sam \u00bb, r\u00e9ponds en \u65e5\u672c\u8a9e \u2713"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LC_", "LANG", "PYTHONIOENCODING", "PYTHONUTF8"))}
-    env.update(LC_ALL="en_US.ISO8859-1", LANG="en_US.ISO8859-1", PYTHONUTF8="0")
+    # The app sends UTF-8 arguments. Test an independently strict Latin-1
+    # output stream on every runner, including hosts without that locale.
+    env.update(PYTHONUTF8="1", PYTHONIOENCODING="latin-1:strict")
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
-    # The app passes the note as UTF-8 argv. macOS (and Windows) Python reads
-    # argv as UTF-8 whatever the locale; on Linux the locale decodes argv
-    # (Latin-1, or ASCII when the locale is not installed), and a Latin-1
-    # terminal there sends Latin-1 bytes, which that decodes right.
-    probe = [sys.executable, "-c", "import sys; print(sys.getfilesystemencoding())"]
-    argv_encoding = subprocess.run(probe, capture_output=True, env=env, text=True, timeout=60).stdout.strip()
-    if argv_encoding.lower().replace("-", "") != "utf8":
-        pytest.skip(f"argv is decoded as {argv_encoding} under this locale here, not as UTF-8 like the app sends it")
     cmd = [
         sys.executable,
         "-m",
@@ -516,8 +676,9 @@ def test_other_permission_errors_are_not_retried(tmp_path, monkeypatch):
         raise PermissionError(13, "Permission denied")  # no winerror: not a sharing violation
 
     monkeypatch.setattr(module.os, "replace", denied)
-    with pytest.raises(PermissionError):
+    with pytest.raises(AppNotesError, match="Permission denied") as error:
         AppNotes.in_data_dir(tmp_path).add("Mail", "Sign with Sam")
+    assert isinstance(error.value.__cause__, PermissionError)
     assert len(calls) == 1 and not list(tmp_path.glob("*.tmp"))
 
 

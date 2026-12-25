@@ -25,8 +25,8 @@ FLAGS = ["-I", "-B", "-X", "utf8"]
 CLIENTS = {"codex":"Codex", "claude":"Claude Code", "hermes":"Hermes"}
 # Child output never goes to a widget or a log file. Only known progress and error codes cross the queue.
 ERRORS = {
-    "managed": ("SkyUse is managed on this PC. Use the existing SkydiveLocal updater. No second installation will be created.",
-                "SkyUse wird auf diesem PC verwaltet. Nutze das vorhandene SkydiveLocal-Setup. Eine zweite Installation ist gesperrt."),
+    "managed": ("SkyUse is managed on this PC. Use the existing SkyUse updater. No second installation will be created.",
+                "SkyUse wird auf diesem PC verwaltet. Nutze das vorhandene SkyUse-Setup. Eine zweite Installation ist gesperrt."),
     "rust": ("Install Rust and Cargo, then reopen this installer.",
              "Installiere Rust und Cargo und öffne das Setup erneut."),
     "permissions": ("Check write access to your user folder. Close SkyUse and try again.",
@@ -74,13 +74,15 @@ def language():
 def managed(layout):
     if not layout.WIN:
         return False
-    try:
-        (layout.BASE / "SkydiveLocal/install.json").lstat()
-    except FileNotFoundError:
-        return False
-    except OSError:
-        pass  # An unreadable marker must not permit a competing installation.
-    return True
+    for name in ("SkyUse/managed-install.json","SkydiveLocal/install.json"):
+        try:
+            (layout.BASE / name).lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            pass  # An unreadable marker must not permit a competing installation.
+        return True
+    return False
 
 
 def command(layout, selected, version=sys.version_info[:2], bits64=sys.maxsize>2**32):
@@ -94,6 +96,8 @@ def command(layout, selected, version=sys.version_info[:2], bits64=sys.maxsize>2
             args.append("--local-stt")
     if selected.get("shortcut"):
         args.append("--shortcut")
+        if layout.WIN and selected.get("register_launcher"):
+            args.append("--register-launcher")
     for client in CLIENTS:
         if selected.get(client):
             args.extend(["--client",client])
@@ -188,6 +192,8 @@ class Setup:
         self.speech = self.full and sys.version_info[:2] in ((3,12),(3,13))
         self.choices = {name:tk.BooleanVar(root, value=default) for name,default in
                         [("shortcut",True),("freefall",self.full),("speech",False),*[(k,False) for k in CLIENTS]]}
+        if layout.WIN:
+            self.choices["register_launcher"] = tk.BooleanVar(root, value=False)
         self.state = "managed" if managed(layout) else "choose"
         self.error, self.stage, self.events = "", "core", queue.SimpleQueue()
         root.title("SkyUse Studio · Setup")
@@ -198,13 +204,16 @@ class Setup:
         except tk.TclError:
             pass
         root.resizable(False,False)
-        w,h = d(672),d(580)
+        self.choice_height = 620 if layout.WIN else 580
+        w,h = d(672),d(self.choice_height)
         root.geometry(f"{w}x{h}+{max(0,(root.winfo_screenwidth()-w)//2)}+{max(0,(root.winfo_screenheight()-h)//2-20)}")
         root.protocol("WM_DELETE_WINDOW",self.close)
         root.bind("<Escape>",lambda e:self.close())
         self.base = tk.Frame(root,bg=BASE,padx=d(28),pady=d(23))
         self.base.pack(fill="both",expand=True)
         self.choices["freefall"].trace_add("write",self.sync)
+        if layout.WIN:
+            self.choices["shortcut"].trace_add("write", self.sync)
         self.render()
 
     def tr(self, en, de):
@@ -223,6 +232,11 @@ class Setup:
             self.choices["speech"].set(False)
         if self.state == "choose":
             self.speech_button.set_enabled(active)
+            if self.layout.WIN:
+                enabled = self.choices["shortcut"].get()
+                if not enabled:
+                    self.choices["register_launcher"].set(False)
+                self.register_button.set_enabled(enabled)
 
     def card(self,height):
         card = Card(self.base,self.t,height,pad=18)
@@ -235,7 +249,7 @@ class Setup:
         for child in self.base.winfo_children():
             child.destroy()
         t,d,tr = self.t,self.d,self.tr
-        heights = {"choose":580,"done":407,"busy":419,"managed":380}
+        heights = {"choose":self.choice_height,"done":407,"busy":419,"managed":380}
         self.root.geometry(f"{d(672)}x{d(heights[self.state])}")
         top = tk.Frame(self.base,bg=BASE)
         top.pack(fill="x",pady=(0,d(23)))
@@ -259,7 +273,7 @@ class Setup:
 
     def options(self):
         t,d,tr = self.t,self.d,self.tr
-        card = self.card(207)
+        card = self.card(247 if self.layout.WIN else 207)
         t.label(card,tr("Installation options","Installation anpassen"),17,TEXT,True).pack(fill="x")
         t.label(card,tr("Studio and the local app index are included.","Studio und der lokale App-Index sind enthalten."),
                 13,MUTED).pack(fill="x",pady=(d(5),d(16)))
@@ -271,9 +285,15 @@ class Setup:
             freefall += tr("  ·  64-bit Python required","  ·  benötigt 64-Bit-Python")
         speech = tr("Local speech libraries","Lokale Spracherkennung")
         speech += tr("  ·  runtime only, no models","  ·  nur Laufzeit, ohne Modelle") if self.speech else "  ·  Python 3.12 / 3.13"
-        for key,text in (("shortcut",shortcut),("freefall",freefall),("speech",speech)):
+        rows = [("shortcut",shortcut),("freefall",freefall),("speech",speech)]
+        if self.layout.WIN:
+            rows.insert(1, ("register_launcher", tr("List the shortcut in Windows Installed apps",
+                                                    "Verknüpfung unter „Installierte Apps“ anzeigen")))
+        for key,text in rows:
             button = t.check(card,text,self.choices[key])
             button.pack(fill="x",pady=d(6))
+            if key == "register_launcher":
+                self.register_button = button
             if key == "freefall":
                 button.set_enabled(self.full)
             if key == "speech":

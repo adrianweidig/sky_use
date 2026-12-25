@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c16">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; object-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'">
+  <meta name="description" content="Review the December 2026 Freefall snapshot and links to SkyUse evidence, tests and selected runtime changes.">
+  <meta property="og:title" content="Freefall tracker · SkyUse">
+  <meta property="og:description" content="Explore recorded pull requests and issue evidence in SkyUse.">
+  <meta property="og:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-live.png">
+  <meta property="og:url" content="https://adrianweidig.github.io/sky_use/freefall.html">
+  <link rel="icon" href="media/skyuse-icon.png">
+  <link rel="preload" href="site/manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="site/skyuse.css">
+  <title>Freefall tracker · SkyUse</title>
+  <script defer src="site/languages.js"></script>
+  <script defer src="site/page.js"></script>
+  <link rel="stylesheet" href="site/tracker.css">
+  <script defer src="site/tracker.js"></script>
+</head>
+<body id="top">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="icons" aria-hidden="true"><defs>
+  <g id="out"><path d="M5 19 19 5M6 5h13v13"/></g>
+  <g id="next"><path d="M4 12h16m-7-7 7 7-7 7"/></g>
+  <g id="up"><path d="M12 20V4m-7 7 7-7 7 7"/></g>
+  <g id="down"><path d="M12 2v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></g>
+  <g id="copy-icon"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/></g>
+  <g id="globe"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g>
+  <g id="play"><path d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z" fill="currentColor" stroke="none"/></g>
+  <g id="search"><rect x="2" y="3" width="18" height="14" rx="3"/><path d="M3 7h16M17 17l5 5"/><circle cx="15" cy="14" r="4" fill="var(--bg)"/></g>
+  <g id="pointer"><path d="m3 3 6 17 3-7 7-3ZM13 14l6 6M13 1v3m5 1 3-3m-1 13h3"/></g>
+  <g id="memory"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"/></g>
+</defs></svg>
+<a href="#main" class="skip" data-t="skip">Skip to content</a>
+<header><div class="wrap bar">
+  <a class="brand" href="./" data-page="./"><img src="media/skyuse-icon.png" width="38" height="38" alt="">SkyUse</a>
+  <nav aria-label="SkyUse">
+    <a data-t="setup" href="./#install" data-page="./#install">Install</a><a data-t="evidence" href="./#evidence" data-page="./#evidence">Evidence</a><a data-t="paper" href="https://github.com/adrianweidig/sky_use/raw/main/paper/main.pdf">Whitepaper</a><a data-t="docs" href="https://github.com/adrianweidig/sky_use/blob/main/docs/getting-started.md">Docs</a>
+  </nav>
+  <div class="actions">
+    <label class="locale"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#globe"/></svg><span class="sr" data-t="language">Language</span><select id="lang">
+      <option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option><option value="zh">简体中文</option>
+    </select></label>
+    <a class="git" href="https://github.com/adrianweidig/sky_use">GitHub <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a>
+  </div>
+</div></header>
+<main id="main">
+<section class="wrap tracker">
+  <b class="eyebrow" data-t="snapshot">Import on 25 December 2026</b>
+  <h1 data-t="changes">Trace Freefall changes</h1>
+  <p data-t="traceIntro">Explore the upstream snapshot and the evidence for each SkyUse feature. The full merge is local. SkyUse ships selected changes on a pinned base. GitHub states describe Freefall on the date shown.</p>
+  <div class="columns">
+    <article><strong id="issueTotal">494</strong><span data-t="issues">Issues</span></article>
+    <article><strong id="prTotal">2,535</strong><span data-t="pulls">Pull requests</span></article>
+    <article><strong id="mergeTotal">2,536</strong><span data-t="revisions">Merged revisions</span></article>
+  </div>
+  <div class="links">
+    <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/upstream.md"><span data-t="guideImport">Update guide</span></a><a href="https://github.com/adrianweidig/sky_use/blob/main/docs/freefall-coverage.md"><span data-t="perFeature">Feature comparison</span></a>
+    <a href="data/freefall-import.json" download><span data-t="raw">Merge data</span></a><a href="data/freefall-coverage.json" download><span data-t="reportData">Review data</span></a>
+  </div>
+</section>
+<section class="ledger wrap">
+  <div class="switch" role="group" data-label="itemType" aria-label="View">
+    <button id="view-issues" aria-pressed="true" data-t="issues">Issues</button>
+    <button id="view-pr" aria-pressed="false" data-t="pulls">Pull requests</button>
+  </div>
+  <div id="filterbar">
+    <label><span data-t="numbers">Number or English keyword</span><input type="search" id="query" maxlength="96" autocomplete="off" spellcheck="false"></label>
+    <label><span data-t="upstreamState">Freefall state</span><select id="state"></select></label>
+    <label><span data-t="role">Area</span><select id="area"></select></label>
+    <label id="evidence-filter"><span data-t="evidenceStatus">SkyUse evidence</span><select id="kind"></select></label>
+    <button id="clear" data-t="reset">Clear filters</button>
+  </div>
+  <p id="caveat" data-t="limitsReview">A focused check covers the stated case on the listed platform. It does not certify every device or close an upstream issue. Open a row for links and notes in English.</p>
+  <div class="pager">
+    <span id="count" role="status"></span>
+    <button id="prev" data-t="older" disabled>Previous</button><button id="next-batch" data-t="newer" disabled>Next</button>
+  </div>
+  <div id="records"></div>
+  <p data-t="offline" id="load-error">This table requires the two JSON files. Use the data links if you opened the site from disk.</p>
+</section>
+<footer class="wrap">
+  <div class="about"><a class="brand" href="#top"><img src="media/skyuse-icon.png" width="32" height="32" alt="">SkyUse</a><p data-t="scope">SkyUse is an independent desktop app with an optional Freefall runtime.</p></div>
+  <div class="rows">
+    <a data-t="overview" data-page="./" href="./">Overview</a><a data-t="safety" href="https://github.com/adrianweidig/sky_use/blob/main/docs/security-review.md">Security review</a><a data-t="credits" href="https://github.com/adrianweidig/sky_use/blob/main/LICENSES.md">Licenses</a>
+    <a data-t="builds" href="https://github.com/adrianweidig/sky_use/actions">Build results</a><a data-t="release" href="https://github.com/adrianweidig/sky_use/releases">Release notes</a><a data-t="code" href="https://github.com/adrianweidig/sky_use/releases/download/v4.1.0/SkyUse-4.1.0.zip">Source ZIP</a>
+  </div>
+  <a class="top" data-label="goTop" aria-label="Back to top" href="#top"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#up"/></svg></a>
+</footer>
+</body></html>

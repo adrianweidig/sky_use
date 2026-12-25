@@ -32,6 +32,7 @@ from freefall.providers.gemini_computer_use import (
     denormalize_magnitude,
     denormalize_point,
     normalize_gemini_key,
+    pixel_magnitude,
 )
 from freefall.providers.gemini_live import (
     DEFAULT_MODEL as LIVE_DEFAULT_MODEL,
@@ -139,6 +140,20 @@ def test_grid_denormalize_points_and_bounds():
     assert denormalize_magnitude(1, 800) >= 1
     assert denormalize_magnitude(1000, 800) == 800
 
+    # A magnitude already in pixels is kept as sent on either axis, so the
+    # same value scrolls the same distance horizontally and vertically.
+    assert pixel_magnitude(300, 800) == 300
+    assert pixel_magnitude(250, 1280) == 250
+    assert pixel_magnitude(250, 800) == 250
+    assert pixel_magnitude(0, 800) == 1
+    assert pixel_magnitude(-300, 800) == 300
+    assert pixel_magnitude(1200, 800) == 800
+    for bad in (float("nan"), float("inf"), True, "500"):
+        with pytest.raises(ValueError):
+            pixel_magnitude(bad, 800)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        pixel_magnitude(300, 0)
+
     for bad in (float("nan"), float("inf"), True, "500"):
         with pytest.raises(ValueError):
             denormalize_coord(bad, 1280)  # type: ignore[arg-type]
@@ -175,22 +190,22 @@ def test_grid_denormalize_points_and_bounds():
         (
             "scroll",
             {"x": 500, "y": 500, "direction": "down", "magnitude_in_pixels": 300},
-            ["scroll 640 400 0 240"],
+            ["scroll 640 400 0 300"],
         ),
         (
             "scroll",
             {"x": 500, "y": 500, "direction": "up", "magnitude_in_pixels": 250},
-            ["scroll 640 400 0 -200"],
+            ["scroll 640 400 0 -250"],
         ),
         (
             "scroll",
             {"x": 500, "y": 500, "direction": "right", "magnitude_in_pixels": 250},
-            ["scroll 640 400 320 0"],
+            ["scroll 640 400 250 0"],
         ),
         (
             "scroll",
             {"x": 500, "y": 500, "direction": "left", "magnitude_in_pixels": 250},
-            ["scroll 640 400 -320 0"],
+            ["scroll 640 400 -250 0"],
         ),
         (
             "scroll_document",
@@ -224,6 +239,8 @@ def test_grid_denormalize_points_and_bounds():
         ("wait", {"seconds": 1.5}, ["wait 1500"]),
         ("wait", {"seconds": 99}, ["wait 10000"]),
         ("wait_5_seconds", {}, ["wait 5000"]),
+        ("open_app", {"app_name": "Safari"}, ['open "Safari"']),
+        ("navigate", {"url": "https://example.com"}, ['open "https://example.com"']),
     ],
 )
 def test_action_to_lines_supported_actions(action, args, expected):
@@ -238,10 +255,12 @@ def test_action_to_lines_supported_actions(action, args, expected):
     ("action", "args"),
     [
         ("take_screenshot", {"intent": "Refresh view"}),
-        ("navigate", {"url": "https://example.com"}),
+        ("navigate", {"url": "javascript:alert(1)"}),
+        ("navigate", {"url": ""}),
         ("go_back", {}),
         ("go_forward", {}),
-        ("open_app", {"app_name": "Safari"}),
+        ("open_app", {"app_name": "  "}),
+        ("open_app", {"app_name": "x" * 201}),
         ("list_apps", {}),
         ("long_press", {"x": 200, "y": 300, "seconds": 2}),
         ("completely_unknown_future_action", {"foo": "bar", "intent": "Try new thing"}),

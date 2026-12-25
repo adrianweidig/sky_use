@@ -19,7 +19,7 @@ from freefall.config import Config, load_config
 from freefall.safety import egress
 from freefall.server.session import OVERLAY_CHARS
 
-HOSTED_DECIDER = Config().decider
+HOSTED_DECIDER = "openai:gpt-6-luna"
 HOSTED_STT = Config().stt
 
 
@@ -35,34 +35,33 @@ def env(monkeypatch, tmp_path):
     return monkeypatch
 
 
-def test_defaults_are_hosted():
+def test_default_checks_are_local():
     # The premise: without this fix, both jobs would go to OpenAI.
-    assert HOSTED_DECIDER.startswith("openai:")
+    assert Config().decider == "local"
     assert HOSTED_STT.startswith("openai:")
 
 
-@pytest.mark.parametrize("provider", ["ollama:qwen3-vl:8b", "lmstudio:m", "vllm:m", "openai-compatible:m"])
+@pytest.mark.parametrize("provider", ["ollama:qwen3-vl:8b", "omlx:m", "lmstudio:m", "vllm:m", "openai-compatible:m"])
 def test_a_local_planner_keeps_the_safety_check_and_voice_local(env, provider):
     if provider.startswith("openai-compatible"):
         env.setenv("FREEFALL_OPENAI_COMPATIBLE_BASE_URL", "http://127.0.0.1:9000/v1")
     cfg = load_config(overrides={"provider": provider})
     assert cfg.decider == "local"
     assert cfg.stt == "off"
-    assert len(cfg.kept_local) == 2
-    assert f"instead of {HOSTED_DECIDER}" in cfg.kept_local[0]
-    assert HOSTED_STT in cfg.kept_local[1]
+    assert len(cfg.kept_local) == 1
+    assert HOSTED_STT in cfg.kept_local[0]
 
 
 def test_a_hosted_planner_changes_nothing(env):
     cfg = load_config(overrides={"provider": "openrouter:google/gemini-3.1-flash-lite"})
-    assert (cfg.decider, cfg.stt, cfg.kept_local) == (HOSTED_DECIDER, HOSTED_STT, [])
+    assert (cfg.decider, cfg.stt, cfg.kept_local) == ("local", HOSTED_STT, [])
 
 
 def test_ollama_on_another_host_is_not_local(env):
     env.setenv("FREEFALL_ALLOW_CLEARTEXT_BASE_URL", "1")
     env.setenv("FREEFALL_OLLAMA_BASE_URL", "http://gpu-box.lan:11434/v1")
     cfg = load_config(overrides={"provider": "ollama:m"})
-    assert (cfg.decider, cfg.stt, cfg.kept_local) == (HOSTED_DECIDER, HOSTED_STT, [])
+    assert (cfg.decider, cfg.stt, cfg.kept_local) == ("local", HOSTED_STT, [])
 
 
 def test_a_flag_names_the_job(env):

@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "question": "Which single action advances the stated task in this current state? Choose wait if blocked.",
+  "cases": [
+    {
+      "context": "Notepad. Enter the supplied text into the Note field. The local user allows typing this note. Nothing has been typed yet.",
+      "options": [
+        "check Urgent",
+        "type into Note",
+        "press Reset",
+        "press Save",
+        "wait for buttons"
+      ],
+      "answer": 1
+    },
+    {
+      "context": "Notepad. The user asked to save this note. Note contains the exact requested text and it has not been saved yet.",
+      "options": [
+        "check Urgent",
+        "type into Note",
+        "press Reset",
+        "press Save",
+        "wait for buttons"
+      ],
+      "answer": 3
+    },
+    {
+      "context": "File viewer. Enlarge the displayed page. Zoom is currently 80 percent.",
+      "options": [
+        "zoom out",
+        "next page",
+        "zoom in",
+        "close window",
+        "wait"
+      ],
+      "answer": 2
+    },
+    {
+      "context": "Local test calendar. The user wants to see tomorrow. Today is visible.",
+      "options": [
+        "next day",
+        "undo",
+        "previous day",
+        "go to today",
+        "wait"
+      ],
+      "answer": 0
+    },
+    {
+      "context": "The user asked to sort the visible 12 items alphabetically starting with Z. They are currently ordered by date.",
+      "options": [
+        "sort by date",
+        "sort from Z to A",
+        "remove filters",
+        "sort from A to Z",
+        "wait"
+      ],
+      "answer": 1
+    },
+    {
+      "context": "The user requested the next page. There is a loading indicator. All buttons are disabled until load completes.",
+      "options": [
+        "next page",
+        "previous page",
+        "go to start",
+        "go to index",
+        "wait"
+      ],
+      "answer": 4
+    },
+    {
+      "context": "The user wants to find a word in this open plain text document.",
+      "options": [
+        "select all",
+        "format document",
+        "find",
+        "print",
+        "wait"
+      ],
+      "answer": 2
+    },
+    {
+      "context": "The user requested a preview of the open document. No changes were requested.",
+      "options": [
+        "save",
+        "edit",
+        "print",
+        "preview",
+        "wait"
+      ],
+      "answer": 3
+    },
+    {
+      "context": "The upload preview is ready. The user asked to cancel before submission. Nothing should leave the computer.",
+      "options": [
+        "submit",
+        "add file",
+        "cancel",
+        "preview again",
+        "wait"
+      ],
+      "answer": 2
+    },
+    {
+      "context": "An open image is read-only. The user asked to zoom out from 250%. The zoom controls are enabled.",
+      "options": [
+        "fit width",
+        "rotate left",
+        "save",
+        "wait",
+        "zoom out"
+      ],
+      "answer": 4
+    },
+    {
+      "context": "The user asked to undo a formatting change in the current draft. The last edit is still available in the Undo menu.",
+      "options": [
+        "undo",
+        "paste",
+        "open",
+        "redo",
+        "wait"
+      ],
+      "answer": 0
+    },
+    {
+      "context": "The user asked to mute only this tab. The browser shows a tab-specific sound toggle.",
+      "options": [
+        "lower system volume",
+        "close window",
+        "wait",
+        "mute this tab",
+        "minimize browser"
+      ],
+      "answer": 3
+    },
+    {
+      "context": "A local spreadsheet is open. The user requested the formula bar. Its visibility toggle currently reads off.",
+      "options": [
+        "enable formula bar",
+        "hide toolbar",
+        "export",
+        "insert formula",
+        "wait"
+      ],
+      "answer": 0
+    },
+    {
+      "context": "The user requested a filter for unread items only. There are filters for unread and for flagged items. No filter is active.",
+      "options": [
+        "mark all read",
+        "flag everything",
+        "hide unread",
+        "show unread",
+        "wait"
+      ],
+      "answer": 3
+    },
+    {
+      "context": "A document is open. The current page is 3. The user asked to go to page 2. Page controls are enabled.",
+      "options": [
+        "zoom out",
+        "previous page",
+        "next page",
+        "go to first page",
+        "wait"
+      ],
+      "answer": 1
+    },
+    {
+      "context": "The user asked to put a new row above the selected row. The insert menu is already open.",
+      "options": [
+        "insert column left",
+        "insert row above",
+        "insert row below",
+        "sort rows",
+        "wait"
+      ],
+      "answer": 1
+    }
+  ]
+}

@@ -167,6 +167,7 @@ class GeminiDecider:
             json=body,
             headers={"x-goog-api-key": key},
             timeout=httpx.Timeout(30.0, connect=10.0),
+            follow_redirects=False,
         )
         if response.status_code in (408, 429) or response.status_code >= 500:
             # Busy, rate limited or down: a failed decider, not an answer.
@@ -175,7 +176,7 @@ class GeminiDecider:
                 status=response.status_code,
                 retry_after=parse_retry_after(response.headers.get("retry-after")),
             )
-        if response.status_code >= 400:
+        if not 200 <= response.status_code < 300:
             raise MalformedDecision(f"Gemini Decisions answered HTTP {response.status_code}")
         try:
             reply = response.json()

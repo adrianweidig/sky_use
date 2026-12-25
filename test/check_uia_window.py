@@ -61,7 +61,7 @@ def fixture():
 
 def main():
     installed="--installed" in sys.argv
-    root=Path(os.environ["LOCALAPPDATA"])/"SkydiveLocal" if installed else Path(__file__).resolve().parents[1]
+    root=Path(os.environ["LOCALAPPDATA"])/"SkyUse" if installed else Path(__file__).resolve().parents[1]
     sys.path.insert(0,str(root/"scripts"))
     import engine as e
     if e.native("desktop")["desktop"]!="interactive":raise RuntimeError("Interactive session required.")

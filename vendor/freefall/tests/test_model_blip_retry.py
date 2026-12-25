@@ -145,6 +145,25 @@ def test_next_steps_by_cause():
     assert next_step(ValueError("x")) is None
 
 
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]"])
+def test_a_refused_local_server_says_to_start_it(host):
+    # Nothing listens at the local model server's port (Ollama not running or
+    # not installed): the network is fine, so "check your connection or proxy"
+    # sends the user the wrong way.
+    local = httpx.Request("POST", f"http://{host}:11434/api/chat")
+    wrapped = ProviderError("stream failed")
+    wrapped.__cause__ = httpx.ConnectError("All connection attempts failed", request=local)
+    assert next_step(wrapped) == (
+        "Start your local model server (for Ollama: open the Ollama app or run `ollama serve`), then try again."
+    )
+    assert blip_delay(wrapped) == 1.0  # still retried once: the server may be starting
+
+
+def test_a_refused_remote_server_still_says_check_the_connection():
+    assert next_step(httpx.ConnectError("refused", request=REQ)) == "Check your connection or proxy, then try again."
+    assert next_step(httpx.ConnectError("refused")) == "Check your connection or proxy, then try again."  # no request
+
+
 def test_http_errors_carry_the_status_and_retry_after():
     def handler(request):
         return httpx.Response(503, headers={"retry-after": "2"}, json={"error": {"message": "overloaded"}})
@@ -182,3 +201,31 @@ def test_the_turn_planned_again_still_gets_the_feedback_of_the_turn_before():
     assert said in failed, "turn 2 is told what went wrong in turn 1"
     assert said in retried, "and so is the same turn planned again"
     assert turn_of(provider.calls[1]) == turn_of(provider.calls[2])
+
+
+def test_a_parse_error_sent_as_a_500_still_gets_only_one_retry():
+    msg = "HTTP 500 from localhost: XML syntax error on line 3: unexpected EOF"
+    result, provider, backend, waits = run(
+        ProviderError(msg, status=500),
+        ProviderError(msg, status=500),
+        "click 100 200\n",
+        max_turns=1,
+    )
+    assert len(provider.calls) == 2
+    assert _clicks(backend) == 0
+    assert result.status == "error"
+    assert waits == []
+
+
+def test_a_blip_then_a_parse_error_still_gets_only_one_retry():
+    msg = "HTTP 500 from localhost: XML syntax error on line 3: unexpected EOF"
+    result, provider, backend, waits = run(
+        ProviderError("HTTP 503 from x", status=503),
+        ProviderError(msg, status=500),
+        "click 100 200\n",
+        max_turns=1,
+    )
+    assert len(provider.calls) == 2
+    assert _clicks(backend) == 0
+    assert result.status == "error"
+    assert waits == [1.0]

@@ -1,5 +1,5 @@
-"""Live model catalogs (OpenRouter, Vercel AI Gateway) filtered to models that
-can drive Freefall: they take images and call tools.
+"""Live model catalogs (OpenRouter, Vercel AI Gateway, 0G) filtered to models
+that can drive Freefall: they take images and call tools.
 
 The catalog request is a plain GET of the public model list: no key, no
 cookie, no prompt, no screen. It goes to the same host as the provider
@@ -28,8 +28,9 @@ from typing import Any, Callable
 import httpx
 
 from .config import Config
+from .private_fs import ensure_private_dir
 
-CATALOG_VENDORS = ("openrouter", "vercel")
+CATALOG_VENDORS = ("openrouter", "vercel", "0g")
 TTL_S = 24 * 3600
 TIMEOUT = httpx.Timeout(15.0)
 USER_AGENT = "freefall-catalog/1"
@@ -49,6 +50,7 @@ class Model:
     tools: bool
     context: int = 0
     tested: bool = False
+    private: bool = False  # 0G: TEE-attested provider available
 
     def drives_freefall(self) -> bool:
         return self.vision and self.tools
@@ -102,7 +104,28 @@ def _vercel(entry: dict[str, Any]) -> Model | None:
     )
 
 
-PARSERS: dict[str, Callable[[dict[str, Any]], Model | None]] = {"openrouter": _openrouter, "vercel": _vercel}
+def _zerog(entry: dict[str, Any]) -> Model | None:
+    arch = entry.get("architecture") or {}
+    inputs = arch.get("input_modalities") or []
+    outputs = arch.get("output_modalities") or ["text"]
+    if "text" not in outputs:
+        return None
+    params = entry.get("supported_parameters") or []
+    return Model(
+        id=str(entry["id"]),
+        name=str(entry.get("name") or entry["id"]),
+        vision="image" in inputs,
+        tools="tools" in params,
+        context=int(entry.get("context_length") or 0),
+        private=entry.get("tee_attested") is True,
+    )
+
+
+PARSERS: dict[str, Callable[[dict[str, Any]], Model | None]] = {
+    "openrouter": _openrouter,
+    "vercel": _vercel,
+    "0g": _zerog,
+}
 
 
 def parse(vendor: str, body: Any) -> list[Model]:
@@ -177,6 +200,7 @@ def _valid_cached_model(row: Any) -> bool:
         and isinstance(row.get("tools"), bool)
         and type(row.get("context")) is int
         and row["context"] >= 0
+        and isinstance(row.get("private", False), bool)
     )
 
 
@@ -185,7 +209,13 @@ def _read_cache(path: Path) -> tuple[float, list[Model]] | None:
         data = json.loads(path.read_text())
         if not isinstance(data["models"], list) or not all(_valid_cached_model(row) for row in data["models"]):
             return None
-        models = [Model(**{k: m[k] for k in ("id", "name", "vision", "tools", "context")}) for m in data["models"]]
+        models = [
+            Model(
+                **{k: m[k] for k in ("id", "name", "vision", "tools", "context")},
+                private=bool(m.get("private", False)),
+            )
+            for m in data["models"]
+        ]
         return float(data["fetched_at"]), models
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -206,7 +236,11 @@ def _replace_cache(src: str, path: Path) -> None:
 
 
 def _write_cache(path: Path, fetched_at: float, models: list[Model]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # The catalog cache can be the first thing a fresh install writes: both the
+    # catalog folder and the data folder that holds it become owner-only.
+    if path.parent.name == "catalog":
+        ensure_private_dir(path.parent.parent)
+    ensure_private_dir(path.parent)
     rows = [{k: v for k, v in asdict(m).items() if k != "tested"} for m in models]
     # Concurrent refreshes need separate files. Close before replacing on Windows.
     tmp = tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)

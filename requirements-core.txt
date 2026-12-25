@@ -1,6 +1,8 @@
 pillow>=11.3,<14
 pydantic>=2.11,<3
-pydantic-settings>=2.10,<3
+pydantic-settings>=2.14.2,<3
+segno==1.6.6
+h11==0.16.0
 PyYAML>=6.0.2,<7
 python-xlib>=0.33,<0.34; sys_platform == "linux"
 pyobjc-framework-ScreenCaptureKit>=11,<14; sys_platform == "darwin"

@@ -162,8 +162,12 @@ def test_it_only_reports():
     assert asdict(c) == before
 
 
-@pytest.mark.parametrize("decider, want", [("local", True), ("openai:gpt-6-luna", False)])
-def test_session_created_reports_it_and_fits_the_protocol(decider, want):
+@pytest.mark.parametrize("provider, decider, want", [
+    ("fake:demo", "local", True),
+    ("fake:demo", "openai:gpt-6-luna", False),
+    pytest.param("openai:gpt-6-luna", "local", False, id="hosted-planner"),
+])
+def test_session_created_reports_it_and_fits_the_protocol(provider, decider, want):
     from jsonschema import Draft202012Validator
 
     spec = Path(__file__).resolve().parents[1] / "protocol" / "freefall-protocol.v1.json"
@@ -175,7 +179,7 @@ def test_session_created_reports_it_and_fits_the_protocol(decider, want):
             sent.append(json.loads(msg))
 
     async def create():
-        await Session(cfg(provider="fake:demo", decider=decider), ws=WS()).create(
+        await Session(cfg(provider=provider, decider=decider), ws=WS()).create(
             {"mode": "dry-run", "modes": ["dry-run"]}
         )
 

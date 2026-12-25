@@ -64,11 +64,13 @@ pub fn to_rgb(data: &[u8], width: u32, height: u32, stride: usize, f: PixelForma
         // The common X11 and PipeWire layouts already have byte-sized channels.
         // Drop the fourth byte without assembling a word and decoding three masks per pixel.
         if f == PixelFormat::BGRX {
-            out.extend(row.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+            let (pixels, _) = row.as_chunks::<4>();
+            out.extend(pixels.iter().flat_map(|&[b, g, r, _]| [r, g, b]));
             continue;
         }
         if f == PixelFormat::RGBX {
-            out.extend(row.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+            let (pixels, _) = row.as_chunks::<4>();
+            out.extend(pixels.iter().flat_map(|&[r, g, b, _]| [r, g, b]));
             continue;
         }
         for px in row.chunks_exact(bytes) {
@@ -132,29 +134,30 @@ impl Canvas {
         n * (y2 - y1) as usize
     }
 
-    /// Box-average down by an integer factor so the width is at most `max_w`.
+    /// Honor the width setting and the brain's decoded-pixel budget (#1729).
     pub fn fit_width(self, max_w: u32) -> Canvas {
-        if self.width <= max_w || max_w == 0 {
+        let k = downsample_factor(self.width, self.height, max_w) as usize;
+        if k == 1 || self.width == 0 || self.height == 0 {
             return self;
         }
-        let k = self.width.div_ceil(max_w) as usize;
-        let (w, h) = (self.width as usize / k, self.height as usize / k);
+        let (kx, ky) = (k.min(self.width as usize), k.min(self.height as usize));
+        let (w, h) = (self.width as usize / kx, self.height as usize / ky);
         let mut rgb = vec![0u8; w * h * 3];
         for y in 0..h {
             for x in 0..w {
-                let mut sum = [0u32; 3];
-                for yy in 0..k {
-                    let row = (y * k + yy) * self.width as usize;
-                    for xx in 0..k {
-                        let p = (row + x * k + xx) * 3;
+                let mut sum = [0u64; 3];
+                for yy in 0..ky {
+                    let row = (y * ky + yy) * self.width as usize;
+                    for xx in 0..kx {
+                        let p = (row + x * kx + xx) * 3;
                         for (s, v) in sum.iter_mut().zip(&self.rgb[p..p + 3]) {
-                            *s += *v as u32;
+                            *s += u64::from(*v);
                         }
                     }
                 }
                 let d = (y * w + x) * 3;
                 for (out, s) in rgb[d..d + 3].iter_mut().zip(sum) {
-                    *out = (s / (k * k) as u32) as u8;
+                    *out = (s / (kx * ky) as u64) as u8;
                 }
             }
         }
@@ -176,6 +179,20 @@ impl Canvas {
             .map_err(|e| format!("jpeg: {e}"))?;
         Ok(out)
     }
+}
+
+const MAX_FRAME_PIXELS: u64 = 16_000_000;
+
+fn downsample_factor(width: u32, height: u32, max_width: u32) -> u32 {
+    let cap = max_width.clamp(1, u16::MAX as u32);
+    let mut factor = width
+        .div_ceil(if max_width == 0 { u16::MAX as u32 } else { cap })
+        .max(height.div_ceil(u16::MAX as u32))
+        .max(1);
+    while u64::from(width / factor) * u64::from(height / factor) > MAX_FRAME_PIXELS {
+        factor += 1;
+    }
+    factor
 }
 
 /// Global points `[x, y, w, h]` to canvas pixels for a canvas showing `region`.
@@ -214,9 +231,8 @@ pub fn is_drawn(data: &[u8], width: u32, height: u32, stride: usize) -> bool {
         return false;
     }
     (0..h).any(|y| {
-        data[y * stride..y * stride + w * 4]
-            .chunks_exact(4)
-            .any(|p| p[0] != 0 || p[1] != 0 || p[2] != 0)
+        let (pixels, _) = data[y * stride..y * stride + w * 4].as_chunks::<4>();
+        pixels.iter().any(|&[a, b, c, _]| a != 0 || b != 0 || c != 0)
     })
 }
 
@@ -382,6 +398,17 @@ mod tests {
         assert_eq!(lit, vec![5, 6, 9, 10]);
         assert_eq!(c.paste(&white, 3, 3, 10, 10, [0, 0, 4, 4]), 0, "outside the canvas");
         assert_eq!(c.paste(&white[..5], 3, 3, 0, 0, [0, 0, 4, 4]), 0, "short source");
+    }
+
+    #[test]
+    fn ultrawide_and_portrait_frames_fit_the_brain_pixel_budget() {
+        for (w, h, expected) in [(7680, 2160, 2), (6016, 3384, 2), (2160, 7680, 2), (4000, 4000, 1)] {
+            let k = downsample_factor(w, h, 7680);
+            assert_eq!(k, expected);
+            assert!(u64::from(w / k) * u64::from(h / k) <= MAX_FRAME_PIXELS);
+        }
+        assert_eq!(downsample_factor(7680, 2160, 1920), 4);
+        assert_eq!(Canvas::black(1920, 1).fit_width(320).height, 1);
     }
 
     #[test]

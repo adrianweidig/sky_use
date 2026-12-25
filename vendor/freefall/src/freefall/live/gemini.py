@@ -9,7 +9,6 @@ resumption (past the 10-minute socket cap and the 120 s idle close).
 
 from __future__ import annotations
 
-import base64
 from typing import Any, AsyncIterator, Sequence
 
 from ..providers.gemini_live import (
@@ -19,7 +18,7 @@ from ..providers.gemini_live import (
     ProviderError,
 )
 from ..types import Frame, ToolSpec
-from .base import LiveEvent, Usage, resample_pcm16
+from .base import LiveEvent, Usage, audio_event, resample_pcm16, tool_event
 
 
 def usage_from(meta: dict[str, Any]) -> Usage:
@@ -66,11 +65,13 @@ class GeminiLiveBackend:
         proactive_video: bool = False,
         thinking_level: str | None = None,
         media_resolution: str | None = "MEDIA_RESOLUTION_LOW",
+        voice: str | None = None,
     ):
         if not api_key:
             raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
         self.model = model.removeprefix("models/")
         self.name = f"gemini-live:{self.model}"
+        self.silence_ms = silence_ms
         self._key = api_key
         self.base_url = base_url
         self.config = LiveSessionConfig(
@@ -80,6 +81,7 @@ class GeminiLiveBackend:
             thinking_level=thinking_level,
             media_resolution=media_resolution,
             max_reconnects=1_000_000,
+            voice=voice,
         )
         self.session: GeminiLiveSession | None = None
         self.frames_sent = 0
@@ -109,6 +111,9 @@ class GeminiLiveBackend:
     async def send_audio(self, pcm: bytes, rate: int) -> None:
         chunk = resample_pcm16(pcm, rate, self.audio_rate)
         await self.session.send_audio(chunk, sample_rate=self.audio_rate)
+
+    async def send_audio_end(self) -> None:
+        await self.session.send_audio_end()
 
     async def send_frame(self, frame: Frame, note: str = "") -> bool:
         ok = await self.session.send_frame(frame, wait=False)
@@ -142,19 +147,20 @@ class GeminiLiveBackend:
                 yield LiveEvent("error", text=str(exc))
                 yield LiveEvent("closed")
                 return
+            if not isinstance(msg, dict):
+                yield LiveEvent("error", text="unreadable Gemini Live event")
+                continue
             if "error" in msg:
-                err = msg["error"]
+                err = msg["error"] if isinstance(msg["error"], dict) else {}
                 yield LiveEvent("error", text=str(err.get("status") or err.get("code") or "error"))
                 continue
             call = msg.get("toolCall")
-            if isinstance(call, dict):
-                for fc in call.get("functionCalls") or []:
-                    yield LiveEvent(
-                        "tool_call", call_id=str(fc.get("id", "")), name=fc.get("name", ""), args=fc.get("args") or {}
-                    )
+            if isinstance(call, dict) and isinstance(call.get("functionCalls"), list):
+                for fc in call["functionCalls"]:
+                    yield tool_event(fc, arguments="args")
             cancel = msg.get("toolCallCancellation") or msg.get("tool_call_cancellation")
-            if isinstance(cancel, dict):
-                ids = [str(i) for i in (cancel.get("ids") or [])]
+            if isinstance(cancel, dict) and isinstance(cancel.get("ids"), list):
+                ids = [str(i) for i in cancel["ids"] if isinstance(i, (str, int))]
                 if ids:
                     yield LiveEvent("tool_cancel", args={"ids": ids})
             va = msg.get("voiceActivity")
@@ -166,8 +172,8 @@ class GeminiLiveBackend:
             if isinstance(sc, dict):
                 tx = sc.get("inputTranscription")
                 if isinstance(tx, dict):
-                    piece = tx.get("text") or ""
-                    heard += piece
+                    piece = tx.get("text") if isinstance(tx.get("text"), str) else ""
+                    heard = (heard + piece)[-4096:]
                     last = piece if piece.strip() else last
                     if tx.get("finished"):
                         if heard:
@@ -183,23 +189,28 @@ class GeminiLiveBackend:
                 if interrupted:
                     yield LiveEvent("interrupted")
                 turn = sc.get("modelTurn")
-                if isinstance(turn, dict):
-                    for part in turn.get("parts") or []:
+                if isinstance(turn, dict) and isinstance(turn.get("parts"), list):
+                    for part in turn["parts"]:
                         if not isinstance(part, dict) or part.get("thought"):
                             continue
                         inline = part.get("inlineData")
                         if isinstance(inline, dict) and inline.get("data"):
-                            yield LiveEvent("audio_out", audio=base64.b64decode(inline["data"]))
-                        if part.get("text") and not interrupted:
+                            yield audio_event(inline["data"])
+                        if isinstance(part.get("text"), str) and part["text"] and not interrupted:
                             yield LiveEvent("transcript_out", text=part["text"])
                 out = sc.get("outputTranscription")
-                if isinstance(out, dict) and out.get("text") and not interrupted:
+                if isinstance(out, dict) and isinstance(out.get("text"), str) and out["text"] and not interrupted:
                     yield LiveEvent("transcript_out", text=out["text"])
                 if sc.get("turnComplete") and sc.get("interactionStatus") != "IN_PROGRESS":
                     yield LiveEvent("turn_complete")
             meta = msg.get("usageMetadata")
             if isinstance(meta, dict):
-                yield LiveEvent("usage", usage=usage_from(meta))
+                try:
+                    usage = usage_from(meta)
+                except (AttributeError, TypeError, ValueError, OverflowError):
+                    yield LiveEvent("error", text="invalid Gemini Live usage")
+                else:
+                    yield LiveEvent("usage", usage=usage)
 
     async def close(self) -> None:
         if self.session is not None:

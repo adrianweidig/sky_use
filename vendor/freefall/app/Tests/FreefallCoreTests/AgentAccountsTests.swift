@@ -20,7 +20,8 @@ import Testing
     /// machine, which must not count against the deadlines under test.
     func fake(_ name: String, _ script: String) throws {
         let path = bin + "/" + name
-        try ("#!/bin/sh\n[ \"$1\" = --ff-warm ] && exit 0\n" + script + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        try ("#!/bin/sh\n[ \"$1\" = --ff-warm ] && exit 0\n[ \"$1\" = --version ] && exit 0\n" + script + "\n")
+            .write(toFile: path, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         _ = CLIProbe.run(path, ["--ff-warm"], environment: [:], directory: root, timeout: 30)
     }
@@ -140,12 +141,37 @@ import Testing
     }
 
     @Test func classifyKeepsOnlyACategory() {
+        #expect(AgentCLI.codex.classify(exitCode: 1, output: "missing binary") == .broken)
+        #expect(!ChatGPTPlan.SignIn.broken.canSignIn)
         #expect(AgentCLI.codex.classify(exitCode: 0, output: "Logged in using ChatGPT") == .signedIn)
         #expect(AgentCLI.codex.classify(exitCode: 1, output: "Not logged in") == .signedOut)
         #expect(AgentCLI.claude.classify(exitCode: 0, output: "warning\n{\"loggedIn\": true}\n") == .signedIn)
         #expect(AgentCLI.claude.classify(exitCode: 0, output: "not json") == .unknown)
         #expect(AgentCLI.claude.classify(exitCode: 1, output: "{\"loggedIn\": true}") == .signedOut)
         #expect(AgentCLI.antigravity.classify(exitCode: 2, output: "") == .signedOut)
+    }
+
+    @Test func onlyTrustedCodexCandidatesAreProbedAndExplicitFailuresDoNotFallThrough() {
+        let bad = root + "/.local/bin/codex"
+        let good = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+        let trusted: Set<String> = [bad, good]
+        var attempts: [String] = []
+        func version(_ path: String, _ env: [String: String], _ folder: String, _ seconds: TimeInterval) -> Bool {
+            attempts.append(path)
+            #expect(env["OPENAI_API_KEY"] == nil)
+            #expect(folder == root)
+            #expect(seconds > 0 && seconds <= 3)
+            return path == good
+        }
+        var env = ["HOME": root, "OPENAI_API_KEY": "fixture"]
+        let picked = AgentAccounts.resolveCodex(env: env, home: root, isTrusted: trusted.contains, version: version)
+        #expect(picked == .ready(good))
+        #expect(attempts == [bad, good])
+        attempts.removeAll()
+        env["FREEFALL_CODEX_BIN"] = bad
+        let broken = AgentAccounts.resolveCodex(env: env, home: root, isTrusted: trusted.contains, version: version)
+        #expect(broken == .broken)
+        #expect(attempts == [bad])
     }
 
     @Test func claudeLeadsToAnAPIKeyNotItsPlan() {

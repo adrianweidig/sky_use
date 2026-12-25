@@ -50,7 +50,7 @@ class Receipts(unittest.TestCase):
         self.factory = self.enterContext(patch("skydive_pipeline.frames.RegionStream", side_effect=View))
 
     def rpc(self, **args):
-        params=dict(name="skydive_run",arguments=dict(ARGS, **args))
+        params=dict(name="skyuse_run",arguments=dict(ARGS, **args))
         result=self.fixture.rpc(dict(jsonrpc="2.0", id=17, method="tools/call", params=params))["result"]
         blocks=result["content"]
         self.assertNotIn(self.d.jpeg[:40],blocks[0]["text"])
@@ -147,7 +147,7 @@ class Receipts(unittest.TestCase):
 
     def test_settle_hermes_accepts_quiet_result_with_one_more_frame(self):
         self.timeline([0,63,63,63,63,63],advance=1)
-        handler=self.fixture.registry["skydive_run"]["handler"]
+        handler=self.fixture.registry["skyuse_run"]["handler"]
         response=handler(dict(ARGS,settle_ms=55))
         self.assertTrue(response["_multimodal"])
         self.assertEqual(len(self.d.input),1)
@@ -182,7 +182,7 @@ class Receipts(unittest.TestCase):
                 self.d.engine.validate(dict(step,colors={name:"#fedcba"}))
 
     def test_hermes_mixed_blocks_and_opt_in(self):
-        handler=self.fixture.registry["skydive_run"]["handler"]
+        handler=self.fixture.registry["skyuse_run"]["handler"]
         a=handler(ARGS)
         self.assertTrue(a["_multimodal"])
         self.assertEqual(a["content"][1]["image_url"]["url"],"data:image/jpeg;base64,"+self.d.jpeg)
@@ -226,7 +226,7 @@ class Receipts(unittest.TestCase):
     def test_goal_miss_duplicate_stale_and_interruption_keep_input_receipt(self):
         self.d.start(window=WINDOW,goal="Check a caption",success_label="Done")
         opts=dict(session=SESSION,apply=True,plan=ARGS["plan"],goal_region=REGION)
-        handler=self.fixture.registry["skydive_run"]["handler"]
+        handler=self.fixture.registry["skyuse_run"]["handler"]
         for expected,count,frame in (("not_found",0,4),("ambiguous",2,4),("unavailable",1,3),
                                      ("timeout",0,0),("unavailable",1,4)):
             before=len(self.d.input)

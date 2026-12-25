@@ -26,6 +26,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use crate::monitor::Signal;
+use crate::restore::{private_dir, regular_folder};
 
 /// The file name under the Freefall data folder (`~/.freefall`).
 pub const FILE: &str = "stop";
@@ -65,21 +66,6 @@ pub fn request_stop(path: &Path) -> Result<(), String> {
             )),
         },
         Err(err) => Err(format!("{}: {err}", path.display())),
-    }
-}
-
-/// The Freefall data folder, made 0700 if new and tightened to 0700 if an
-/// older one was looser (as `restore` does).
-fn private_dir(dir: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(dir)
     }
 }
 
@@ -130,9 +116,25 @@ pub fn install_signal() -> Result<(), String> {
 /// One look: a stop file there (removed, so the next run is not stopped by
 /// it) or a signal since the last look.
 pub fn check(path: &Path, signal: Option<&AtomicBool>) -> bool {
-    let file = std::fs::remove_file(path).is_ok();
+    let file = take_stop(path).unwrap_or(false);
     let signalled = signal.is_some_and(|s| s.swap(false, Ordering::SeqCst));
     file || signalled
+}
+
+/// Missing means idle only while the stop channel itself is usable. Never
+/// follow a replaced directory or remove a link at the stop path.
+fn take_stop(path: &Path) -> Result<bool, String> {
+    if !path.parent().is_some_and(regular_folder) {
+        return Err("stop folder unavailable".into());
+    }
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(meta) if meta.file_type().is_file() => {
+            std::fs::remove_file(path).map_err(|e| format!("cannot consume stop file: {e}"))?;
+            Ok(true)
+        }
+        _ => Err("stop file unavailable or not a regular file".into()),
+    }
 }
 
 /// Watch `path` (and SIGUSR1 when `signal` is set) on a thread, sending a
@@ -141,11 +143,7 @@ pub fn check(path: &Path, signal: Option<&AtomicBool>) -> bool {
 pub fn watch(path: PathBuf, signal: bool, tx: Sender<Signal>) -> Result<(), String> {
     let dir = path.parent().ok_or("the stop file has no folder")?;
     private_dir(dir).map_err(|err| format!("{}: {err}", dir.display()))?;
-    match std::fs::remove_file(&path) {
-        Ok(()) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("old stop file {}: {err}", path.display())),
-    }
+    take_stop(&path).map_err(|err| format!("old stop file {}: {err}", path.display()))?;
     let flag: Option<&'static AtomicBool> = if signal {
         install_signal()?;
         SIGNALLED.store(false, Ordering::SeqCst);
@@ -157,7 +155,14 @@ pub fn watch(path: PathBuf, signal: bool, tx: Sender<Signal>) -> Result<(), Stri
         .name("freefall-stop-file".into())
         .spawn(move || {
             loop {
-                if check(&path, flag) && tx.send(Signal::Stop).is_err() {
+                let file = match take_stop(&path) {
+                    Ok(file) => file,
+                    // Dropping the sender stops the session via ChannelMonitor,
+                    // including if the path disappeared after startup.
+                    Err(_) => return,
+                };
+                let signalled = flag.is_some_and(|s| s.swap(false, Ordering::SeqCst));
+                if (file || signalled) && tx.send(Signal::Stop).is_err() {
                     return;
                 }
                 std::thread::sleep(POLL);
@@ -203,6 +208,33 @@ mod tests {
         std::thread::sleep(POLL * 3);
         assert!(!path.exists(), "the watcher removed it");
         assert!(m.drain().is_empty(), "one request, one stop");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn losing_the_stop_channel_after_start_is_a_stop() {
+        let d = dir("lost");
+        let path = d.join(FILE);
+        let (mut m, tx) = ChannelMonitor::new();
+        watch(path, false, tx).unwrap();
+        std::fs::remove_dir(&d).unwrap();
+        assert!(wait_for_stop(&mut m));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stop_path_link_is_left_alone_and_prevents_start() {
+        let d = dir("watch-link");
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join(FILE);
+        let target = d.join("other");
+        std::fs::write(&target, "untouched").unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let (_, tx) = ChannelMonitor::new();
+        assert!(watch(path.clone(), false, tx).is_err());
+        assert!(!check(&path, None));
+        assert!(path.is_symlink());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "untouched");
         let _ = std::fs::remove_dir_all(&d);
     }
 

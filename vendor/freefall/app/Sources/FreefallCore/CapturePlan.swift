@@ -1,5 +1,99 @@
 import Foundation
 
+/// The user's "Never touch" list: sensitive apps that are blacked out in every
+/// outgoing frame, kept out of element tables and AX answers, and refused by
+/// input execution and `open`. Pure, so matching and fail-closed masking are
+/// testable without any real app or window.
+public enum NeverTouchApps {
+    /// A curated suggestion shown in Settings; the user opts in per app.
+    public struct Suggestion: Equatable, Hashable, Sendable {
+        public var bundleID: String
+        public var name: String
+        public init(bundleID: String, name: String) {
+            self.bundleID = bundleID
+            self.name = name
+        }
+    }
+
+    public static let suggestions: [Suggestion] = [
+        Suggestion(bundleID: "com.1password.1password", name: "1Password"),
+        Suggestion(bundleID: "com.agilebits.onepassword7", name: "1Password 7"),
+        Suggestion(bundleID: "com.bitwarden.desktop", name: "Bitwarden"),
+        Suggestion(bundleID: "org.keepassxc.keepassxc", name: "KeePassXC"),
+        Suggestion(bundleID: "com.apple.Passwords", name: "Passwords"),
+        Suggestion(bundleID: "com.apple.keychainaccess", name: "Keychain Access"),
+    ]
+
+    /// Bundle ids are matched case-insensitively after trimming whitespace.
+    public static func normalize(_ bundleID: String) -> String {
+        bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    public static func normalized(_ ids: Set<String>) -> Set<String> {
+        Set(ids.map(normalize).filter { !$0.isEmpty })
+    }
+
+    public static func normalized(_ ids: [String]) -> Set<String> {
+        Set(ids.map(normalize).filter { !$0.isEmpty })
+    }
+
+    public static func isActive(_ ids: Set<String>) -> Bool {
+        !normalized(ids).isEmpty
+    }
+
+    /// True when a bundle id is in the list (both sides normalized), or is a
+    /// helper/extension/launcher of a listed app: `id.` or `id-` followed by
+    /// more characters (e.g. `com.agilebits.onepassword7-helper`). The
+    /// delimiter prevents unrelated apps whose id merely starts with the
+    /// listed id (such as `com.agilebits.onepassword70`) from matching.
+    public static func matches(bundleID: String?, ids: Set<String>) -> Bool {
+        guard let raw = bundleID else { return false }
+        let id = normalize(raw)
+        guard !id.isEmpty else { return false }
+        return normalized(ids).contains { listed in
+            id == listed || id.hasPrefix(listed + ".") || id.hasPrefix(listed + "-")
+        }
+    }
+
+    /// True when a spoken/typed app name equals a suggested app whose bundle
+    /// id is in the list (e.g. "Passwords" for `com.apple.Passwords`).
+    public static func matchesAppName(_ name: String, ids: Set<String>) -> Bool {
+        let n = normalize(name)
+        guard !n.isEmpty else { return false }
+        return suggestions.contains { normalize($0.name) == n && matches(bundleID: $0.bundleID, ids: ids) }
+    }
+
+    /// True when an app may not be listed or read: matching bundle id, or an
+    /// unidentifiable app (nil/empty bundle id) while the list is active.
+    public static func blocksApp(bundleID: String?, ids: Set<String>) -> Bool {
+        let active = normalized(ids)
+        guard !active.isEmpty else { return false }
+        guard let raw = bundleID else { return true }
+        let id = normalize(raw)
+        return id.isEmpty || matches(bundleID: id, ids: active)
+    }
+
+    /// True when a target app (by its configured name/bundle id or its
+    /// resolved bundle id) is in the list, including helpers matched by prefix.
+    public static func blocksTarget(targetApp: String?, bundleID: String?, ids: Set<String>) -> Bool {
+        let active = normalized(ids)
+        guard !active.isEmpty else { return false }
+        if let targetApp {
+            let n = normalize(targetApp)
+            if matches(bundleID: n, ids: active) { return true }
+            if let s = suggestions.first(where: { normalize($0.name) == n }), matches(bundleID: s.bundleID, ids: active) {
+                return true
+            }
+        }
+        guard let bundleID else { return false }
+        return matches(bundleID: bundleID, ids: active)
+    }
+
+    public static func suggestionName(for bundleID: String) -> String? {
+        suggestions.first { matches(bundleID: bundleID, ids: [$0.bundleID]) }?.name
+    }
+}
+
 /// The capture setting. `screen` (the default) streams the whole display the
 /// user works on, every window, like other screen agents. `app` is Private
 /// mode: only the target app's windows, fail-closed, masked, first frame
@@ -37,26 +131,48 @@ public enum CaptureSource: String, Equatable, Sendable {
     /// Capture nothing.
     case refuse
 
-    public static func choose(mode: CaptureMode, targetApp: String?, appCapturable: Bool) -> CaptureSource {
+    public static func choose(mode: CaptureMode, targetApp: String?, appCapturable: Bool,
+                              targetBundleID: String? = nil, neverTouch: Set<String> = []) -> CaptureSource {
         switch mode {
         case .screen:
             return .display
         case .app:
-            // Fail closed: no app named, or none on screen, means no frames.
+            // Fail closed: no app named, none on screen, or the target itself
+            // is on the Never touch list means no frames.
             guard targetApp != nil, appCapturable else { return .refuse }
+            guard !NeverTouchApps.blocksTarget(targetApp: targetApp, bundleID: targetBundleID, ids: neverTouch) else {
+                return .refuse
+            }
             return .targetApp
         }
     }
 
-    /// One window as ScreenCaptureKit lists it.
+    /// One window as ScreenCaptureKit or CGWindowList lists it. Position is in
+    /// Quartz global points; `bundleID` is nil when the owner is unknown, and
+    /// `owner` is kCGWindowOwnerName when known (e.g. "Window Server").
     public struct Window: Equatable, Sendable {
         public var pid: Int32
         public var onScreen: Bool
         public var layer: Int
-        public init(pid: Int32, onScreen: Bool, layer: Int) {
+        public var x: Double
+        public var y: Double
+        public var w: Double
+        public var h: Double
+        public var bundleID: String?
+        public var owner: String?
+
+        public init(pid: Int32, onScreen: Bool, layer: Int, x: Double = 0, y: Double = 0, w: Double = 0, h: Double = 0,
+                    bundleID: String? = nil, owner: String? = nil)
+        {
             self.pid = pid
             self.onScreen = onScreen
             self.layer = layer
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+            self.bundleID = bundleID
+            self.owner = owner
         }
     }
 
@@ -104,6 +220,24 @@ public enum CaptureSource: String, Equatable, Sendable {
         return out
     }
 
+    /// Unknown app windows, including elevated panels, are hidden. The only
+    /// exception is a verified WindowServer PID supplied by the native client.
+    public static func protectedWindows(_ windows: [Window], neverTouch: Set<String>,
+                                        windowServer: Int32? = nil) -> [Window] {
+        let ids = NeverTouchApps.normalized(neverTouch)
+        guard !ids.isEmpty else { return [] }
+        return windows.filter {
+            $0.onScreen && $0.pid != windowServer && NeverTouchApps.blocksApp(bundleID: $0.bundleID, ids: ids)
+        }
+    }
+
+    public static func blackoutRects(windows: [Window], mapping m: Mapping, neverTouch: Set<String>,
+                                     mode: CaptureMode = .screen, windowServer: Int32? = nil) -> [[Int]] {
+        guard mode == .screen else { return [] }
+        let hidden = protectedWindows(windows, neverTouch: neverTouch, windowServer: windowServer)
+        return maskRects(windows: hidden.map { (x: $0.x, y: $0.y, w: $0.w, h: $0.h) }, mapping: m)
+    }
+
     /// The first point where `planned` would press, release or scroll that is
     /// not on any of the target's windows (Quartz global points), e.g. a gap
     /// between two windows or the crop's padding. In drive mode such an event
@@ -145,19 +279,72 @@ public enum CaptureSource: String, Equatable, Sendable {
     }
 }
 
+/// Where an app's window is, seen from a whole-screen frame of one display.
+/// `open` reports it so the planner learns at once that the frame cannot show
+/// the app it just opened (public #1051): without it, `open` and the app's
+/// shortcuts all return ok while the frame never changes, and the planner
+/// repeats them turn after turn.
+public enum WindowPlacement: String, Equatable, Sendable {
+    /// Most of the app's front window is on another display.
+    case otherDisplay = "other_display"
+    /// Other windows hide nearly all of it on the captured display.
+    case covered
+
+    /// A window smaller than this (points) is a menu bar extra, a palette or
+    /// a launch splash, not the window the planner means to work in.
+    static let minSide = 100.0
+    /// Below this share of its area on the captured display: other display.
+    static let onDisplayShare = 0.5
+    /// Below this share of its part on the display left visible: covered.
+    static let visibleShare = 0.15
+    /// Samples per side of the visible-share grid.
+    static let grid = 12
+
+    /// `stack`: every on-screen window, front to back, the app's own marked
+    /// `isTarget` (Executor.clickStack). `display`: the captured display, in
+    /// the same Quartz global points. Nil when the frame shows the window, and
+    /// when nothing is known: no window of the app on screen yet (launching,
+    /// minimized, hidden or on another Space) is not reported as hidden.
+    public static func of(stack: [StackedWindow], display: DisplayGeometry) -> WindowPlacement? {
+        guard let front = stack.first(where: { $0.isTarget && $0.w >= minSide && $0.h >= minSide }) else { return nil }
+        let x0 = max(front.x, display.x), y0 = max(front.y, display.y)
+        let x1 = min(front.x + front.w, display.x + display.widthPt), y1 = min(front.y + front.h, display.y + display.heightPt)
+        let onDisplay = max(0, x1 - x0) * max(0, y1 - y0)
+        if onDisplay < onDisplayShare * front.w * front.h { return .otherDisplay }
+        // Sample the window's part on this display: a point counts as visible
+        // when the frontmost window there is any of the app's own.
+        var visible = 0
+        for i in 0..<grid {
+            for j in 0..<grid {
+                let px = x0 + (Double(i) + 0.5) * (x1 - x0) / Double(grid)
+                let py = y0 + (Double(j) + 0.5) * (y1 - y0) / Double(grid)
+                if stack.first(where: { $0.contains(px, py) })?.isTarget == true { visible += 1 }
+            }
+        }
+        return Double(visible) < visibleShare * Double(grid * grid) ? .covered : nil
+    }
+}
+
 /// One on-screen window (Quartz global points), whether the target owns it,
-/// and its owning app's name (kCGWindowOwnerName) when known.
+/// its owning app's name (kCGWindowOwnerName), bundle id and window layer.
 public struct StackedWindow: Equatable, Sendable {
     public var x, y, w, h: Double
     public var isTarget: Bool
     public var owner: String?
-    public init(x: Double, y: Double, w: Double, h: Double, isTarget: Bool, owner: String? = nil) {
+    public var bundleID: String?
+    public var layer: Int
+    public var verifiedWindowServer = false
+    public init(x: Double, y: Double, w: Double, h: Double, isTarget: Bool, owner: String? = nil,
+                bundleID: String? = nil, layer: Int = 0)
+    {
         self.x = x
         self.y = y
         self.w = w
         self.h = h
         self.isTarget = isTarget
         self.owner = owner
+        self.bundleID = bundleID
+        self.layer = layer
     }
 
     public func contains(_ px: Double, _ py: Double) -> Bool { px >= x && px < x + w && py >= y && py < y + h }

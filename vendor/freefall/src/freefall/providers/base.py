@@ -12,6 +12,8 @@ Adapter conventions (all providers, including the OpenAI ones):
 - Set `self.timing` (a `StreamTiming`) at the start of every `stream()` call so
   the brain can split transport time from inference time. Optional: the brain
   falls back to first-token time if it is missing.
+- Mark `self.timing.truncated` when the reply hits its output token limit;
+  the brain must not run the unfinished last command line.
 - Use httpx directly. No vendor SDKs.
 - Never log or raise with the API key in the message.
 - An adapter that can see the same text twice (a retried turn, a reconnect
@@ -38,8 +40,28 @@ __all__ = [
     "Provider",
     "StreamTiming",
     "ProviderError",
+    "retryable_status",
     "Delta",
+    "estimate_tokens",
 ]
+
+
+def estimate_tokens(messages: Sequence[Message], images: Sequence[Frame] = ()) -> int:
+    """Cheap prompt-size estimate used when the provider does not report usage.
+
+    Text is roughly four characters per token plus a small per-message
+    overhead. Images get a conservative resolution-scaled allowance; the exact
+    vision tokeniser depends on the model. The estimate is only compared with
+    the configured window and logged, never sent to the provider.
+    """
+    text_tokens = sum(math.ceil(len(str(m.content)) / 4) + 4 for m in messages)
+    image_tokens = 0
+    for frame in images:
+        if frame.width > 0 and frame.height > 0:
+            image_tokens += max(256, min(1600, (frame.width * frame.height) // 750))
+        else:
+            image_tokens += 512
+    return text_tokens + image_tokens
 
 
 class Delta(str):
@@ -61,11 +83,19 @@ class Delta(str):
 class ProviderError(RuntimeError):
     """Raised for HTTP or protocol errors. The message is scrubbed of
     configured keys and token shapes (`freefall.redact`) as a backstop;
-    adapters should still never put a key in it."""
+    adapters should still never put a key in it.
 
-    def __init__(self, *args: object, status: int | None = None, retry_after: float | None = None) -> None:
+    `retryable` is True only when retrying the same request on a backup
+    provider is safe: a 429, a 5xx, or a timeout/connection failure before the
+    provider has produced any chunk. Client/auth/protocol errors never are.
+    `status` and `retry_after` carry HTTP details for blip retry."""
+
+    def __init__(
+        self, *args: object, retryable: bool = False, status: int | None = None, retry_after: float | None = None
+    ) -> None:
         from ..redact import redact
 
+        self.retryable = retryable
         super().__init__(*(redact(a) if isinstance(a, str) else a for a in args))
         # The HTTP status of the reply that failed, and its Retry-After in
         # seconds, when there was one (blip_delay and next_step read them).
@@ -90,6 +120,13 @@ def parse_retry_after(value: str | None) -> float | None:
     except ValueError:
         return None
     return s if s >= 0 and math.isfinite(s) else None
+
+
+def token_count(details: object, key: str) -> int | None:
+    """One count from a usage breakdown, None when the server sends none or
+    something else: a statistic never fails a turn."""
+    n = details.get(key) if isinstance(details, dict) else None
+    return n if type(n) is int and n >= 0 else None
 
 
 def _chain(exc: BaseException):
@@ -118,6 +155,38 @@ def _error_response(e: BaseException):
     return e.response if isinstance(e, httpx.HTTPStatusError) else None
 
 
+def tls_failure(exc: BaseException) -> str | None:
+    """Classify a TLS failure even when HTTPX only kept an OpenSSL error marker.
+
+    Check the full chain before a wrapper's transient status can take effect.
+    Only two stream interruptions have a safe same-turn retry policy (#2049).
+    """
+    import ssl
+
+    import httpx
+
+    kind = None
+    for cause in _chain(exc):
+        if not isinstance(cause, (ssl.SSLError, httpx.TransportError, ProviderError)):
+            continue
+        reason = getattr(cause, "reason", None)
+        text = str(cause)
+        if (
+            isinstance(cause, ssl.SSLCertVerificationError)
+            or reason == "CERTIFICATE_VERIFY_FAILED"
+            or "CERTIFICATE_VERIFY_FAILED" in text
+            or "certificate verify failed" in text.lower()
+        ):
+            return "certificate"
+        stream_errors = ("SSLV3_ALERT_BAD_RECORD_MAC", "UNEXPECTED_EOF_WHILE_READING")
+        if (isinstance(cause, ssl.SSLEOFError) or reason in stream_errors
+                or not reason and any(f"[SSL: {code}]" in text for code in stream_errors)):
+            kind = kind or "stream"
+        elif isinstance(cause, ssl.SSLError) or "[SSL:" in text:
+            kind = "protocol"
+    return kind
+
+
 def _network(e: BaseException) -> bool:
     # Timeouts (connect, read, write, pool), a refused or failed connection,
     # and a stream the server dropped part way. Imported here: the safety
@@ -131,6 +200,11 @@ def _network(e: BaseException) -> bool:
 def blip_delay(exc: BaseException) -> float | None:
     """Seconds to wait before planning the turn once more, or None when the
     failure is not a blip. Retry-After is honoured up to BLIP_MAX_WAIT_S."""
+    tls = tls_failure(exc)
+    if tls in ("protocol", "certificate"):
+        return None
+    if tls == "stream" and any(_status(e) not in (None, *BLIP_STATUS) for e in _chain(exc)):
+        return None
     for e in _chain(exc):
         if _status(e) in BLIP_STATUS:
             wait = getattr(e, "retry_after", None)
@@ -139,11 +213,16 @@ def blip_delay(exc: BaseException) -> float | None:
             return min(BLIP_MAX_WAIT_S, wait) if wait is not None else BLIP_WAIT_S
         if _network(e):
             return BLIP_WAIT_S
-    return None
+    return BLIP_WAIT_S if tls == "stream" else None
 
 
 def next_step(exc: BaseException) -> str | None:
     """What the user can do about a failed model call, in one sentence."""
+    tls = tls_failure(exc)
+    if tls == "certificate":
+        return "Check the model server's TLS certificate and the trust settings for your connection."
+    if tls == "protocol":
+        return "Check the model server's HTTPS address and TLS configuration."
     for e in _chain(exc):
         status = _status(e)
         if status in (401, 403):
@@ -152,9 +231,47 @@ def next_step(exc: BaseException) -> str | None:
             return "Wait a minute or pick another model."
         if status in BLIP_STATUS:
             return "Try again in a minute or pick another model."
+        if _refused_on_this_computer(e):
+            return (
+                "Start your local model server (for Ollama: open the Ollama app or run `ollama serve`), then try again."
+            )
         if _network(e):
             return "Check your connection or proxy, then try again."
+    if tls == "stream":
+        return "Check your connection or proxy, then try again."
     return None
+
+
+def retryable_status(status: object) -> bool:
+    """True for HTTP 429/5xx and the matching gRPC/Gemini status names."""
+    if isinstance(status, str) and not status.strip().lstrip("-").isdigit():
+        return status.strip().upper() in {"RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED"}
+    try:
+        code = int(status)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return code == 429 or 500 <= code <= 599
+
+
+def _refused_on_this_computer(e: BaseException) -> bool:
+    # Nothing listens at a loopback model server (Ollama, LM Studio, vLLM):
+    # the network and any proxy are not the cause.
+    import ipaddress
+
+    import httpx
+
+    if not isinstance(e, httpx.ConnectError):
+        return False
+    try:
+        host = e.request.url.host
+    except RuntimeError:  # raised without a request
+        return False
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def unreadable_reply(exc: BaseException) -> bool:
@@ -165,7 +282,7 @@ def unreadable_reply(exc: BaseException) -> bool:
     error on line 3: unexpected EOF" ("qwen tool call parsing failed" in its
     log). The request itself was fine, so planning the turn once more can
     work. Any other provider error is not this."""
-    if not isinstance(exc, ProviderError):
+    if not isinstance(exc, ProviderError) or tls_failure(exc):
         return False
     text = str(exc).lower()
     return "xml syntax error" in text or "tool call parsing failed" in text
@@ -181,9 +298,14 @@ class StreamTiming:
     done_at: float | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    thinking_tokens: int | None = None  # the part of output_tokens spent thinking, when reported
     # The reply stopped at the output token limit (max_tokens): its last
     # line may be cut in the middle, so the loop does not run it.
     truncated: bool = False
+    # The stream carried reasoning deltas but no content: reasoning models
+    # burn their whole budget thinking and still write nothing on a frame
+    # with nothing to act on. The loop names this instead of a broken pipe.
+    reasoning_only: bool = False
 
     def mark_headers(self) -> None:
         if self.headers_at is None:

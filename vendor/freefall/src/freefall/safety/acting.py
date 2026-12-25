@@ -10,8 +10,9 @@ back, however the command was typed (in pieces, from shell history, through
 an alias).
 
 The lock is flock on macOS and Linux and msvcrt.locking on Windows. Both
-belong to the open file, so a run that crashes or is killed lets go at once,
-and two sessions in one brain exclude each other like two processes do.
+belong to the open file. The OS releases them during process cleanup, which
+can finish after a Windows process signals exit. Every live attempt is still
+nonblocking, including two sessions in the same brain.
 """
 
 from __future__ import annotations

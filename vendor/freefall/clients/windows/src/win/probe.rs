@@ -7,6 +7,7 @@ use std::ffi::c_void;
 use freefall_client_core::privacy::{ProcessProbe, WindowInfo};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, RECT, WAIT_TIMEOUT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
     QueryFullProcessImageNameW, WaitForSingleObject,
@@ -127,16 +128,21 @@ pub fn title(raw: isize) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
+/// Descendants of this window. No captions or field values are requested.
+pub(super) fn children_of(h: HWND) -> Vec<HWND> {
+    let mut children: Vec<HWND> = Vec::new();
+    // SAFETY: the callback only pushes into `children`, which outlives the call.
+    let _ = unsafe { EnumChildWindows(Some(h), Some(collect), LPARAM(&mut children as *mut Vec<HWND> as isize)) };
+    children
+}
+
 /// A Store app frame's child windows as (class, pid, hwnd); empty for any
 /// other window (only the frame is ever re-attributed, see winlist::owner).
 fn hosted(h: HWND, class: &str) -> Vec<(String, u32, isize)> {
     if class != winlist::FRAME_HOST_CLASS {
         return Vec::new();
     }
-    let mut children: Vec<HWND> = Vec::new();
-    // SAFETY: the callback only pushes into `children`, which outlives the call.
-    let _ = unsafe { EnumChildWindows(Some(h), Some(collect), LPARAM(&mut children as *mut Vec<HWND> as isize)) };
-    children
+    children_of(h)
         .into_iter()
         .map(|c| (class_name(c), pid_of(c), c.0 as isize))
         .collect()
@@ -162,6 +168,26 @@ pub fn owner_of(h: HWND) -> (u32, isize) {
 /// of the Store frame class (an image path read per frame, not per window).
 fn frame_host(pid: u32, class: &str) -> bool {
     class == winlist::FRAME_HOST_CLASS && image_path(pid).is_some_and(|p| winlist::is_frame_host_image(&p))
+}
+
+/// Strict foreground-only policy for selected Background apps. Unlike
+/// enumerating every visible window, this queries only the current HWND.
+/// A cloaking state we cannot establish is not evidence of visibility.
+pub(super) fn on_monitor(h: HWND) -> bool {
+    let mut rect = RECT::default();
+    let mut cloaked = 0u32;
+    // SAFETY: all calls only query the supplied HWND and local stack buffers.
+    unsafe {
+        !h.0.is_null()
+            && IsWindowVisible(h).as_bool()
+            && !IsIconic(h).as_bool()
+            && GetWindowRect(h, &mut rect).is_ok()
+            && rect.right > rect.left
+            && rect.bottom > rect.top
+            && !MonitorFromWindow(h, MONITOR_DEFAULTTONULL).0.is_null()
+            && DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut c_void, 4).is_ok()
+            && cloaked == 0
+    }
 }
 
 fn raw_window(h: HWND) -> RawWindow {

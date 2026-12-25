@@ -13,7 +13,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from freefall import instant
+from freefall import instant, typed_text
 from freefall.commands import Command, Rejected, parse_line
 from freefall.config import Config
 from freefall.safety.gate import SafetyGate
@@ -28,6 +28,10 @@ from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connect
     "text, kind, extra",
     [
         ("scroll down", "scroll", dict(dy=360)),
+        ("type “hello”", "type", dict(text="hello")),
+        ("type “hello“", "type", dict(text="hello")),
+        ("type ‘hello’", "type", dict(text="hello")),
+        ("type ‘don’t’", "type", dict(text="don’t")),
         ("Scroll up 5", "scroll", dict(dy=-600)),
         ("scroll down by 2 notches", "scroll", dict(dy=240)),
         ("scroll down a bit", "scroll", dict(dy=120)),
@@ -105,6 +109,12 @@ def test_grammar_matches(text, kind, extra):
         "   ",
         "type",
         "open",
+        "‘hello’",
+        "type ‘hello",
+        "type “hello",
+        'type “hello"',
+        "type 'hello’",
+        "type ‘’",
     ],
 )
 def test_everything_else_goes_to_the_model(text):
@@ -310,7 +320,7 @@ class NoNetwork:
 
 
 @asynccontextmanager
-async def client(mode="dry-run", **cfg):
+async def client(mode="dry-run", platform=None, **cfg):
     # A real provider and decider spec with no key set: instant commands must
     # not need either.
     config = Config(**{"provider": "openai:gpt-6-luna", "decider": "openai:gpt-6-luna", "stt": "fake:search", **cfg})
@@ -323,6 +333,7 @@ async def client(mode="dry-run", **cfg):
                 mode=mode,
                 modes=["dry-run", "background", "drive"],
                 drive_consent=True,
+                **({"platform": platform} if platform else {}),
                 **owner_fields(),
                 displays=[dict(id=7, width_pt=64, height_pt=48, scale=2, origin=[100, 50])],
             )
@@ -405,10 +416,11 @@ def test_done_check_scroll_down_text_to_posted_event_under_50_ms_no_network(monk
 
 
 def test_instant_runs_through_gate_and_mode(monkeypatch):
+    as_brain_host(monkeypatch, "macos")  # non-Linux background supports key input
     NoNetwork(monkeypatch)
 
     async def run():
-        async with client("background") as (ws, s):
+        async with client("background", platform="macos") as (ws, s):
             await send(ws, "input.text.append", text="next tab")
             safety = await until(ws, "computer.safety.finished")
             assert safety["outcome"] == "allow"  # control+tab is a safe navigation combo
@@ -432,6 +444,7 @@ def test_instant_runs_through_gate_and_mode(monkeypatch):
 
 @pytest.mark.parametrize("mode", ["background", "drive"])
 def test_scroll_down_is_done_only_when_the_screen_moves(monkeypatch, mode):
+    as_brain_host(monkeypatch, "macos")
     """Public benchmark: "scroll down" was reported done while the page stayed
     still. The client accepting the scroll is not enough: the next frames must
     show a change, else the task stops and says nothing moved."""
@@ -446,7 +459,7 @@ def test_scroll_down_is_done_only_when_the_screen_moves(monkeypatch, mode):
             await page_moved(ws, s, then_frame)
 
     async def run():
-        async with client(mode) as (ws, s):
+        async with client(mode, platform="macos") as (ws, s):
             s.cfg.app_response_timeout_s = 0.3
             # The page moved: a changed frame after the scroll.
             await scroll(ws, s, "gray")
@@ -463,6 +476,33 @@ def test_scroll_down_is_done_only_when_the_screen_moves(monkeypatch, mode):
             await scroll(ws, s, None)
             err = await until(ws, "error", code="instant")
             assert "no new screen frame" in err["message"]
+            await asyncio.wait_for(s.job, 2)
+            assert s.stopped
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("mode", ["background", "drive"])
+@pytest.mark.parametrize("envelope_ts", [1.45, 1.75])
+def test_instant_scroll_rejects_pre_input_frame_with_late_metadata(monkeypatch, mode, envelope_ts):
+    if mode == "background":
+        as_brain_host(monkeypatch, "macos")  # Linux sends background scroll through the planner.
+    # Public #2082: a changed frame captured before the scroll (1.4 < 1.5) must
+    # not report done even when media.frame.meta arrives 150 ms after the JPEG.
+    NoNetwork(monkeypatch)
+
+    async def run():
+        async with client(mode) as (ws, s):
+            s.cfg.app_response_timeout_s = 0.35
+            await send(ws, "input.text.append", text="scroll down")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            await send(ws, "computer.command.results", results=[dict(cmd_id=c["cmd_id"], at=1.5, ok=True)])
+            await asyncio.sleep(0.04)
+            await ws.send(frame(18, color="black", ts=envelope_ts))
+            await asyncio.sleep(0.15)
+            await send(ws, "media.frame.meta", seq=18, display=7, captured=1.4)
+            err = await until(ws, "error", code="instant")
+            assert "nothing on screen moved" in err["message"]
             await asyncio.wait_for(s.job, 2)
             assert s.stopped
 
@@ -576,6 +616,51 @@ def test_unmatched_text_still_goes_to_the_model(monkeypatch):
     assert built == ["openai:gpt-6-luna", "openai:gpt-6-luna"]
 
 
+def test_linux_background_instant_commands_go_to_the_planner(monkeypatch):
+    # Linux Background refuses pointer/key lines, so "type hello" must reach
+    # the planner (which can use type #N), not the instant path. `open`
+    # stays instant: the client answers it itself.
+    as_brain_host(monkeypatch, "linux")
+    built = []
+
+    class Planner:
+        name = "fake:test"
+        timing = None
+
+        async def stream(self, *a, **kw):
+            yield 'done "ok"\n'
+
+    def provider(*args, **kwargs):
+        built.append(args[0])
+        return Planner()
+
+    monkeypatch.setattr("freefall.server.session.get_provider", provider)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    typed_text.forget_all()
+
+    async def run():
+        async with client("background", platform="linux", decider="fake") as (ws, s):
+            await send(ws, "input.text.append", text="type hello")
+            await until(ws, "computer.label.updated", label="Thinking")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == 'done "ok"'
+            await ack(ws, c)
+            await asyncio.wait_for(s.job, 3)
+            # The planner path still remembers the typed value, so logs keep
+            # only its length (typed text is never stored).
+            assert typed_text.scrub("hello") == "[typed 5 chars: text]"
+
+            await send(ws, "input.text.append", text="open Nonexistent App")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == 'open "Nonexistent"'
+            await ack(ws, c, ok=False, error="open_not_found")
+            assert "no app or folder" in (await until(ws, "error", code="instant"))["message"]
+            await asyncio.wait_for(s.job, 3)
+
+    asyncio.run(run())
+    assert built == ["openai:gpt-6-luna"]
+
+
 @pytest.mark.parametrize(
     "request_text, expected_line, refusal, expected_err",
     [
@@ -606,6 +691,46 @@ def test_open_refusals_stay_instant_and_never_call_planner(
             await until(ws, "computer.label.updated", label="Listening")
             await asyncio.wait_for(s.job, 3)
             assert s.stopped
+
+    asyncio.run(run())
+    assert net.calls == []
+
+
+@pytest.mark.parametrize(
+    "request_text, expected_line, says",
+    [
+        # A public review: "open YouTube" meant the website and got only "no app or folder".
+        (
+            "open YouTube",
+            'open "YouTube"',
+            ["no app or folder is named “YouTube”", "“open example.com”", "so the model plans it"],
+        ),
+        ("open the browser", 'open "browser"', ["is named “browser”"]),
+        # A long name still ends with the whole hint (the error is cut at 300 characters).
+        ("open " + "A" * 60, 'open "' + "A" * 60 + '"', ["so the model plans it"]),
+        # A link or a folder path that did not open keeps the plain message.
+        ("open example.com", 'open "https://example.com"', ["no app or folder by that name"]),
+        ("open ~/Projects", 'open "~/Projects"', ["no app or folder by that name"]),
+    ],
+)
+def test_open_not_found_says_what_to_say_instead_and_still_calls_no_planner(
+    monkeypatch, request_text, expected_line, says
+):
+    as_brain_host(monkeypatch, "macos")
+    net = NoNetwork(monkeypatch)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+
+    async def run():
+        async with client("background", decider="fake") as (ws, s):
+            await send(ws, "input.text.append", text=request_text)
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == expected_line
+            await ack(ws, c, ok=False, error="open_not_found")
+            message = (await until(ws, "error", code="instant"))["message"]
+            assert message.startswith(f"“{request_text}” did not run: ")
+            for words in says:
+                assert words in message, message
+            await asyncio.wait_for(s.job, 3)
 
     asyncio.run(run())
     assert net.calls == []

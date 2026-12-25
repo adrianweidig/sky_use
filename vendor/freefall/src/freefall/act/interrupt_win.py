@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import ctypes
 import threading
+import time
 from ctypes import wintypes
 
 from .._win32 import OUR_TAG
+from .confirm_win import KEYS, KeyFilter
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -114,6 +116,12 @@ def _api():
 def run_hook(monitor) -> None:
     """Install both hooks on the calling thread and pump messages until stopped."""
     user32, kernel32 = _api()
+    approvals = None
+    if getattr(monitor, "confirm_keys", False):
+        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        user32.GetAsyncKeyState.restype = ctypes.c_short
+        kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        approvals = KeyFilter(user32.GetAsyncKeyState)
     msg = wintypes.MSG()
     # Create this thread's message queue before another thread can post WM_QUIT.
     user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
@@ -121,10 +129,19 @@ def run_hook(monitor) -> None:
     def keyboard_proc(n_code, wparam, lparam):
         if n_code >= 0:
             try:
-                parsed = key_event(int(wparam), KBDLLHOOKSTRUCT.from_address(int(lparam)))
-                if parsed:
-                    kind, keycode, tagged = parsed
-                    monitor.handle(kind, keycode, tagged)
+                event = KBDLLHOOKSTRUCT.from_address(int(lparam))
+                parsed = key_event(int(wparam), event)
+                if approvals is not None and event.vkCode in KEYS and event.dwExtraInfo != OUR_TAG:
+                    # Preserve a takeover for an injected, modified or auto-repeat
+                    # key. Only the original physical down can answer a prompt.
+                    up = wparam in (WM_KEYUP, WM_SYSKEYUP)
+                    fresh = approvals.fresh(event.vkCode, event.flags, up=up)
+                    if parsed:
+                        age_ms = (kernel32.GetTickCount64() - event.time) & 0xFFFFFFFF
+                        key = event.vkCode if fresh and wparam == WM_KEYDOWN else None
+                        monitor.handle("key_down", key, False, time.monotonic() - age_ms / 1000)
+                elif parsed:
+                    monitor.handle(*parsed)
             except Exception:
                 pass
         return user32.CallNextHookEx(None, n_code, wparam, lparam)

@@ -32,7 +32,14 @@ def stop(*_):
 
 signal.signal(signal.SIGTERM, stop)
 (state / f"{role}.pid").write_text(str(os.getpid()))
-(state / f"{role}.token").write_text(os.environ.get("FREEFALL_OWNER_TOKEN", ""))
+assert "FREEFALL_OWNER_TOKEN" not in os.environ
+proof = ""
+if role == "brain":
+    proof = "private" if sys.stdin.buffer.readline(66) == b"0" * 64 + b"\\n" else "invalid"
+elif "FREEFALL_OWNER_PIPE" in os.environ:
+    fd = int(os.environ["FREEFALL_OWNER_PIPE"])
+    proof = "private" if os.read(fd, 65) == b"0" * 64 + b"\\n" else "invalid"
+(state / f"{role}.token").write_text(proof)
 (state / f"{role}.ready").touch()
 if role == "client" and os.environ.get("TEST_EXIT"):
     (state / "client.input").write_text(sys.stdin.read())
@@ -108,7 +115,7 @@ def test_apprun_gives_the_brain_it_starts_and_the_client_one_owner_token(appdir)
     )
     assert result.returncode == 0
     token = (appdir / "brain.token").read_text()
-    assert token == "0" * 64, "a fresh token, never one from the environment"
+    assert token == "private", "a fresh token through stdin, never from the environment"
     assert (appdir / "client.token").read_text() == token
 
 

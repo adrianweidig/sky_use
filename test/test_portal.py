@@ -37,8 +37,8 @@ import skytools
 print(json.dumps([t["name"] for t in skytools.TOOLS]))
 """
         result=subprocess.run([sys.executable,"-I","-B","-c",code],capture_output=True,env=env,check=True)
-        self.assertEqual(set(json.loads(result.stdout)),{"skydive_"+s for s in
-                        ("windows","start","observe","inspect","status","stop")})
+        self.assertEqual(set(json.loads(result.stdout)),{"skyuse_"+s for s in
+                        ("windows","start","observe","inspect","status","memory","stop")})
 
     @unittest.skipUnless(sys.platform=="linux","Linux pipeline check")
     def test_real_gstreamer_sample_and_closed_session(self):

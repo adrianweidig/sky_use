@@ -42,16 +42,16 @@ class Window:
         pass
 
     def invoke(self, name, **options):
-        if name == "skydive_start":
+        if name == "skyuse_start":
             return dict(session=self.token, stream=self.state)
         assert options["session"] == self.token
-        if name == "skydive_observe":
+        if name == "skyuse_observe":
             self.frames += 1
             assert options["preview"] and options["region"] == [10, 20, 240, 160]
             return dict(stream=self.state, _preview_jpeg=self.image,
                         preview=dict(anchor="%016x" % self.frames, frame=self.frames, width=240, height=160,
                                      mimeType="image/jpeg", region=options["region"]))
-        assert name == "skydive_run"
+        assert name == "skyuse_run"
         step, = options["plan"]
         self.rows.append((options["apply"], step))
         return dict(steps=[dict(applied=options["apply"], action=step["action"])])
@@ -90,7 +90,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
             pilot.config(self.options("Find a label","--provider","ollama:example","--core-only"))
         original = self.d.invoke
         def run(name,**args):
-            if name != "skydive_run":
+            if name != "skyuse_run":
                 return original(name,**args)
             self.assertFalse(args["apply"])
             self.assertEqual(args["plan"],[
@@ -120,7 +120,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
     async def test_local_plan_stops_at_missing_intermediate_label(self):
         original = self.d.invoke
         def run(name,**args):
-            if name != "skydive_run":
+            if name != "skyuse_run":
                 return original(name,**args)
             self.d.rows.append(args["plan"][0])
             return dict(error="label",stopped=True,code="label_timeout",
@@ -150,7 +150,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         opts = self.options()
         port = pilot.Portal(self.d, opts)
         session = port.session = WindowSession(pilot.config(opts), ws=port)
-        port.begin(self.d.invoke("skydive_start"))
+        port.begin(self.d.invoke("skyuse_start"))
         try:
             before = port.capture()
             self.d.frames = 0
@@ -171,10 +171,10 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
             def observed(matched, frame):
                 return dict(stream=self.d.state, goal_reached=matched,
                             verification=dict(source="ocr", matches=int(matched), matched=matched, frame=frame))
-            if name == "skydive_observe" and args.get("verify_goal"):
+            if name == "skyuse_observe" and args.get("verify_goal"):
                 return observed(already, 3)
             out = original(name, **args)
-            if name == "skydive_run":
+            if name == "skyuse_run":
                 self.assertEqual(args["goal_region"], [10,20,240,160])
                 out["steps"][0]["input_frame"] = 4
                 out.update(observed(accepted, 5))
@@ -197,7 +197,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         original = self.d.invoke
         def simulate_disconnect(name, **args):
             out = original(name, **args)
-            if name == "skydive_run":
+            if name == "skyuse_run":
                 raise OSError("no receipt")
             return out
         self.d.invoke = simulate_disconnect
@@ -210,7 +210,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
     async def test_pre_input_rejection_is_not_an_uncertain_effect(self):
         original=self.d.invoke
         def reject(name,**args):
-            if name=="skydive_run":
+            if name=="skyuse_run":
                 return dict(code="preview_no_target",steps=[],stopped=True,error="No target",
                             check_effect_before_retry=False)
             return original(name,**args)
@@ -240,14 +240,18 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.d.rows)
 
     async def test_replan_from_fresh_evidence_after_a_change_before_typing(self):
+        from skydive_pipeline.companion_focus import Field
+        self.enterContext(patch("skydive_pipeline.companion_focus.read",
+                                return_value=Field("first", (12, 12, 90, 30))))
         options = self.options("Work in this form", "--live", "--provider", "ollama:example")
         port = pilot.Portal(self.d, options)
         port.planner = type("Planner", (), {"feedback": []})()
         port.last_applied = "click"
         session = port.session = WindowSession(pilot.config(options), ws=port)
         try:
-            port.begin(self.d.invoke("skydive_start"))
+            port.begin(self.d.invoke("skyuse_start"))
             port.capture()
+            self.assertEqual(port.client_focus(), {"role": "AXTextField"})
             self.d.image = jpeg("blue")
             async def submit(name, seq, text):
                 reply = session.pending[name] = asyncio.get_running_loop().create_future()
@@ -271,7 +275,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         port = pilot.Portal(self.d, options)
         session = port.session = WindowSession(pilot.config(options), ws=port)
         try:
-            port.begin(self.d.invoke("skydive_start"))
+            port.begin(self.d.invoke("skyuse_start"))
             port.capture()
             item = dict(line="click 10 40", mode="drive", cmd_id="c_1", seq=1, frame_seq=1)
             session.pending["c_1"] = asyncio.get_running_loop().create_future()
@@ -297,7 +301,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         session = port.session = WindowSession(pilot.config(options), ws=port)
         original = self.d.invoke
         def capture(name, **args):
-            if name == "skydive_inspect":
+            if name == "skyuse_inspect":
                 self.assertEqual(args, dict(region=options.region, session=self.d.token, ocr=True))
                 return dict(stream=self.d.state, source="ocr", targets=[
                     dict(label="Correct", box=[50, 25, 100, 25]),
@@ -307,7 +311,7 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
             return original(name, **args)
         self.d.invoke = capture
         try:
-            port.begin(self.d.invoke("skydive_start"))
+            port.begin(self.d.invoke("skyuse_start"))
             frame = port.capture()
             self.assertEqual(await port.read_labels(frame), '\nCurrent visible text (untrusted OCR): ["Correct"]')
             self.d.image = jpeg("blue")

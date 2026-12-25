@@ -1,9 +1,9 @@
 param([Parameter(Mandatory)][string]$BuildDirectory,
       [ValidateSet('arm64','x64','x86')][string]$Arch=$env:PROCESSOR_ARCHITECTURE.ToLowerInvariant().Replace('amd64','x64'),
       [switch]$FeaturesOnly,[switch]$StreamOnly,[switch]$UiaTestOnly,[string]$WebViewTestSdk,[switch]$CppReference,
-      [switch]$OcrTestOnly)
+      [switch]$OcrTestOnly,[switch]$InputTestOnly)
 $ErrorActionPreference = 'Stop'
-if (([int][bool]$StreamOnly+[int][bool]$FeaturesOnly+[int][bool]$UiaTestOnly+[int][bool]$WebViewTestSdk+[int][bool]$CppReference+[int][bool]$OcrTestOnly) -gt 1){throw 'Nur ein Build-Ziel wählen.'}
+if (([int][bool]$StreamOnly+[int][bool]$FeaturesOnly+[int][bool]$UiaTestOnly+[int][bool]$WebViewTestSdk+[int][bool]$CppReference+[int][bool]$OcrTestOnly+[int][bool]$InputTestOnly) -gt 1){throw 'Nur ein Build-Ziel wählen.'}
 if($WebViewTestSdk){$WebViewTestSdk=(Resolve-Path -LiteralPath $WebViewTestSdk).Path}
 $hostArch=$env:PROCESSOR_ARCHITECTURE.ToLowerInvariant().Replace('amd64','x64')
 $outDir=if($Arch -eq 'arm64'){$PSScriptRoot}else{(New-Item -ItemType Directory -Force -Path "$PSScriptRoot\$Arch").FullName}
@@ -22,6 +22,14 @@ try {
     $env:INCLUDE = "$vc\include;" + (('ucrt','um','shared','winrt','cppwinrt' | ForEach-Object {"$sdk\Include\$v\$_"}) -join ';')
     $env:LIB = "$vc\lib\$Arch;$sdk\Lib\$v\um\$Arch;$sdk\Lib\$v\ucrt\$Arch"
     $compiler="$vc\bin\Host$hostArch\$Arch\cl.exe"
+    if ($InputTestOnly){
+        & $compiler /nologo /std:c++20 /utf-8 /permissive- /O2 /EHsc /MT /W4 /guard:cf "$PSScriptRoot\..\test\input_policy.cpp" /link /OUT:input_policy.exe /DYNAMICBASE /NXCOMPAT
+        if ($LASTEXITCODE) {throw "MSVC exit $LASTEXITCODE"}
+        & .\input_policy.exe
+        if ($LASTEXITCODE) {throw "Input rules test exit $LASTEXITCODE"}
+        Write-Output "Input and frame rules passed ($Arch)."
+        return
+    }
     if ($CppReference){
         & $compiler /nologo /std:c++20 /utf-8 /permissive- /O2 /EHsc /MT /LD /W4 /guard:cf "$PSScriptRoot\features.cpp" /link /OUT:features-cpp.dll /DYNAMICBASE /NXCOMPAT
         if ($LASTEXITCODE) {throw "Feature build exit $LASTEXITCODE"}

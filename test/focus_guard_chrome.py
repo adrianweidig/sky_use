@@ -55,7 +55,7 @@ def exercise(chrome, folder):
     try:
         with Desktop() as app:
             def fixture():
-                entries=app.invoke("skydive_windows",query=prefix,titles=True)["windows"]
+                entries=app.invoke("skyuse_windows",query=prefix,titles=True)["windows"]
                 return [item for item in entries if item["window"].endswith("."+str(child.pid))
                         and item["app"].lower()=="chrome.exe" and prefix in item["title"]]
             def receipt(name, timeout=2):
@@ -77,15 +77,15 @@ def exercise(chrome, folder):
             if window is None:
                 raise RuntimeError("The Chrome fixture did not open.")
             receipt("ready",15)
-            started=app.invoke("skydive_start",window=window,activate=True,
+            started=app.invoke("skyuse_start",window=window,activate=True,
                 goal="Im isolierten Testfenster Steuertasten und Texteingabe prüfen.")
             token=started["session"]
             def run(**step):
-                return app.invoke("skydive_run",session=token,plan=[step],apply=True)
+                return app.invoke("skyuse_run",session=token,plan=[step],apply=True)
             def click(label):
                 start=time.monotonic()
                 while True:
-                    found=app.invoke("skydive_inspect",session=token,match=label)
+                    found=app.invoke("skyuse_inspect",session=token,match=label)
                     targets=[t for t in found["targets"] if t["label"]==label]
                     if targets or time.monotonic()-start>3:
                         break

@@ -31,6 +31,7 @@
 #include <vector>
 #include <memory>
 #include <utility>
+#include "input_logic.h"
 #pragma comment(lib,"windowsapp.lib")
 #pragma comment(lib,"wtsapi32.lib")
 #pragma comment(lib,"d3d11.lib")
@@ -38,6 +39,7 @@
 #pragma comment(lib,"user32.lib")
 #pragma comment(lib,"ole32.lib")
 #pragma comment(lib,"oleaut32.lib")
+#pragma comment(lib,"advapi32.lib")
 
 using namespace winrt;
 namespace cap = winrt::Windows::Graphics::Capture;
@@ -57,7 +59,16 @@ auto val(double v) { return JsonValue::CreateNumberValue(v); }
 auto str(std::wstring_view v) { return JsonValue::CreateStringValue(hstring(v)); }
 auto flag(bool v) { return JsonValue::CreateBooleanValue(v); }
 void require(bool ok, wchar_t const* why) { if (!ok) throw hresult_error(E_FAIL, why); }
-double now() { return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count(); }
+double now() {
+    // Keep input receipts in the same time base as WGC SystemRelativeTime.
+    static const double scale=[]{
+        LARGE_INTEGER frequency{};
+        QueryPerformanceFrequency(&frequency);
+        return 1000.0/double(frequency.QuadPart);
+    }();
+    LARGE_INTEGER tick{}; QueryPerformanceCounter(&tick);
+    return double(tick.QuadPart)*scale;
+}
 int num(IO const& p, wchar_t const* key, int fallback = 0) { return int(p.GetNamedNumber(key, fallback)); }
 struct Box { int x,y,w,h; int cx() const{return x+w/2;} int cy() const{return y+h/2;}
     bool contains(int px,int py) const {return px>=x && px<x+w && py>=y && py<y+h;}
@@ -89,6 +100,18 @@ wstring borderPermission(){
 std::atomic<bool> cancelled=false;
 bool key(int code);
 enum class Desktop { Ready, Locked, Unavailable };
+bool activeDesktop(){
+    // WTS can still say "active" while another desktop owns input, e.g. UAC.
+    // Read names only. Do not switch desktops or request write access.
+    auto active=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
+    if(!active)return false;
+    auto own=GetThreadDesktop(GetCurrentThreadId());
+    wchar_t a[256]{},b[256]{}; DWORD size{};
+    bool same=own && GetUserObjectInformationW(active,UOI_NAME,a,sizeof(a),&size) &&
+        GetUserObjectInformationW(own,UOI_NAME,b,sizeof(b),&size) && *a && _wcsicmp(a,b)==0;
+    CloseDesktop(active);
+    return same;
+}
 Desktop desktopState(){
     LPWSTR raw=nullptr; DWORD bytes=0;
     if(!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,WTS_CURRENT_SESSION,WTSSessionInfoEx,&raw,&bytes))
@@ -98,7 +121,8 @@ Desktop desktopState(){
     if(bytes>=sizeof(WTSINFOEXW) && info->Level==1){
         auto& current=info->Data.WTSInfoExLevel1;
         if(current.SessionFlags==WTS_SESSIONSTATE_LOCK)state=Desktop::Locked;
-        else if(current.SessionState==WTSActive && current.SessionFlags==WTS_SESSIONSTATE_UNLOCK)state=Desktop::Ready;
+        else if(current.SessionState==WTSActive && current.SessionFlags==WTS_SESSIONSTATE_UNLOCK && activeDesktop())
+            state=Desktop::Ready;
     }
     WTSFreeMemory(raw);
     return state;
@@ -108,6 +132,56 @@ void checkDesktop(){
     require(state!=Desktop::Locked,L"Windows ist gesperrt. Keine Eingabe. Nach dem Entsperren eine Sitzung starten.");
     require(state==Desktop::Ready,L"Kein aktiver Windows-Desktop. Lokale Anmeldung prüfen.");
 }
+bool integrity(HANDLE process,DWORD& level){
+    HANDLE token{};
+    if(!OpenProcessToken(process,TOKEN_QUERY,&token))return false;
+    alignas(TOKEN_MANDATORY_LABEL) unsigned char storage[sizeof(TOKEN_MANDATORY_LABEL)+SECURITY_MAX_SID_SIZE]{};
+    DWORD size{};
+    auto ok=GetTokenInformation(token,TokenIntegrityLevel,storage,sizeof(storage),&size);
+    CloseHandle(token);
+    if(!ok)return false;
+    auto sid=reinterpret_cast<TOKEN_MANDATORY_LABEL*>(storage)->Label.Sid;
+    if(!IsValidSid(sid))return false;
+    auto count=*GetSidSubAuthorityCount(sid);
+    if(!count)return false;
+    level=*GetSidSubAuthority(sid,count-1);
+    return true;
+}
+void checkInputAccess(DWORD pid){
+    DWORD session{},other{},own{},target{};
+    require(pid && ProcessIdToSessionId(GetCurrentProcessId(),&session) &&
+        ProcessIdToSessionId(pid,&other) && other==session,L"Das Ziel gehört nicht zur aktiven Windows-Sitzung.");
+    HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+    bool known=process && integrity(GetCurrentProcess(),own) && integrity(process,target);
+    if(process)CloseHandle(process);
+    require(known,L"Windows-Berechtigungen des Ziels nicht prüfbar. Keine Eingabe.");
+    require(skyuse_input::sameAccess(own,target,session,other),
+        L"Das Ziel läuft mit höheren Rechten. Öffne es ohne Administratorrechte. Keine Eingabe.");
+}
+struct DisplayBinding {
+    HMONITOR display{};
+    RECT rect{};
+    UINT dpi{};
+    void bind(HWND window){
+        display=MonitorFromWindow(window,MONITOR_DEFAULTTONULL);
+        dpi=GetDpiForWindow(window);
+        MONITORINFO info{sizeof(MONITORINFO)};
+        require(display && dpi && GetMonitorInfoW(display,&info),L"Fenster liegt außerhalb des aktiven Bildschirms.");
+        rect=info.rcMonitor;
+    }
+    bool current(HWND window) const {
+        MONITORINFO info{sizeof(MONITORINFO)};
+        return display && display==MonitorFromWindow(window,MONITOR_DEFAULTTONULL) &&
+            dpi==GetDpiForWindow(window) && GetMonitorInfoW(display,&info) && EqualRect(&rect,&info.rcMonitor);
+    }
+    static bool visible(POINT point){
+        auto screen=MonitorFromPoint(point,MONITOR_DEFAULTTONULL);
+        MONITORINFO info{sizeof(MONITORINFO)};
+        if(!screen || !GetMonitorInfoW(screen,&info))return false;
+        auto r=info.rcMonitor;
+        return skyuse_input::onScreen(r.left,r.top,r.right-r.left,r.bottom-r.top,point.x,point.y);
+    }
+};
 struct Image {
     Box b{};
     unsigned long long seq=0;
@@ -119,6 +193,8 @@ struct Feed : std::enable_shared_from_this<Feed> {
     HWND win{};
     DWORD pid{};
     Box area{};
+    DisplayBinding monitor;
+    skyuse_input::FrameClock evidence;
     com_ptr<ID3D11Device> device;
     com_ptr<ID3D11DeviceContext> context;
     com_ptr<ID3D11Texture2D> staging;
@@ -146,6 +222,11 @@ struct Feed : std::enable_shared_from_this<Feed> {
     double start=0, stamp=0, first=0;
     std::atomic<bool> ended=false;
     Image pinned;
+    IO inputReceipt(){
+        std::lock_guard lk(lock);
+        evidence.after(now());
+        IO r;r.Insert(L"input_frame",val(double(seq)));return r;
+    }
     void finish(){ended=true; cv.notify_all();}
     void received(cap::Direct3D11CaptureFramePool const& sender) noexcept {
         try {
@@ -155,9 +236,12 @@ struct Feed : std::enable_shared_from_this<Feed> {
             if(!f) return;
             auto size=f.ContentSize();
             if(size.Width!=area.w || size.Height!=area.h){finish();return;}
+            const auto presentation=double(f.SystemRelativeTime().count())/10000.0;
+            if(!evidence.acceptPresentation(presentation,now())){f.Close();return;}
+            const auto captured=evidence.latest;
             if(latest) latest.Close();
             latest=std::move(f);
-            stamp=now(); if(!seq) first=stamp;
+            stamp=captured; if(!seq) first=stamp;
             ++seq; cv.notify_all();
         } catch(...){finish();}
     }
@@ -166,6 +250,7 @@ struct Feed : std::enable_shared_from_this<Feed> {
         win=HWND(uintptr_t(p.GetNamedNumber(L"hwnd"))); pid=DWORD(p.GetNamedNumber(L"pid"));
         require(pid && owner(win)==pid && IsWindowVisible(win) && !IsIconic(win) &&
             GetAncestor(win,GA_ROOT)==win,L"Fenster nicht verfügbar oder minimiert.");
+        if(p.GetNamedBoolean(L"activate",false))checkInputAccess(pid);
         if(p.GetNamedBoolean(L"activate",false) && GetForegroundWindow()!=win) {
             HWND original=GetForegroundWindow();
             require(!key(VK_ESCAPE),L"Fensterwechsel angehalten.");
@@ -193,6 +278,7 @@ struct Feed : std::enable_shared_from_this<Feed> {
         auto factory=get_activation_factory<cap::GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
         check_hresult(factory->CreateForWindow(win,guid_of<cap::IGraphicsCaptureItem>(),put_abi(item)));
         area=bounds(win);
+        monitor.bind(win);
         auto size=item.Size();
         require(area.w==size.Width && area.h==size.Height && area.w>4 && area.h>4 &&
             int64_t(area.w)*area.h<=36000000,L"Fenstergröße und Livebild stimmen nicht überein.");
@@ -231,6 +317,7 @@ struct Feed : std::enable_shared_from_this<Feed> {
         auto r=bounds(win);
         require(area.x==r.x && area.y==r.y && area.w==r.w && area.h==r.h,
             L"Fenster verschoben oder skaliert. Sitzung neu starten.");
+        require(monitor.current(win),L"Monitor oder DPI-Skalierung geändert. Fenster und Ausschnitt neu wählen.");
     }
     void initScaler(){
         check_hresult(device->CreateComputeShader(scaled_shader,sizeof(scaled_shader),nullptr,scaler.put()));
@@ -317,7 +404,8 @@ struct Feed : std::enable_shared_from_this<Feed> {
     void wait(int after, int timeout){
         std::unique_lock lk(lock);
         cv.wait_for(lk,milliseconds(timeout),[&]{return ended || seq>after;});
-        require(seq && !ended,L"Kein gültiges Videobild. Fenstergröße oder Aufnahmeschutz prüfen.");
+        require(!ended,L"Videostream beendet.");
+        require(seq,L"Windows lieferte kein aktuelles Videobild. Sichtbarkeit und Bildzeit prüfen.");
     }
     IO stats(){
         check();
@@ -325,10 +413,12 @@ struct Feed : std::enable_shared_from_this<Feed> {
         r.Insert(L"generation",val(generation));
         r.Insert(L"activation",str(activation));
         r.Insert(L"capture_border",str(border));
+        r.Insert(L"presentation_lead_ms",val(round(evidence.maxLead*1000)/1000));
         r.Insert(L"window",str(std::to_wstring(uintptr_t(win))+L"."+std::to_wstring(pid)));
         r.Insert(L"frames",val(double(seq))); r.Insert(L"age_ms",val(round((now()-stamp)*10)/10));
         r.Insert(L"fps",val(seq>1 && stamp>first ? round((seq-1)*10000/(stamp-first))/10 : 0));
-        r.Insert(L"first_ms",val(round((first-start)*10)/10)); r.Insert(L"bounds",area.array());
+        r.Insert(L"first_ms",val(std::max(0.,round((first-start)*10)/10))); r.Insert(L"bounds",area.array());
+        r.Insert(L"dpi",val(monitor.dpi));
         r.Insert(L"foreground",flag(GetForegroundWindow()==win)); return r;
     }
     Image read(Box b,uint8_t* external=nullptr){
@@ -674,7 +764,7 @@ std::shared_ptr<Feed> feed;
 unsigned generations=0;
 std::mutex gate;
 std::atomic<wchar_t const*> reason=L"Manuell angehalten. Neue Sitzung erforderlich.";
-bool armed=false,dragging=false;
+bool armed=false,dragging=false,dragRight=false;
 // Only our own key downs are tracked. The watchdog can release them even
 // while the caller is still processing the next frame.
 struct HeldKey { WORD vk; INPUT up; };
@@ -694,7 +784,8 @@ bool interrupted(Feed& f){
     else if(pt.x!=expected.x || pt.y!=expected.y)
         reason=L"Maus übernommen. Eingabe angehalten.";
     else if(key(VK_CONTROL)||key(VK_MENU)||key(VK_SHIFT)||key(VK_LWIN)||key(VK_RWIN)||
-            key(VK_RBUTTON)||key(VK_MBUTTON)||(!dragging && key(VK_LBUTTON)))
+            key(VK_MBUTTON)||key(VK_XBUTTON1)||key(VK_XBUTTON2)||
+            skyuse_input::foreignPress(key(VK_LBUTTON),key(VK_RBUTTON),dragging,dragRight))
         reason=L"Maustaste oder Modifikatortaste gedrückt.";
     else return false;
     return true;
@@ -708,7 +799,10 @@ void releaseKeys(){
 }
 void release(){
     releaseKeys();
-    if(dragging){auto up=mouse(MOUSEEVENTF_LEFTUP);SendInput(1,&up,sizeof(INPUT));dragging=false;}
+    if(dragging){
+        auto up=mouse(dragRight?MOUSEEVENTF_RIGHTUP:MOUSEEVENTF_LEFTUP);
+        SendInput(1,&up,sizeof(INPUT));dragging=false;
+    }
     armed=false;
 }
 void abortInput(){cancelled=true;release();}
@@ -722,6 +816,9 @@ POINT send(Feed& f,IO const& p){
     int x=num(p,L"x",-1),y=num(p,L"y",-1);
     require(x>=0 && y>=0 && x<f.area.w && y<f.area.h,L"Ziel außerhalb des Fensters.");
     POINT pt{x+f.area.x,y+f.area.y};
+    RECT clip{};
+    require(DisplayBinding::visible(pt) && GetClipCursor(&clip) && PtInRect(&clip,pt),
+        L"Mausziel außerhalb der aktiven Monitore oder des erlaubten Zeigerbereichs.");
     auto visible=[&]{return GetAncestor(WindowFromPoint(pt),GA_ROOT)==f.win;};
     require(visible(),L"Ziel ist verdeckt.");
     auto kind=p.GetNamedString(L"kind");
@@ -731,27 +828,31 @@ POINT send(Feed& f,IO const& p){
     guard(f);
     if(kind==L"move")return pt;
     require(visible(),L"Ziel nach Mausbewegung verdeckt.");
+    bool right=skyuse_input::physicalRight(kind==L"right",GetSystemMetrics(SM_SWAPBUTTON)!=0,
+                                          kind==L"up" && dragging,dragRight);
+    auto press=right?MOUSEEVENTF_RIGHTDOWN:MOUSEEVENTF_LEFTDOWN;
+    auto lift=right?MOUSEEVENTF_RIGHTUP:MOUSEEVENTF_LEFTUP;
     INPUT data[4]{}; UINT n=0;
-    if(kind==L"click" || kind==L"double"){
-        data[0]=data[2]=mouse(MOUSEEVENTF_LEFTDOWN);data[1]=data[3]=mouse(MOUSEEVENTF_LEFTUP);
+    if(kind==L"click" || kind==L"double" || kind==L"right"){
+        data[0]=data[2]=mouse(press);data[1]=data[3]=mouse(lift);
         n=kind==L"double"?4:2;
-    }else if(kind==L"right"){
-        data[0]=mouse(MOUSEEVENTF_RIGHTDOWN);data[1]=mouse(MOUSEEVENTF_RIGHTUP);n=2;
     }else if(kind==L"wheel"){
-        data[0]=mouse(MOUSEEVENTF_WHEEL,num(p,L"ticks")*WHEEL_DELTA);n=1;
+        auto ticks=p.GetNamedNumber(L"ticks");
+        require(ticks>=-12 && ticks<=12 && ticks && ticks==int(ticks),L"Ungültige Scrollweite.");
+        data[0]=mouse(MOUSEEVENTF_WHEEL,int(ticks)*WHEEL_DELTA);n=1;
     }else if(kind==L"down" && !dragging){
-        data[0]=mouse(MOUSEEVENTF_LEFTDOWN);n=1;
+        data[0]=mouse(press);n=1;
     }else if(kind==L"up" && dragging){
-        data[0]=mouse(MOUSEEVENTF_LEFTUP);n=1;
+        data[0]=mouse(lift);n=1;
     }
     require(n>0,L"Ungültige Eingabe.");
     guard(f);
     auto sent=SendInput(n,data,sizeof(INPUT));
     if(sent!=n){
-        if(sent%2){auto up=mouse(kind==L"right"?MOUSEEVENTF_RIGHTUP:MOUSEEVENTF_LEFTUP);SendInput(1,&up,sizeof(INPUT));}
+        if(sent%2){auto up=mouse(lift);SendInput(1,&up,sizeof(INPUT));}
         abortInput();require(false,L"Windows hat die Eingabe blockiert oder unvollständig ausgeführt.");
     }
-    if(kind==L"down")dragging=true;
+    if(kind==L"down"){dragging=true;dragRight=right;}
     if(kind==L"up")dragging=false;
     return pt;
 }
@@ -886,11 +987,28 @@ void keyboard(Feed& f,IO const& p){
     vector<INPUT> batch;
     if(p.HasKey(L"text")){
         auto text=p.GetNamedString(L"text");
-        require(text.size() && text.size()<=4096,L"Ungültige Textlänge.");
-        for(wchar_t c:text){
-            require(c>=32 && c!=127,L"Steuerzeichen bitte als Tastenschritt senden.");
-            batch.push_back(packet(c,false,true));batch.push_back(packet(c,true,true));
-            if(batch.size()>=48 && !(c>=0xd800 && c<=0xdbff))write(batch);
+        std::wstring_view units(text.c_str(),text.size());
+        require(skyuse_input::validText(units),L"Ungültiger Text. Nur druckbare Zeichen und vollständige Unicode-Paare.");
+        wchar_t fieldClass[128]{};
+        GetClassNameW(field,fieldClass,128);
+        const bool richEdit=!_wcsnicmp(fieldClass,L"richedit",8);
+        double recheck=now()+100;
+        batch.reserve(4);
+        for(size_t i=0;i<units.size();){
+            // A scalar is indivisible, even for supplementary Unicode characters.
+            const auto count=skyuse_input::unitSize(units,i);
+            for(size_t j=0;j<count;++j){
+                auto c=units[i++];
+                batch.push_back(packet(c,false,true));batch.push_back(packet(c,true,true));
+            }
+            if(now()>=recheck){checkEditable(false);recheck=now()+100;}
+            write(batch); // Every scalar is gated against the original foreground and focused HWND.
+            if(i<units.size()){
+                // Modern Notepad's RichEdit can lose characters from fast Unicode packets.
+                // Never hold the input guard while the editor catches up.
+                if(richEdit)Sleep(15);
+                else SwitchToThread();
+            }
         }
     }else{
         auto codes=p.GetNamedArray(L"codes");
@@ -1039,6 +1157,7 @@ IO dispatch(IO const& p){
     if(cmd==L"wait"){f.wait(num(p,L"after"),num(p,L"ms"));return f.stats();}
     if(cmd==L"arm"){
         checkDesktop();
+        checkInputAccess(f.pid);
         std::lock_guard lk(gate);
         require(GetForegroundWindow()==f.win && GetPhysicalCursorPos(&expected),L"Zielfenster ist nicht im Vordergrund.");
         armed=true;guard(f);return IO{};
@@ -1047,10 +1166,11 @@ IO dispatch(IO const& p){
         // Only the in-process indicator consumes these verified physical pixels.
         auto pt=send(f,p);
         Arr at; at.Append(val(pt.x)); at.Append(val(pt.y));
-        IO r; r.Insert(L"pointer",at); return r;
+        IO r=p.GetNamedString(L"kind")==L"move"?IO{}:f.inputReceipt();
+        r.Insert(L"pointer",at); return r;
     }
-    if(cmd==L"keyboard"){keyboard(f,p);return IO{};}
-    if(cmd==L"chord"){chord(f,p);return IO{};}
+    if(cmd==L"keyboard"){keyboard(f,p);return f.inputReceipt();}
+    if(cmd==L"chord"){chord(f,p);return f.inputReceipt();}
     if(cmd==L"match")return matchPatch(f,p);
     if(cmd==L"lead")return safeLead(f,p);
     if(cmd==L"compare")return compare(f,num(p,L"x"),num(p,L"y"),num(p,L"radius",38));
@@ -1061,6 +1181,20 @@ IO dispatch(IO const& p){
         r.Insert(L"frame",val(double(im.seq)));r.Insert(L"timestamp",val(im.timestamp));return r;
     }
     if(cmd==L"forget"){f.pinned={};return IO{};}
+    if(cmd==L"vision" && p.GetNamedBoolean(L"marks",false)){
+        require(p.HasKey(L"region") && b.w>=8 && b.h>=8 && size_t(b.w)*b.h<=4000000 &&
+                (b.w!=f.area.w || b.h!=f.area.h),L"Markierungen benötigen einen Teilausschnitt.");
+        require(GetForegroundWindow()==f.win,L"Vorschau nur im aktiven Zielfenster.");
+        // One private, immutable crop. OCR must never read a newer frame or
+        // contribute an image to the comparison pin used for input.
+        auto const im=f.read(b);
+        auto r=encode(im,1024);
+        auto text=recognize(im);
+        f.check();
+        require(!cancelled && GetForegroundWindow()==f.win,L"Vorschau unterbrochen.");
+        r.Insert(L"mark_targets",text.GetNamedArray(L"targets"));
+        r.Insert(L"frame",val(double(im.seq)));return r;
+    }
     if(cmd==L"pin"||cmd==L"ocr"||cmd==L"vision"){
         f.pinned=f.read(b);IO r;
         if(cmd==L"ocr")r=recognize(f.pinned);

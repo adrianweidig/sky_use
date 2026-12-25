@@ -48,6 +48,19 @@ final class OverlayPanel: NSPanel {
     }
 }
 
+/// The borderless panel already covers a display. Its SwiftUI content uses
+/// that full rectangle, so it must not add insets or size the panel in turn.
+class OverlayHostingView<Content: View>: NSHostingView<Content> {
+    required init(rootView: Content) {
+        super.init(rootView: rootView)
+        sizingOptions = []
+        safeAreaRegions = []
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+}
+
 struct PillFrameKey: PreferenceKey {
     static var defaultValue: CGRect = .null
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
@@ -56,12 +69,40 @@ struct PillFrameKey: PreferenceKey {
     }
 }
 
+// At a shared edge or in a gap, accessibility follows the same selection as
+// the visible pill and the panel that accepts clicks.
+func exposesStatusPill(selected: Bool, visible: Bool, idle: Bool, label: String) -> Bool {
+    selected && visible && !idle && !label.isEmpty
+}
+
+/// Measure and place in the same layout pass. A confirmation can replace a
+/// much smaller label, or switch to stacked controls on a narrow display.
+private struct PillLayout: Layout {
+    let panelSize: CGSize
+    let buddyCenter: CGPoint
+    let visible: CGRect
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        panelSize
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let fit = ProposedViewSize(width: PillPlacement.width(in: visible), height: nil)
+        for pill in subviews {
+            let point = PillPlacement.center(body: buddyCenter, size: pill.sizeThatFits(fit), visible: visible)
+            pill.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), anchor: .center, proposal: fit)
+        }
+    }
+}
+
 /// Everything drawn on one screen: ink, trail, ripple, buddy, bubble, pill.
 struct OverlayRootView: View {
     @ObservedObject var model: BuddyModel
+    let displayID: CGDirectDisplayID
     /// Quartz origin of this screen (global points, top-left).
     let origin: CGPoint
     let size: CGSize
+    let visibleFrame: CGRect
 
     func local(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - origin.x, y: p.y - origin.y) }
 
@@ -72,7 +113,9 @@ struct OverlayRootView: View {
         let onThisScreen = CGRect(origin: .zero, size: size).insetBy(dx: -60, dy: -60).contains(tip)
         ZStack(alignment: .topLeading) {
             Color.clear
-            if !model.ink.isEmpty { InkLayer(inks: model.ink, origin: origin, time: pose.time) }
+            if !model.ink.isEmpty {
+                InkLayer(inks: model.ink, origin: origin, time: pose.time).accessibilityHidden(true)
+            }
             if !pose.trail.isEmpty && !Theme.Motion.reduce {
                 Canvas { ctx, _ in
                     for d in pose.trail {
@@ -82,6 +125,7 @@ struct OverlayRootView: View {
                     }
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             if let r = model.ripple {
                 let k = max(0, (pose.time - r.time) / 0.6)
@@ -90,6 +134,7 @@ struct OverlayRootView: View {
                     .scaleEffect(0.4 + 1.2 * k)
                     .opacity(max(0, 0.7 * (1 - k)))
                     .position(local(r.point))
+                    .accessibilityHidden(true)
                     .allowsHitTesting(false)
             }
             if model.visible && onThisScreen {
@@ -109,21 +154,27 @@ struct OverlayRootView: View {
                         .position(x: x, y: center.y)
                         .allowsHitTesting(false)
                 }
-                // Pill: centred on the body centre, its centre 22 pt + half height below it.
-                PillContent(model: model, time: pose.time)
-                    .background(GeometryReader { g in
-                        Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
-                    })
-                    .frame(width: 600, height: 60)
-                    .position(x: center.x, y: center.y + Theme.Buddy.pillGap + 15)
+            }
+            if PillPlacement.visible(buddy: model.visible, requesting: model.confirm != nil,
+                                     selected: model.pillDisplay == displayID) {
+                PillLayout(panelSize: size, buddyCenter: center, visible: visibleFrame) {
+                    // Measure the actual controls for hit testing, never the full panel.
+                    PillContent(model: model, time: pose.time, width: PillPlacement.width(in: visibleFrame))
+                        .accessibilityHidden(model.confirm == nil && !exposesStatusPill(
+                            selected: model.pillDisplay == displayID, visible: model.visible,
+                            idle: model.state == .idle, label: model.labelText
+                        ))
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
+                        })
+                }
             }
         }
         .coordinateSpace(name: "overlay")
         .frame(width: size.width, height: size.height)
         .onPreferenceChange(PillFrameKey.self) { r in
-            model.pillRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
+            model.setPillRect(r.isNull ? .null : r.offsetBy(dx: origin.x, dy: origin.y), on: displayID)
         }
-        .accessibilityHidden(model.confirm == nil)
     }
 }
 
@@ -203,13 +254,18 @@ struct InkLayer: View {
 struct PillContent: View {
     @ObservedObject var model: BuddyModel
     let time: Double
+    let width: CGFloat
     var body: some View {
         Group {
             if let c = model.confirm {
-                ConfirmPill(summary: c.summary, remaining: c.remaining(at: time), total: c.total, hovering: c.hoverStart != nil,
-                            onApprove: { model.answerConfirm(true, source: $0) }, onCancel: { model.answerConfirm(false) })
+                let timer = c.countdown(at: time)
+                ConfirmPill(summary: c.summary, remaining: timer.remaining, total: c.total, hovering: timer.paused,
+                            width: width, settling: time - c.start < BuddyModel.approveSettle,
+                            onApprove: { model.answerVisible(c, approved: true, source: $0) },
+                            onCancel: { model.answerVisible(c, approved: false, source: .click) })
+                    .id(c.id)
                     .onHover { model.hoverConfirm($0) }
-            } else if model.state != .idle && !model.labelText.isEmpty {
+            } else if model.visible && model.state != .idle && !model.labelText.isEmpty {
                 LabelPill(state: model.state, text: model.labelText, time: time, onStop: { model.onStop?() })
             }
         }
@@ -223,6 +279,7 @@ public final class OverlayController {
     /// The drawing layer: shapes, ink and the answer card (DrawOverlay.swift).
     public let drawing = DrawOverlayController()
     var panels: [OverlayPanel] = []
+    private var screens: [PillPlacement.Screen] = []
     var timer: Timer?
     var observer: NSObjectProtocol?
 
@@ -241,6 +298,7 @@ public final class OverlayController {
             observer = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
             ) { [weak self] _ in
+                guard self?.timer != nil else { return }
                 self?.drawing.rebuild()
                 self?.rebuild()
             }
@@ -248,6 +306,7 @@ public final class OverlayController {
     }
 
     public func hide() {
+        model.setPillDisplay(nil)
         timer?.invalidate()
         timer = nil
         panels.forEach { $0.orderOut(nil) }
@@ -269,34 +328,53 @@ public final class OverlayController {
     public var windowNumbers: [Int] { panels.map(\.windowNumber) }
 
     func rebuild() {
+        model.setPillDisplay(nil)
+        OwnWindows.setTakingClicks([])
         for p in panels {
             p.orderOut(nil)
             OwnWindows.set(p.windowNumber, ignoresMouseEvents: false)  // the number may go to another window of ours
         }
-        panels = NSScreen.screens.map { screen in
-            let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
-            let p = OverlayPanel(screen: screen, displayID: id)
+        let all = NSScreen.screens
+        let primaryHeight = all.first?.frame.height ?? 0
+        var layouts: [PillPlacement.Screen] = []
+        var seen = Set<CGDirectDisplayID>()
+        panels = all.compactMap { screen in
+            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            guard let id = number?.uint32Value ?? (all.count == 1 ? CGMainDisplayID() : nil),
+                  seen.insert(id).inserted else { return nil }
             let b = CGDisplayBounds(id)
-            let host = NSHostingView(rootView: OverlayRootView(model: model, origin: b.origin, size: b.size))
+            guard !b.isEmpty else { return nil }
+            let v = PillPlacement.quartz(appKit: screen.visibleFrame, primaryHeight: primaryHeight)
+            let layout = PillPlacement.Screen(bounds: b, visible: v)
+            layouts.append(layout)
+            let p = OverlayPanel(screen: screen, displayID: id)
+            let host = FirstClickHostingView(rootView: OverlayRootView(
+                model: model, displayID: id, origin: b.origin, size: b.size, visibleFrame: layout.localVisible
+            ))
             p.contentView = host
             p.orderFrontRegardless()
             OwnWindows.set(p.windowNumber, ignoresMouseEvents: p.ignoresMouseEvents)
             return p
         }
+        screens = layouts
     }
 
     func step() {
         let pointer = Displays.pointer
         model.advance(pointer: pointer)
+        let owner = PillPlacement.owner(tip: model.pose.tip, screens: screens)
+        model.setPillDisplay(owner.map { panels[$0].displayID })
         drawing.step(pointer: pointer, now: model.pose.time)
         // Clicks pass through except over a pill.
-        let pill = model.pillRect?.insetBy(dx: -2, dy: -2)
+        let yields = model.confirm == nil && OwnWindows.pillYields
+        let pill = yields ? nil : model.pillRect?.insetBy(dx: -2, dy: -2)
         // The pill takes clicks once the pointer reaches it, so drive mode
         // treats it as a window on top even while the panel lets clicks through.
         OwnWindows.setTakingClicks(pill.map { [$0] } ?? [])
         let overPill = pill?.contains(pointer) ?? false
-        for p in panels where p.ignoresMouseEvents == overPill {
-            p.ignoresMouseEvents = !overPill
+        for p in panels {
+            let accepts = overPill && model.pillDisplay == p.displayID
+            if p.ignoresMouseEvents == accepts { p.ignoresMouseEvents = !accepts }
         }
     }
 }

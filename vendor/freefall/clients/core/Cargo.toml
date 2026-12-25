@@ -13,3 +13,7 @@ serde_json.workspace = true
 tungstenite.workspace = true
 freefall-protocol.workspace = true
 getrandom.workspace = true
+
+# One grammar for the wire client and planner. Element identity is still
+# validated against the client's current accessibility table in run_element.
+freefall-lines.workspace = true

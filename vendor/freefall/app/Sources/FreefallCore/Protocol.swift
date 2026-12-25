@@ -11,6 +11,11 @@ public enum EventType {
     public static let taskActivate = "task.activate"
     public static let taskDismiss = "task.dismiss"
     public static let taskFinish = "task.finish"
+    public static let queueAdd = "queue.add"
+    public static let queuePause = "queue.pause"
+    public static let queueResume = "queue.resume"
+    public static let queueCancel = "queue.cancel"
+    public static let queueReorder = "queue.reorder"
     public static let confirmReply = "confirm.reply"
     public static let clientState = "client.state"
     public static let mediaFrameMeta = "media.frame.meta"
@@ -20,12 +25,18 @@ public enum EventType {
     public static let axElements = "ax.elements"
     /// The user's local memory as short planner context ("" = none).
     public static let memorySet = "memory.set"
+    public static let tutorialControl = "tutorial.control"
+    public static let watchControl = "watch.control"
     public static let routinesSet = "routines.set"
+    public static let routinesTeach = "routines.teach"
     /// Type an answer into the focused field (safety gate and mode apply).
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).
     public static let drawEvent = "draw.event"
     // brain -> client
+    public static let tutorialState = "tutorial.state"
+    public static let watchState = "watch.state"
+    public static let routinesDraft = "routines.draft"
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
     public static let liveActivity = "live.activity"
@@ -38,7 +49,10 @@ public enum EventType {
     public static let confirmRequest = "confirm.request"
     public static let inkDraw = "ink.draw"
     public static let say = "say"
+    /// Data read off the screen (a `data` line), checked by the brain: Copy and Save.
+    public static let dataResult = "data.result"
     public static let taskUpdated = "task.updated"
+    public static let queueUpdated = "queue.updated"
     public static let clockReport = "clock.report"
     public static let error = "error"
 }
@@ -105,6 +119,7 @@ public enum InputMode: String, Codable, CaseIterable, Sendable {
 }
 
 public struct SessionCreate: Codable, Equatable, Sendable {
+    public var act_min_confidence: Double? = nil
     public var client: String
     public var displays: [DisplayInfo]
     public var modes: [String]
@@ -116,13 +131,15 @@ public struct SessionCreate: Codable, Equatable, Sendable {
     /// false: the user turned confirmations off; the brain asks only before
     /// quitting an app or closing a window or tab.
     public var confirmations: Bool?
-    /// Optional features this client implements: "ax.query", "live", "voice.out",
-    /// "draw" (shapes, ink and the answer card), "draw.visible" (drawings are in the frames).
+    /// Negotiated client features include menu access, watch, tutorial,
+    /// speech, drawing and accessibility snapshots.
     public var capabilities: [String]?
+    public var queue_key: String?
 
     public init(client: String = Freefall.clientName, displays: [DisplayInfo], mode: InputMode, inputBackend: String, targetApp: String? = nil,
                 capture: CaptureMode = .defaultMode, confirmations: Bool = true,
-                capabilities: [String]? = Freefall.capabilities) {
+                capabilities: [String]? = Freefall.capabilities, actMinConfidence: Double? = nil) {
+        self.act_min_confidence = actMinConfidence.flatMap { $0.isFinite && (0...1).contains($0) ? $0 : nil }
         self.client = client
         self.displays = displays
         self.modes = mode == .dryRun ? ["dry-run"] : ["dry-run", mode.rawValue]
@@ -132,6 +149,45 @@ public struct SessionCreate: Codable, Equatable, Sendable {
         self.capture = capture.rawValue
         self.confirmations = confirmations ? nil : false
         self.capabilities = capabilities
+    }
+}
+
+/// A full snapshot of waiting user requests, separate from planner task history.
+public struct QueueUpdated: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Identifiable, Sendable {
+        public var id: Int
+        public var text: String
+        public var mode: String
+        public var compatible: Bool
+    }
+    public var paused: Bool
+    public var items: [Item]
+
+    public static let maxItems = 32
+
+    public static func accepts(_ text: String) -> Bool {
+        (1...4096).contains(text.unicodeScalars.count)
+            && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !text.unicodeScalars.contains { $0.properties.generalCategory == .format && (0x202A...0x202E).contains($0.value) }
+    }
+
+    public var valid: Bool {
+        items.count <= Self.maxItems && Set(items.map(\.id)).count == items.count
+            && items.allSatisfy { $0.id > 0 && Self.accepts($0.text) && InputMode(rawValue: $0.mode) != nil }
+    }
+
+    public func canStart(in mode: InputMode) -> Bool {
+        guard valid, let first = items.first else { return false }
+        return first.compatible && first.mode == mode.rawValue
+    }
+
+    public func moving(_ id: Int, to index: Int) -> [Int]? {
+        guard valid else { return nil }
+        var ids = items.map(\.id)
+        guard ids.indices.contains(index), let from = ids.firstIndex(of: id), from != index else { return nil }
+        ids.remove(at: from)
+        ids.insert(id, at: index)
+        return ids
     }
 }
 
@@ -263,6 +319,10 @@ public struct AXElementInfo: Codable, Equatable, Sendable {
     public var n: Int?
     /// false when the element is disabled (`ax.elements` only; omitted when enabled).
     public var enabled: Bool?
+    /// False when the client cannot insert text with `type #N`.
+    public var can_type: Bool?
+    /// Explicit local text recognition. An absent value identifies a normal accessibility row.
+    public var source: String?
     /// AX help text (tooltip): the name of many icon buttons.
     public var help: String?
     /// For an element with no name: its nearest named ancestor (not a window).
@@ -368,6 +428,105 @@ public struct InputNack: Codable, Equatable, Sendable {
     }
 }
 
+public struct Selection: Codable, Equatable, Sendable {
+    public var text: String
+    public var app: String?
+    public var trimmed: Bool?
+    public init(text: String, app: String? = nil, trimmed: Bool? = nil) {
+        self.text = text
+        self.app = app
+        self.trimmed = trimmed
+    }
+}
+
+public struct InputAudioEnd: Codable, Equatable, Sendable {
+    public var pointer: ClientState.Point?
+    public var selection: Selection?
+    public init(pointer: ClientState.Point? = nil, selection: Selection? = nil) {
+        self.pointer = pointer
+        self.selection = selection
+    }
+}
+
+public struct RequestRegion: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    public var display: UInt32
+    public var scale: Double
+    public var jpeg: String
+    public var frame_seq: UInt32?
+
+    public init(x: Double, y: Double, width: Double, height: Double, display: UInt32, scale: Double, jpeg: String,
+                frameSeq: UInt32? = nil) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.display = display
+        self.scale = scale
+        self.jpeg = jpeg
+        self.frame_seq = frameSeq
+    }
+}
+
+public struct TutorialControl: Codable, Equatable, Sendable {
+    public var id: String
+    public var action: String
+    public var request: String?
+
+    public init(id: String, action: String, request: String? = nil) {
+        self.id = id
+        self.action = action
+        self.request = request
+    }
+}
+
+public struct TutorialState: Codable, Equatable, Sendable {
+    public var id: String
+    public var state: String
+    public var text: String
+    public var number: Int?
+    public var total: Int?
+    public var frame_seq: UInt32?
+    public var x: Int?
+    public var y: Int?
+    public init(id: String, state: String, text: String, number: Int? = nil, total: Int? = nil,
+                frame_seq: UInt32? = nil, x: Int? = nil, y: Int? = nil) {
+        self.id = id
+        self.state = state
+        self.text = text
+        self.number = number
+        self.total = total
+        self.frame_seq = frame_seq
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct WatchControl: Codable, Equatable, Sendable {
+    public var id: String
+    public var action: String
+    public var question: String?
+    public var follow_up: String?
+    public var ttl_s: Int?
+
+    public init(id: String, action: String, question: String? = nil, followUp: String? = nil, ttl: Int? = nil) {
+        self.id = id
+        self.action = action
+        self.question = question
+        self.follow_up = followUp
+        self.ttl_s = ttl
+    }
+}
+
+public struct WatchState: Codable, Equatable, Sendable {
+    public var id: String
+    public var state: String
+    public var message: String
+}
+
 /// A typed request. `replay: true` (History's "Replay in Dry-run") starts it
 /// as a model task (origin "model"): a replayed title may be model text, so
 /// it never becomes a remembered task or preference. Absent = typed by the user.
@@ -378,7 +537,14 @@ public struct InputTextAppend: Codable, Equatable, Sendable {
     /// The app's on-device transcript of a push to talk the brain could not
     /// transcribe: handled as speech (docs/PROTOCOL.md).
     public var spoken: Bool? = nil
-    public init(text: String, replay: Bool? = nil, spoken: Bool? = nil) {
+    public var region: RequestRegion? = nil
+    public var pointer: ClientState.Point? = nil
+    public var selection: Selection? = nil
+    public init(text: String, replay: Bool? = nil, spoken: Bool? = nil,
+                region: RequestRegion? = nil, pointer: ClientState.Point? = nil, selection: Selection? = nil) {
+        self.region = region
+        self.pointer = pointer
+        self.selection = selection
         self.text = text
         self.replay = replay
         self.spoken = spoken
@@ -461,8 +627,15 @@ public struct FrameMeta: Codable, Equatable, Sendable {
     /// ts). The brain counts a frame captured after a command's `at` as
     /// showing it, even when the frame arrives before the acknowledgement.
     public var captured: Double?
+    public var marks: Bool? = nil
+    public var marks_table: String? = nil
+    /// One-based within a user-approved set. Absent for normal single-display frames.
+    public var display_index: Int?
+    public var display_count: Int?
+    public var pointer: Bool?
     public init(seq: UInt32, width: Int, height: Int, display: UInt32, scale: Double, changedRect: [Int]?, region: [Double]? = nil,
-                windows: Int? = nil, captured: Double? = nil) {
+                windows: Int? = nil, captured: Double? = nil, marks: Bool? = nil, marks_table: String? = nil,
+                displayIndex: Int? = nil, displayCount: Int? = nil, pointer: Bool? = nil) {
         self.seq = seq
         self.width = width
         self.height = height
@@ -472,13 +645,23 @@ public struct FrameMeta: Codable, Equatable, Sendable {
         self.region = region
         self.windows = windows
         self.captured = captured
+        self.marks = marks
+        self.marks_table = marks_table
+        self.display_index = displayIndex
+        self.display_count = displayCount
+        self.pointer = pointer
     }
 }
 
 // MARK: - Typed payloads (brain -> client)
 
 public struct SessionCreated: Codable, Equatable, Sendable {
+    public var display_all: Bool? = nil
+    public var tutorial: Bool? = nil
+    public var watch_checks_per_minute: Int? = nil
+    public var watch_usd_per_hour: Double? = nil
     public var routines: Bool? = nil
+    public var teach: Bool? = nil
     public var session: String
     public var brain: String?
     public var provider: String?
@@ -490,9 +673,11 @@ public struct SessionCreated: Codable, Equatable, Sendable {
     /// Outside Live, no frame or app text leaves this Mac (egress.py
     /// screen_stays_local). Absent from older brains.
     public var screen_local: Bool? = nil
+    public var marks: Bool? = nil
     /// The brain's half of the owner proof (BrainLaunch.ownerProof), only
     /// to the app that started it. Absent from any other brain.
     public var owner_proof: String? = nil
+    public var endpoints: SessionEndpoints? = nil
 }
 
 public enum AgentLabel: String, Codable, CaseIterable, Sendable {
@@ -606,6 +791,7 @@ public struct ConfirmRequest: Codable, Equatable, Sendable {
 }
 
 public struct InkDraw: Codable, Equatable, Sendable {
+    public var frame_seq: UInt32? = nil
     public var shape: String  // circle | rect | arrow | line | text | clear
     public var params: JSONValue
     public var color: String?
@@ -625,12 +811,52 @@ public struct RoutineStep: Codable, Equatable, Sendable {
     public var role: String?
     public var label: String?
     public var word: Int?
+    public init(action: String, role: String? = nil, label: String? = nil, word: Int? = nil) {
+        self.action = action
+        self.role = role
+        self.label = label
+        self.word = word
+    }
 }
 
 public struct RoutinePlan: Codable, Equatable, Sendable {
     public var request: String
     public var target: String
     public var steps: [RoutineStep]
+    public init(request: String, target: String, steps: [RoutineStep]) {
+        self.request = request
+        self.target = target
+        self.steps = steps
+    }
+}
+
+/// One consciously selected control. The Mac app sends click examples
+/// exclusively. No raw keys or field contents belong in this payload.
+public struct RoutineExample: Codable, Equatable, Sendable {
+    public var kind: String
+    public var role: String
+    public var label: String
+    public init(kind: String, role: String, label: String) {
+        self.kind = kind
+        self.role = role
+        self.label = label
+    }
+}
+
+public struct RoutineTeach: Codable, Equatable, Sendable {
+    public var request: String
+    public var target: String
+    public var steps: [RoutineExample]
+    public init(request: String, target: String, steps: [RoutineExample]) {
+        self.request = request
+        self.target = target
+        self.steps = steps
+    }
+}
+
+public struct RoutineDraft: Codable, Equatable, Sendable {
+    public var plan: RoutinePlan
+    public init(plan: RoutinePlan) { self.plan = plan }
 }
 
 public struct NamedRoutine: Codable, Equatable, Sendable {
@@ -643,7 +869,35 @@ public struct NamedRoutine: Codable, Equatable, Sendable {
     }
 }
 
+public struct Spend: Codable, Equatable, Sendable {
+    public var task_usd: Double?
+    public var day_usd: Double?
+    public var day_unknown: Int?
+}
+
+/// Text extracted by the brain. The client presents it as plain, untrusted
+/// text. A data result never enters the command queue.
+public struct DataResultEvent: Codable, Equatable, Sendable {
+    public var format: String
+    public var text: String
+    public var rows: Int
+
+    public init(format: String, text: String, rows: Int) {
+        self.format = format
+        self.text = text
+        self.rows = rows
+    }
+
+    public var fileExtension: String { ["csv": "csv", "json": "json"][format] ?? "md" }
+
+    public var isValid: Bool {
+        ["csv", "json", "markdown"].contains(format) && (0...2_000).contains(rows)
+            && !text.isEmpty && !text.utf8.contains(0) && text.unicodeScalars.count <= 60_000
+    }
+}
+
 public struct TaskUpdated: Codable, Equatable, Sendable {
+    public var spend: Spend? = nil
     public var routine: RoutinePlan? = nil
     public var task_id: String
     public var state: String
@@ -679,12 +933,14 @@ public struct TaskUpdated: Codable, Equatable, Sendable {
         } else {
             notes = nil
         }
+        spend = try? c.decode(Spend.self, forKey: .spend)
         origin = try? c.decode(String.self, forKey: .origin)
         routine = try? c.decode(RoutinePlan.self, forKey: .routine)
     }
 }
 
 public struct ClockReport: Codable, Equatable, Sendable {
+    public var confidence: Double? = nil
     public var cmd_id: String
     public var obs: Double?
     public var net: Double?
@@ -716,7 +972,7 @@ public enum Freefall {
     /// listen-only tap can tell agent input from user input. Same as the Python core.
     public static let eventTag: Int64 = 0x05C7_D1FE
     public static let defaultBrainURL = "ws://127.0.0.1:8765/v1/session"
-    public static let capabilities = ["ax.query", "ax.elements", "live", "voice.out"]
+    public static let capabilities = ["ax.query", "ax.elements", "live", "voice.out", "menu"]
     /// Instant commands that need no model or key (src/freefall/instant.py).
     public static let instantExamples = ["scroll down", "next tab", "zoom in", "open Safari", "again"]
 }

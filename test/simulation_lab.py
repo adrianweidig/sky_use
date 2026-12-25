@@ -99,26 +99,26 @@ def exercise():
             assert app.poll() is None and time.monotonic()<until
             time.sleep(.04)
         with Desktop() as d:
-            window,=d.invoke("skydive_windows",query=TITLE)["windows"]
+            window,=d.invoke("skyuse_windows",query=TITLE)["windows"]
             assert window["window"].endswith("."+str(app.pid)) and window["app"]=="Tk",window
             if delegated:
-                info=d.invoke("skydive_start",window=window["window"],activate=True,goal="Complete the exercise",
+                info=d.invoke("skyuse_start",window=window["window"],activate=True,goal="Complete the exercise",
                               success_label=GOAL,task_permissions=dict(scope="local_simulation",app="Tk",effects=["pay"]))
                 assert info["stream"]["task_permissions"]["remaining"] is None
                 plan=[dict(action="click",via="ocr",target=name,context=RULES[0]["context"])
                       for name in reversed(LABELS)]
                 start=time.monotonic()
-                result=d.invoke("skydive_run",session=info["session"],apply=True,route_by_label=True,
+                result=d.invoke("skyuse_run",session=info["session"],apply=True,route_by_label=True,
                                 plan=plan,goal_region=[25,15,554,250])
                 elapsed=time.monotonic()-start
                 if not result.get("goal_reached"):
                     print(json.dumps({k:v if k!="steps" else len(v) for k,v in result.items()}))
-                    print(d.invoke("skydive_inspect",session=info["session"],region=[25,15,554,250],ocr=True)["targets"])
+                    print(d.invoke("skyuse_inspect",session=info["session"],region=[25,15,554,250],ocr=True)["targets"])
                     raise AssertionError("Exercise did not reach goal")
                 assert not result["stream"]["task_permissions"]["active"]
                 assert all(x["task_click"] for x in result["steps"])
                 assert [x["route_choice"] for x in result["steps"]]==list(range(len(plan),0,-1))
-                d.invoke("skydive_stop",session=info["session"])
+                d.invoke("skyuse_stop",session=info["session"])
                 hits=EVENTS.read_text().splitlines()
                 assert hits==["hit"]*len(plan),hits
                 print(json.dumps(dict(receipts=len(hits),goal_verified=True,consent="client task",
@@ -127,14 +127,14 @@ def exercise():
             def fixture_only(name,token,rules):
                 return (name,token,rules)==("Tk",window["window"],RULES) and app.poll() is None
             with patch.object(simulation,"local_confirmation",side_effect=fixture_only) as ask:
-                info=d.invoke("skydive_start",window=window["window"],activate=True,
+                info=d.invoke("skyuse_start",window=window["window"],activate=True,
                               goal="Verify test clicks",simulation_rules=RULES)
                 ask.assert_called_once()
             assert info["stream"]["simulation"]["remaining"]==2
             def run(**kw):
-                return d.invoke("skydive_run",session=info["session"],apply=True,**kw)
+                return d.invoke("skyuse_run",session=info["session"],apply=True,**kw)
             def step():
-                results=d.invoke("skydive_inspect",session=info["session"],region=[25,15,554,250],ocr=True)
+                results=d.invoke("skyuse_inspect",session=info["session"],region=[25,15,554,250],ocr=True)
                 targets={t["label"]:t for t in results["targets"]}
                 assert set(targets)=={"200 test points","Purchase"},targets
                 return dict(action="click",via="ocr",anchor=targets["Purchase"]["anchor"],target="Purchase")
@@ -147,7 +147,7 @@ def exercise():
                 try:run(plan=plan,simulation_click=True)
                 except ValueError:pass
                 else:raise AssertionError("Replayed test permission")
-            d.invoke("skydive_stop",session=info["session"])
+            d.invoke("skyuse_stop",session=info["session"])
         hits=EVENTS.read_text().splitlines()
         assert hits==["hit","hit"],hits
         print(json.dumps(dict(receipts=hits,blocked_replays=2,consent="fixture callback",

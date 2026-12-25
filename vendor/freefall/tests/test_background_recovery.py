@@ -17,15 +17,23 @@ import asyncio
 
 import pytest
 
-from freefall.brain.prompt import BACKGROUND_HINT, system_prompt
+from freefall.brain.prompt import BACKGROUND_HINT, LINUX_BACKGROUND_HINT, system_prompt
 from freefall.decide.fake import FakeDecider
 from freefall.providers.fake import FakeProvider
-from freefall.server.dispatch import CLIPBOARD_NOTICE, MAX_RECOVERIES, RECOVERY_HINTS, recoverable
+from freefall.server.dispatch import (
+    CLIPBOARD_NOTICE,
+    LINUX_BACKGROUND_FOCUS_RECOVERY,
+    LINUX_BACKGROUND_RECOVERY,
+    MAX_RECOVERIES,
+    RECOVERY_HINTS,
+    recoverable,
+)
 from freefall.server.session import HISTORY_END, HISTORY_START, HISTORY_TTL_S, history_hint
 from brain_host import as_brain_host
-from test_server import ack, client, send, until
+from test_server import ack, client, frame, send, until
 
 import base64
+import json
 from io import BytesIO
 
 from PIL import Image
@@ -113,6 +121,60 @@ def test_background_focus_refusal_reaches_the_planner_with_its_reason(monkeypatc
     assert RECOVERY_HINTS["background_focus"] in feedback and "Drive mode" in feedback
 
 
+def test_linux_background_hint_and_elements_only_refusal_recovers(monkeypatch):
+    # #2113: on Linux the background client acts on elements only and refuses
+    # pointer and key lines. The planner got no background hint there (the
+    # macOS one says to click and press keys), wrote a click, and the single
+    # refusal stopped the task. Now it gets the Linux hint up front, and the
+    # refusal comes back as feedback for one retry with an element command.
+    as_brain_host(monkeypatch, "linux")
+    seen = []
+    planner(monkeypatch, [["click 10 10"], ['done "typed"']], seen)
+    refusal = (
+        "bad_command: background mode on Linux acts on elements only "
+        "(press #N, type #N, focus #N); pointer and keys need drive mode"
+    )
+
+    async def run():
+        async with client("background", platform="linux") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="go to youtube and search for test")
+            first = (await until(ws, "computer.commands"))["cmds"][0]
+            assert first["line"] == "click 10 10"
+            await refuse(ws, first, refusal)
+            last = (await until(ws, "computer.commands"))["cmds"][0]
+            assert last["line"] == 'done "typed"'
+            await ack(ws, last)
+            await until(ws, "task.updated", state="done")
+            assert not s.stopped
+
+    asyncio.run(run())
+    context = seen[0][1]
+    assert LINUX_BACKGROUND_HINT in context and BACKGROUND_HINT not in context
+    feedback = seen[1][1]
+    assert "click 10 10 did not run (bad_command)" in feedback
+    assert LINUX_BACKGROUND_RECOVERY in feedback and "press #N" in feedback
+    # Only this refusal is recoverable: other bad_command errors, and Drive
+    # mode, still stop the task.
+    assert recoverable(refusal, "background") == LINUX_BACKGROUND_RECOVERY
+    assert recoverable("bad_command: nothing to copy in that region", "background") is None
+    assert recoverable(refusal, "drive") is None
+    # A bound field: focus is refused in Background, and the usual recovery
+    # (click it by position) is refused on Linux, so that hint would loop
+    # focus -> click -> focus. The Linux one sends the planner to type #N.
+    focus = "background_focus: focusing would steal the foreground in Background mode"
+    linux_focus = recoverable(focus, "background", "linux")
+    assert linux_focus == LINUX_BACKGROUND_FOCUS_RECOVERY
+    assert "type #N" in linux_focus and "Click it by its position" not in linux_focus
+    assert recoverable(focus, "background", "windows") == RECOVERY_HINTS["background_focus"]
+    assert "focus #N" not in LINUX_BACKGROUND_HINT
+    # No element table this turn: coordinates are refused here too, so the
+    # rejection must not suggest them; it tells the planner to say so.
+    rejected = parse_line('type #1 "test"', elements=None, elements_only=True)
+    assert "no control is available" in rejected.reason and "use coordinates" not in rejected.reason
+    assert "use coordinates" in parse_line('type #1 "test"', elements=None).reason
+
+
 @pytest.mark.parametrize(
     ("first", "sent"),
     [
@@ -144,6 +206,79 @@ def test_refusal_gets_a_retry_even_if_early_step_done_would_pass(monkeypatch, fi
     result = asyncio.run(run())
     assert lines == [*sent, 'open "Safari"', 'done "opened Safari"']
     assert result.status == "done" and result.summary == "opened Safari"
+
+
+def test_a_changed_screen_does_not_fail_inspect(monkeypatch):
+    """#938: inspect posts no input and crops its zoom from the frame the turn
+    started on, so a screen that changes while the model is writing must not come
+    back as stale_target, and the done after it must still run."""
+    as_brain_host(monkeypatch, "macos")
+    seen = []
+
+    started = asyncio.Event()
+
+    class Slow(FakeProvider):
+        async def stream(self, messages, *a, **kw):
+            seen.append(messages[-1].content)
+            started.set()  # the turn is holding its frame; a frame sent now is newer
+            await asyncio.sleep(1.8)  # past the 1.5 s freshness window
+            for line in ('inspect 0 0 40 40', 'done "read it"'):
+                yield line + "\n"
+
+    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: Slow())
+
+    async def run():
+        async with client("background", platform="macos") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+            await send(ws, "input.text.append", text="read the total")
+            await asyncio.wait_for(started.wait(), 3)
+            await ws.send(frame(18, "red"))
+            posted = []
+            state = None
+            async with asyncio.timeout(6):
+                while state is None:
+                    event = json.loads(await ws.recv())
+                    data = event["data"]
+                    if event["type"] == "computer.commands":
+                        for command in data["cmds"]:
+                            posted.append(command["line"])
+                            await ack(ws, command)
+                    elif event["type"] == "task.updated" and data["state"] in ("done", "stopped"):
+                        state = data["state"]
+            assert posted == ["inspect 0 0 40 40", 'done "read it"'], (posted, state)
+            assert state == "done"
+            assert not s.stopped and len(seen) == 1
+
+    asyncio.run(run())
+
+
+def test_a_refused_inspect_is_feedback_not_an_interrupt(monkeypatch):
+    """#938: when the client does refuse inspect (macOS Background returns
+    no_target_app with no app at the point), the planner hears why on the next
+    turn. The turn is not interrupted and the task does not stop."""
+    as_brain_host(monkeypatch, "macos")
+    seen = []
+    planner(monkeypatch, [["inspect 0 0 40 40"], ['done "nothing there"']], seen)
+
+    async def run():
+        async with client("background", platform="macos") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+            await send(ws, "input.text.append", text="read the total")
+            posted = (await until(ws, "computer.commands"))["cmds"][0]
+            assert posted["line"] == "inspect 0 0 40 40"
+            await refuse(ws, posted, "no_target_app")
+            done = (await until(ws, "computer.commands"))["cmds"][0]
+            assert done["line"] == 'done "nothing there"'
+            await ack(ws, done)
+            await until(ws, "task.updated", state="done")
+            assert not s.stopped
+
+    asyncio.run(run())
+    feedback = seen[1][1]
+    assert "inspect 0 0 40 40 did not run (no_target_app)" in feedback
+    assert "The user interrupted" not in feedback
 
 
 def test_refusals_in_a_row_are_capped(monkeypatch):
@@ -397,6 +532,67 @@ def test_drive_uses_the_display_name_reported_for_an_opened_app(monkeypatch):
             await until(ws, "task.updated", state="done")
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("mode", "window", "told"),
+    [
+        ("background", "covered", "other windows cover its window"),
+        ("background", "other_display", "its window is on another display"),
+        ("drive", "other_display", "its window is on another display"),
+        ("background", None, None),
+        ("background", "somewhere_else", None),  # an unknown value is dropped
+    ],
+)
+def test_open_tells_the_planner_when_the_frame_cannot_show_the_app(monkeypatch, mode, window, told):
+    """#1051: `open` returned ok for an app whose window was covered (Background)
+    or on another display (Drive), so its shortcuts changed nothing on the
+    captured screen and the planner repeated open and the shortcut for 5-20
+    turns. The app client now reports where the window is, and the next turn
+    is told to stop and ask the user instead."""
+    from freefall.server.dispatch import WireSink
+
+    as_brain_host(monkeypatch, "macos")
+    seen, results = [], []
+    planner(monkeypatch, [['open "Chrome"'], ['done "asked the user to show Chrome"']], seen)
+    execute = WireSink.execute
+
+    async def recording(self, cmd, frame):
+        res = await execute(self, cmd, frame)
+        results.append(res)
+        return res
+
+    monkeypatch.setattr(WireSink, "execute", recording)
+    observed = {"open": "app"} if window is None else {"open": "app", "window": window}
+
+    async def run():
+        create = {"platform": "macos", "drive_consent": True} if mode == "drive" else {"platform": "macos"}
+        async with client(mode, **create) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "input.text.append", text="find the privacy setting in Chrome")
+            cmd = (await until(ws, "computer.commands"))["cmds"][0]
+            assert cmd["line"] == 'open "Chrome"'
+            if mode == "drive":
+                await send(ws, "client.state", frontmost_app="Chrome")
+            await send(
+                ws, "computer.command.results", results=[dict(cmd_id=cmd["cmd_id"], at=1, ok=True, observed=observed)]
+            )
+            last = (await until(ws, "computer.commands"))["cmds"][0]
+            assert last["line"] == 'done "asked the user to show Chrome"'
+            await ack(ws, last)
+            await until(ws, "task.updated", state="done")
+
+    asyncio.run(run())
+    opened = [r for r in results if r.command.verb == "open"]
+    assert len(opened) == 1 and opened[0].window == (window if told else None)
+    feedback = seen[1][1]
+    if told:
+        assert f'open "Chrome" (ok, but {told})' in feedback
+        assert "Do not open it again or repeat its shortcuts" in feedback and "Tell the user with say" in feedback
+    else:
+        assert "Do not open it again or repeat its shortcuts" not in feedback and "ok, but" not in feedback
+        if mode == "background":
+            assert "Do not open it again to bring it forward" in feedback
 
 
 @pytest.mark.parametrize("mode", ["background", "drive"])

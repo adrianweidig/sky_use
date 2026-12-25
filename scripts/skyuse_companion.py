@@ -15,8 +15,8 @@ import tomllib
 
 FLAGS = ["-I", "-B", "-X", "utf8"]
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
-FREEFALL = ("run", "serve", "doctor", "notes", "models", "replay", "bench", "speech-model", "update")
-ACTIONS = ("freefall", "native", "app", "companion", "pilot", "dictate", "windows", "studio", "shortcut", "learn", "lernmodus", "measure", *FREEFALL)
+FREEFALL = ("run", "serve", "doctor", "local-model", "notes", "references", "routines", "models", "replay", "bench", "speech-model", "update")
+ACTIONS = ("status", "capabilities", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "dictate", "windows", "studio", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
 TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -237,14 +237,18 @@ def _freefall_route(args):
                     raise ValueError("The Freefall brain alias binds only to 127.0.0.1. Omit --host.")
         return "serve", ["--host", "127.0.0.1", *rest]
     if first == "client":
+        if any(arg.partition("=")[0] == "--stay" for arg in rest):
+            # External control always needs an explicitly named local endpoint.
+            return "native", rest
         # Client-only is an explicit request to attach. As in AppRun, the
         # client's last --brain takes precedence over the default endpoint.
         return "native", ["--brain", "ws://127.0.0.1:8765/v1/session", *rest]
     if sys.platform == "linux" and first == "stop":
         return "native", args
     if first.partition("=")[0] in {
-        "--brain", "--text", "--private", "--mode", "--seconds", "--max-width",
-        "--fake", "--yes", "--show-password-managers", "--offline", "--pipewire",
+        "--brain", "--expect-provider", "--text", "--private", "--mode", "--seconds", "--max-width", "--marks",
+        "--fake", "--yes", "--show-password-managers", "--offline", "--pipewire", "--tts", "--show-data", "--stay",
+        "--window-title",
     }:
         return "native", args
     return "freefall", args
@@ -256,22 +260,45 @@ def command(home, action, args):
         from skydive_pipeline import __version__
         print(f"SkyUse {__version__}")
         if action != "--version":
-            print("Commands: studio, shortcut, learn, windows, model, check, measure, mcp, companion, pilot, dictate, native, app, freefall.")
+            print("Commands: status, capabilities, studio, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, companion, pilot, live, dictate, local-model, references, routines, native, local-mcp, app, freefall.")
             print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
+        return 0
+    if action in ("status", "capabilities"):
+        parser = argparse.ArgumentParser(prog=f"skyuse {action}", allow_abbrev=False)
+        parser.add_argument("--json", action="store_true", help="Output JSON (default).")
+        parser.parse_args(args)
+        import skytools
+        if action == "capabilities":
+            result = {"name": "SkyUse", "version": skytools.VERSION, "tools": skytools.TOOLS}
+        else:
+            result = skytools.invoke("skyuse_status", {})
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
         return 0
     if action in ("model", "check", "mcp"):
         python = home / "pipeline-venv" / PY
         if action == "mcp":
             return subprocess.call([python, *FLAGS, home / "scripts" / "skytools.py", *args])
         return subprocess.call([python, *FLAGS, home / "scripts" / "setup_model.py", action, *args])
+    if action == "update":
+        from skyuse_managed_update import cli
+        return cli(args)
+    if action == "indicator":
+        from skyuse_indicator import cli
+        return cli(args)
     if action == "companion":
         return setup(home, args)
     if action == "shortcut":
         from skydive_pipeline import studio_launcher
         return studio_launcher.cli(home, args)
+    if action == "launcher":
+        from skydive_pipeline import studio_installation
+        return studio_installation.cli(home, args)
     if action in ("learn", "lernmodus"):
         from skydive_pipeline import learning
         return learning.cli(args)
+    if action == "memory":
+        from skydive_pipeline import memory_store
+        return memory_store.cli(args)
     if action == "measure":
         cfg = ready(home) if "choices" in args else None
         python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
@@ -283,21 +310,26 @@ def command(home, action, args):
     if action == "freefall":
         action, args = _freefall_route(args)
     cfg = ready(home)
-    if action == "pilot":
+    if action in ("pilot", "live"):
         python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
         mode = [] if cfg else ["--core-only"]
-        cmd = [python, *FLAGS, home / "scripts" / "skyuse_pilot.py", *mode, *args]
-        if os.name == "nt" and "--activate" in args:
+        cmd = [python, *FLAGS, home / "scripts" / f"skyuse_{action}.py", *mode, *args]
+        if os.name == "nt" and "--activate" in args and "--stdio" not in args:
             from skydive_pipeline.session_end import allow_focus, read_owner
             import shutil
             # The GUI may launch us via a venv redirector. Pass Windows'
-            # existing foreground right strictly to the actual pilot worker.
+            # existing foreground right strictly to the actual input worker.
             cmd.insert(len(FLAGS)+2,"--report-owner")
             with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
                 with child.stdin:
                     allow_focus(child,read_owner(child))
                     child.stdin.write(b"1")
-                shutil.copyfileobj(child.stdout, sys.stdout.buffer)
+                if action == "live":
+                    for line in child.stdout:
+                        sys.stdout.buffer.write(line)
+                        sys.stdout.buffer.flush()
+                else:
+                    shutil.copyfileobj(child.stdout, sys.stdout.buffer)
                 return child.wait()
         return subprocess.call(cmd)
     if not cfg:
@@ -306,6 +338,9 @@ def command(home, action, args):
     src = source_dir(home)
     if action == "dictate":
         return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_dictate.py", *args])
+    if action == "local-mcp":
+        from skyuse_local_mcp import run
+        return run(args, python=python, home=home, source=src)
     if action == "native":
         from skyuse_native_client import run
         return run(args, python=python, home=home, source=src)
@@ -327,7 +362,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "scripts"))
     # Studio interrupts the entire private group. Let the worker release held input
     # before subprocess.call can kill it during the launcher's KeyboardInterrupt.
-    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["native"], ["freefall"], ["dictate"]):
+    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["live"], ["native"], ["freefall"], ["dictate"]):
         import signal
         signal.signal(signal.SIGINT, lambda *_: None)
     try:

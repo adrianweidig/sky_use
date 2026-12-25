@@ -3,10 +3,9 @@ follow-up): a second live run refuses while another one holds the lock,
 however it was started."""
 
 import asyncio
-import os
-import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -15,16 +14,15 @@ from freefall import cli
 from freefall.safety import acting
 from freefall.safety.acting import AgentActing
 
-from test_brain import make
-
 real_lock_path = acting.lock_path  # before the per-test fixture swaps it
 
 HOLDER = """
 import os
 import sys
 from pathlib import Path
+sys.path.insert(0, sys.argv[1])
 from freefall.safety import acting
-acting.lock_path = lambda: Path(sys.argv[1])
+assert acting.lock_path() == Path(sys.argv[2])
 with acting.acting():
     print("held", os.getpid(), flush=True)
     sys.stdin.read()
@@ -40,31 +38,74 @@ def test_a_second_holder_is_refused_and_the_lock_is_let_go():
         pass
 
 
-def test_another_process_holds_it_until_it_dies():
-    holder = subprocess.Popen(
-        [sys.executable, "-c", HOLDER, str(acting.lock_path())],
+def _check_released_after_exit(*, windows, pause=time.sleep):
+    """Only our child is known to have exited. Never retry a live start."""
+    for delay in ((0.01, 0.02, 0.04, 0.08, 0.10) if windows else ()):
+        try:
+            with acting.acting():
+                return
+        except acting.LockUnavailable:
+            raise
+        except AgentActing:
+            pause(delay)
+    with acting.acting():
+        pass
+
+
+def test_another_process_holds_it_until_it_dies(tmp_path, monkeypatch):
+    for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(name, str(tmp_path))
+    path = tmp_path / ".freefall" / acting.FILE_NAME
+    assert real_lock_path() == path
+    monkeypatch.setattr(acting, "lock_path", lambda: path)
+    # A Windows venv launcher may own a different PID. Start the interpreter
+    # directly and stop only the subprocess for which we have a live handle.
+    python = getattr(sys, "_base_executable", None) or sys.executable
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    with subprocess.Popen(
+        [python, "-I", "-B", "-S", "-c", HOLDER, src, str(path)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
-        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
-    )
-    # In a Windows venv, holder is the python.exe launcher and the lock belongs
-    # to the interpreter it starts, so kill the process that says it holds it.
-    pid = None
-    try:
-        word, pid = holder.stdout.readline().split()
-        assert word == "held"
-        with pytest.raises(AgentActing):
-            with acting.acting():
-                pass
-    finally:
-        if pid is None:
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ) as holder:
+        try:
+            assert holder.stdout.readline().split() == ["held", str(holder.pid)]
+            with pytest.raises(AgentActing, match="Another Freefall agent"):
+                with acting.acting():
+                    pass
+        finally:
             holder.kill()
-        else:  # no clean exit: the OS lets go of the lock
-            os.kill(int(pid), getattr(signal, "SIGKILL", signal.SIGTERM))
-        holder.wait(10)
-    with acting.acting():
-        pass
+            holder.wait(10)
+    _check_released_after_exit(windows=sys.platform == "win32")
+
+
+@pytest.mark.parametrize(("windows", "blocked", "attempts"), [(True, 2, 3), (True, 99, 6), (False, 1, 1)])
+def test_post_exit_check_only_waits_briefly_on_windows(monkeypatch, windows, blocked, attempts):
+    calls = []
+    delays = []
+    acquire = acting._try_lock
+
+    def delayed(fd):
+        calls.append(fd)
+        return len(calls) > blocked and acquire(fd)
+
+    monkeypatch.setattr(acting, "_try_lock", delayed)
+    if attempts <= blocked:
+        with pytest.raises(AgentActing):
+            _check_released_after_exit(windows=windows, pause=delays.append)
+    else:
+        _check_released_after_exit(windows=windows, pause=delays.append)
+    assert len(calls) == attempts
+    assert len(delays) == attempts - 1 and sum(delays) <= 0.25
+
+
+def test_post_exit_check_never_retries_an_unavailable_lock(tmp_path, monkeypatch):
+    blocked = tmp_path / "not-a-directory"
+    blocked.touch()
+    monkeypatch.setattr(acting, "lock_path", lambda: blocked / acting.FILE_NAME)
+    with pytest.raises(acting.LockUnavailable):
+        _check_released_after_exit(windows=True, pause=lambda _: pytest.fail("unexpected retry"))
 
 
 def test_the_lock_is_fixed_per_user_not_per_data_dir(tmp_path, monkeypatch):
@@ -75,6 +116,8 @@ def test_the_lock_is_fixed_per_user_not_per_data_dir(tmp_path, monkeypatch):
 
 
 def test_a_live_run_refuses_while_another_agent_acts():
+    from test_brain import make
+
     brain, _, backend, _ = make('click 10 10\ndone "x"\n', dry_run=False, app_response_timeout_s=0.01)
     with acting.acting():
         with pytest.raises(AgentActing):
@@ -83,6 +126,8 @@ def test_a_live_run_refuses_while_another_agent_acts():
 
 
 def test_a_live_run_holds_the_lock_while_it_acts():
+    from test_brain import make
+
     seen = []
     brain, _, _, _ = make('click 10 10\ndone "x"\n', dry_run=False, app_response_timeout_s=0.01)
     execute = brain.executor.execute
@@ -104,6 +149,8 @@ def test_a_live_run_holds_the_lock_while_it_acts():
 
 @pytest.mark.parametrize("cfg", [{"dry_run": True}, {"dry_run": False, "guide": True}])
 def test_dry_run_and_guide_do_not_take_it(cfg):
+    from test_brain import make
+
     brain, _, _, _ = make('done "x"\n', app_response_timeout_s=0.01, **cfg)
     with acting.acting():
         asyncio.run(brain.run("look"))

@@ -93,7 +93,7 @@ import Testing
         e.frontmostPID = { 42 }
         let typed = e.typeIntoElement("Jev", pid: 42, mapping: nil, focus: { true }, axInsert: { nil },
                                       clickCenter: { Issue.record("no click needed"); return ExecOutcome(ok: true, via: "x") })
-        #expect(typed.ok && poster.log.contains { $0.0.kind == .unicode && $0.0.text == "Jev" })
+        #expect(typed.ok && poster.log.filter { $0.0.kind == .unicode }.compactMap(\.0.text).joined() == "Jev")
     }
 
     /// Private Drive: HID keys land on the frontmost app, so a focus change
@@ -106,8 +106,24 @@ import Testing
         e.frontmostWait = 0
         e.boundTarget = { ProcessIdentity(pid: 42, startSec: 1, startUsec: 0) }
         e.targetAlive = alive
+        e.bringForward = { _ in }
         e.typesIntoSecureField = { false }  // not a password field (the stub pid cannot be read)
         return (e, poster)
+    }
+
+    /// Keys, like a press, first bring the shared app to the front.
+    @Test func privateDriveBringsTheSharedAppForwardBeforeKeys() {
+        for cmd in [Command.press(keys: ["cmd", "shift", "r"]), .type(text: "hi")] {
+            var front: pid_t = 999
+            let (e, poster) = privateDrive(front: { front })
+            e.bringForward = { pid in
+                #expect(pid == 42 && poster.log.isEmpty)
+                front = pid
+            }
+            let out = e.execute(cmd, mapping: nil)
+            #expect(out.ok && out.via == "pid-events" && !poster.log.isEmpty)
+            #expect(poster.log.allSatisfy { $0.1 == .process(42) })
+        }
     }
 
     @Test func privateDriveTypesNothingWhenTheSharedAppIsNotInFront() {
@@ -126,7 +142,7 @@ import Testing
         // In front for the first two checks, then another app comes forward.
         var checks = 0
         let (e, poster) = privateDrive(front: { checks += 1; return checks <= 2 ? 42 : 999 })
-        let long = String(repeating: "abcdefghij", count: 40)  // several unicode chunks
+        let long = String(repeating: "abcdefghij", count: 40)  // many unicode events
         let out = e.execute(.type(text: long), mapping: nil)
         #expect(!out.ok && out.error == Executor.targetChanged && out.via == "pid-events")
         let typed = poster.log.filter { $0.0.kind == .unicode }.compactMap(\.0.text).joined()
@@ -265,7 +281,7 @@ import Testing
         let (e, poster) = privateDrive(front: { 42 })
         let out = e.execute(.type(text: "hello"), mapping: nil)
         #expect(out.ok && out.via == "pid-events")  // keys to the app's process, not HID
-        #expect(poster.log.contains { $0.0.kind == .unicode && $0.0.text == "hello" })
+        #expect(poster.log.filter { $0.0.kind == .unicode }.compactMap(\.0.text).joined() == "hello")
         // Keys go to the shared app's process, never the HID stream: a panel
         // that takes keyboard focus (Spotlight, the emoji picker) or a system
         // shortcut (a screenshot) never gets them.
@@ -294,6 +310,18 @@ import Testing
         #expect(!poster.log.contains { $0.0.kind == .unicode })
         #expect(poster.log.contains { $0.0.kind == .keyUp && $0.0.key == "shift" && $0.1 == .process(42) })
         #expect(poster.log.allSatisfy { $0.1 == .process(42) })
+    }
+
+    @Test func wholeScreenDriveSkipsItsOwnCommandBoxEvenBetweenChunks() {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let (e, poster) = privateDrive(front: { own })
+        e.restrictClicksToTarget = false
+        let refused = e.execute(.type(text: "sample"), mapping: nil)
+        #expect(!refused.ok && refused.error == Executor.ownInputRefusal && poster.log.isEmpty)
+        e.frontmostPID = { poster.log.contains { $0.0.kind == .unicode } ? own : 42 }
+        let stopped = e.execute(.type(text: String(repeating: "abc", count: 100)), mapping: nil)
+        #expect(!stopped.ok && stopped.error == Executor.ownInputRefusal)
+        #expect(poster.log.filter { $0.0.kind == .unicode }.count == 1)
     }
 
     @Test func wholeScreenDriveKeepsTypingIntoWhateverIsInFront() {
@@ -480,6 +508,69 @@ import Testing
         #expect(drive.interruptsOnInput)
     }
 
+    /// Private Drive: a press on an app that is not in front would only bring
+    /// it forward and be lost, so the app comes to the front before the press.
+    @Test func privateDriveBringsTheSharedAppForwardBeforeAPress() {
+        let m = Mapping(shotW: 1000, shotH: 1000, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1000, heightPt: 1000, scale: 1))
+        let click = Command.click(x: 150, y: 150, button: .left, count: 1)
+        var front: pid_t = 999
+        var asked: [pid_t] = []
+        func make(comes: Bool = true, then: @escaping () -> Void = {}) -> (Executor, RecordingPoster) {
+            front = 999
+            asked = []
+            let (e, poster) = privateDrive(front: { front })
+            e.windowStack = { [StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)] }
+            e.windowUnder = { _, _ in 7 }
+            e.bringForward = { pid in
+                #expect(poster.log.isEmpty)  // before anything is posted
+                asked.append(pid)
+                if comes { front = pid }
+                then()
+            }
+            return (e, poster)
+        }
+        let (e, poster) = make()
+        #expect(e.execute(click, mapping: m).ok && asked == [42])
+        #expect(poster.log.map(\.0.kind) == [.mouseMove, .mouseDown, .mouseUp])
+        // Already in front: not asked again.
+        #expect(e.execute(click, mapping: m).ok && asked == [42])
+
+        // It does not come forward: nothing is pressed, and that is not "ok".
+        let (stuck, none) = make(comes: false)
+        let out = stuck.execute(click, mapping: m)
+        #expect(!out.ok && out.error == Executor.pressOffTarget && out.via == "none")
+        #expect(none.log.isEmpty && stuck.held.isEmpty)
+
+        // Another window of the app, or of another app, is now under the point.
+        let (other, quiet) = make()
+        var ids: [CGWindowID] = [7, 8]
+        other.windowUnder = { _, _ in ids.removeFirst() }
+        #expect(other.execute(click, mapping: m).error == "stale_target" && quiet.log.isEmpty)
+        var covered = false
+        let (under, still) = make(then: { covered = true })
+        under.windowStack = { [StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: !covered)] }
+        #expect(under.execute(click, mapping: m).error == "stale_target" && still.log.isEmpty)
+
+        // A click another app's window covers is refused without moving any app.
+        let (blocked, silent) = make()
+        blocked.windowStack = { [StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: false)] }
+        #expect(blocked.execute(click, mapping: m).error?.hasPrefix("off_target_window") == true)
+        #expect(asked.isEmpty && silent.log.isEmpty)
+    }
+
+    /// The reported bug: a click on the shared app while another app was in
+    /// front only brought it forward, the click itself was lost, and the step
+    /// still came back "ok". A press the app is not in front for must not be
+    /// reported as done, and must not be posted.
+    @Test func privateDriveNeverReportsAPressDoneWhileTheSharedAppStaysBack() {
+        let m = Mapping(shotW: 1000, shotH: 1000, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1000, heightPt: 1000, scale: 1))
+        let (e, poster) = privateDrive(front: { 999 })
+        e.windowStack = { [StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)] }
+        let out = e.execute(.click(x: 150, y: 150, button: .left, count: 1), mapping: m)
+        #expect(!out.ok)
+        #expect(!poster.log.contains { $0.0.kind == .mouseDown || $0.0.kind == .mouseUp })
+    }
+
     /// Screen mode: drive clicks are not limited to the target's windows
     /// (the agent may act on any window). Recording poster: nothing is posted.
     @Test func driveOnTheWholeScreenMayClickAnyWindow() {
@@ -593,6 +684,69 @@ import Testing
         #expect(refused([row(other, layer: 3, 150, 150, 100, 80, number: 42), base], 200, 200, clickThrough: [42]))
         // Nothing under the point (desktop): refused.
         #expect(refused([base], 50, 50))
+    }
+
+    /// Freefall's status pill over the point gets out of the way; one that
+    /// stays (a confirmation) still blocks the click.
+    @Test func driveWaitsForItsOwnPillToYield() {
+        let m = Mapping(shotW: 1000, shotH: 1000, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1000, heightPt: 1000, scale: 1))
+        for yields in [true, false] {
+            let poster = RecordingPoster()
+            let ex = Executor(mode: .drive, targetApp: "FixtureApp", poster: poster)
+            ex.pillWait = 0.05
+            var asked = 0
+            let app = StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)
+            let pill = StackedWindow(x: 140, y: 140, w: 100, h: 26, isTarget: false, owner: "Freefall")
+            ex.windowStack = {
+                asked += 1
+                return yields && asked > 2 ? [app] : [pill, app]
+            }
+            let out = ex.execute(.click(x: 150, y: 150, button: .left, count: 1), mapping: m)
+            #expect(out.ok == yields && poster.log.isEmpty == !yields)
+            #expect(OwnWindows.pillYields)
+        }
+    }
+
+    /// macOS 27 lists the mouse pointer as a window: it never blocks a click,
+    /// but another app's window at the same level still does.
+    @Test func theMousePointerIsNotAWindowInTheWay() {
+        let m = Mapping(shotW: 1000, shotH: 1000, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1000, heightPt: 1000, scale: 1))
+        let level = Int(CGWindowLevelForKey(.cursorWindow))
+        let windowServer: pid_t = 88
+        /// Clicks at (200, 200) with the pointer at `pointer` and one row at the cursor level on top.
+        func clicks(_ top: [String: Any], pointer: (x: Double, y: Double) = (200, 200)) -> Bool {
+            let poster = RecordingPoster()
+            let ex = Executor(mode: .drive, targetApp: "FixtureApp", poster: poster)
+            let info = [top, row(500, layer: 0, 100, 100, 400, 300, name: "FixtureApp")]
+            ex.windowStack = {
+                Executor.clickStack(info, target: 500, own: 700, ownClickThrough: [], ownTakingClicks: [],
+                                    pointer: pointer, windowServer: windowServer)
+            }
+            let out = ex.execute(.click(x: 200, y: 200, button: .left, count: 1), mapping: m)
+            #expect(out.ok == !poster.log.isEmpty)
+            return out.ok
+        }
+        // The real WindowServer's pointer-sized row under the pointer passes.
+        #expect(clicks(row(windowServer, layer: level, 195, 195, 28, 40, name: "Window Server")))
+        // Another app's window at that level blocks.
+        #expect(!clicks(row(600, layer: level, 195, 195, 28, 40, name: "Slack")))
+        // A small cursor-level window from another process that calls itself
+        // "Window Server" still blocks: the owner is matched by pid, not name.
+        #expect(!clicks(row(600, layer: level, 184, 184, 32, 32, name: "Window Server")))
+        // The real WindowServer's pointer-sized row away from the pointer is
+        // not the pointer, so it still blocks.
+        #expect(!clicks(row(windowServer, layer: level, 184, 184, 32, 32, name: "Window Server"), pointer: (600, 600)))
+        // Only a pointer-sized row: a large WindowServer window at that level still blocks.
+        #expect(!clicks(row(windowServer, layer: level, 0, 0, 1000, 1000, name: "Window Server")))
+        // With no WindowServer pid known, no row is taken for the pointer.
+        let poster = RecordingPoster()
+        let ex = Executor(mode: .drive, targetApp: "FixtureApp", poster: poster)
+        let info = [row(windowServer, layer: level, 195, 195, 28, 40, name: "Window Server"),
+                    row(500, layer: 0, 100, 100, 400, 300, name: "FixtureApp")]
+        ex.windowStack = {
+            Executor.clickStack(info, target: 500, own: 700, ownClickThrough: [], ownTakingClicks: [], pointer: (200, 200), windowServer: nil)
+        }
+        #expect(!ex.execute(.click(x: 200, y: 200, button: .left, count: 1), mapping: m).ok && poster.log.isEmpty)
     }
 
     /// End to end through the executor: a floating panel from another pid
@@ -975,6 +1129,25 @@ import Testing
 
     // MARK: Overlay math
 
+    @Test func statusPillIsExposedOnlyOnItsOwnDisplayWhileActive() {
+        let screens = [0, -800, 800].map { x in
+            let frame = CGRect(x: CGFloat(x), y: 0, width: 800, height: 600)
+            return PillPlacement.Screen(bounds: frame, visible: frame)
+        }
+        func exposed(_ x: CGFloat, visible: Bool = true, idle: Bool = false, label: String = "Working") -> Bool {
+            let owner = PillPlacement.owner(tip: CGPoint(x: x, y: 120), screens: screens)
+            return exposesStatusPill(selected: owner == 0, visible: visible, idle: idle, label: label)
+        }
+        #expect(exposed(799))
+        #expect(!exposed(-1))  // Same tip in the right display's drawing margin.
+        #expect(exposed(800))  // The first listed display owns the exact boundary.
+        #expect(!exposed(801))
+        #expect(exposed(0))
+        #expect(!exposed(100, visible: false))
+        #expect(!exposed(100, idle: true))
+        #expect(!exposed(100, label: ""))
+    }
+
     @Test func flightArcsUpAndLandsOnTarget() {
         let s = CGPoint(x: 100, y: 500), t = CGPoint(x: 700, y: 500)
         let f = Flight.plan(from: s, to: t, at: 0)
@@ -1226,6 +1399,43 @@ import Testing
         )
         #expect(ex.axType("hello", field: noopField, planned: []) == nil)
         #expect(noopSets == 2)
+    }
+
+    @Test func selectingARowRequiresReadbackAndAvoidsASecondAction() {
+        var selected = false
+        var writes = 0
+        func write() -> Bool { writes += 1; selected = true; return true }
+        #expect(!Executor.selectRow(enabled: false, selected: { false }, select: write))
+        #expect(!Executor.selectRow(enabled: true, selected: { nil }, select: write))
+        #expect(writes == 0)
+        #expect(Executor.selectRow(enabled: true, selected: { selected }, select: write))
+        #expect(Executor.selectRow(enabled: true, selected: { selected }, select: write))
+        #expect(writes == 1)
+        #expect(!Executor.selectRow(enabled: true, selected: { false }, select: { true }))
+    }
+
+    @Test func backgroundTypeFallbackRejectsUnchangedOrReplacedFields() throws {
+        let ex = Executor(mode: .background, poster: RecordingPoster())
+        ex.axTypeSettleTimeout = 0
+        var value = "abc"
+        var reads = 0
+        var focused = true
+        var field = Executor.AXTextField(
+            readValue: { reads += 1; return value }, isSettable: { _ in false }, set: { _, _ in false }
+        )
+        let check = try #require(ex.postedTypeCheck("abc", field: field, matchesFocus: { focused }))
+        #expect(!check())
+        value = "abc!"
+        #expect(!check())
+        value = "abcabc"
+        #expect(check())
+        focused = false
+        let prior = reads
+        #expect(!check())
+        field.isSecure = true
+        let secret = ex.postedTypeCheck("abc", field: field, matchesFocus: { true })
+        #expect(secret == nil)
+        #expect(reads == prior)
     }
 
     @Test func axTypeRequiresCountIncreaseWhenAppendingDuplicateTextViaAXValue() {

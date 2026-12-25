@@ -32,6 +32,8 @@ pub struct Gate {
     ask: Ask,
     /// What is shared and how to stop, printed once the user said yes.
     sharing: Option<String>,
+    controls_only: bool,
+    share_app_with_mcp: bool,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -46,6 +48,8 @@ impl Gate {
             yes,
             ask,
             sharing: None,
+            controls_only: false,
+            share_app_with_mcp: false,
         }
     }
 
@@ -60,6 +64,20 @@ impl Gate {
     /// the question on stderr and the answer from stdin.
     pub fn terminal(yes: bool) -> Self {
         Gate::new(default_path(), yes, Box::new(ask_terminal))
+    }
+
+    /// AT-SPI window-only sessions cannot confer or reuse screen consent.
+    pub fn controls_only(mut self) -> Self {
+        self.path = None;
+        self.controls_only = true;
+        self
+    }
+
+    /// The local launcher already has explicit, app-scoped sharing consent.
+    /// Never reuse or store it. This does not authorize an input step.
+    pub(crate) fn share_app_with_mcp(&mut self) {
+        self.path = None;
+        self.share_app_with_mcp = true;
     }
 
     /// The recipients accepted so far; None before the first yes.
@@ -81,10 +99,29 @@ impl Gate {
     /// earlier run); an error, and no frame, otherwise. `output` gets the
     /// line that says which way it went.
     pub fn check(&mut self, recipients: &[String], output: &mut dyn FnMut(String)) -> Result<(), String> {
+        self.check_with(recipients, output, |ask, question| Ok(ask(question)))
+    }
+
+    /// Only a question that is actually asked needs a keepalive reader.
+    /// A remembered answer and --yes still use the same recipient check.
+    pub(crate) fn check_with(
+        &mut self,
+        recipients: &[String],
+        output: &mut dyn FnMut(String),
+        prompt: impl FnOnce(&mut Ask, &str) -> Result<Option<String>, String>,
+    ) -> Result<(), String> {
+        if self.share_app_with_mcp {
+            if !recipients.is_empty() {
+                return Err("local MCP refuses hosted or unverified recipients. No screen sent.".into());
+            }
+            output("consent: --share-app-with-mcp covers the selected app for this process only".into());
+            output_sharing(&self.sharing, output);
+            return Ok(());
+        }
         let before = self.accepted();
         let new: Vec<&String> = recipients
             .iter()
-            .filter(|r| !before.as_ref().is_some_and(|a| a.contains(*r)))
+            .filter(|r| !crate::disclosure::identifiable(r) || !before.as_ref().is_some_and(|a| a.contains(*r)))
             .collect();
         if before.is_some() && new.is_empty() {
             output("consent: accepted on an earlier run for these recipients".into());
@@ -108,12 +145,20 @@ impl Gate {
             } else {
                 String::new()
             };
-            let question = format!(
-                "Freefall sends your screen, the text you type and the text of the app you use to {whom}, \
+            let question = if self.controls_only {
+                format!(
+                    "Freefall sends the selected window's accessible text, controls and typed requests to {whom}. \
+                     No screen pixels are captured. A blank image carries the control coordinates. \
+                     Press Enter to accept for this run, or type n and Enter to stop: "
+                )
+            } else {
+                format!(
+                    "Freefall sends your screen, the text you type and the text of the app you use to {whom}, \
                  while this run lasts.{changed} No screen is sent before you accept. \
                  Press Enter to accept, or type n and Enter to stop: "
-            );
-            let answer = (self.ask)(&question);
+                )
+            };
+            let answer = prompt(&mut self.ask, &question)?;
             let yes = answer.as_deref().is_some_and(|a| {
                 let a = a.trim().to_ascii_lowercase();
                 a.is_empty() || a == "y" || a == "yes"
@@ -130,7 +175,12 @@ impl Gate {
             output(format!("consent: accepted for {whom}"));
         }
         let mut accepted = before.unwrap_or_default();
-        accepted.extend(recipients.iter().cloned());
+        accepted.extend(
+            recipients
+                .iter()
+                .filter(|r| crate::disclosure::identifiable(r))
+                .cloned(),
+        );
         self.remember(accepted)?;
         output_sharing(&self.sharing, output);
         Ok(())
@@ -216,6 +266,54 @@ mod tests {
             answers.pop().flatten()
         });
         (Gate::new(Some(path.to_path_buf()), yes, ask), asked)
+    }
+
+    #[test]
+    fn controls_only_does_not_confer_or_inherit_screen_permissions() {
+        let path = std::env::temp_dir().join(format!("window-consent-{}.json", crate::owner::random_hex().unwrap()));
+        let (screen, asked) = gate(&path, false, &[Some("yes")]);
+        let recipients = names(&["local fixture"]);
+        screen.controls_only().check(&recipients, &mut |_| {}).unwrap();
+        assert!(asked.borrow()[0].contains("No screen pixels"));
+        assert!(!path.exists());
+        let (mut original, _) = gate(&path, true, &[]);
+        original.check(&recipients, &mut |_| {}).unwrap();
+        let (next, asked) = gate(&path, false, &[Some("n")]);
+        assert!(next.controls_only().check(&recipients, &mut |_| {}).is_err());
+        assert_eq!(asked.borrow().len(), 1);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mcp_sharing_is_one_run_only_and_never_approves_extra_recipients() {
+        let path = std::env::temp_dir().join(format!(
+            "freefall-consent-ephemeral-{}.json",
+            crate::owner::random_hex().unwrap()
+        ));
+        let (mut g, asked) = gate(&path, false, &[]);
+        g.share_app_with_mcp();
+        let mut output = Vec::new();
+        g.check(&[], &mut |line| output.push(line)).unwrap();
+        assert!(output[0].contains("--share-app-with-mcp"));
+        assert!(!path.exists());
+        assert!(g.check(&names(&["unexpected"]), &mut |_| {}).is_err());
+        assert!(asked.borrow().is_empty());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn unverified_recipient_cannot_carry_consent_across_runs() {
+        let path = std::env::temp_dir().join(format!(
+            "freefall-consent-unknown-{}.json",
+            crate::owner::random_hex().unwrap()
+        ));
+        let (mut g, asked) = gate(&path, false, &[Some("yes"), Some("n")]);
+        let unverified = names(&["the vLLM server (address unverified)"]);
+        assert!(g.check(&unverified, &mut |_| {}).is_ok());
+        assert!(g.check(&unverified, &mut |_| {}).is_err());
+        assert_eq!(asked.borrow().len(), 2);
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("unverified"));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

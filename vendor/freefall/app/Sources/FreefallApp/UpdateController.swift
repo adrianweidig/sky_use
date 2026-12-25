@@ -10,6 +10,11 @@ import FreefallCore
 /// "Ready. Restart and install?". Two confirmations; never during a task.
 /// Nothing runs until the user clicks or turns the daily check on.
 final class UpdateController: NSObject {
+    /// SkyUse has its own release channel, bundle ID and signing profile.
+    /// Only the stand-alone build can install or roll back an upstream DMG.
+    static var managedBySkyUse: Bool { Bundle.main.object(forInfoDictionaryKey: "SkyUsePython") is String }
+    static let managedReleases = URL(string: "https://github.com/adrianweidig/sky_use/releases/latest")
+    static let managedUpdateNote = "Run skyuse update --check. Install a new release with the SkyUse installer and the same options as before, then run skyuse app build."
     enum Phase: Equatable {
         case idle
         case checking
@@ -51,6 +56,7 @@ final class UpdateController: NSObject {
     /// On launch: count the launch of a just-installed build, watch its brain,
     /// and start the daily timer (which does nothing while the setting is off).
     func start() {
+        guard !Self.managedBySkyUse else { return }
         installer.recordLaunch(version: current)
         state.brainHealth = { [weak self] ok in self?.brainResult(ok: ok) }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.dailyTick() }
@@ -91,6 +97,7 @@ final class UpdateController: NSObject {
     // MARK: - Menu
 
     var menuTitle: String {
+        if Self.managedBySkyUse { return "Update SkyUse…" }
         switch phase {
         case .idle: return "Check for Updates…"
         case .checking: return "Checking for Updates…"
@@ -110,6 +117,10 @@ final class UpdateController: NSObject {
 
     /// The menu item's action: what the next step is depends on the phase.
     @objc func menuAction() {
+        if Self.managedBySkyUse {
+            tell(Self.managedUpdateNote, releases: Self.managedReleases)
+            return
+        }
         switch phase {
         case .idle: check(.user)
         case .available(let o): askToDownload(o)
@@ -118,11 +129,12 @@ final class UpdateController: NSObject {
         }
     }
 
-    @objc func rollbackAction() { askToRollback() }
+    @objc func rollbackAction() { if !Self.managedBySkyUse { askToRollback() } }
 
     // MARK: - Steps
 
     func check(_ trigger: UpdateCheck.Trigger) {
+        guard !Self.managedBySkyUse else { return }
         guard phase == .idle, UpdateCheck.shouldCheck(trigger, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
         guard let r = runner() else {
             if trigger == .user { fail(BrainLaunch.notInstalledMessage, releases: nil) }

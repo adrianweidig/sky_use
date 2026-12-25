@@ -21,7 +21,7 @@ public enum PostError: Error, CustomStringConvertible, Equatable {
     public var description: String {
         switch self {
         case .createFailed(let k): return "could not create \(k) event"
-        case .noPostAccess: return "no permission to post events (Accessibility)"
+        case .noPostAccess: return "post_access_denied: check \(ControlPermission.page()) in Privacy & Security"
         }
     }
 }
@@ -48,6 +48,17 @@ public final class CGEventPoster: EventPoster {
     }
 
     public static var canPost: Bool { CGPreflightPostEventAccess() }
+
+    /// Only the explicit Drive switch in Settings may ask macOS. A positive
+    /// request result alone is insufficient until a fresh preflight succeeds.
+    public static func enableDrive(_ enabled: Bool,
+                                   preflight: () -> Bool = { CGPreflightPostEventAccess() },
+                                   request: () -> Bool = { CGRequestPostEventAccess() }) -> Bool {
+        guard enabled else { return false }
+        if preflight() { return true }
+        _ = request()
+        return preflight()
+    }
 
     /// kCGMouseEventWindowUnderMousePointer(ThatCanHandleThisEvent).
     static let windowUnderPointer = CGEventField(rawValue: 91)!

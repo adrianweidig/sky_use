@@ -46,22 +46,26 @@ public enum AXSearch {
         role == "AXTextField" && subrole == "AXSearchField" ? "AXSearchField" : role
     }
 
-    public static func elements(of a: NSRunningApplication?, mapping: Mapping?, limit: Int = 300, maxNodes: Int = 4000) -> (String?, [AXElementInfo]) {
-        let (name, found) = collect(of: a, mapping: mapping, limit: limit, maxNodes: maxNodes)
+    public static func elements(of a: NSRunningApplication?, mapping: Mapping?, limit: Int = 300, maxNodes: Int = 4000,
+                                neverTouchBundleIDs: Set<String> = []) -> (String?, [AXElementInfo]) {
+        let (name, found) = collect(of: a, mapping: mapping, limit: limit, maxNodes: maxNodes,
+                                    neverTouchBundleIDs: neverTouchBundleIDs)
         return (name, found.map(\.1))
     }
 
     /// The walk behind `elements` and the element table (`ElementReader`):
     /// each listed element with its AX handle.
-    static func collect(of a: NSRunningApplication?, mapping: Mapping?, limit: Int, maxNodes: Int) -> (String?, [(AXNode, AXElementInfo)]) {
-        guard let a, let m = mapping else { return (nil, []) }
-        let root = AXNode.application(pid: a.processIdentifier)
+    static func collect(of a: NSRunningApplication?, mapping: Mapping?, limit: Int, maxNodes: Int,
+                        neverTouchBundleIDs: Set<String> = []) -> (String?, [(AXNode, AXElementInfo)]) {
+        guard !NeverTouchApps.blocksApp(bundleID: a?.bundleIdentifier, ids: neverTouchBundleIDs) else { return (nil, []) }
+        guard let a, let pid = Apps.pid(of: a), let m = mapping else { return (nil, []) }
+        let root = AXNode.application(pid: pid)
         var out: [(AXNode, AXElementInfo)] = []
         let windows = root.allWindows
         // Open menus, popovers, sheets and dialogs are walked first, so the
         // node and element caps never cut them for controls behind them.
         // Only this app's tree: the same root, the same secure-field rule.
-        let transient = transientRoots(root, windows: windows)
+        let transient = transientRoots(root, windows: windows).filter { neverTouchBundleIDs.isEmpty || $0.node.pid == pid }
         // Each node with the nearest named ancestor and the dialog text it
         // inherits (ElementContext), for the brain's safety gate, and the
         // open container it sits in (`layer`).
@@ -74,6 +78,7 @@ public enum AXSearch {
         var seen = 0
         while let (n, ancestor, dialog, inherited, isRoot) = stack.popLast(), seen < maxNodes, out.count < limit {
             seen += 1
+            if !neverTouchBundleIDs.isEmpty && n.pid != pid { continue }
             // An open container is walked once, from its own entry: not again
             // from its window, nor from a dialog window it sits in (a popover
             // or sheet inside a dialog).
@@ -174,18 +179,21 @@ public enum AXSearch {
     /// its role, name (title, description, placeholder, help, else its
     /// nearest named ancestor) and the dialog around it. Never a value.
     /// Call it off the main thread: an app that hangs answers late.
-    public static func focus(of a: NSRunningApplication?) -> (role: String, title: String, context: String)? {
-        guard let a else { return nil }
-        let root = AXNode.application(pid: a.processIdentifier)
+    public static func focus(of a: NSRunningApplication?, requireOwner: Bool = false) -> (role: String, title: String, context: String)? {
+        guard let pid = Apps.pid(of: a) else { return nil }
+        let root = AXNode.application(pid: pid)
         AXUIElementSetMessagingTimeout(root.element, 0.1)
-        guard let f = root.focused else { return nil }
-        let role = isSecure(role: f.role, subrole: f.subrole) ? "AXSecureTextField" : reportedRole(role: f.role, subrole: f.subrole)
+        guard let f = root.focused, !requireOwner || f.pid == pid else { return nil }
+        let fieldRole = f.role, subrole = f.subrole
+        if isSecure(role: fieldRole, subrole: subrole) { return ("AXSecureTextField", "", "") }
+        let role = reportedRole(role: fieldRole, subrole: subrole)
         var title = ElementContext.name(title: f.title, label: f.label, placeholder: f.string("AXPlaceholderValue") ?? "",
                                         help: f.string(kAXHelpAttribute) ?? "")
         var context = ""
         var p = f.parent
         var depth = 0
         while let n = p, depth < 12, n.role != "AXApplication" {
+            if requireOwner, n.pid != pid { break }
             depth += 1
             let own = n.title.isEmpty ? n.label : n.title
             if title.isEmpty, n.role != "AXWindow", !own.isEmpty { title = String(own.prefix(ElementContext.nameLimit)) }
@@ -201,9 +209,11 @@ public enum AXSearch {
     /// The app's on-screen window rectangles in frame pixels (the same
     /// rectangles the capture mask keeps), so the brain can check that a
     /// frame shows nothing outside them.
-    public static func windowRects(of a: NSRunningApplication?, mapping: Mapping?) -> [[Int]] {
-        guard let a, let m = mapping else { return [] }
-        return CaptureSource.maskRects(windows: ScreenCapturer.windowBounds(pid: a.processIdentifier), mapping: m)
+    public static func windowRects(of a: NSRunningApplication?, mapping: Mapping?,
+                                   neverTouchBundleIDs: Set<String> = []) -> [[Int]] {
+        guard !NeverTouchApps.blocksApp(bundleID: a?.bundleIdentifier, ids: neverTouchBundleIDs) else { return [] }
+        guard let a, let pid = Apps.pid(of: a), let m = mapping else { return [] }
+        return CaptureSource.maskRects(windows: ScreenCapturer.windowBounds(pid: pid), mapping: m)
     }
 }
 

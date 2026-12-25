@@ -45,7 +45,7 @@ def test_doctor_text_is_unchanged_elsewhere(mac):
 APP_STATUS = {
     "version": 1,
     "checked_at": "2027-01-15T07:57:00Z",
-    "app_path": "/Applications/Freefall.app",
+    "app_path": "/Applications/SkyUse.app",
     "screen_recording": True,
     "accessibility": False,
     "microphone": "allowed",
@@ -59,9 +59,9 @@ APP_STATUS = {
 def test_app_status_names_device_control_on_27_before_point_3(mac):
     _, fixes = app_status.report(APP_STATUS, None, now=1_800_000_000.0, mac=mac)
     assert fixes == [
-        "Freefall.app cannot read or use other apps, so no screen is sent and nothing is clicked or typed: "
-        "Accessibility is off for Freefall. Open System Settings > Privacy & Security > Device Control and Data "
-        "Access, turn on Freefall (not this terminal), then quit and reopen Freefall. Already on? Remove Freefall "
+        "SkyUse.app cannot read or use other apps, so no screen is sent and nothing is clicked or typed: "
+        "Accessibility is off for SkyUse. Open System Settings > Privacy & Security > Device Control and Data "
+        "Access, turn on SkyUse (not this terminal), then quit and reopen SkyUse. Already on? Remove SkyUse "
         "with - and add this copy with +."
     ]
 
@@ -72,7 +72,7 @@ def test_app_status_text_is_unchanged_elsewhere(mac):
     assert len(fixes) == 1
     assert (
         "Open System Settings > Privacy & Security > Accessibility (on macOS 27.3 and later: System & App "
-        "Protection Override), turn on Freefall" in fixes[0]
+        "Protection Override), turn on SkyUse" in fixes[0]
     )
     assert "Device Control" not in fixes[0]
 
