@@ -33,3 +33,7 @@ jobs:
 
       - name: Build installer, install SkyUse and Freefall, check MCP and learning, build Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py
+
+      - name: Run the bundled Swift tests against the native macOS frameworks
+        if: runner.os == 'macOS'
+        run: sh vendor/freefall/app/scripts/test.sh

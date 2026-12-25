@@ -9,7 +9,7 @@ Use Studio for a task in a chosen window, a Freefall session or the local applic
 Run `skyuse studio` or open **SkyUse Studio** in the application menu. Install the optional launcher with `skyuse shortcut install` and remove it with `skyuse shortcut remove`. On macOS, look in the user's Applications folder. The launcher checks its own files and leaves unrelated shortcuts alone.
 
 - **Aufgabe** selects an engine and a task. **Trockenlauf** plans without sending input. **Live** enables real input for the selected run. Activating a window can change focus in either mode.
-- **Lernmodus** scans installed applications on request, remembers nicknames and opens a selected app. [What stays on the device](learning.md).
+- **Lernmodus** scans installed applications on request. Browse the list or type to search. **Spitznamen** manages nicknames for the selected app. [What stays on the device](learning.md).
 - **Verbindung** selects the planner, decider and speech recognizer for this Studio session. Leave planning empty for a direct window instruction. `local` uses Freefall's offline heuristics. `skyuse` uses your configured local decision endpoint. Never paste an API key in a model name.
 - **Erfolgszeile** is an optional single line you expect inside the selected crop. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
 - **Stopp** ends the current Studio job. Esc works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -77,6 +78,39 @@ def seed_index(home: Path, env: dict[str, str]) -> str:
         return match["matches"][0]["id"]
 
 
+def check_mac_index(home: Path, env: dict[str, str], bundle: Path):
+    """Scan only the built app and verify its disappearance without opening it."""
+    bundle = bundle.resolve(strict=True)
+    assert bundle.is_relative_to(home) and bundle.suffix == ".app"
+    with patch.dict(os.environ, env, clear=True), patch.object(sys, "path", [str(home / "scripts"), *sys.path]):
+        from skydive_pipeline import learning
+        assert Path(learning.__file__).resolve().is_relative_to(home)
+        root = Path(env["HOME"]) / "Applications"
+        root.mkdir(exist_ok=True)
+        with patch.object(learning.app_inventory, "_mac_roots", return_value=(root,)), \
+                patch.object(learning, "_launch", side_effect=AssertionError("unexpected launch")) as launch:
+            with tempfile.TemporaryDirectory(dir=root) as folder:
+                target = Path(folder) / bundle.name
+                shutil.copytree(bundle, target, symlinks=True)
+                summary = learning.scan()
+                assert summary["apps"] == 1 and summary["launchable"] == 1, summary
+                match = learning.find("SkyUse Freefall")
+                entry, = learning.browse()["matches"]
+                assert match["unique"] and match["matches"] == [{**entry, "score": 100}]
+                item = match["matches"][0]["id"]
+                assert learning.app_inventory.valid_target("mac_bundle", str(target), "SkyUse Freefall")
+            try:
+                learning.open_app(item, apply=True)
+            except ValueError as exc:
+                assert "Registration changed" in str(exc)
+            else:
+                raise AssertionError("A removed application was still eligible for launch")
+            launch.assert_not_called()
+            assert learning.scan()["removed"] == 1
+            assert learning.clear(confirm=True)["cleared"]
+    print("Verified local app discovery and stale launch rejection using the signed app.")
+
+
 def check_mcp(home: Path, python: Path, item: str, run):
     """Use exactly the installed stdio registration, with no background server."""
     cfg = json.loads((home / "mcp.json").read_bytes())
@@ -140,12 +174,19 @@ def main():
         item = seed_index(home, env)
         assert json.loads(run([launcher, "learn", "remember", item, "Pencil"]))["remembered"]
         check_mcp(home, python, item, run)
+        first = json.loads(run([launcher, "learn", "browse", "--limit", "1"]))
+        assert first["more"] and first["matches"] == [
+            {"id": item, "name": "Fixture Editor", "launchable": True}]
+        assert json.loads(run([launcher, "learn", "nicknames", item]))["nicknames"] == ["Pencil"]
+        assert json.loads(run([launcher, "learn", "forget", item, "Pencil"]))["forgotten"]
+        assert json.loads(run([launcher, "learn", "nicknames", item]))["nicknames"] == []
         assert json.loads(run([launcher, "learn", "clear", "--confirm"]))["cleared"]
         if sys.platform == "darwin":
             run([launcher, "app", "build"], timeout=1100, stream=True)
             result = json.loads(run([launcher, "app", "status"]))
             assert result["built_for_current_sources"] and result["signing"] == "adhoc"
             print("Built and signed the macOS app, fixture and Swift client. None was opened.")
+            check_mac_index(home, env, Path(result["bundle"]))
 
 
 if __name__ == "__main__":

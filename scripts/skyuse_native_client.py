@@ -260,6 +260,10 @@ def run(argv: list[str], *, python: Path, home: Path, source: Path) -> int:
             return 0
         if a.command == "stop":
             return subprocess.call([str(exe), "stop"])
+        # A Windows MSI client can start its own adjacent Python when an
+        # endpoint disappears. SkyUse manages its own connection exclusively.
+        if sys.platform == "win32" and not a.fake and (exe.parent.parent / "brain/python/python.exe").is_file():
+            raise RuntimeError("Unexpected bundled Windows brain. Use a separate SkyUse installation.")
         if sys.platform == "linux" and a.text and not a.fake:
             print("SkyUse: run 'skyuse native stop' in another terminal to request a stop.",
                   file=sys.stderr, flush=True)

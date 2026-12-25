@@ -373,6 +373,10 @@ class StudioTests(unittest.TestCase):
         self.addCleanup(self.root.destroy)
         self.calls, self.errors = [], []
         self.root.report_callback_exception = lambda *exc:self.errors.append(exc)
+        self.browse = self.enterContext(patch.object(studio.learning,"browse",
+            return_value={**INDEX,"matches":[ITEM],"offset":0,"more":False}))
+        self.find = self.enterContext(patch.object(studio.learning,"find",
+            return_value={**INDEX,"matches":[ITEM],"unique":True}))
 
         def runner(args,interactive=False):
             self.calls.append(list(args))
@@ -386,20 +390,22 @@ class StudioTests(unittest.TestCase):
 
     def wait_done(self):
         end = time.monotonic()+2
-        while self.app.job and time.monotonic()<end:
+        while (self.app.job or self.app.search_after is not None) and time.monotonic()<end:
             self.root.update()
             time.sleep(.01)
         self.root.update()
         self.assertFalse(self.errors,self.errors)
         self.assertIsNone(self.app.job)
+        self.assertIsNone(self.app.search_after)
 
     def select_item(self, item=ITEM):
         app = self.app
         app.go("learn")
-        self.finish(INDEX)
+        self.wait_done()
+        self.find.return_value = {**INDEX,"matches":[item],"unique":True}
         app.query.set("Editor")
         app.find()
-        self.finish({**INDEX,"matches":[item],"unique":True})
+        self.wait_done()
         self.assertFalse(app.window_btn.enabled)
         app.tree.selection_set("0")
         self.root.update()
@@ -433,7 +439,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(app.editor.get("1.0","end-1c"),"scroll down")
         self.assertFalse(app.hosted.get() or app.activate.get() or app.success_label.get())
         self.assertEqual(app.target,WINDOW)
-        self.assertEqual([cmd[0] for cmd in self.calls],["companion","learn","learn","windows"])
+        self.assertEqual([cmd[0] for cmd in self.calls],["companion","windows"])
 
     def test_regular_picker_offered_only_after_explicit_fallback(self):
         app = self.app
@@ -512,25 +518,24 @@ class StudioTests(unittest.TestCase):
     def test_learning_find_remember_open_and_clear_require_user(self):
         app = self.app
         app.go("learn")
-        self.assertEqual(self.calls[-1],["learn","status"])
-        self.finish(INDEX)
+        self.wait_done()
+        self.browse.assert_called_once_with(offset=0,limit=10)
         app.ask = lambda *_:False
         app.scan()
         app.clear()
-        self.assertEqual(len(self.calls),2)
+        self.assertEqual(len(self.calls),1)
         app.query.set("Editor")
         app.find()
-        self.assertEqual(self.calls[-1],["learn","find","Editor"])
-        self.finish({**INDEX,"matches":[ITEM],"unique":True})
-        self.assertEqual(len(self.calls),3)
+        self.wait_done()
+        self.find.assert_called_once_with("Editor",limit=10)
+        self.assertEqual(len(self.calls),1)
         app.tree.selection_set("0")
         self.root.update()
         app.open_selected()
-        self.assertEqual(len(self.calls),3)
-        with patch.object(studio.simpledialog,"askstring",return_value="Notes"):
+        self.assertEqual(len(self.calls),1)
+        with patch.object(studio,"Nicknames") as manager:
             app.remember()
-        self.assertEqual(self.calls[-1],["learn","remember",ITEM["id"],"Notes"])
-        self.finish({"remembered":True})
+            manager.assert_called_once_with(self.root, app.t, ITEM, app.refresh_catalog)
         app.ask = lambda *_:True
         app.open_selected()
         self.assertEqual(self.calls[-1],["learn","open",ITEM["id"],"--apply"])

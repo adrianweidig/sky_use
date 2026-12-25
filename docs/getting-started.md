@@ -22,7 +22,7 @@ sh setup.sh studio
 
 Add `--client codex`, `--client claude` or `--client hermes` to the install command as needed. You can also add the companion later with `skyuse companion install`. Remove its registration with `skyuse companion disable` and restart your agent. Its optional runtime stays local for reuse. The installer never adds the original Freefall executable to a global search path or modifies a separate Freefall installation.
 
-Throughout these instructions, `skyuse` means the npm command, the installed launcher, or the setup command from the extracted folder. The installed launcher lives in `%LOCALAPPDATA%\SkyUse\skyuse.cmd`, `~/Library/Application Support/SkyUse/skyuse` or `${XDG_DATA_HOME:-~/.local/share}/SkyUse/skyuse`. On an existing managed ASUS installation, use `%LOCALAPPDATA%\SkydiveLocal\skyuse.cmd`. Use the sibling `freefall` launcher for the original command names. The setup command also accepts `freefall` followed by any upstream command.
+Throughout these instructions, `skyuse` means the npm command, the installed launcher, or the setup command from the extracted folder. The installed launcher lives in `%LOCALAPPDATA%\SkyUse\skyuse.cmd`, `~/Library/Application Support/SkyUse/skyuse` or `${XDG_DATA_HOME:-~/.local/share}/SkyUse/skyuse`. On an existing managed ASUS installation, use `%LOCALAPPDATA%\SkydiveLocal\skyuse.cmd`. Use the sibling `freefall` launcher for the original command names. The setup command also accepts `freefall` followed by a Python CLI command. Windows and Linux support [the native launcher and two-terminal demo](freefall-coverage.md#freefall-launcher-commands-on-windows-and-linux) as well.
 
 For on-device speech use `--local-stt` at install time on Python 3.12 or 3.13. It includes the companion. This installs libraries only. Select the model download separately in Studio or use `skyuse freefall speech-model --help`. Windows ARM64 uses [ONNX Runtime 1.24.4](https://pypi.org/project/onnxruntime/1.24.4/) because the original 1.23.2 pin lacks a matching wheel. A 32-bit Windows interpreter can use the core only. Studio needs a visible desktop. [First task, hosting and privacy](studio.md).
 
@@ -31,7 +31,7 @@ For on-device speech use `--local-stt` at install time on Python 3.12 or 3.13. I
 | Platform | Before setup | Current coverage |
 |---|---|---|
 | Windows 11 | Python 3.13 with the Python launcher is recommended. Native libraries are included. | ARM64. The x64 and x86 libraries were also tested under emulation on Windows ARM64. |
-| macOS 14+ | Matching Python and Rust architectures, Apple Command Line Tools, Cargo and Tesseract for OCR. Give the client Screen Recording, Accessibility and Input Monitoring permissions. | Adapter tests and Rust checks for Apple silicon and Intel. A physical Mac test is pending. |
+| macOS 14+ | Matching Python and Rust architectures, Apple Command Line Tools, Cargo and Tesseract for OCR. Give the client Screen Recording, Accessibility and Input Monitoring permissions. | [Installation, MCP and Swift builds](https://github.com/adrianweidig/sky_use/actions/runs/51691564484) passed on Apple silicon and Intel. Permission prompts and physical input remain untested. |
 | Linux X11 | A compositing-capable window manager, X11 extensions, AT-SPI, Tesseract, Python with GI and Rust with Cargo. | Linux ARM64 with Xvfb and Openbox. |
 | Linux Wayland | A desktop portal with single-window sharing, PipeWire and GStreamer. | Observation only. End-to-end compositor testing is pending. |
 

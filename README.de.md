@@ -6,7 +6,7 @@
 
 Mit dem [grafischen Installer](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.pyz) wählst du Studio, die Freefall-Erweiterung und deine Clients aus. Prüfe die [Datei](docs/distribution.md) und die [Systemvoraussetzungen](docs/getting-started.md#platforms). Nutze Python 3.13 mit Tk. Starte die Datei unter Windows mit `py -3.13 SkyUse-4.0.0.pyz`, unter macOS oder Linux mit `python3.13 SkyUse-4.0.0.pyz`.
 
-Öffne **SkyUse Studio** und wähle **Lernmodus**. Beim ersten Scan liest SkyUse die lokalen Programmregistrierungen. Eigene Spitznamen helfen beim nächsten Start. Der Index enthält keine Dokumente, Bildschirmbilder oder Browserchronik. Du kannst ihn vollständig löschen. [Lernmodus](docs/learning.md) · [Fenstersteuerung und Modelle](docs/studio.md)
+Öffne **SkyUse Studio** und wähle **Lernmodus**. Beim ersten Scan liest SkyUse die lokalen Programmregistrierungen. Blättere durch die Liste oder tippe einen Namen ein. Unter **Spitznamen** kannst du eigene Namen speichern und einzeln entfernen. Der Index enthält keine Dokumente, Bildschirmbilder oder Browserchronik. Du kannst ihn vollständig löschen. [Lernmodus](docs/learning.md) · [Fenstersteuerung und Modelle](docs/studio.md)
 
 ![Lernmodus mit fiktiven Beispielprogrammen](docs/media/skyuse-learning.png)
 

@@ -189,6 +189,37 @@ def setup(home, args):
     return 0
 
 
+def _freefall_route(args):
+    """Keep the Python subcommands and add the desktop launcher's entry points."""
+    if sys.platform not in ("linux", "win32"):
+        return "freefall", args
+    if not args:
+        return "native", []
+    first, *rest = args
+    if first == "brain":
+        # Never let a later --host override the loopback binding.
+        for i, arg in enumerate(rest):
+            flag, eq, value = arg.partition("=")
+            if flag == "--host":
+                if not eq and i + 1 < len(rest):
+                    value = rest[i + 1]
+                if value != "127.0.0.1":
+                    raise ValueError("The Freefall brain alias binds only to 127.0.0.1. Omit --host.")
+        return "serve", ["--host", "127.0.0.1", *rest]
+    if first == "client":
+        # Client-only is an explicit request to attach. As in AppRun, the
+        # client's last --brain takes precedence over the default endpoint.
+        return "native", ["--brain", "ws://127.0.0.1:8765/v1/session", *rest]
+    if sys.platform == "linux" and first == "stop":
+        return "native", args
+    if first.partition("=")[0] in {
+        "--brain", "--text", "--private", "--mode", "--seconds", "--max-width",
+        "--fake", "--yes", "--show-password-managers", "--offline", "--pipewire",
+    }:
+        return "native", args
+    return "freefall", args
+
+
 def command(home, action, args):
     """CLI passthrough with a stable location for native products and the brain."""
     if action in ("--version", "--help", "-h"):
@@ -219,8 +250,8 @@ def command(home, action, args):
         # Both also work in a core-only installation.
         python = home / "pipeline-venv" / PY
         return subprocess.call([python, *FLAGS, home / "scripts" / f"skyuse_{action}.py", *args])
-    if sys.platform.startswith("linux") and action == "freefall" and args == ["stop"]:
-        action = "native"
+    if action == "freefall":
+        action, args = _freefall_route(args)
     cfg = ready(home)
     if action == "pilot":
         python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY

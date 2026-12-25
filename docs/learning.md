@@ -4,11 +4,12 @@ Run `skyuse learn scan` once to opt in. SkyUse reads application registrations o
 
 ## Find and open an app
 
-In Studio choose **Lernmodus → Apps erfassen** and search for the program. Select one row. **Spitzname** saves a local nickname. **App öffnen** asks before opening it. **Fenster wählen** looks for a matching visible window without launching an app. Pick the window and confirm the crop. Studio keeps the draft task and resets the previous live, focus, external sharing and success-label settings. If a program cannot be matched reliably, pick a window manually. The CLI equivalent for the filtered list is `skyuse windows --app-id 0123456789abcdef`.
+In Studio choose **Lernmodus → Apps erfassen** and browse the alphabetical list or start typing. Studio searches the local index as you type. Select one row. **Spitznamen** saves a local nickname or removes a selected nickname. **App öffnen** asks before opening it. **Fenster wählen** looks for a matching visible window without launching an app. Pick the window and confirm the crop. Studio keeps the draft task and resets the previous live, focus, external sharing and success-label settings. If a program cannot be matched reliably, pick a window manually. The CLI equivalent for the filtered list is `skyuse windows --app-id 0123456789abcdef`.
 
 ```sh
 skyuse learn status
 skyuse learn scan
+skyuse learn browse --offset 0 --limit 10
 skyuse learn find "Example Editor" --limit 3
 ```
 
@@ -62,6 +63,21 @@ On Windows, the launch check for a package ID verifies its [registration for the
 Coverage is intentionally partial. Redirected directories, network targets and unsupported registrations may be skipped. Inspect the warning codes in `status` if results seem incomplete.
 
 On Linux the ID includes the resolved executable and allowed field codes. If the launcher target changes, scan again and select the new program. A `linux_rescan_required` warning means older entries lack that binding. Those entries remain searchable. A rescan enables eligible launches, without moving nicknames to a different executable. Registration checks do not verify the binary contents at a fixed path.
+
+## Correct a nickname
+
+Select the app and open **Spitznamen**. Choose a saved nickname and click **Auswahl entfernen**. The app and its other names stay in the index.
+
+![Nickname editor with two synthetic names for a text editor](media/skyuse-nicknames.png)
+
+For the same change in a local terminal, substitute your selected ID and nickname.
+
+```sh
+skyuse learn nicknames 0123456789abcdef
+skyuse learn forget 0123456789abcdef "my editor"
+```
+
+Only the local interface and CLI can browse the entire list or edit names. A blank search in Studio shows a page of up to ten entries. This operation never opens a program.
 
 ## Local data
 

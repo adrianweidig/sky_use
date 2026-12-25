@@ -48,6 +48,49 @@ class TestLearning(unittest.TestCase):
         self.inventory.assert_not_called()
         self.assertFalse(learn.path().parent.exists())
 
+    def test_alphabetical_pages_require_no_scan_or_start(self):
+        self.assertEqual(learn.browse()["matches"], [])
+        self.inventory.assert_not_called()
+        learn.scan()
+        first = learn.browse(limit=2)
+        last = learn.browse(offset=2, limit=2)
+        self.assertTrue(first["more"])
+        self.assertFalse(last["more"])
+        self.assertEqual(last["offset"], 2)
+        page = first["matches"] + last["matches"]
+        self.assertEqual([r["name"] for r in page], ["Archived Package", "Table Éditor", "Table Player"])
+        self.assertEqual([r["launchable"] for r in page], [False, True, True])
+        self.assertTrue(all(set(r) == {"name","id","launchable"} for r in page))
+        self.assertEqual(learn.browse(50)["matches"], [])
+        for offset, limit in ((-1, 1), (False, 1), (0, 0), (0, 51), (0, True)):
+            with self.assertRaises(ValueError):
+                learn.browse(offset, limit)
+        self.inventory.assert_called_once()
+        self.launch.assert_not_called()
+
+    def test_nickname_controls_only_change_selected_app(self):
+        learn.scan()
+        a = learn.find("tables")["matches"][0]["id"]
+        b = learn.find("player")["matches"][0]["id"]
+        learn.remember(a, "Zeichnen")
+        learn.remember(a, "Meine Daten")
+        learn.remember(b, "Wiedergabe")
+        detail = learn.nicknames(a)
+        self.assertEqual(detail, dict(id=a, name="Table Éditor", nicknames=["Zeichnen", "Meine Daten"]))
+        detail["nicknames"].clear()
+        for alias in ("Tables.exe", "Wiedergabe", "Meine", None):
+            with self.assertRaises(ValueError):
+                learn.forget(a, alias)
+        with patch.object(learn, "_save", side_effect=OSError), self.assertRaises(OSError):
+            learn.forget(a, "Zeichnen")
+        self.assertEqual(learn.nicknames(a)["nicknames"], ["Zeichnen", "Meine Daten"])
+        self.assertEqual(learn.forget(a, "ZEICHNEN")["aliases"], 2)
+        self.assertFalse(learn.find("Zeichnen")["matches"])
+        self.assertEqual(learn.find("tables")["matches"][0]["id"], a)
+        self.assertEqual(learn.nicknames(a)["nicknames"], ["Meine Daten"])
+        self.assertEqual(learn.nicknames(b)["nicknames"], ["Wiedergabe"])
+        self.launch.assert_not_called()
+
     def test_search_rank_alias_typo_and_ambiguity(self):
         self.assertEqual(learn.scan()["launchable"], 2)
         for q in ["table editor", "TABLE EDITOR.exe", "Tables", "tableeditor"]:

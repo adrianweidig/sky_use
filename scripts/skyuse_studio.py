@@ -1,6 +1,7 @@
 """SkyUse Studio. Opening the window checks local installation metadata only."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import queue
 import re
@@ -10,17 +11,18 @@ from pathlib import Path
 if __package__ in ("", None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from skydive_pipeline import studio_commands as spec
+from skydive_pipeline import learning, studio_commands as spec
 from skydive_pipeline.studio_process import Runner
 
 try:
     import tkinter as tk
-    from tkinter import filedialog, messagebox, simpledialog
+    from tkinter import filedialog, messagebox, simpledialog, ttk
     from skydive_pipeline.studio_theme import (
         BASE, SIDE, CARD, FIELD, LINE, DIM, MUTED, TEXT, PINK, BLUE, GREEN, WARN,
         Button, Card, Theme, segments,
     )
     from skydive_pipeline.studio_picker import Picker, center, modal, table
+    from skydive_pipeline.studio_nicknames import Nicknames
 except ImportError:
     tk = None
 
@@ -31,6 +33,7 @@ PAGES = {
     "settings": ("Verbindung", "Verbindung", "Wähle die Dienste für diese Sitzung. Zugangsdaten bleiben außerhalb von Studio."),
 }
 SOURCES = ((spec.TEXT, "Text", "text"), (spec.MIC, "Mikrofon", "mic"), (spec.WAV, "WAV", "folder"))
+PAGE_SIZE = 10
 MODES = ((spec.DRY, "Trockenlauf"), (spec.LIVE, "Live"))
 NATIVE_MODES = ((spec.DRY, "Trockenlauf"), (spec.GUIDE, "Anleiten"), (spec.BACKGROUND, "Hintergrund"))
 REASONS = {
@@ -107,7 +110,10 @@ class Studio:
         if platform == "linux" and not spec.supports_pilot(platform):
             self.pipewire.set(True)
         self.search_term = ""
+        self.catalog_offset = 0
+        self.search_after = self.search_read = self.search_pool = None
         self.query.trace_add("write", self.invalidate)
+        root.bind("<Destroy>",self.dispose_search,add="+")
         root.title("SkyUse Studio")
         root.geometry(f"{d(1112)}x{d(738)}")
         root.minsize(d(1040),d(710))
@@ -206,10 +212,12 @@ class Studio:
     def go(self, page):
         if self.job:
             return "break"
+        self.cancel_search()
+        self.found, self.search_term, self.catalog_offset = [], "", 0
         self.page = page
         self.render()
         if page == "learn":
-            self.run(["learn", "status"], "Lokales Verzeichnis prüfen", self.catalog_result)
+            self.refresh_catalog()
         elif page == "settings":
             self.refresh()
         return "break"
@@ -438,17 +446,18 @@ class Studio:
         self.activate.set(False)
         self.render()
 
-    def learn_page(self):
+    def index_summary(self):
         t,d = self.t,self.d
-        pilot = spec.supports_pilot(self.platform)
-        card = self.card(174)
-        row = self.row(card,37,8)
+        card = self.index_card
+        for child in card.winfo_children():
+            child.destroy()
+        row = self.row(card,37,5)
         t.label(row,"Lokaler App-Index",17,bold=True).pack(side="left")
         if self.catalog.get("enabled"):
             Button(row,t,"Löschen",self.clear,kind="danger",height=35).pack(side="right")
         Button(row,t,"Aktualisieren" if self.catalog.get("enabled") else "Apps erfassen",self.scan,
                icon="add",height=35).pack(side="right",padx=d(10))
-        row = self.row(card,58,8)
+        row = self.row(card,46,6)
         updated = self.catalog.get("updated_at")
         date = "Noch nie"
         if updated:
@@ -462,35 +471,41 @@ class Studio:
             col = tk.Frame(row,bg=CARD)
             col.pack(side="left",expand=True,fill="both")
             t.label(col,key,10,DIM,True).pack(fill="x")
-            t.label(col,str(value),20,TEXT,True).pack(fill="x",pady=d(4))
+            t.label(col,str(value),18,TEXT,True).pack(fill="x",pady=d(2))
         t.label(card,"Lokal gespeichert werden App-Einträge, Spitznamen und die Anzahl angeforderter Starts.",
                 12,MUTED).pack(fill="x")
-        card = self.card(346,bottom=0)
-        row = self.row(card,39,12)
+
+    def learn_page(self):
+        t,d = self.t,self.d
+        pilot = spec.supports_pilot(self.platform)
+        self.index_card = self.card(146,pad=14)
+        self.index_summary()
+        card = self.card(374,bottom=0,pad=14)
+        row = self.row(card,39,10)
+        self.pager = tk.Frame(row,bg=CARD)
+        self.previous = Button(self.pager,t,"‹",lambda:self.turn_page(-1),size=19,width=35,height=35)
+        self.previous.pack(side="left")
+        self.page_range = t.label(self.pager,"",12,MUTED,anchor="center")
+        self.page_range.pack(side="left",padx=d(10))
+        self.next_page = Button(self.pager,t,"›",lambda:self.turn_page(1),size=19,width=35,height=35)
+        self.next_page.pack(side="left")
         self.action = Button(row,t,"Suchen",self.find,icon="search",kind="primary")
         self.action.pack(side="right",padx=(d(10),0))
-        entry = t.entry(row,self.query)
+        entry = self.search_entry = t.entry(row,self.query,width=10)
         entry.pack(side="left",fill="both",expand=True)
         entry.bind("<Return>",lambda e:self.find())
-        if self.found:
-            rows = [(str(w.get("name","")).replace("\n"," "), str(w.get("score","–")),
-                     "Ja" if w.get("launchable") is True else "Nur Anzeige") for w in self.found]
-            panel, self.tree = table(card,t,(("app","Programm",360,True),("score","Treffer",110,False),
-                                               ("status","Startbar",130,False)),rows)
-            panel.pack(fill="both",expand=True)
-            self.tree.bind("<<TreeviewSelect>>",self.selection)
-            action = self.choose_window if pilot else self.open_selected
-            self.tree.bind("<Return>",action)
-            self.tree.bind("<Double-Button-1>",action)
-        else:
-            area = tk.Frame(card,bg=FIELD)
-            area.pack(fill="both",expand=True)
-            caption = ("Keine passenden Apps gefunden." if self.search_term else
-                       "Gib einen App-Namen ein." if self.catalog.get("enabled") else "Noch keine Apps erfasst.")
-            t.label(area,caption,16,MUTED,True,anchor="center").place(relx=.5,rely=.42,anchor="center")
-            help_text = ("Die Suche nutzt nur den lokalen Index." if self.catalog.get("enabled") else
-                         "Starte mit „Apps erfassen“. Du entscheidest, welche App du öffnest.")
-            t.label(area,help_text,13,DIM).place(relx=.5,rely=.6,anchor="center")
+        entry.bind("<Prior>",lambda e:self.turn_page(-1))
+        entry.bind("<Next>",lambda e:self.turn_page(1))
+        panel, self.tree = table(card,t,(("app","Programm",360,True),("score","Treffer",110,False),
+                                          ("status","Startbar",130,False)),[])
+        ttk.Style(self.root).configure("Catalog.Treeview",rowheight=d(22))
+        self.tree.configure(style="Catalog.Treeview")
+        panel.pack(fill="both",expand=True)
+        self.tree.bind("<<TreeviewSelect>>",self.selection)
+        action = self.choose_window if pilot else self.open_selected
+        self.tree.bind("<Return>",action)
+        self.tree.bind("<Double-Button-1>",action)
+        self.empty_list = t.label(panel,size=14,color=MUTED,bg=FIELD,anchor="center",justify="center")
         row = self.row(card,46)
         self.window_btn = None
         if pilot:
@@ -500,28 +515,75 @@ class Studio:
         self.open_btn = Button(row,t,"App öffnen",self.open_selected,icon="arrow")
         self.open_btn.pack(side="right",anchor="s")
         self.open_btn.set_enabled(False)
-        self.remember_btn = Button(row,t,"Spitzname",self.remember,kind="link")
+        self.remember_btn = Button(row,t,"Spitznamen",self.remember,kind="link")
         self.remember_btn.pack(side="right",anchor="s",padx=d(10))
         self.remember_btn.set_enabled(False)
         t.label(row,"Fensterwahl ohne App-Start." if pilot else "Start erst nach deiner Bestätigung.",12,MUTED
                 ).pack(side="left",pady=(d(8),0))
-        if self.catalog.get("enabled"):
-            entry.focus_set()
+        self.show_entries(self.found,self.search_term)
+        entry.focus_set()
+
+    def show_entries(self, rows, term, message=""):
+        # Keep the Entry (including its caret and selection) and the table alive.
+        self.found, self.search_term = rows, term
+        self.tree.delete(*self.tree.get_children())
+        self.tree.focus("")
+        self.selection()
+        self.tree.configure(displaycolumns=("app","score","status") if term else ("app","status"))
+        for i,row in enumerate(rows):
+            self.tree.insert("","end",iid=str(i),values=(row["name"],row.get("score",""),
+                             "Ja" if row.get("launchable") is True else "Nur Anzeige"))
+        self.tree.yview_moveto(0)
+        if rows:
+            self.empty_list.place_forget()
+        else:
+            if not message:
+                message = ("Noch keine Apps erfasst.\nStarte mit „Apps erfassen“." if not self.catalog.get("enabled")
+                           else "Keine passenden Apps gefunden." if term else "Keine Apps im lokalen Verzeichnis.")
+            self.empty_list.config(text=message)
+            self.empty_list.place(x=0,y=0,relwidth=1,relheight=1)
+        count = self.catalog.get("apps",0)
+        self.previous.set_enabled(bool(rows) and not term and self.catalog_offset>0)
+        self.next_page.set_enabled(bool(rows) and not term and self.catalog.get("more",False))
+        if not term and count>PAGE_SIZE:
+            start = self.catalog_offset
+            caption = f"{start+1}–{start+len(rows)} von {count}" if rows else "…"
+            self.page_range.configure(text=caption)
+            self.pager.pack(side="right",before=self.action,padx=(self.d(14),0))
+        else:
+            self.pager.pack_forget()
 
     def catalog_result(self, data):
-        if not isinstance(data.get("enabled"),bool):
-            self.note("Die Antwort des lokalen Verzeichnisses ist unvollständig.",WARN)
+        if self.page!="learn" or not isinstance(data.get("enabled"),bool):
             return
+        summary = ("apps","launchable","updated_at","enabled")
+        changed = any(self.catalog.get(key)!=data.get(key) for key in summary)
         self.catalog = data
-        self.found = data.get("matches",[])
-        self.search_term = self.query.get().strip() if "matches" in data else ""
-        self.render()
+        if changed:
+            self.index_summary()
+        if "matches" not in data:  # Completed scan or clear, never a search result.
+            self.cancel_search()
+            self.catalog_offset = 0
+            if data["enabled"]:
+                self.refresh_catalog()
+                return
+        rows = data.get("matches",[])
+        term = self.query.get().strip()
+        if not term and not rows and self.catalog_offset:
+            # Another client may have removed the last page since the previous read.
+            self.catalog_offset = 0
+            self.refresh_catalog()
+            return
+        self.show_entries(rows,term)
         if data.get("warnings"):
-            self.note("Einige Quellen waren nicht verfügbar. Näheres unter „Details“.",WARN)
-        elif self.search_term:
-            self.note(f"{len(self.found)} Treffer im lokalen Verzeichnis.")
+            self.note("Einige Quellen waren nicht verfügbar. Aktualisiere bei Bedarf den App-Index.",WARN)
+        elif not data["enabled"]:
+            self.note("Der lokale Index ist leer.")
+        elif term:
+            self.note(f"{len(rows)} Treffer im lokalen Verzeichnis." if len(rows)<PAGE_SIZE else
+                      "Die ersten 10 Treffer. Verfeinere bei Bedarf die Suche.")
         else:
-            self.note("Lokaler Index geladen." if data["enabled"] else "Der lokale Index ist leer.")
+            self.note("Gib einen App-Namen oder Spitznamen ein, um die Liste zu filtern.")
 
     def scan(self):
         if not self.job and self.ask("Apps erfassen?",
@@ -537,33 +599,78 @@ class Studio:
             self.query.set("")
             self.run(["learn","clear","--confirm"],"Verzeichnis löschen",self.catalog_result)
 
-    def find(self):
+    def cancel_search(self):
+        if self.search_after is not None:
+            self.root.after_cancel(self.search_after)
+            self.search_after = None
+        if self.search_read is not None:
+            self.search_read.cancel()
+            self.search_read = None
+
+    def dispose_search(self, event):
+        if event.widget is self.root:
+            self.cancel_search()
+            if self.search_pool:
+                self.search_pool.shutdown(wait=False,cancel_futures=True)
+
+    def refresh_catalog(self):
+        """Read the current query or page locally, also after editing an alias."""
+        self.cancel_search()
+        if self.page!="learn" or self.closing:
+            return
         if self.job:
-            return "break"
-        if not self.catalog.get("enabled"):
-            self.note("Erfasse zuerst deine Apps.",WARN)
-            return "break"
-        try:
-            term = spec.clean(self.query.get(),"Suchbegriff")
-        except ValueError as exc:
-            self.note(str(exc),WARN)
-            return "break"
-        def display(data):
-            if self.query.get().strip() == term:
-                self.catalog_result(data)
-            else:
-                self.note("Die Suche wurde geändert. Starte die Suche erneut.",WARN)
-        self.run(["learn","find",term],"Apps suchen",display)
+            self.search_after = self.root.after(70,self.refresh_catalog)
+            return
+        term = self.query.get().strip()
+        self.show_entries([],term,"Lokalen Index lesen …")
+        if self.search_pool is None:
+            self.search_pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix="studio-index")
+        if term:
+            self.catalog_offset = 0
+            read = self.search_pool.submit(learning.find,term,limit=PAGE_SIZE)
+        else:
+            read = self.search_pool.submit(learning.browse,offset=self.catalog_offset,limit=PAGE_SIZE)
+        self.search_read = read
+
+        def display():
+            # Only Tk consumes a result. An older search may finish after a new keystroke.
+            if self.search_read is not read:
+                return
+            if not read.done():
+                self.search_after = self.root.after(8,display)
+                return
+            self.search_after = self.search_read = None
+            if self.page!="learn" or self.closing or self.query.get().strip()!=term:
+                return
+            try:
+                data = read.result()
+            except (OSError,ValueError,RuntimeError,KeyError):
+                message = ("Bitte einen kurzen App-Namen ohne Pfad eingeben." if term else
+                           "Der lokale Index konnte nicht gelesen werden.")
+                self.show_entries([],term,message)
+                self.note(message,WARN)
+                return
+            self.catalog_result(data)
+        self.search_after = self.root.after(8,display)
+
+    def find(self):
+        if not self.job:
+            self.refresh_catalog()
+        return "break"
+
+    def turn_page(self, direction):
+        button = self.previous if direction<0 else self.next_page
+        if button.enabled and not self.job and not self.query.get().strip():
+            self.catalog_offset = max(0,self.catalog_offset+direction*PAGE_SIZE)
+            self.refresh_catalog()
         return "break"
 
     def invalidate(self, *_):
-        if self.page == "learn" and self.found:
-            self.found, self.search_term = [], ""
-            self.tree.delete(*self.tree.get_children())
-            self.open_btn.set_enabled(False)
-            self.remember_btn.set_enabled(False)
-            if self.window_btn:
-                self.window_btn.set_enabled(False)
+        if self.page=="learn" and not self.closing:
+            self.cancel_search()
+            self.catalog_offset = 0
+            self.show_entries([],self.query.get().strip(),"Lokalen Index lesen …")
+            self.search_after = self.root.after(70,self.refresh_catalog)
 
     def current_app(self):
         if self.found and self.query.get().strip() == self.search_term and self.tree.selection():
@@ -640,18 +747,10 @@ class Studio:
         row = self.current_app()
         if self.job or not row:
             return
-        name = " ".join(str(row.get("name","App")).split())
-        alias = simpledialog.askstring("Spitzname",f"Unter welchem Namen möchtest du „{name}“ lokal finden?",
-                                       parent=self.root)
-        if alias is None:
-            return
         try:
-            args = spec.remember_action(row,alias)
-        except ValueError as exc:
-            self.note(str(exc),WARN)
-            return
-        self.run(args,"Spitznamen merken",lambda data:self.note(
-            "Spitzname lokal gespeichert." if data.get("remembered") is True else "Spitzname nicht gespeichert."))
+            Nicknames(self.root, self.t, row, self.refresh_catalog)
+        except (OSError, KeyError, RuntimeError, ValueError):
+            self.note("Die App ist nicht mehr verfügbar. Aktualisiere das lokale Verzeichnis.", WARN)
 
     def open_selected(self, *_):
         if self.job:
@@ -912,6 +1011,10 @@ class Studio:
         box.focus_set()
 
     def stop(self):
+        if self.page=="learn" and (self.search_after is not None or self.search_read is not None):
+            self.cancel_search()
+            self.show_entries([],self.query.get().strip(),"Suche gestoppt.")
+            self.note("Suche gestoppt. Gib einen Namen ein oder wähle „Suchen“.")
         if self.job and not self.job.stopping:
             self.job.stop()
             self.state.configure(text="●   Stoppt",fg=WARN)

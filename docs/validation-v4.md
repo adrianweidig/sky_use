@@ -11,6 +11,7 @@ These are engineering observations from December 24–25, 2026. Individual timin
 | One local vision model, two actions | 19,190.1 ms, 28 distinct native frame IDs delivered to the local planner loop. | Mistral 5 Nano with the offline rule-based decider. The model chose the button and typed the requested code. The fixture received one click and the entire code. The model can sample fewer images than the loop receives. |
 | Explicit local commands on the same form | 949.1 ms from Pilot start to verified result. The practice window measured 63.0 ms from click to completed text. | One run with a fully specified sequence and a visible intermediate check. A separate clean Windows install with the optional companion disabled took 1,099.6 ms. These timings exclude command-line startup. |
 | Local application lookup | All 200 sampled names were present among the top three results. Median 0.247 ms, p95 0.768 ms. | One Windows index. Lookups in a warm process. An exact-name test does not measure recall for nicknames or spelling mistakes. |
+| Studio search while typing | Median 86.0 ms from editing the field to the updated table, including a 70 ms delay to group keystrokes. | Eleven updates over 46 synthetic entries in a Linux ARM64 Xvfb session. Includes the Tk event loop and excludes display scanout. |
 | Windows shortcut to visible window | 105.6 ms in one run including registration checks. | A real temporary Start menu shortcut to the neutral test app, an alias and a process identity check. A removed registration blocked another launch. |
 | Requested second app during a live session | 183.2 ms from launch request to confirmed window identity in the initial check. A later run with the full executable path check took 142.5 ms. | A second controller without the session could not launch. The active session switched to the intended window. The second test also resolved a nickname in Pilot. These are separate runs with no model or cloud service. |
 | Linux application identity | Two requested test applications launched exactly once each. A changed or removed launcher rejected the old ID. | Real XDG entries and GIO in an isolated Linux ARM64 container with networking disabled. |
@@ -19,6 +20,19 @@ These are engineering observations from December 24–25, 2026. Individual timin
 | Local speech recognition | Two English requests and a French stop command were transcribed correctly. | [Parakeet v3 ONNX](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) on Windows ARM64 with the [local runtime](getting-started.md). Existing source recordings only. No microphone or Live call. These [optional recordings](../LICENSES.md) are excluded from this release. |
 
 A changed screen during a planned form interaction exposed a stale keyboard command. The controller refused it. It can now return a negative acknowledgement for an unsent command so the planner can decide again from the new image. Another run exposed the need to recognize a blank, outlined control. Tests cover gaps, occlusions and movement. When an input may already have reached an application, a missing acknowledgement still stops the flow.
+
+## Portable installations
+
+The [first complete four-runner check](https://github.com/adrianweidig/sky_use/actions/runs/51691564484) used revision `1f3b691` and Python 3.13. It built the single-file installer from Git, verified its payload, installed both components into a fresh user profile and checked the installed MCP configuration. Each job registered a synthetic app, saved and retrieved a nickname, checked a launch preview without opening the app, and cleared the index.
+
+| Hosted runner | SkyUse tools | Optional Freefall tools | Native build |
+|---|---:|---:|---|
+| [Windows x64](https://github.com/adrianweidig/sky_use/actions/runs/51691564484/job/159790983414) | 11 | 9 | Used the bundled Windows libraries |
+| [Linux x64](https://github.com/adrianweidig/sky_use/actions/runs/51691564484/job/159790983803) | 9 | 9 | Local vision library, X11 schema without a display |
+| [macOS 15 ARM64](https://github.com/adrianweidig/sky_use/actions/runs/51691564484/job/159790983763) | 9 | 9 | Local vision library, Swift app, fixture and client |
+| [macOS 26 Intel](https://github.com/adrianweidig/sky_use/actions/runs/51691564484/job/159790983885) | 9 | 9 | Local vision library, Swift app, fixture and client |
+
+Both macOS builds were signed locally for testing. The runner did not launch the menu bar app. Follow the [compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) for checks on later revisions.
 
 ## Reproduce the form task
 
@@ -50,4 +64,4 @@ One local NVIDIA endpoint, one sample per cell. The 8-question comparison used a
 
 ## Remaining checks
 
-A physical Mac is needed for signing, permission prompts, live microphone and background control. A physical Wayland session is needed for compositor and portal behavior. Windows x86 and x64 and Linux x64 build checks are distinct from the interactive ARM64 tests. No paid hosted provider, public sharing of desktop data or real microphone session was required for these checks. See [the feature matrix](freefall-coverage.md) for mode and platform boundaries.
+Hosted builds use an ad-hoc signature. A physical Mac is needed to exercise permission prompts, the live microphone and background control. A physical Wayland session is needed for compositor and portal behavior. Windows x86 and x64 and Linux x64 build checks are distinct from the interactive ARM64 tests. No paid hosted provider, public sharing of desktop data or real microphone session was required for these checks. See [the feature matrix](freefall-coverage.md) for mode and platform boundaries.

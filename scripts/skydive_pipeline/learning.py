@@ -247,6 +247,18 @@ def find(query, limit=5):
     return dict(_summary(data), matches=matches, unique=unique)
 
 
+def browse(offset=0, limit=10):
+    """Local, alphabetical pages for Studio and the CLI. Never exposed as an MCP dump."""
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("Use a nonnegative offset and a page size of 1 to 50.")
+    data = _index()[0]
+    items = data["items"]
+    keys = sorted(items, key=lambda key: (_normal(items[key]["name"]), key))
+    matches = [dict(id=key, name=items[key]["name"], launchable=_launchable(items[key]))
+               for key in keys[offset:offset+limit]]
+    return dict(_summary(data), matches=matches, offset=offset, more=offset+limit < len(keys))
+
+
 def _get(item):
     if not isinstance(item, str) or not ITEM.fullmatch(item):
         raise ValueError("Select the exact identifier returned by learn find.")
@@ -329,6 +341,26 @@ def remember(item, alias):
             data = _replace(data, item, row, learned=[*row["learned"], alias.strip()])
             _save(file, data)
         return dict(_summary(data), remembered=True)
+
+
+def nicknames(item):
+    """Only user-assigned names for one app, never its launch target or usage."""
+    _, _, row = _get(item)
+    return dict(id=item, name=row["name"], nicknames=list(row["learned"]))
+
+
+def forget(item, alias):
+    """Forget a specific user-assigned name, retaining the app and other names."""
+    if not _label(alias, 64):
+        raise ValueError("Select one saved nickname.")
+    with _edit() as file:
+        data, _, row = _get(item)
+        remaining = [a for a in row["learned"] if a.casefold() != alias.strip().casefold()]
+        if len(remaining) == len(row["learned"]):
+            raise ValueError("No matching saved nickname for this application.")
+        data = _replace(data, item, row, learned=remaining)
+        _save(file, data)
+        return dict(_summary(data), forgotten=True)
 
 
 def _replace(data, item, row, **fields):
@@ -426,16 +458,24 @@ def cli(args):
     find_p = sub.add_parser("find")
     find_p.add_argument("query")
     find_p.add_argument("--limit", default=5, type=int)
+    page = sub.add_parser("browse", help="Show a local page of names without launch paths.")
+    page.add_argument("--offset", default=0, type=int)
+    page.add_argument("--limit", default=10, type=int)
     alias = sub.add_parser("remember")
     alias.add_argument("item")
     alias.add_argument("alias")
+    sub.add_parser("nicknames").add_argument("item")
+    remove = sub.add_parser("forget", help="Remove just one saved nickname.")
+    remove.add_argument("item")
+    remove.add_argument("alias")
     launch = sub.add_parser("open")
     launch.add_argument("item")
     launch.add_argument("--apply", action="store_true", help="Launch the selected application.")
     sub.add_parser("clear").add_argument("--confirm", action="store_true")
     params = vars(p.parse_args(args))
     action = params.pop("action") or "status"
-    fn = dict(status=status, scan=scan, find=find, remember=remember, open=open_app, clear=clear)[action]
+    fn = dict(status=status, scan=scan, find=find, browse=browse, remember=remember, nicknames=nicknames,
+              forget=forget, open=open_app, clear=clear)[action]
     try:
         print(json.dumps(fn(**params), ensure_ascii=False))
         return 0
