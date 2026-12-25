@@ -329,6 +329,8 @@ class Desktop:
             validate_preview(opts)
         if "facts" in opts:
             require("assess" in opts and not opts.get("preview"),"facts erfordert assess ohne Vorschau.")
+            token, target, feed = self.token, self.window, self.dll
+            task, access, generation = self.task, self.access, self.generation
         threshold = opts.get("threshold", 0)
         require(type(threshold) in (float,int) and 0 <= threshold <= 2, "Ungültige Schwelle.")
         region = region_for(opts.get("region"), self.dll.size)
@@ -390,11 +392,27 @@ class Desktop:
                           preview=dict(frame=frame.frame, region=list(region), mimeType="image/jpeg",**target))
             return result
         if "facts" in opts:
-            require(self.io.foreground()==self.window.xid, INTERRUPTED)
-            with self.task.inference:opinion=self.task.assess_text(opts["facts"],opts["assess"])
-            self.check()
-            require(self.io.foreground()==self.window.xid, INTERRUPTED)
-            result["assessment"]=opinion
+            def text_state():
+                # current() in stats verifies the original window and application.
+                # A changing title, such as a counter, does not change that identity.
+                self.check()
+                require(token and self.token == token and self.task is task and self.access == access
+                        and self.window is target and self.dll is feed, INTERRUPTED)
+                current = self.stats()
+                require(current["window"] == state["window"] == target.token
+                        and current["generation"] == state["generation"] == feed.generation == generation, INTERRUPTED)
+                if self.io.read_only:  # portal selection must still be active
+                    require(self.io.foreground() == target.xid, INTERRUPTED)
+                else:
+                    require((access == "observe" and not opts.get("verify_goal"))
+                            or current["foreground"], INTERRUPTED)
+                self.check()
+                return current
+
+            with task.inference:
+                text_state()
+                opinion = task.assess_text(opts["facts"], opts["assess"])
+                result.update(assessment=opinion, stream=text_state())
         elif "assess" in opts or "assessments" in opts:
             from skydive_pipeline.connection import require_input
             require_input(self.task.settings,"image")

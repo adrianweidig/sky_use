@@ -693,21 +693,64 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.calls[-1],["companion","status","--decision"])
         self.finish({"enabled":True,"decision":{"state":"missing"}})
         self.assertFalse(app.model_button.enabled)
+        self.assertIn("Modellmanager", app.decision_label["text"])
         app.model_button.invoke()
         self.assertEqual(app.decider.get(),"local")
-        app.refresh()
-        result = {"state":"ready","capabilities":["choice","text","image"]}
+        app.decision_refresh.invoke()
+        self.assertFalse(app.decision_refresh.enabled)
+        result = {"state":"ready","capabilities":["choice","text","image","motion_facts"]}
         self.finish({"enabled":True,"decision":result})
         self.assertIn("Text und Bild",studio.decision_note(result))
+        self.assertIn("Bewegungsdaten", app.decision_label["text"])
         self.assertEqual(app.decider.get(),"local")
         app.model_button.invoke()
         self.assertEqual(app.decider.get(),"skyuse")
         app.refresh()
+        self.assertFalse(app.model_button.enabled)
+        self.assertNotIn("Bereitschaft", app.decision_label["text"])
         self.finish({"enabled":True,"decision":{"state":"expired"}})
+        self.assertIn("abgelaufen", app.decision_label["text"])
         self.assertFalse(app.model_button.enabled)
         self.assertEqual(app.decider.get(),"skyuse")
         app.rules_button.invoke()
         self.assertEqual(app.decider.get(),"local")
+
+    def test_failed_decision_refresh_cannot_reenable_the_previous_selection(self):
+        app = self.app
+        app.go("settings")
+        self.finish({"enabled":True,"decision":{"state":"ready"}})
+        app.model_button.invoke()
+        app.decision_refresh.invoke()
+        self.finish({"error":"connection_failed"}, 1)
+        self.assertFalse(app.model_button.enabled)
+        self.assertTrue(app.decision_refresh.enabled)
+        self.assertIn("unbekannt", app.decision_label["text"])
+        self.assertEqual("skyuse", app.decider.get())
+        app.decision_refresh.invoke()
+        self.finish({"enabled":True,"decision":{"state":"configured"}})
+        self.assertTrue(app.model_button.enabled)
+        self.assertIn("ungeprüft", app.decision_label["text"])
+
+    def test_live_binding_loss_links_to_connection_without_replaying(self):
+        app = self.app
+        app.decider.set("skyuse")
+        for reason, uncertain, clue in (("local_decision_required",False,"nicht verfügbar"),
+                                        ("local_decision_changed",False,"geändert"),
+                                        ("local_decision_changed",True,"letzte Aktion")):
+            app.go("live")
+            app.live.apply.set(True)
+            app.run(["live"],"Live",app.live.finished)
+            self.finish({"reason":reason, "check_effect_before_retry":uncertain}, 1)
+            self.assertIn(clue, app.status["text"])
+            self.assertFalse(app.live.apply.get())
+            self.assertTrue(app.reconnect.winfo_ismapped())
+            count = len(self.calls)
+            app.reconnect.invoke()
+            self.assertEqual(app.page,"settings")
+            self.finish({"enabled":True,"decision":{"state":"off"}})
+            self.assertEqual(self.calls[count:], [["companion","status","--decision"]])
+            self.assertFalse(app.reconnect.winfo_ismapped())
+            self.assertEqual(app.decider.get(),"skyuse")
 
     def test_terminal_approval_only_on_explicit_word(self):
         app = self.app

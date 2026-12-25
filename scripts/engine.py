@@ -925,13 +925,32 @@ def preview(region, *, marks=False):
     finally:native("forget")
 
 
-def request(req):
+def request(req, *, observer=False):
     if task:task.before_input(req)
-    result=_request(req)
+    result=_request(req, observer=observer)
     return task.receipt(result) if task else result
 
 
-def _request(req):
+def _text_advice(req, stream, observer):
+    """Only explicit facts for a local model. The worker supplies the access mode."""
+    background = observer and not req.get("verify_goal")
+
+    def check(current):
+        ensure(background or current["foreground"], "Nicht im Vordergrund.")
+        ensure(all(current[k] == stream[k] for k in ("window", "generation", "bounds")),
+               "Bildstrom gewechselt. Aktuellen Stand erneut prüfen.")
+        ensure(not dll.sky_watch(0) and native("desktop")["desktop"] == "interactive",
+               "Manuelle Übernahme oder Stopp.")
+
+    with task.inference:
+        check(native("stats"))
+        assessment = task.assess_text(req["facts"], req["assess"])
+        latest = describe()
+        check(latest)
+    return assessment, latest
+
+
+def _request(req, *, observer=False):
     op=req["op"]
     if op=="apps":
         from skydive_pipeline.learning import session_launch
@@ -960,10 +979,7 @@ def _request(req):
                 ensure(result["preview"]["frame"]>after,"Vorschau nicht aktualisiert.")
             return result
         if not result["timed_out"] and "facts" in req:
-            ensure(native("stats")["foreground"] and not dll.sky_watch(0),"Nicht im Vordergrund.")
-            with task.inference:assessment=task.assess_text(req["facts"],req["assess"])
-            ensure(native("stats")["foreground"] and not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
-            result.update(assessment=assessment,stream=describe())
+            result["assessment"], result["stream"] = _text_advice(req, result["stream"], observer)
         elif not result["timed_out"] and ("assess" in req or "assessments" in req):
             from skydive_pipeline.connection import require_input
             require_input(task.settings,"image")

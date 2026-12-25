@@ -199,7 +199,7 @@ class Guide(Portal):
         self.begin(self.desktop.invoke("skyuse_start", window=self.options.window))
         if self.options.success_label and self.check_label():
             return self.receipt("completed")
-        s = self.session = GuideSession(cfg, ws=self)
+        s = self.session = self._new_session(GuideSession, cfg)
         try:
             await s.create(dict(platform=PLATFORM, capture="app", target_app=app, displays=[{"id": 1}],
                                 mode="guide", modes=["guide"], drive_consent=False,

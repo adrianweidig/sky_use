@@ -1,7 +1,12 @@
 """Local Codex App Server + native Hermes registry. GUI test restricted to the two child processes."""
 from pathlib import Path
-import os,json,sys,subprocess as sp,time
+import os,json,math,re,sys,subprocess as sp,time
 import ctypes as C
+
+DECISION="--decision" in sys.argv[1:]
+if DECISION and ("--readers" not in sys.argv[1:] or "--apply" in sys.argv[1:]):
+    raise SystemExit("--decision nur mit --readers und ohne --apply verwenden.")
+
 appdata=Path(os.environ['LOCALAPPDATA'])
 root=appdata/'hermes'
 cli=next((Path(os.environ['APPDATA'])/'npm/node_modules/@openai/codex').rglob("codex.exe"))
@@ -32,6 +37,56 @@ def check_contract(schemas):
     assert schemas["skyuse_observe"]["properties"]["assessments"]["maxItems"]==16
     assert start["properties"]["assessments"]["maxItems"]==16
     assert schemas["skyuse_observe"]["properties"]["preview"]["type"]=="boolean"
+    if DECISION:
+        assert {"facts","assess"} <= schemas["skyuse_observe"]["properties"].keys()
+
+def local_decision(info):
+    service=info["models"]["decision"]
+    model=service.get("model")
+    if not (info.get("decision") is True and service.get("state")=="ready"
+            and service.get("ready") is True and service.get("remote") is False
+            and isinstance(model,str) and model and not model.lower().endswith((":cloud","-cloud"))
+            and {"text","choice"} <= set(service["capabilities"])):
+        raise SystemExit("Kein freigegebenes lokales Entscheidungsmodell für Text bereit. "
+                         "Auswahl in Eclipse prüfen und den Lesetest erneut starten.")
+    return model,service["protocol"]
+
+def panel_facts(row,tag):
+    # parallel_panel.py sets this caption before reporting its handle. Only the
+    # fixture's four ASCII digits may cross the model boundary, never a title.
+    match=re.fullmatch(re.escape(tag)+r" +· +([0-9]{4})",row.get("title",""))
+    if not match or row.get("active") is not False:
+        raise RuntimeError("Der neutrale Zähler des Testpanels ist nicht bestätigt.")
+    return f"The test panel was in the background. Its counter showed {match[1]}."
+
+def assess_reader(client,token,status,facts,model):
+    # Check the contract, not which action the model favours. WAIT is valid.
+    states={"WAIT","DONE","REPLAN","ACT","SAFETY_BLOCK"}
+    try:
+        read=client.call("observe",session=token,after_frame=status["frames"],timeout_ms=1700,
+                         facts=facts,assess="Keep observing the test panel without taking focus or sending input.")
+        stream=read["stream"]
+        task=stream["task"]
+        advice=read["assessment"]
+        scores=advice["scores"]
+        elapsed=advice["elapsed_ms"]
+        valid=("error" not in read and "preview" not in read and read.get("timed_out") is False
+               and stream["window"]==status["window"] and stream["frames"]>status["frames"]
+               and stream["access"]=="observe" and stream["read_only"] is True
+               and stream["input"] is False and stream["foreground"] is False
+               and task["actions"]==0 and task["model_calls"]==1
+               and advice["advisory"] is True and advice["model_input"]=="text"
+               and advice["model"]==model and advice["state"] in states
+               and type(elapsed) in (float,int) and math.isfinite(elapsed) and elapsed>=0
+               and isinstance(scores,dict) and scores.keys()==states
+               and all(type(p) in (float,int) and 0<=p<=1 for p in scores.values())
+               and abs(sum(scores.values())-1)<=.002)
+    except Exception:
+        # RPC errors may include payloads. Keep both error and success output fixed.
+        valid=False
+    if not valid:
+        raise RuntimeError(f"{type(client).__name__} · Lokale Textbewertung nicht bestätigt. "
+                           "Entscheidungsdienst und Lesesitzung prüfen.")
 
 class Codex:
     def __init__(self):
@@ -127,11 +182,19 @@ def call(api,name,**args):
     return result
 try:
     c.discover()
+    binding=None
     for client,label in [(h,"Hermes"),(c,"Codex")]:
         info=call(client,"status")
-        assert info.get("name")=="SkyUse" and info.get("version")=="4.3.0"
+        assert info.get("name")=="SkyUse" and info.get("version")=="4.3.1"
         assert info["model_management"]=="external" and "live_model_on_demand" not in info
         assert isinstance(info["models"]["decision"]["capabilities"],list)
+        if DECISION:
+            current=local_decision(info)
+            if binding is not None and current!=binding:
+                raise SystemExit("Die Clients melden unterschiedliche Entscheidungsmodelle. Lesetest abgebrochen.")
+            if info.get("desktop")!="interactive":
+                raise SystemExit("Der Lesetest benötigt einen entsperrten Windows-Desktop.")
+            binding=current
         search=call(client,"apps",query="SkyUseNeutralDoesNotExist1976A")
         assert isinstance(search["enabled"],bool) and search["matches"]==[]
         assert set(search)<={"enabled","matches","unique","next"}
@@ -143,12 +206,17 @@ try:
                    stdin=sp.PIPE,stdout=sp.PIPE,creationflags=sp.CREATE_NO_WINDOW)
         procs.append(p)
         window,tag=p.stdout.readline().decode().strip().split()
-        assert window.endswith("."+str(p.pid))
+        if not window.endswith("."+str(p.pid)):
+            raise RuntimeError("Das Testfenster gehört nicht zum gestarteten Testprozess.")
         sessions=[]
+        facts={}
         try:
             for client in (c,h):
-                matches=client.call("windows",query=tag)["windows"]
-                assert len(matches)==1 and matches[0]["window"]==window and not matches[0]["active"]
+                matches=client.call("windows",query=tag,**({"titles":True} if DECISION else {}))["windows"]
+                if len(matches)!=1 or matches[0]["window"]!=window or matches[0]["active"]:
+                    raise RuntimeError("Das Testpanel ist nicht eindeutig im Hintergrund verfügbar.")
+                if DECISION:
+                    facts[client]=panel_facts(matches[0],tag)
                 reply=client.call("start",window=window,goal="Observe the separate SkyUse test panel.",
                                   access="observe",activate=False,idle_seconds=25)
                 assert "session" in reply, (type(client).__name__,reply.get("error","Missing session"))
@@ -157,21 +225,37 @@ try:
             assert sessions[0][1]!=sessions[1][1]
             for client,token in sessions:
                 status=client.call("status",session=token)
-                assert status["access"]=="observe" and not status["input"] and not status["foreground"]
+                if status["access"]!="observe" or status["input"] or status["foreground"] or status["window"]!=window:
+                    raise RuntimeError("Keine reine Lesesitzung am Testpanel im Hintergrund.")
                 assert status["indicator"] and status["overlay"]["visible"]
                 assert status["overlay"]["access"]=="observe" and not status["overlay"]["cursor_visible"]
+                if DECISION:
+                    if status["task"]["model_calls"] or status["task"]["actions"]:
+                        raise RuntimeError("Die Lesesitzung hat bereits Aktionen oder Modellaufrufe ausgeführt.")
+                    assess_reader(client,token,status,facts[client],binding[0])
+                    continue
                 read=client.call("observe",session=token,after_frame=status["frames"],timeout_ms=1700)
                 assert read.get("stream",{}).get("frames",0)>status["frames"], read.get("error","No newer frame")
                 # Even a dry-run must fail closed in a read-only session.
                 refused=client.call("run",session=token,apply=False,plan=[dict(action="move",point=[20,20])])
                 assert refused.get("code")=="read_only",refused.get("code","No read-only marker")
-            assert c.call("stop",session=sessions[0][1]).get("stopped")
+            if not c.call("stop",session=sessions[0][1]).get("stopped"):
+                raise RuntimeError("Codex hat den Stopp der eigenen Lesesitzung nicht bestätigt.")
             sessions.pop(0)
             assert h.call("status",session=sessions[0][1])["access"]=="observe"
-            print("Two independent readers · fresh frames · both indicators visible · no focus or input · stop isolated",flush=True)
         finally:
+            unconfirmed=False
             for client,token in sessions:
-                assert client.call("stop",session=token).get("stopped")
+                try:
+                    if not client.call("stop",session=token).get("stopped"):
+                        unconfirmed=True
+                except Exception:
+                    unconfirmed=True
+            if unconfirmed:
+                raise RuntimeError("Stopp der eigenen Lesesitzungen nicht vollständig bestätigt.")
+        print("Two independent readers · fresh frames · both indicators visible · no focus or input · stop isolated",flush=True)
+        if DECISION:
+            print("Codex und Hermes · je eine lokale Textbewertung bestätigt · keine Bildausgabe",flush=True)
         raise SystemExit(0)
     if "--apply" not in sys.argv:
         print("Beide Plugins sind erreichbar. Keine Aufnahme und keine Eingabe.")
@@ -187,7 +271,7 @@ try:
     previous=u.GetForegroundWindow()
     b,a=map(make,"BA")
     time.sleep(.16)
-    assert {a,b} <= set(i['window'] for i in call(h,'windows',query="Skydive Lab")['windows'])
+    assert {a,b} <= set(i['window'] for i in call(h,'windows',query="SkyUse Lab")['windows'])
     v=call(c,'start',window=a,activate=True,idle_seconds=0,goal="Text über zwei Testfenster hinweg schreiben und prüfen",success_label="Test")
     assert v["stream"]["task"]["goal_set"] and v["stream"]["overlay"]["edges"]==4
     session=v['session']

@@ -34,7 +34,9 @@ Use **Ctrl+1** through **Ctrl+7** to switch pages. On macOS use **Command** in p
 
 **Success line** is a single line you expect in the selected region. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
 
-**Check status** or `skyuse companion status --decision` reads local metadata. `ready` means the model manager reports a current service. `configured` identifies an untested manual binding. `missing` means SkyUse has no binding. The status check never contacts a service or changes your selection.
+Under **Connection → Checks**, choose **Check status** to read the current decision service from local metadata. The CLI equivalent is `skyuse companion status --decision`. A model manager can report a ready service. A manually configured service still needs testing. If no service is listed, select one in your model manager and check again. The planner search is separate.
+
+If a selected service changes or expires during a Live request, use **Connection** in the status bar. Check the last action before restarting. SkyUse neither switches models nor replays the request. You can choose **Built-in rules** to evaluate the next request locally without a decision model.
 
 Opening Studio does not activate a microphone, connect to a model or capture a window. A dry run may still read the selected pixels, change focus if requested and contact configured providers. A full-screen Freefall session has a different scope from a SkyUse crop. Read the disclosure for the selected mode.
 

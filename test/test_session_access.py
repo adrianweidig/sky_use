@@ -7,14 +7,15 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
 import skytools
 import skyportable
-from portable_stream import Window
+from portable_stream import Feed, Window
 from skydive_pipeline import session_access as permissions
 
 
@@ -81,6 +82,130 @@ class Contract(unittest.TestCase):
         self.assertIn("skyuse_memory",plugin["provides_tools"])
         self.assertEqual(len(set(plugin["provides_tools"])),21)
         self.assertNotIn("skydive_",str(plugin))
+
+
+class PortableTextAdvice(unittest.TestCase):
+    """Portable dispatch with a memory feed and the real text-only Task policy."""
+    facts = "The test panel counter showed 0042."
+    step = "Keep observing."
+
+    def setUp(self):
+        d = self.desktop = self.enterContext(skyportable.Desktop())
+        d.acquire("observe")
+        d.token = "ab" * 12
+        d.window = Window(2, 3, "Widget", "Panel 0041", (0, 0, 20, 20))
+        d.generation = 4
+        d.dll = Feed(d.generation, d.window.bounds[2:])
+        d.dll.push(bytes(20 * 20 * 4))
+        d.guard = Mock(cursor=None)
+        d.driver = Mock(input=True, read_only=False)
+        d.driver.name = "fixture"
+        d.driver.current.return_value = Window(2, 3, "Widget", "Panel 0042", d.window.bounds)
+        d.driver.foreground.return_value = 1
+        endpoint = SimpleNamespace(model="fixture", protocol="systemone", remote=False)
+        settings = SimpleNamespace(decision=endpoint, decision_mode="model", min_confidence=.65, min_margin=.15)
+        d.task = skyportable.Task("Observe the neutral panel", settings)
+        self.choice = self.enterContext(patch("skydive_pipeline.text_choice.choose",
+                                               return_value=dict(choice_index=1, probabilities=[0, 1, 0, 0, 0])))
+
+    def ask(self, **args):
+        return self.desktop.invoke("skyuse_observe", dict(session=self.desktop.token, facts=self.facts,
+                                                           assess=self.step, **args))
+
+    def test_background_reader_receives_only_advice_and_current_model_count(self):
+        d = self.desktop
+        d.dll.push(bytes(20 * 20 * 4))
+        with patch("skyportable.jpeg", side_effect=AssertionError("image")):
+            result = self.ask(after_frame=1, timeout_ms=0)
+        self.choice.assert_called_once()
+        context = json.loads(self.choice.call_args.args[1])
+        self.assertEqual((context["observed"], context["next_action"]), (self.facts, self.step))
+        self.assertNotIn("Panel 0042", str(self.choice.call_args))
+        stream, advice = result["stream"], result["assessment"]
+        self.assertEqual((stream["window"], stream["generation"], stream["frames"]), ("2.3", 4, 2))
+        self.assertEqual((stream["task"]["model_calls"], stream["task"]["actions"]), (1, 0))
+        self.assertEqual((advice["model_input"], advice["advisory"], advice["state"]), ("text", True, "DONE"))
+        self.assertEqual(stream["access"], "observe")
+        self.assertTrue(stream["read_only"])
+        self.assertFalse(stream["foreground"] or stream["input"] or stream["task"]["goal_reached"])
+        self.assertFalse({"preview", "_preview_jpeg", "focus_step"} & result.keys())
+        with self.assertRaisesRegex(ValueError, "Nur Lesen"):
+            d.invoke("skyuse_run", dict(session=d.token, apply=True))
+        d.driver.activate.assert_not_called()
+
+    def test_background_does_not_enable_preview_image_assessment_or_remote_text(self):
+        d = self.desktop
+        for extra in (dict(assess=self.step), dict(preview=True, region=[0, 0, 10, 10]),
+                      dict(facts=self.facts), dict(assess=self.step, facts=self.facts, preview=True),
+                      dict(assess=self.step, facts=self.facts, verify_goal=True)):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                d.invoke("skyuse_observe", dict(session=d.token, **extra))
+        d.task.settings.decision.remote = True
+        with self.assertRaisesRegex(ValueError, "lokale Dienste"):
+            self.ask()
+        self.choice.assert_not_called()
+
+    def test_controller_and_portal_still_require_the_active_target(self):
+        d = self.desktop
+        d.driver.read_only = True
+        with self.assertRaises(ValueError):
+            self.ask()
+        d.driver.read_only = False
+        d.access = "control"
+        with self.assertRaises(ValueError):
+            self.ask(access="observe")
+        self.choice.assert_not_called()
+        d.driver.foreground.return_value = 2
+        def lose_focus(*args, **kwargs):
+            d.driver.foreground.return_value = 1
+            return self.choice.return_value
+        self.choice.side_effect = lose_focus
+        with self.assertRaises(ValueError):
+            self.ask()
+        self.choice.assert_called_once()
+        d.driver.activate.assert_not_called()
+
+    def test_reject_stale_target_before_call_and_discard_drift_during_advice(self):
+        d = self.desktop
+        other = Window(2, 4, "Widget", "Panel 0042", d.window.bounds)
+        current = d.driver.current.return_value
+        d.driver.current.return_value = other
+        with self.assertRaises(ValueError):
+            self.ask()
+        d.driver.current.return_value = current
+        self.choice.assert_not_called()
+        for owner, field, replacement in ((d.driver.current, "return_value", other), (d, "generation", 5),
+                                          (d, "token", None), (d, "access", "control"), (d, "task", None)):
+            def change(*args, **kwargs):
+                setattr(owner, field, replacement)
+                return self.choice.return_value
+            original = getattr(owner, field)
+            self.choice.reset_mock()
+            self.choice.side_effect = change
+            with self.subTest(field=field):
+                try:
+                    with self.assertRaises(ValueError):
+                        self.ask()
+                    self.choice.assert_called_once()
+                finally:
+                    setattr(owner, field, original)
+
+    def test_stop_while_waiting_for_inference_prevents_model_call(self):
+        d = self.desktop
+        d.task.inference = MagicMock()
+        d.task.inference.__enter__.side_effect = lambda: d.dll.close("Esc")
+        with self.assertRaisesRegex(RuntimeError, "Esc"):
+            self.ask()
+        self.choice.assert_not_called()
+
+    def test_stop_during_assessment_discards_result(self):
+        def stop(*args, **kwargs):
+            self.desktop.dll.close("Esc")
+            return self.choice.return_value
+        self.choice.side_effect = stop
+        with self.assertRaisesRegex(RuntimeError, "Esc"):
+            self.ask()
+        self.choice.assert_called_once()
 
 
 @unittest.skipIf(sys.platform=="win32","POSIX flock; native Windows guard tested separately")

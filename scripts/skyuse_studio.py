@@ -49,15 +49,25 @@ def decision_note(info):
     state = info.get("state")
     if state in ("ready", "configured"):
         source = tr("Modellmanager meldet Bereitschaft") if state == "ready" else tr("Lokaler Dienst eingerichtet, noch ungeprüft")
-        inputs = tr("Text und Bild") if "image" in info.get("capabilities", ()) else "Text"
+        caps = info.get("capabilities") or ()
+        inputs = tr("Text und Bild") if "image" in caps else tr("Text")
+        if "motion_facts" in caps:
+            inputs += "  ·  " + tr("Bewegungsdaten", "Motion data")
         return f"{source}  ·  {inputs}"
-    reason = {"missing":tr("Kein lokaler Dienst gemeldet."), "expired":tr("Dienstmeldung abgelaufen."),
+    if state == "missing":
+        return tr("Wähle im Modellmanager einen Dienst aus und prüfe den Status erneut.",
+                  "Select a service in your model manager and check again.")
+    if state == "checking":
+        return tr("Dienststatus wird geprüft …", "Checking service status…")
+    reason = {"expired":tr("Dienstmeldung abgelaufen."),
               "off":tr("Entscheidungsdienst ausgeschaltet."), "disabled":tr("Modellwahl deaktiviert."),
               "untrusted":tr("Dienst nicht freigegeben."), "invalid":tr("Dienstmeldung ungültig."),
               "remote":tr("„skyuse“ benötigt einen lokalen Dienst.")}.get(state)
     if reason:
+        if state in ("expired", "off", "invalid"):
+            return reason + " " + tr("Prüfe die Auswahl im Modellmanager.", "Check the selection in your model manager.")
         return reason + " " + tr("Die integrierten Regeln sind verfügbar.", "Built-in rules are available.")
-    return tr("Die integrierten Regeln sind verfügbar.", "Built-in rules are available.")
+    return tr("Dienststatus unbekannt. Prüfe den Status erneut.", "Service status unknown. Check again.")
 
 
 MODES = ((spec.DRY, "Trockenlauf"), (spec.LIVE, "Live"))
@@ -181,6 +191,7 @@ class Studio:
         footer.pack_propagate(False)
         self.details = Button(footer, self.t, tr("Details", "Details"), self.show_log, kind="link", height=32)
         self.details.pack(side="right")
+        self.reconnect = Button(footer,self.t,tr("Verbindung"),lambda: self.go("settings"),kind="link",height=32)
         self.abort = Button(footer,self.t,tr("Stopp"),self.stop,icon="stop",kind="danger",height=32)
         self.status = self.t.label(footer, size=12, color=MUTED)
         self.status.pack(side="left", fill="x", expand=True)
@@ -219,9 +230,13 @@ class Studio:
         t.label(brand, "SkyUse", 22, bold=True).pack(fill="x")
         t.label(brand, "S T U D I O", 10, PINK, True).pack(fill="x")
         self.nav = {}
+        # Keep every entry aligned even with fractional scaling and long labels.
+        available = d(206) - 2*d(14) - d(56)
+        size = next((pt for pt in (14,13) if all(t.f(pt,True).measure(tr(p[0])) <= available
+                                                  for p in PAGES.values())),12)
         for key, (title, *_) in PAGES.items():
             button = Button(side,t,tr(title),lambda name=key: self.go(name), kind="nav", icon="mic" if key=="listen" else key,
-                            size=14, height=47, aligned=True)
+                            size=size, height=47, aligned=True)
             button.pack(fill="x", padx=d(14), pady=d(3))
             self.nav[key] = button
         info = tk.Frame(side, bg=SIDE)
@@ -263,6 +278,9 @@ class Studio:
         self._sidebar()
         self.details.text = tr("Details", "Details")
         self.details.draw()
+        self.reconnect.text = tr("Verbindung")
+        self.reconnect.configure(width=self.reconnect.face.measure(self.reconnect.text)+self.d(20))
+        self.reconnect.draw()
         self.abort.text = tr("Stopp", "Stop")
         self.abort.draw()
         self.render()
@@ -285,6 +303,7 @@ class Studio:
         return tr("SkyUse erfasst aktuell weder Bildschirm noch Mikrofon.")
 
     def note(self, text, color=MUTED):
+        self.reconnect.pack_forget()
         self.status.configure(text=shortened(" ".join(str(text).split()),94), fg=color)
 
     def set_busy(self, busy):
@@ -300,6 +319,9 @@ class Studio:
             self.abort.pack_forget()
         if hasattr(self, "action") and self.action.winfo_exists():
             self.action.set_enabled(not busy)
+        if self.page == "settings":
+            self.decision_refresh.set_enabled(not busy)
+            self.decision_view()
         if self.page == "task" and self.local_planner and getattr(self,"planner_reset",None):
             self.planner_reset.set_enabled(not busy)
         if self.page == "task":
@@ -319,7 +341,7 @@ class Studio:
         if self.local_planner and self.page == page and local_planner is None:
             return "break"
         self.cancel_search()
-        reset_note = self.page in ("listen", "tutorial") or page == "listen"
+        reset_note = self.page in ("listen", "tutorial") or page == "listen" or self.reconnect.winfo_manager()
         if self.page == "live":
             self.live.reset()
         if self.page == "listen" and page != "listen":
@@ -1049,7 +1071,7 @@ class Studio:
         if self.auto_status:
             studio_discovery.start_scan(self)
         t,d = self.t,self.d
-        card = self.card(129,pad=15)
+        card = self.card(104,pad=15)
         row = self.row(card,37,5)
         t.label(row,tr("Auf diesem Computer", "On this computer"),17,bold=True).pack(side="left")
         self.find_button = Button(row,t,tr("Automatisch einrichten","Automatic setup"),self.auto_setup,
@@ -1058,16 +1080,12 @@ class Studio:
         if not self.enabled:
             Button(row,t,tr("Freefall einrichten", "Set up Freefall"),self.install,
                    icon="add",height=35).pack(side="right",padx=d(8))
-        else:
-            Button(row,t,tr("Status prüfen"),self.refresh,kind="link",height=35).pack(side="right",padx=d(8))
         value = (tr("Freefall ist installiert. SkyUse sucht lokale Modelle und Sprachpakete.",
                     "Freefall is installed. SkyUse looks for local models and speech packs.")
                  if self.enabled else tr("Direktbefehle funktionieren sofort. Für Sprache und KI richte Freefall ein.",
                                          "Direct commands work now. Set up Freefall to use speech and AI."))
         t.label(card,value,13,TEXT).pack(fill="x",pady=(d(2),d(4)))
-        decision = self.companion.get("decision") or {}
-        t.label(card,decision_note(decision),12,MUTED).pack(fill="x")
-        card = self.card(229, pad=15)
+        card = self.card(254, pad=15)
         row = self.row(card,34,6)
         t.label(row,tr("Wie SkyUse arbeitet", "How SkyUse works"),17,bold=True).pack(side="left")
         Button(row,t,tr("Erweitert", "Advanced"),lambda: studio_choices.advanced(self),
@@ -1096,10 +1114,10 @@ class Studio:
         self.model_button = Button(row,t,studio_choices.check_name("skyuse"),lambda:self.choose_rules("skyuse"),
                                    kind="segment",active=self.decider.get()=="skyuse",height=35)
         self.model_button.pack(side="left")
-        ready = self.enabled and decision.get("state") in ("ready","configured")
-        self.model_button.set_enabled(ready)
-        if not ready:
-            t.label(row,tr("Nicht verbunden", "Disconnected"),12,MUTED).pack(side="left",padx=d(10))
+        self.decision_refresh = Button(row,t,tr("Status prüfen"),self.refresh,kind="link",height=34)
+        self.decision_refresh.pack(side="right")
+        self.decision_label = t.label(card,"",12,MUTED)
+        self.decision_label.pack(fill="x",pady=(d(2),d(4)))
         t.label(card,tr("Die Prüfung bewertet vorgeschlagene Schritte bei KI-Aufträgen.",
                         "Checks evaluate the steps proposed for AI requests."),12,MUTED).pack(fill="x",pady=(d(2),d(6)))
         if spec.supports_pilot(self.platform):
@@ -1192,9 +1210,25 @@ class Studio:
             self.hosted.set(False)
             self.render()
 
+    def decision_view(self):
+        info = self.companion.get("decision") or {}
+        checking = self.job is not None and self.operation == "companion"
+        ready = self.enabled and info.get("state") in ("ready", "configured")
+        self.model_button.set_enabled(ready and not self.job)
+        color = GREEN if ready and info["state"] == "ready" else MUTED
+        if not ready and self.decider.get() == "skyuse":
+            color = WARN
+        self.decision_label.configure(text=decision_note({"state":"checking"} if checking else info),
+                                      fg=MUTED if checking else color)
+
     def refresh(self):
+        if self.job or self.closing:
+            return
         args = ["companion","status"]
         if self.page == "settings":
+            # A failed or cancelled refresh cannot leave an old lease selectable.
+            self.companion.pop("decision", None)
+            self.decision_view()
             args.append("--decision")
         self.run(args,tr("Installation prüfen"),self.config_result)
 
@@ -1391,6 +1425,20 @@ class Studio:
                 message = str(payload["error"])
             if self.operation in ("pilot", "live") and payload.get("reason"):
                 message = str(payload["reason"])
+            if self.operation in ("pilot", "live") and message in ("local_decision_required", "local_decision_changed"):
+                self.companion.pop("decision", None)
+                if payload.get("effect_unknown") or payload.get("check_effect_before_retry"):
+                    hint = tr("Modellverbindung verloren. Prüfe vor dem Fortsetzen die letzte Aktion.",
+                              "Model connection lost. Check the last action before continuing.")
+                elif message == "local_decision_changed":
+                    hint = tr("Die Modellverbindung hat sich geändert. Prüfe deine Auswahl.",
+                              "The model connection changed. Check your selection.")
+                else:
+                    hint = tr("Die Modellprüfung ist nicht verfügbar. Prüfe die Verbindung.",
+                              "Model checks are unavailable. Check your connection.")
+                self.note(hint, WARN)
+                self.reconnect.pack(side="right", before=self.status)
+                return
             if message == "local_profile_changed":
                 self.note(tr("Lokale Verbindung geändert. Prüfe den Server vor dem nächsten Start.",
                              "Local connection changed. Check the server again before starting."), WARN)

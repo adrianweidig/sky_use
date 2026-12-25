@@ -3290,13 +3290,15 @@
       "area": "voice",
       "feature": "Cross-script command fixtures",
       "criterion": "Tests cover mixed-script commands while preserving unchanged safety confirmations.",
-      "status": "partial",
-      "note": "Typed Urdu phrase fixtures cover instant commands. No bilingual speech corpus was generated or evaluated.",
+      "status": "tested",
+      "note": "All 20 offline text cases passed across Roman Urdu, Roman Hindi, Urdu script, Devanagari and mixed English. Opening an app and searching without a query stayed with the planner. Deletion required confirmation. Password-related typing was blocked or required confirmation. No proposed action ran.",
       "files": [
         "docs/voice-issues.md",
+        "docs/planner-issues.md",
         "vendor/freefall/src/freefall/instant.py"
       ],
       "tests": [
+        "vendor/freefall/tests/test_instant_multilingual.py",
         "vendor/freefall/tests/test_instant_urdu.py"
       ]
     },
@@ -4584,8 +4586,8 @@
       "area": "provider",
       "feature": "Select vision-capable model",
       "criterion": "First launch must select an image-capable local model.",
-      "status": "partial",
-      "note": "The first model selection skips unsuitable text-only candidates. The first-run vision picker skips Gemma 3 270M and 1B text-only variants, including qualified and quantized tags. Actual image support still requires a model check.",
+      "status": "tested",
+      "note": "The macOS first-run selection test chose Gemma 3 4B when the text-only 1B model appeared first and returned no vision candidate when only 270M was listed. It also covered namespaced and quantized tags. The check used model names and did not run image inference.",
       "files": [
         "docs/mac-issues.md",
         "docs/provider-issues.md",
@@ -6656,12 +6658,13 @@
       "area": "voice",
       "feature": "Voice control request",
       "criterion": "Windows can be controlled through voice commands.",
-      "status": "partial",
-      "note": "On Windows ARM64 a synthetic German request went through local recognition and the listening worker. A neutral edit control verified one text entry and a spoken stop ended the session. Separate level and wake checks used simulated input. No physical microphone or room audio was tested.",
+      "status": "tested",
+      "note": "In one Windows ARM64 trial, the listening worker recognized a synthetic German request locally. A Windows edit control confirmed one exact text entry, including case and punctuation. A synthetic spoken stop ended the session. The trial excluded physical microphones, room noise and acoustic echo.",
       "files": [
         "docs/reproduction-issues.md",
         "docs/live.md",
         "docs/voice-issues.md",
+        "test/desktop_panel.py",
         "scripts/skydive_pipeline/live_listener.py",
         "scripts/skydive_pipeline/studio_listen.py",
         "scripts/skydive_pipeline/microphone_level.py",

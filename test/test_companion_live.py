@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -227,6 +228,107 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x["action"] for x in self.desktop.applied], ["type", "key"])
         self.assertEqual((end["requests"], end["applied"]), (2, 2))
         self.assertFalse(end["verified"])
+
+    def decision(self, *args):
+        opts = options("--provider", "vllm:example", "--decider", "skyuse", "--text", "Describe the region", *args)
+        opts.core_only = False
+        self.cfg = SimpleNamespace(provider=opts.provider, decider=opts.decider)
+        self.factory = Mock()
+        bridge = SimpleNamespace(SkyUseDecider=self.factory)
+        self.enterContext(patch.dict(sys.modules, skyuse_decision_bridge=bridge))
+        return opts
+
+    def stub_planner(self, on_start=None):
+        # Keep the actual Freefall session selector. No config, frame, provider or input.
+        self.enterContext(patch.object(sys, "path", [str(ROOT / "vendor/freefall/src"), *sys.path]))
+        try:
+            from freefall.config import ConfigError
+            from freefall.server.session import Session
+        except ModuleNotFoundError as e:
+            if e.name.startswith("freefall"):
+                raise
+            self.skipTest("Requires the optional companion Python")
+        self.changed = ConfigError("Bespoke binding detail")
+        self.bindings = []
+        self.started = []
+
+        def init(s, cfg, ws):
+            s.cfg, s.ws, s._skyuse_decider, s.guide_history = cfg, ws, None, []
+
+        async def start(s, *args, **kwargs):
+            self.started.append(s.ws.mode)
+            self.bindings.append((s.ws.mode, s._session_decider(s.cfg.decider)))
+            if on_start:
+                on_start(s.ws)
+            s.job = asyncio.get_running_loop().create_future()
+            s.job.set_result(None)
+            return {"task_id": 1}
+
+        self.enterContext(patch("freefall.server.session.get_decider", side_effect=AssertionError("second decider")))
+        self.enterContext(patch.object(mod.Portal, "capture"))
+        self.enterContext(patch.object(Session, "create", AsyncMock()))
+        self.enterContext(patch.multiple(Session, __init__=init, start=start,
+                                         call=AsyncMock(return_value={"outcome": "completed"}), close=AsyncMock()))
+
+    async def test_missing_decision_stops_before_capture(self):
+        opts = self.decision()
+        self.factory.side_effect = ValueError("Bespoke binding detail")
+        live = mod.Live(self.desktop, opts, self.desktop.target, self.events.append, config=self.cfg)
+        end = await live.run()
+        self.assertEqual((end["outcome"], end["reason"]), ("error", "local_decision_required"))
+        self.assertFalse(self.desktop.calls)
+        self.assertNotIn("Bespoke", json.dumps(end))
+
+    async def test_one_decision_across_guide_turns_and_no_rebinding_after_loss(self):
+        opts = self.decision()
+        self.stub_planner()
+
+        def next_request(status):
+            if status == "guided":
+                if len(self.bindings) == 2:
+                    self.factory.return_value.check_binding.side_effect = self.changed
+                self.live.inbox.submit("ask", "Describe it again")
+
+        end = await self.session(opts, next_request, config=self.cfg)
+        self.assertEqual(self.bindings, [("guide", self.factory.return_value)] * 2)
+        self.factory.assert_called_once_with()
+        self.assertEqual((end["requests"], end["reason"]), (3, "local_decision_changed"))
+        self.assertFalse(end["check_effect_before_retry"])
+        self.assertNotIn("skyuse_run", self.desktop.calls)
+
+    async def test_decision_lost_at_brain_creation_is_terminal_before_input(self):
+        opts = self.decision("--apply")
+        self.stub_planner()
+
+        def retire(status):
+            if status == "working":
+                self.factory.return_value.check_binding.side_effect = self.changed
+        end = await self.session(opts, retire, config=self.cfg)
+        self.assertEqual(self.started, ["drive"])
+        self.assertEqual((end["outcome"], end["reason"]), ("error", "local_decision_changed"))
+        self.assertFalse(self.bindings or self.desktop.applied)
+        self.factory.assert_called_once_with()
+
+    async def test_drive_decision_lost_after_input_preserves_unknown_effect(self):
+        opts = self.decision("--apply")
+
+        def retire(portal):
+            portal.applied = portal.actions = 1
+            portal.failure = "planner_error"
+            self.factory.return_value.check_binding.side_effect = self.changed
+        self.stub_planner(retire)
+        end = await self.session(opts, config=self.cfg)
+        self.assertEqual(self.bindings, [("drive", self.factory.return_value)])
+        self.assertEqual((end["reason"], end["applied"]), ("local_decision_changed", 1))
+        self.assertTrue(end["effect_unknown"] and end["check_effect_before_retry"])
+        self.factory.assert_called_once_with()
+
+    async def test_direct_command_needs_no_decision_binding(self):
+        self.decision()
+        opts = options("--decider", "skyuse", "--text", 'Type "Bespoke"', "--apply")
+        end = await self.session(opts, lambda status: self.live.inbox.submit("stop") if status == "applied" else None)
+        self.assertEqual((end["reason"], end["applied"]), ("user_stop", 1))
+        self.factory.assert_not_called()
 
     async def test_guide_stays_read_only(self):
         end = await self.session(options("--text", 'Click "Next"'),

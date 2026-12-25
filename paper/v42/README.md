@@ -43,7 +43,7 @@ Two further listening checks used Parakeet with that alternate and Canary withou
 
 ## After the greeting
 
-[Exact prompts](commands.json) · [Timing and transcripts](command-results.json) · [Synthetic input](commands.ps1) · [Local replay](commands.py)
+[Exact prompts](commands.json) · [Timing and transcripts](command-results.json) · [Offline scoring](score_commands.py) · [Synthetic input](commands.ps1) · [Local replay](commands.py)
 
 **How long until the command is ready?** We isolated the next spoken turn after a successful wake. Each of three German system voices read the same 12 commands and a stop request. SkyUse's ordinary command path waits for 850 ms of quiet. This lets a speaker pause within a longer sentence. The wake detector has a shorter pause because it listens for a short phrase.
 
@@ -56,7 +56,11 @@ Two further listening checks used Parakeet with that alternate and Canary withou
 
 The two first-command conditions both used “Öffne bitte den Kalender.” in a new Python process for each voice. In the first condition the recognizer loaded on demand, then remained active for the other prompts. A second process per voice replayed only the first command and started the same background load that Quick wake requests after playing its reply. Operating-system file caches could remain warm. This is a small comparison on one machine.
 
-**Recognition and accuracy.** The baseline classified all 36 requests as tasks and all three stop requests as stops. Of the 36 requests, 23 matched every reference word after case folding and splitting on punctuation and whitespace. The score counts “10” in place of “zehn” as a difference. All three extra first-command trials reproduced the expected words. The longest command reached its final voiced block after 8.15 seconds of input. The test stops at interpretation and makes no claim about task completion.
+**Recognition and accuracy.** The baseline classified 36/36 commands as tasks. **23/36 commands (63.89%)** matched every reference word. The **word error rate was 17 edits per 468 reference words (3.63%)**. Three commands differed only in the spelling of a number (“10” for “zehn”). All three separate stop trials were classified as stops. The three extra first-command timing trials reproduced the expected words and are excluded from these scores. The longest command reached its final voiced block after 8.15 seconds of input. The test ends at interpretation and makes no claim about task completion.
+
+**Recalculate offline.** Run `python -I -B paper/v42/score_commands.py` from the repository root with Python 3.10 or later. It reads only the two JSON files above and needs no speech software. For each voice, the script pairs the `baseline` rows with the prompts in order. The empty reference term marks a stop trial, scored only by its intent. This keeps the denominators independent of the recognizer’s decision. New replays write `null` for `same_words`, `spelling_before` and `spelling_after` on stop trials. The script ignores the archived values of these fields.
+
+For each command, the script case-folds the prompt and the `interpreted` text and extracts Unicode word tokens with Python’s `\w+`. Exact matches require identical token sequences. Word error rate divides the sum of the minimum word insertions, deletions and substitutions **within each command** by the total number of reference words across the three voices.
 
 **Why check the draft?** All three voices yielded “leer” or “Leer” for the name “Lea”. One rendered “SQLite” as “Esculight”. The intended spelling of each of the five technical terms occurred in 14 of 15 relevant transcripts both before and after the spelling pass. The five spelling preferences in the replay cover product names and technical terms. SkyUse applies them only to matching transcript words. They cannot reconstruct a different spoken name.
 

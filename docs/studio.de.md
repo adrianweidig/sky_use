@@ -69,7 +69,11 @@ Für genaue Anweisungen genügt **Verbindung → Direktbefehle**. SkyUse braucht
 2. Wähle einen Planer von einem Dienst, dem du vertraust. Ist der Dienst erst seit Kurzem aktiv, klicke auf **Erneut suchen**. Mit **Planer prüfen** sendest du vier zufällige Ziffern als Text und als erzeugtes Bild. Der Server kann dafür ein Modell laden.
 3. Nach zwei richtigen Antworten wählst du **Für Live übernehmen** oder **Für Aufgabe**. Prüfe Ansicht und Freigaben vor dem Start. Die Auswahl gilt für einen Start einschließlich der Live-Folgeaufträge. Mit **Zurücksetzen** kehrst du zur bisherigen Verbindung zurück.
 
-Wähle **Prüfung → Integrierte Regeln**, um vorgeschlagene KI-Schritte lokal ohne Entscheidungsmodell zu prüfen. Die Regeln erkennen etwa Hinweise auf Senden oder Löschen. Sie erteilen keine Freigaben. Eine einmalige Verbindung verwendet ebenfalls diese Regeln. Ist kein **Lokales Entscheidungsmodell** verbunden, lass die Regeln ausgewählt.
+Unter **Verbindung → Prüfung** liest **Status prüfen** die aktuelle Meldung des Modellmanagers. Fehlt sie, wähle dort den gewünschten Dienst aus und prüfe den Status erneut. Bei einem manuell eingerichteten Dienst ist die Erreichbarkeit noch offen. Die Planersuche ist davon unabhängig.
+
+Wähle **Integrierte Regeln**, um vorgeschlagene KI-Schritte ohne Entscheidungsmodell zu prüfen. Die Regeln erkennen etwa Hinweise auf Senden oder Löschen. Sie erteilen keine Freigaben. Eine einmalige Verbindung verwendet ebenfalls diese Regeln.
+
+Bei einem Wechsel oder Ausfall des ausgewählten Dienstes führt **Verbindung** in der Statuszeile zu diesen Einstellungen. Prüfe vor einem neuen Start, ob der letzte Schritt bereits ausgeführt wurde. SkyUse wechselt das Modell nur auf deine Anweisung und wiederholt den Auftrag nicht automatisch.
 
 Für eine Aufgabe ganz ohne Modell wählst du **Direktbefehle** und tippst einen unterstützten Befehl ein. Unter **Sprache und Stimme** wählst du die Spracherkennung nach Namen. Erst **Lokale Sprache einrichten** und **Sprachmodell laden** starten nach deiner Bestätigung die nötigen Downloads. [Stimme einstellen und ersten Auftrag sprechen](live.de.md#aktivierungswort-und-antwort-einstellen)
 

@@ -37,6 +37,21 @@ A late `skyuse_stop` can return `already_ended=true` after a safety stop. This c
 
 On Windows, stopping a session also interrupts a blocked connection, read or write. If a client leaves a reply unread, SkyUse closes that session after five seconds. The timer starts once the reply is ready. It places no time limit on model inference or the task itself. An interrupted reply can mean the action already happened. Check the visible result before retrying.
 
+### Ask for local advice without taking focus
+
+An observer can pass a short text observation to a [local decision model](models.md) while its window stays in the background. Call `skyuse_observe` with the reader's own session and both fields below.
+
+```json
+{
+  "facts": "The last observation showed page 2 of 4.",
+  "assess": "Wait for the next page before checking the heading."
+}
+```
+
+SkyUse checks that the session and capture target remain valid. The model receives the supplied text and task context without a frame. Its answer is advisory. It cannot confirm what is on screen or authorize an action. Image analysis, previews and input keep their existing focus requirements. A controller still needs focus for this request.
+
+To reproduce the two-client test on Windows, run `python -I -B test/plugins.py --readers --decision` with the Python environment of the installed Hermes client, Codex App Server and a local model that supports text and choice. Each client reads the neutral panel's counter and requests one text assessment. The test checks both responses and closes only its own sessions.
+
 ### Privacy
 
 Observation still exposes window information to the calling client. Use `skyuse_inspect` for named controls, or request a small image explicitly with `skyuse_observe`, `preview=true` and a window-relative `region` of `[x,y,width,height]`. The Windows preview requires an allowed foreground region. Keep personal information out of previews. Do not share session tokens in logs or chat. External model access has its own scope.

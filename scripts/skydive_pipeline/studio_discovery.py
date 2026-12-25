@@ -148,8 +148,8 @@ def _summary(result):
             else tr("Freefall einrichten", "Set up Freefall")]
     if result.wsl:
         tags.append(tr("WSL läuft", "WSL running"))
-    if result.decision.get("state") == "ready":
-        tags.append(tr("Entscheidungsdienst bereit", "Decision service ready"))
+    # Planner discovery is cached for the window. Short-lived decision leases
+    # belong to Connection, where the user can refresh their current state.
     return "    ·    ".join(tags)
 
 

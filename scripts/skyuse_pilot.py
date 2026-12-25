@@ -127,6 +127,7 @@ class Portal:
         self.last_frame = self.after_input = None
         self.token = self.identity = self.preview = self.lease = None
         self.session = None
+        self.live_decider = None
         self.planner = None
         self.last_applied = None
         self.focus_field = None
@@ -502,6 +503,16 @@ class Portal:
                     check_effect_before_retry=bool(self.applied or unknown),
                     elapsed_ms=round((time.monotonic()-self.started)*1000, 1))
 
+    def _new_session(self, factory, cfg):
+        # Live owns one binding across turns. Seed Freefall's per-session
+        # cache before create() so every brain rechecks that exact binding.
+        if getattr(self.options, "studio_live", False) and (cfg.decider == "skyuse") != (self.live_decider is not None):
+            raise Halt("local_decision_changed")
+        session = factory(cfg, ws=self)
+        if self.live_decider is not None:
+            session._skyuse_decider = self.live_decider
+        return session
+
     async def run(self, cfg, app):
         self.started = time.monotonic()
         try:
@@ -514,7 +525,7 @@ class Portal:
                 from skyuse_pilot_session import WindowSession
                 if not self.options.provider and not instant.match(self.options.text, platform=PLATFORM, app=app):
                     raise Halt("provide_a_planner_for_this_task")
-                s = self.session = WindowSession(cfg, ws=self)
+                s = self.session = self._new_session(WindowSession, cfg)
             # The classic goal is a single-line summary. Freefall receives the original request.
             goal = " ".join(self.options.text.split())[:600]
             if plan:

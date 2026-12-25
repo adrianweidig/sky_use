@@ -11,7 +11,6 @@ import base64
 import json
 import os
 from pathlib import Path
-import re
 import sys
 import time
 from unittest.mock import patch
@@ -20,19 +19,16 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "vendor/freefall/src")]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "vendor/freefall/src"), str(HERE)]
 os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
 
 import skyuse_dictate as dictate
+from score_commands import command_fields
 from skydive_pipeline import live_voice, voice_words
 
 PROMPTS = json.loads((HERE / "commands.json").read_bytes())
 VOCAB = voice_words.validate(["Outlook", "GitHub", "PowerPoint", "SQLite", "JavaScript"])
 MODEL = "parakeet:v3"
-
-
-def tokens(s):
-    return re.findall(r"\w+", s.casefold())
 
 
 def end_ms(raw):
@@ -93,8 +89,7 @@ async def run(voice, recordings, preload):
             raise RuntimeError("Unexpected transcription order.")
         finish = marks["start"] + end/1000
         out.append(dict(intent=intent, raw=plain[0], interpreted=task,
-                        same_words=tokens(prompt)==tokens(task),
-                        spelling_before=term in plain[0], spelling_after=term in heard,
+                        **command_fields(prompt, term, plain[0], heard, task),
                         last_speech_ms=end-360,
                         close_ms=round(1000*(marks["closed"]-finish), 2),
                         stt_ms=round(1000*(marks["done"]-marks["transcribing"]), 2),

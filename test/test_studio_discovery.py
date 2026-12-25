@@ -77,6 +77,12 @@ class DiscoveryDialogTests(unittest.TestCase):
         self.assertIsNone(self.s._local_scan)
         self.assertIsNone(self.s.discovered_local_target)
 
+    def test_cached_scan_never_reports_short_lived_decision_availability(self):
+        summary = ui._summary(INFO)
+        self.assertIn("Freefall", summary)
+        self.assertEqual(summary, ui._summary(replace(INFO, decision={"state": "expired"})))
+        self.assertNotIn("Decision", summary)
+
     def test_one_scan_and_main_thread_delivery_without_inference(self):
         self.assertIsNone(ui.start_scan(self.s))
         self.assertIsNone(ui.start_scan(self.s))

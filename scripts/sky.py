@@ -147,7 +147,7 @@ class Session:
 
     def dispatch(self,req):
         session_access.require_access(self.access,req["op"])
-        return session_access.report(request(req),self.access)
+        return session_access.report(request(req, observer=self.access=="observe"),self.access)
 
     def open(self,window,activate,continuous=False,idle=600,*,goal=None,success_label=None,
              model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,

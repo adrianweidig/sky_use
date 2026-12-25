@@ -1,7 +1,7 @@
 name: skyuse
 label: SkyUse
 kind: standalone
-version: "4.3.0"
+version: "4.3.1"
 author: Lokale ASUS-Integration
 description: SkyUse steuert Windows lokal mit Sitzungsziel, Livebild, Maus und Tastatur.
 provides_tools:

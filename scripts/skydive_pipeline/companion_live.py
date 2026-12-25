@@ -196,6 +196,14 @@ def request_options(opts, text):
                            studio_local_url=getattr(opts, "studio_local_url", None))
 
 
+def _check_decision(decider):
+    if decider is not None:
+        try:
+            decider.check_binding()
+        except ValueError:
+            raise Halt("local_decision_changed") from None
+
+
 def _local_config(request):
     config = pilot_config(request)
     if config is None:
@@ -596,6 +604,17 @@ class Live:
                 await pending
         self.speech.clear(end=False)
 
+    def _decision(self):
+        if self.decider is None:
+            try:
+                from skyuse_decision_bridge import SkyUseDecider
+                self.decider = SkyUseDecider()
+            except Exception:
+                raise Halt("local_decision_required") from None
+        else:
+            _check_decision(self.decider)
+        return self.decider
+
     async def accept(self, origin, text, draft=None):
         await self.silence()
         self.requests += 1
@@ -689,12 +708,14 @@ class Live:
             self.typing_requested = True
             opts.literal, opts.provider, opts.studio_local_url = command.body, "", None
         try:
-            if self.decider and not command:
-                self.decider.check_binding()
             config = None if command else self.config or _local_config(opts)
+            # A literal or a direct local plan has no Freefall session.
+            decision = self._decision() if config is not None and opts.decider == "skyuse" else None
         except Halt as e:
             live_control.release(self)
             self.inbox.done()
+            if str(e) in ("local_decision_required", "local_decision_changed"):
+                raise
             self.announce("needs_input", reason=str(e))
             return
         if opts.provider and not opts.live:
@@ -702,6 +723,7 @@ class Live:
             self.portal = Guide(_BoundDesktop(self), opts)
         else:
             self.portal = Portal(_BoundDesktop(target, draft), opts)
+        self.portal.live_decider = decision
         self.announce("working")
         self.job = asyncio.create_task(self.portal.run(config, target.target["app"]))
 
@@ -716,6 +738,7 @@ class Live:
 
     def settle(self):
         job, self.job = self.job, None
+        decision = self.portal.live_decider
         try:
             result = job.result()
         except Halt as e:
@@ -728,10 +751,18 @@ class Live:
                 raise
             self.announce("needs_input", reason=str(e))
             return
+        except Exception:
+            # A binding can retire between preflight and Freefall's brain creation.
+            _check_decision(decision)
+            raise
         finally:
             self.collect()
             live_control.release(self)
             self.inbox.done()
+        if decision is not None:
+            # A mid-turn rejection can also arrive as a stopped task receipt.
+            self.uncertain |= result["effect_unknown"]
+            _check_decision(decision)
         if result["verified"]:
             self.verified, self.uncertain = True, False
         elif self.typing_requested and self.opts.apply and result["outcome"] == "completed" and not result["applied"]:
@@ -829,11 +860,7 @@ class Live:
                 from .companion_guide import Grounder
                 self.grounder = Grounder(self)
             if self.opts.provider and self.opts.decider == "skyuse":
-                from skyuse_decision_bridge import SkyUseDecider
-                try:
-                    self.decider = SkyUseDecider()
-                except Exception:
-                    raise Halt("local_decision_required") from None
+                self._decision()
             if not self.screen:
                 await self.allow_focus()
             if self.inbox.reason:
