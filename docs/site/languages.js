@@ -116,6 +116,7 @@ window.SKY_LANG = {
     "missing": "No link recorded",
     "itemType": "View",
     "study": "4.1 timing study",
+    "voiceStudy": "4.2 wake word study",
     "updates": "Updates",
     "allDocs": "All guides",
     "shared": "Shared desktop"
@@ -236,6 +237,7 @@ window.SKY_LANG = {
     "missing": "Kein Eintrag",
     "itemType": "Ansicht",
     "study": "Zeitmessung 4.1",
+    "voiceStudy": "Aktivierungswort 4.2",
     "updates": "Updates",
     "allDocs": "Alle Anleitungen",
     "shared": "Gemeinsamer Desktop"
@@ -356,6 +358,7 @@ window.SKY_LANG = {
     "missing": "No se registró ningún enlace",
     "itemType": "Vista",
     "study": "Tiempos de la versión 4.1",
+    "voiceStudy": "Palabra de activación 4.2",
     "updates": "Actualizaciones",
     "allDocs": "Todas las guías",
     "shared": "Escritorio compartido"
@@ -476,6 +479,7 @@ window.SKY_LANG = {
     "missing": "Aucun lien enregistré",
     "itemType": "Vue",
     "study": "Mesures de la version 4.1",
+    "voiceStudy": "Mot d’activation 4.2",
     "updates": "Mises à jour",
     "allDocs": "Tous les guides",
     "shared": "Bureau partagé"
@@ -596,6 +600,7 @@ window.SKY_LANG = {
     "missing": "Nessun collegamento registrato",
     "itemType": "Vista",
     "study": "Tempi della versione 4.1 (EN)",
+    "voiceStudy": "Parola di attivazione 4.2 (EN)",
     "updates": "Aggiornamenti (EN)",
     "allDocs": "Tutte le guide",
     "shared": "Desktop condiviso (EN)"
@@ -716,6 +721,7 @@ window.SKY_LANG = {
     "missing": "Nenhum link registrado",
     "itemType": "Exibir",
     "study": "Tempos da versão 4.1",
+    "voiceStudy": "Palavra de ativação 4.2",
     "updates": "Atualizações",
     "allDocs": "Todos os guias",
     "shared": "Área de trabalho compartilhada"
@@ -836,6 +842,7 @@ window.SKY_LANG = {
     "missing": "未记录链接",
     "itemType": "查看",
     "study": "4.1 延迟研究",
+    "voiceStudy": "4.2 唤醒延迟研究",
     "updates": "更新",
     "allDocs": "所有指南",
     "shared": "共享桌面"
