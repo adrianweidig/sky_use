@@ -35,6 +35,8 @@
     "vendor/freefall/BENCHMARKS.md",
     "vendor/freefall/docs/release-notes/v0.3.1.md",
     "vendor/freefall/scripts/bench_*.py",
+    "vendor/freefall/scripts/ci/requirements-tools.txt",
+    "vendor/freefall/scripts/ci/tools.sh",
     "vendor/freefall/Makefile",
     "vendor/freefall/tests/**/*.py",
     "vendor/freefall/tests/**/*.json",

@@ -92,6 +92,9 @@ jobs:
           python -I -B -m tarfile --filter data -e "skyuse-$version.tgz" "$pkg"
           python -I -B -X utf8 "$pkg/package/tools/check_docs.py"
           python -I -B -X utf8 "$pkg/package/tools/freefall_coverage.py"
+          for file in vendor/freefall/scripts/ci/{requirements-tools.txt,tools.sh}; do
+            cmp "$file" "$pkg/package/$file"
+          done
       - name: Bind package digests to the official workflow and commit
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
