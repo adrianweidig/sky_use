@@ -50,7 +50,7 @@ def decision_note(info):
     if state in ("ready", "configured"):
         source = tr("Modellmanager meldet Bereitschaft") if state == "ready" else tr("Lokaler Dienst eingerichtet, noch ungeprüft")
         caps = info.get("capabilities") or ()
-        inputs = tr("Text und Bild") if "image" in caps else tr("Text")
+        inputs = tr("Text und Bild") if "image" in caps else tr("Text", "Text")
         if "motion_facts" in caps:
             inputs += "  ·  " + tr("Bewegungsdaten", "Motion data")
         return f"{source}  ·  {inputs}"
