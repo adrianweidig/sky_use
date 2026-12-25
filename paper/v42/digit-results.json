@@ -166,5 +166,89 @@
       "inconsistent": 7,
       "too_few": 1
     }
+  },
+  "additional": {
+    "revision": "26eb9aaf76e81b692f806f9140c2d2777410d7a1",
+    "split": "additional",
+    "by_digit": [
+      {
+        "enrolled": 6,
+        "hit": 20,
+        "miss": 10,
+        "ignored": 270
+      },
+      {
+        "enrolled": 6,
+        "ignored": 269,
+        "miss": 10,
+        "hit": 20,
+        "false": 1
+      },
+      {
+        "enrolled": 6,
+        "ignored": 268,
+        "hit": 28,
+        "miss": 2,
+        "false": 2
+      },
+      {
+        "enrolled": 5,
+        "ignored": 225,
+        "miss": 11,
+        "hit": 14,
+        "inconsistent": 1
+      },
+      {
+        "enrolled": 5,
+        "ignored": 225,
+        "hit": 21,
+        "miss": 4,
+        "inconsistent": 1
+      },
+      {
+        "enrolled": 5,
+        "ignored": 225,
+        "hit": 15,
+        "miss": 10,
+        "inconsistent": 1
+      },
+      {
+        "enrolled": 4,
+        "ignored": 180,
+        "miss": 9,
+        "hit": 11,
+        "inconsistent": 1,
+        "too_few": 1
+      },
+      {
+        "enrolled": 4,
+        "ignored": 180,
+        "miss": 9,
+        "hit": 11,
+        "inconsistent": 2
+      },
+      {
+        "enrolled": 6,
+        "ignored": 270,
+        "hit": 16,
+        "miss": 14
+      },
+      {
+        "enrolled": 5,
+        "ignored": 225,
+        "miss": 14,
+        "hit": 11,
+        "inconsistent": 1
+      }
+    ],
+    "totals": {
+      "enrolled": 52,
+      "hit": 167,
+      "miss": 93,
+      "ignored": 2337,
+      "false": 3,
+      "inconsistent": 7,
+      "too_few": 1
+    }
   }
 }

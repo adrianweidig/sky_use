@@ -1,0 +1,531 @@
+{
+  "platform": "Windows ARM64",
+  "date": "2026-12-25",
+  "runtime": "ONNX Runtime 1.24.4 CPU",
+  "description": "Each entry counts activations, including activations on non-targets. Offset is the detection packet boundary minus the reference end of speech. Earlier cutoff floor 0.14, current 0.11.",
+  "clean": [
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "lang": "de",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "lang": "de",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 110
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "lang": "de",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "lang": "de",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "lang": "de",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "lang": "de",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Zira Desktop",
+      "lang": "en",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 130
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 3
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Zira Desktop",
+      "lang": "en",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "earlier_activations": 3,
+          "median_offset_ms": 140
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    }
+  ],
+  "stress": [
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "lang": "de",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 7,
+          "earlier_activations": 7,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 6,
+          "earlier_activations": 10,
+          "matches": {
+            "Jarvik.": 5,
+            "Service.": 1
+          },
+          "median_offset_ms": 130.0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "lang": "de",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 6,
+          "earlier_activations": 6,
+          "median_offset_ms": 130.0
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "lang": "de",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 6,
+          "earlier_activations": 6,
+          "median_offset_ms": 120.0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 0,
+          "earlier_activations": 1
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "lang": "de",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 7,
+          "earlier_activations": 7,
+          "median_offset_ms": 120
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "lang": "de",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 6,
+          "earlier_activations": 6,
+          "median_offset_ms": 125.0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 0,
+          "earlier_activations": 6
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "lang": "de",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 6,
+          "earlier_activations": 6,
+          "median_offset_ms": 125.0
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 0,
+          "earlier_activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Zira Desktop",
+      "lang": "en",
+      "target": "Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 6,
+          "earlier_activations": 6,
+          "median_offset_ms": 110.0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 7,
+          "earlier_activations": 20,
+          "matches": {
+            "Travis.": 6,
+            "Service.": 1
+          },
+          "median_offset_ms": 130
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Zira Desktop",
+      "lang": "en",
+      "target": "Hey Jarvis",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 7,
+          "activations": 0,
+          "earlier_activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 7,
+          "activations": 5,
+          "earlier_activations": 5,
+          "median_offset_ms": 110
+        },
+        {
+          "prompt": "negative",
+          "queries": 168,
+          "activations": 0,
+          "earlier_activations": 6
+        }
+      ]
+    }
+  ],
+  "graphs": [
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "lang": "de",
+      "target": "hey_jarvis_v0.1",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "median_offset_ms": 240
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "lang": "de",
+      "target": "hey_jarvis_v0.1",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "median_offset_ms": -10
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "lang": "de",
+      "target": "hey_jarvis_v0.1",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 0
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "median_offset_ms": 50
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Zira Desktop",
+      "lang": "en",
+      "target": "hey_jarvis_v0.1",
+      "conditions": [
+        {
+          "prompt": "Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "median_offset_ms": 130
+        },
+        {
+          "prompt": "Hey Jarvis.",
+          "queries": 3,
+          "activations": 3,
+          "median_offset_ms": -80
+        },
+        {
+          "prompt": "negative",
+          "queries": 30,
+          "activations": 0
+        }
+      ]
+    }
+  ]
+}

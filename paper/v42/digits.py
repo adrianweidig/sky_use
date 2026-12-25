@@ -69,10 +69,12 @@ def trials(archive, held_out):
             yield word, examples, queries
 
 
-def measure(path, dev):
+def measure(path, dev, additional=False):
     rows = [Counter() for _ in range(10)]
+    start = 30 if additional else 25 if dev else 0
+    split = "additional" if additional else "development" if dev else "test"
     with zipfile.ZipFile(path) as archive:
-        for word, examples, queries in trials(archive, range(25,30) if dev else range(5)):
+        for word, examples, queries in trials(archive, range(start, start+5)):
             row = rows[word]
             if len(examples) < 10:
                 row["too_few"] += 1
@@ -89,13 +91,15 @@ def measure(path, dev):
                     row["hit" if hit else "miss"] += 1
                 else:
                     row["false" if hit else "ignored"] += 1
-    return dict(revision=REVISION, split="development" if dev else "test", by_digit=rows,
+    return dict(revision=REVISION, split=split, by_digit=rows,
                 totals=sum(rows, Counter()))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--development", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--development", action="store_true")
+    group.add_argument("--additional", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(measure(args.archive, args.development), allow_nan=False, indent=2))
+    print(json.dumps(measure(args.archive, args.development, args.additional), allow_nan=False, indent=2))

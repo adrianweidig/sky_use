@@ -131,7 +131,9 @@ class Detector:
         else:
             raise ValueError("inconsistent_wake_samples")
         self.templates = self.templates[keep]
-        self.threshold = float(np.clip(np.median(neighbours[keep].mean(axis=1)) * 1.50 + .035, .14, .24))
+        # A high minimum masked final consonant changes in very consistent
+        # examples. More varied voices keep their own learned distance limit.
+        self.threshold = float(np.clip(np.median(neighbours[keep].mean(axis=1)) * 1.50 + .035, .11, .24))
 
     def score(self, sample):
         if not sample or not .65 <= len(sample)/self.length <= 1.50:

@@ -1,6 +1,6 @@
 """Fresh portable install check for hosted runners. Run with Python 3.13.
 
-Only setup downloads dependencies. The MCP exchange uses one finite stdio
+Setup and the isolated numerical check download dependencies. The MCP exchange uses one finite stdio
 batch. Linux selects the X11 schema with no display connection. On macOS we
 compile and verify the actual Swift products without opening them. Pass
 --swift-tests on a disposable runner to exercise the Swift test suite too.
@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from unittest.mock import patch
 
 
@@ -141,7 +142,7 @@ def check_headless(python: Path, companion: Path, run):
         targets.append("portal")
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.
     companion_targets = ["microphone_live", "microphone_level", "protected_planner", "protected_provider",
-                         "audio_route", "voice_words", "wake_pattern"]
+                         "audio_route", "voice_words"]
     for interpreter, modules in ((python, targets), (companion, companion_targets)):
         for target in modules:
             run([interpreter, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
@@ -255,6 +256,17 @@ def main():
         assert json.loads(run([launcher, "learn", "forget", item, "Pencil"]))["forgotten"]
         assert json.loads(run([launcher, "learn", "nicknames", item]))["nicknames"] == []
         assert json.loads(run([launcher, "learn", "clear", "--confirm"]))["cleared"]
+        # Test the actual acoustic classifier without installing a recognizer
+        # or downloading weights. Only this disposable companion gets NumPy.
+        with (ROOT / "vendor/freefall/pyproject.toml").open("rb") as file:
+            speech = tomllib.load(file)["project"]["optional-dependencies"]["local-stt"]
+        numpy, = [s.partition(";")[0] for s in speech if s.startswith("numpy==")]
+        assert re.fullmatch(r"numpy==\d+\.\d+\.\d+", numpy)
+        run([companion, *FLAGS, "-m", "pip", "install", "--no-deps", "--only-binary=:all:", numpy],
+            timeout=180, stream=True)
+        run([companion, *FLAGS, "-c", "import numpy"])
+        run([companion, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
+             "-p", "test_wake_pattern.py", "-v"], stream=True)
         if sys.platform == "darwin":
             run([launcher, "app", "build"], timeout=1100, stream=True)
             result = json.loads(run([launcher, "app", "status"]))

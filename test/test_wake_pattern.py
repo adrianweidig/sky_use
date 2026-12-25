@@ -33,6 +33,13 @@ class Pattern(unittest.TestCase):
         self.assertTrue(all(8 <= len(ex) <= 128 and all(len(row)==16 and
                         all(type(x) is int and -127 <= x <= 127 for x in row) for row in ex) for ex in bank))
 
+    def test_consistent_examples_can_reject_a_near_match_with_a_different_final_sound(self):
+        model = Detector([features(signal(A))] * 10)
+        other = signal((300, 410, 460, 415))
+        self.assertTrue(model.matches(signal(A, .48)))
+        self.assertLess(model.score(features(other)), .14)
+        self.assertFalse(model.matches(other))
+
     def test_two_outliers_do_not_become_a_second_trigger(self):
         x, y = features(signal(A)), features(signal(B))
         model = Detector([x]*8 + [y]*2)
