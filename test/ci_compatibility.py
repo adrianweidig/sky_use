@@ -189,7 +189,9 @@ def main():
         run([sys.executable, *FLAGS, archive, "install", "--with-freefall"], timeout=900, stream=True)
         assert python.is_file() and launcher.is_file()
         features = json.loads(run([launcher, "capabilities", "--json"]))
-        assert features["name"] == "SkyUse" and {t["name"] for t in features["tools"]} == CORE
+        names = [entry["name"] for entry in features["tools"]]
+        assert features["name"] == "SkyUse" and set(names) == CORE | FREEFALL, sorted(names)
+        assert len(names) == len(set(names)), "Each installed tool must occur exactly once"
         assert features["version"] == json.loads((ROOT / "package.json").read_bytes())["version"]
         # These tests use private profiles, isolated kernel names and mocked HTTP.
         # Run in separate interpreters so imported platform stubs cannot leak.
