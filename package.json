@@ -21,6 +21,7 @@
     "skyuse.cmd",
     "freefall.cmd",
     "benchmarks/freefall_manifest.py",
+    "benchmarks/results/windows-screen-filter.csv",
     "benchmarks/fact_transfer.py",
     "benchmarks/pilot_fixture.py",
     "benchmarks/vision_abi.py",
