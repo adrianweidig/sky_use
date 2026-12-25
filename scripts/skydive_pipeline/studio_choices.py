@@ -39,7 +39,54 @@ def summary(s):
     return model_name(provider) + "  ·  " + check_name(s.decider.get())
 
 
-def change_speech(s):
+def connection_row(s, row, *, direct=True):
+    """Keep the same, visibly actionable connection selector in Task and Live."""
+    t, d = s.t, s.d
+    value = summary(s) if direct or s.provider.get().strip() else tr("KI auswählen", "Choose AI")
+    search = Button(row, t, tr("Lokal suchen", "Find locally"), s.auto_setup, icon="search", height=32)
+    search.pack(side="right")
+    t.label(row, tr("Verbindung", "Connection"), 13, MUTED, True).pack(side="left", padx=(0,d(12)))
+    face = t.f(13, True)
+    shown = value
+    while shown and face.measure(shown + "…") > d(345):
+        shown = shown[:-1]
+    if shown != value:
+        shown = shown.rstrip() + "…"
+    settings = Button(row, t, shown, lambda: s.go("settings"), icon="settings", height=32)
+    settings.pack(side="left")
+    return settings, search
+
+
+def speech_step(s):
+    """Distinguish a missing extension from a missing pack. An unknown scan proves neither."""
+    if not s.companion.get("enabled") or not s.companion.get("local_stt"):
+        return "install"
+    if s.stt.get() not in spec.BUNDLED_STT:
+        return "choose"
+    scan = getattr(s, "_local_scan", None)
+    if scan is not None and scan.pending:
+        return "checking"
+    result = getattr(scan, "result", None)
+    if result and result.local_stt and s.stt.get() not in result.speech_models:
+        return "choose" if result.speech_models else "download"
+    return "ready"
+
+
+def setup_speech(s):
+    if s.job or s.closing:
+        return
+    step = speech_step(s)
+    if step == "install":
+        s.install(local=True)
+    elif step == "checking":
+        s.note(tr("Lokale Spracherkennung wird geprüft.", "Checking local speech recognition."))
+    elif step == "choose":
+        change_speech(s, offer_download=True)
+    elif step == "download":
+        s.install_speech()
+
+
+def change_speech(s, *, offer_download=False):
     if s.job:
         return
     top = modal(s.root, tr("Spracherkennung wählen", "Choose speech recognition"))
@@ -57,6 +104,8 @@ def change_speech(s):
             s.stt.set(key)
             top.destroy()
             s.render()
+            if offer_download and scan and key not in scan.speech_models:
+                s.install_speech()
 
     for key in spec.BUNDLED_STT:
         row = s.row(content, 42, 4)

@@ -5,7 +5,7 @@ import tkinter as tk
 
 from . import studio_commands as spec
 from .local_commands import parse
-from .studio_i18n import tr
+from .studio_i18n import language, tr
 from .studio_picker import Picker
 from .studio_theme import BLUE, CARD, DIM, FIELD, GREEN, LINE, MUTED, PINK, TEXT, WARN, Button
 
@@ -14,6 +14,20 @@ _TOKEN = "101.201"
 _SIZE = (960, 600)
 _STEPS = 6
 _LISTEN = _STEPS + 1  # Optional exercise reached only from the completion page.
+
+
+def _fit(text, font, width):
+    """Keep long wake phrases and replies on one line at Studio's current scale."""
+    if font.measure(text) <= width:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        end = (low + high + 1) // 2
+        if font.measure(text[:end] + "…") <= width:
+            low = end
+        else:
+            high = end - 1
+    return text[:low].rstrip() + "…"
 
 
 def lessons():
@@ -302,7 +316,7 @@ class Tutorial:
             self.s.render()
 
     def listen_page(self, body):
-        """A fixed example. Do not load the user's voice profile or open a device."""
+        """Use Studio's in-memory preferences only inside the silent exercise."""
         s, t, d = self.s, self.s.t, self.s.d
         t.label(body, tr("Lauschmodus üben", "Practice listening mode"), 21, bold=True).pack(fill="x")
         t.label(body, tr("Wähle die Schaltflächen der Reihe nach. Die Antwort erscheint als Text. "
@@ -312,7 +326,8 @@ class Tutorial:
         surface = tk.Frame(body, bg=FIELD, padx=d(16), pady=d(12))
         surface.pack(fill="both", expand=True)
         row = s.row(surface, 40, 6)
-        self.wake_button = Button(row, t, "Jarvis", self.wake_example, kind="primary")
+        word = _fit(s.live.voice.word, t.f(13, True), d(210))
+        self.wake_button = Button(row, t, word, self.wake_example, kind="primary")
         self.wake_button.pack(side="left")
         self.reply = t.label(row, tr("Aktivierungswort", "Wake phrase"), 14, MUTED, True)
         self.reply.pack(side="left", padx=d(16))
@@ -327,7 +342,7 @@ class Tutorial:
         self.stop_button.pack(side="left")
         t.label(row, tr("Esc gilt hier nur für die Übung.", "Here, Esc only affects the exercise."),
                 13, MUTED).pack(side="left", padx=d(16))
-        self.feedback.configure(text=tr("Wähle zuerst „Jarvis“.", "Select “Jarvis” first."))
+        self.feedback.configure(text=tr("Wähle zuerst dein Aktivierungswort.", "Select your wake phrase first."))
         self.check_button = self.wake_button
         self.check_button.focus_set()
         s.note(tr("Diese Übung sendet keine Eingaben und startet keine Dienste.",
@@ -338,7 +353,10 @@ class Tutorial:
             return
         self.simulating = True
         self.wake_button.set_enabled(False)
-        self.reply.configure(text="SkyUse   ·   Ja, Sir.", fg=GREEN)
+        voice = self.s.live.voice
+        reply = (tr("Nur Text · Sprachausgabe aus", "Text only · Spoken feedback off")
+                 if voice.mode == "off" else "SkyUse   ·   " + voice.acknowledgment(language()))
+        self.reply.configure(text=_fit(reply, self.s.t.f(14, True), self.s.d(375)), fg=GREEN)
         self.feedback.configure(text=tr("Wähle jetzt den Auftrag.", "Now select the request."))
         self.check_button = self.request_button
         self.check_button.set_enabled(True)

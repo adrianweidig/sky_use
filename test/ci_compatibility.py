@@ -131,7 +131,7 @@ def check_headless(python: Path, companion: Path, run):
                "listen_worker", "live_voice", "local_discovery", "local_speech_output",
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
                "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",
-               "language_packs"]
+               "language_packs", "studio_input_menu"]
     if os.name == "nt":
         targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
     if sys.platform == "linux":

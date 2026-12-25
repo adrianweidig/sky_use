@@ -1,4 +1,4 @@
-"""Local Live speech preferences. Device selection never grants microphone access."""
+"""Shared Live and listening preferences. Selection never grants microphone access."""
 from __future__ import annotations
 
 from collections import Counter
@@ -12,20 +12,34 @@ from . import live_voice
 from .microphone import valid_device_key
 from .studio_commands import BUNDLED_STT
 from .studio_i18n import LANGUAGES, language, tr
-from .studio_theme import BASE, BLUE, CARD, FIELD, GREEN, LINE, MUTED, PINK, SELECT, TEXT, WARN, Button
+from .studio_theme import BASE, BLUE, CARD, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
 
 
 _LANGS = {**LANGUAGES, "it": "Italiano", "nl": "Nederlands", "pl": "Polski"}
 
 
+def _title(page):
+    if page == "listen":
+        return tr("Erweiterte Stimmeinstellungen im Lauschmodus", "Advanced voice settings for listening mode")
+    return tr("Erweiterte Stimmeinstellungen für Live", "Advanced voice settings for Live")
+
+
+def _initial_voice(live):
+    candidate = getattr(live, "edit_voice", None)
+    return candidate if isinstance(candidate, live_voice.Voice) else live.voice
+
+
+def _system_mic():
+    return tr("Standardmikrofon", "Default microphone")
+
+
 def _hint(model):
     if model == "canary:180m-flash":
-        return tr("Canary nutzt die Auswahl für Deutsch, Englisch, Spanisch und Französisch.",
-                  "Canary uses this setting for German, English, Spanish and French.")
+        return tr("Die Auswahl gilt für Deutsch, Englisch, Spanisch und Französisch.",
+                  "This choice applies to German, English, Spanish and French.")
     if model in BUNDLED_STT:
-        return tr("{model} erkennt die Sprache selbst. Die Auswahl bleibt für andere Modelle gespeichert.",
-                  "{model} detects the language. Your choice is saved for other models.").format(
-                      model=model.split(":")[0].title())
+        return tr("SkyUse erkennt deine Sprache automatisch und speichert deine Auswahl für andere Sprachmodelle.",
+                  "SkyUse detects your language automatically and saves your choice for other speech models.")
     return tr("Wähle unter „Verbindung“ ein lokales Sprachmodell.",
               "Choose a local speech model in Connection.")
 
@@ -38,13 +52,29 @@ def _catalog(data):
               if isinstance(item, dict) and live_voice.safe_line(item.get("name"), 140)
               and live_voice.safe_line(item.get("language"), 3)]
     counts = Counter(name for name, _ in voices)
-    names = {name: _LANGS.get(code, code) + " · " + name for name, code in voices if counts[name] == 1}
+    names = {name: f"{name} ({_LANGS.get(code, code)})" for name, code in voices if counts[name] == 1}
     inputs = [item for item in data["inputs"][:128] if isinstance(item, dict)
               and type(item.get("index")) is int and 0 <= item["index"] <= 999999
               and live_voice.safe_line(item.get("name"), 110) and live_voice.safe_line(item.get("host"), 36)]
     counts = Counter(item["index"] for item in inputs)
-    devices = {(item["index"], item["key"]): f"{item['host']} · {item['name']}"
-               for item in inputs if counts[item["index"]] == 1 and valid_device_key(item.get("key"))}
+    inputs = [item for item in inputs if counts[item["index"]] == 1 and valid_device_key(item.get("key"))]
+    devices = {(item["index"], item["key"]): item["name"] for item in inputs}
+    # Both menus share stable numbers for duplicates. Device keys and system indices stay internal.
+    counts = Counter(name.casefold() for name in devices.values())
+    reserved = {_system_mic().casefold(), tr("Neu suchen", "Refresh").casefold()}
+    occupied = set(counts) | reserved
+    seen = Counter()
+    for identity in sorted(devices):
+        name = devices[identity]
+        key = name.casefold()
+        if counts[key] > 1 or key in reserved:
+            while True:
+                seen[key] += 1
+                label = f"{name} ({seen[key]})"
+                if label.casefold() not in occupied:
+                    occupied.add(label.casefold())
+                    devices[identity] = label
+                    break
     return names, devices
 
 
@@ -59,22 +89,74 @@ def open_dialog(live):
     live.voice_dialog.start()
 
 
+def _menu_labels(labels, measure, width):
+    """Keep both ends of a long name and distinguish even identical shortened names."""
+    seen = set()
+    result = []
+    for label in labels:
+        suffix = ""
+        number = 1
+        while True:
+            text = label
+            if measure(text + suffix) > width:
+                # The last words often distinguish devices with the same model name.
+                lo, hi = 0, len(label)
+                while lo + 1 < hi:
+                    mid = (lo + hi) // 2
+                    trial = label[:(mid + 1)//2] + "…" + label[len(label) - mid//2:]
+                    if measure(trial + suffix) <= width:
+                        lo = mid
+                    else:
+                        hi = mid
+                text = label[:(lo + 1)//2] + "…" + label[len(label) - lo//2:]
+            text += suffix
+            if text.casefold() not in seen:
+                break
+            number += 1
+            suffix = f" ({number})"
+        seen.add(text.casefold())
+        result.append(text)
+    return tuple(result)
+
+
 class _Choice:
     """A read-only menu with stable values independent of translated or truncated labels."""
-    def __init__(self, parent, theme, options, value):
-        self.box = ttk.Combobox(parent, style="SkyUseVoice.TCombobox", font=theme.f(13), width=1,
+    def __init__(self, parent, theme, options, value, *, detail=False):
+        self.detail = None
+        self.font = theme.f(13)
+        if detail:
+            parent = tk.Frame(parent, bg=CARD)
+            parent.pack(fill="x")
+            self.detail = theme.label(parent, size=11, color=MUTED, wraplength=theme.d(292))
+            self.room = theme.d(246)
+        self.box = ttk.Combobox(parent, style="SkyUseVoice.TCombobox", font=self.font, width=1,
                                 height=8, state="readonly", exportselection=False, takefocus=True)
         self.box.pack(fill="x")
+        if detail:
+            self.box.bind("<<ComboboxSelected>>", self._explain)
         self.replace(options, value)
 
     def replace(self, options, value):
         self.keys = tuple(options)
-        self.box.configure(values=tuple(options.values()))
+        self.labels = tuple(options.values())
+        self.shown = (_menu_labels(self.labels, self.font.measure, self.room)
+                      if self.detail is not None else self.labels)
+        self.box.configure(values=self.shown)
         self.box.current(self.keys.index(value))
+        if self.detail is not None:
+            self._explain()
+
+    def _explain(self, *_):
+        index = self.box.current()
+        if 0 <= index < len(self.labels) and self.labels[index] != self.shown[index]:
+            self.detail.configure(text=self.labels[index])
+            self.detail.pack(fill="x")
+        else:
+            self.detail.pack_forget()
 
     def get(self):
         index = self.box.current()
-        if index < 0:
+        if not 0 <= index < len(self.keys):
             raise ValueError("missing selection")
         return self.keys[index]
 
@@ -89,7 +171,8 @@ class _Dialog(tk.Toplevel):
         super().__init__(root, bg=BASE)
         self.withdraw()
         self.transient(root)
-        self.title(tr("Sprache in Live", "Voice in Live") + " · SkyUse")
+        self.heading = _title(getattr(self.s, "page", "live"))
+        self.title(self.heading + " · SkyUse")
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", self.close)
         self.bind("<Destroy>", self._destroyed)
@@ -107,84 +190,83 @@ class _Dialog(tk.Toplevel):
         self.entry.focus_set()
 
     def _label(self, parent, name):
-        self.t.label(parent, name, 13, MUTED).pack(fill="x", pady=(self.d(10), self.d(4)))
+        self.t.label(parent, name, 13, MUTED, wraplength=self.d(294)).pack(fill="x", pady=(self.d(7), self.d(3)))
 
     def _slider(self, parent, label, value, low, high, unit=""):
         t, d = self.t, self.d
         row = tk.Frame(parent, bg=CARD)
-        row.pack(fill="x", pady=(d(10), 0))
+        row.pack(fill="x", pady=(d(7), 0))
         var = tk.IntVar(self, value)
-        t.label(row, label, 13, MUTED).pack(side="left")
+        t.label(row, label, 13, MUTED, wraplength=d(242)).pack(side="left")
         t.label(row, unit, 13, BLUE).pack(side="right")
         t.label(row, color=BLUE, textvariable=var).pack(side="right")
         tk.Scale(parent, orient="horizontal", variable=var, from_=low, to=high, showvalue=False,
-                 resolution=1, takefocus=True, bd=0, sliderlength=d(20), width=d(14), relief="flat",
+                 resolution=1, takefocus=True, bd=0, sliderlength=d(20), width=d(14), relief="flat", sliderrelief="flat",
                  bg=BLUE, activebackground=PINK, troughcolor=FIELD, highlightthickness=1,
-                 highlightcolor=PINK, highlightbackground=CARD).pack(fill="x", pady=(d(5), 0))
+                 highlightcolor=PINK, highlightbackground=CARD).pack(fill="x", pady=(d(3), 0))
         return var
 
     def _layout(self):
-        t, d, voice = self.t, self.d, self.live.voice
-        style = ttk.Style(self)
-        style.configure("SkyUseVoice.TCombobox", padding=d(6), arrowsize=d(15), bordercolor=LINE,
-                        lightcolor=FIELD, darkcolor=FIELD, background=FIELD, arrowcolor=TEXT)
-        style.map("SkyUseVoice.TCombobox", fieldbackground=[("readonly", FIELD)],
-                  foreground=[("readonly", TEXT)], selectbackground=[("readonly", SELECT)],
-                  selectforeground=[("readonly", TEXT)], bordercolor=[("focus", PINK)])
-        outer = tk.Frame(self, bg=BASE, padx=d(22), pady=d(18))
+        t, d, voice = self.t, self.d, _initial_voice(self.live)
+        t.choice_style(self, "SkyUseVoice.TCombobox", compact=True)
+        outer = tk.Frame(self, bg=BASE, padx=d(16), pady=d(13))
         outer.pack(fill="both", expand=True)
-        t.label(outer, tr("Sprache in Live", "Voice in Live"), 21, bold=True).pack(fill="x")
-        t.label(outer, tr("Sag Aktivierungswort und Auftrag zusammen oder warte auf die Antwort. "
-                          "Hier bleibt das Mikrofon aus.",
-                          "Say the wake phrase and request together or wait for the reply. "
-                          "The microphone stays off here."), 13, MUTED, wraplength=d(670)).pack(
-                              fill="x", pady=(d(5), d(14)))
+        t.label(outer, self.heading, 20, bold=True, wraplength=d(664)).pack(fill="x")
+        t.label(outer, tr("Die Einstellungen gelten für Live und den Lauschmodus. Hier bleibt das Mikrofon aus.",
+                          "These settings apply to Live and listening mode. The microphone stays off here."),
+                13, MUTED, wraplength=d(664)).pack(fill="x", pady=(d(4), d(10)))
         panels = tk.Frame(outer, bg=BASE)
         panels.pack(fill="both", expand=True)
-        listen, speak = [tk.Frame(panels, bg=CARD, padx=d(16), pady=d(14)) for _ in range(2)]
+        listen, speak = [tk.Frame(panels, bg=CARD, padx=d(13), pady=d(10)) for _ in range(2)]
         for i, panel in enumerate((listen, speak)):
-            panels.columnconfigure(i, minsize=d(345), weight=1, uniform="voice")
+            panels.columnconfigure(i, minsize=d(338), weight=1, uniform="voice")
             panel.grid(row=0, column=i, padx=(d(6) if i else 0, 0 if i else d(6)), sticky="nsew")
         panels.rowconfigure(0, weight=1)
 
-        t.label(listen, tr("Zuhören", "Listening"), 16, bold=True).pack(fill="x")
+        t.label(listen, tr("Mikrofon und Sprachbefehle", "Microphone and voice commands"),
+                16, bold=True, wraplength=d(300)).pack(fill="x")
         self._label(listen, tr("Aktivierungswort", "Wake phrase"))
         self.word = tk.StringVar(self, voice.word)
         self.entry = t.entry(listen, self.word, width=1, exportselection=False)
         self.entry.pack(fill="x", ipady=d(6))
-        self._label(listen, tr("Erkennungssprache", "Recognition language"))
+        t.label(listen, tr("Sag das Wort und deinen Auftrag zusammen oder warte auf die Antwort.",
+                           "Say the phrase and your request together or wait for the reply."),
+                12, MUTED, wraplength=d(300)).pack(fill="x", pady=(d(4), 0))
+        self._label(listen, tr("Sprache deiner Aufträge", "Language of your requests"))
         choices = {code: _LANGS[code] for code in live_voice.LANGS}
         self.hear = _Choice(listen, t, {"auto": tr("Automatisch", "Automatic"), **choices}, voice.hear)
         t.label(listen, _hint(self.s.stt.get()), 12, BLUE, wraplength=d(300)).pack(fill="x", pady=(d(6), 0))
         self._label(listen, tr("Mikrofon für diese Sitzung", "Microphone for this session"))
         self.devices = {}
         selected = ((self.live.device, self.live.device_key) if self.live.device is not None else None)
-        self.device = _Choice(listen, t, self._inputs({}, selected), selected)
+        self.device = _Choice(listen, t, self._inputs(None, selected, getattr(self.live, "device_name", "")),
+                              selected, detail=True)
         self.wait = self._slider(listen, tr("Wartezeit nach der Antwort", "Wait after reply"), voice.wait, 3, 30, " s")
-        t.label(listen, tr("Beginne deinen Auftrag innerhalb dieser Zeit. „Stopp“ oder Esc beendet Live.",
-                           "Start your request within this time. Say “Stop” or press Esc to end Live."),
+        t.label(listen, tr("So lange wartet SkyUse nach seiner Antwort, bis du zu sprechen beginnst.",
+                           "This is how long SkyUse waits for you to start speaking after it replies."),
                 12, MUTED, wraplength=d(300)).pack(fill="x", pady=(d(8), 0))
 
-        t.label(speak, tr("Sprechen", "Speaking"), 16, bold=True).pack(fill="x")
+        t.label(speak, tr("Antwort und Stimme", "Reply and voice"),
+                16, bold=True, wraplength=d(300)).pack(fill="x")
         self._label(speak, tr("Antwort auf das Aktivierungswort", "Reply to the wake phrase"))
         self.answer = tk.StringVar(self, voice.answer)
         t.entry(speak, self.answer, width=1, exportselection=False).pack(fill="x", ipady=d(6))
         self.default = t.label(speak, size=12, color=BLUE, wraplength=d(300))
         self.default.pack(fill="x", pady=(d(4), 0))
-        self._label(speak, tr("Sprachausgabe", "Spoken feedback"))
+        self._label(speak, tr("Was SkyUse vorliest", "What SkyUse reads aloud"))
         self.mode = _Choice(speak, t, {"off": tr("Aus", "Off"), "ack": tr("Nur die Antwort", "Reply only"),
                                        "replies": tr("Antwort und Ergebnisse", "Reply and results")}, voice.mode)
-        self._label(speak, tr("Ausgabesprache", "Output language"))
+        self._label(speak, tr("Sprache der Antwort", "Reply language"))
         self.output = _Choice(speak, t, {"auto": tr("Wie Studio", "Match Studio"), **choices}, voice.language)
         self.output.box.bind("<<ComboboxSelected>>", self._default)
         self._default()
-        self._label(speak, tr("Lokale Stimme", "Local voice"))
-        self.name = _Choice(speak, t, self._names({}, voice.name), voice.name)
-        self.rate = self._slider(speak, tr("Tempo", "Speed"), voice.rate, -6, 6)
+        self._label(speak, tr("Installierte Stimme", "Installed voice"))
+        self.name = _Choice(speak, t, self._names(None, voice.name), voice.name, detail=True)
+        self.rate = self._slider(speak, tr("Sprechtempo", "Speaking speed"), voice.rate, -6, 6)
         self.volume = self._slider(speak, tr("Lautstärke", "Volume"), voice.volume, 1, 100, " %")
 
-        self.status = t.label(outer, color=MUTED, height=2, wraplength=d(670))
-        self.status.pack(fill="x", pady=d(9))
+        self.status = t.label(outer, color=MUTED, height=3, wraplength=d(664))
+        self.status.pack(fill="x", pady=d(4))
         row = tk.Frame(outer, bg=BASE)
         row.pack(fill="x")
         self.preview = Button(row, t, tr("Vorhören", "Preview"), lambda: self.start(preview=True), icon="start")
@@ -199,18 +281,23 @@ class _Dialog(tk.Toplevel):
         Button(row, t, tr("Abbrechen", "Cancel"), self.close).pack(side="right", padx=d(8))
 
     @staticmethod
-    def _inputs(devices, selected):
-        options = {None: tr("Systemstandard", "System default")}
-        options.update({identity: f"{identity[0]} · {label}" for identity, label in devices.items()})
+    def _inputs(devices, selected, previous=""):
+        options = {None: _system_mic(), **(devices or {})}
         if selected not in options:
-            options[selected] = tr("Eingang {n} · nicht gefunden", "Input {n} · not found").format(n=selected[0])
+            if devices is None:
+                options[selected] = previous or tr("Mikrofon wird gesucht …", "Looking for the microphone…")
+            elif previous:
+                options[selected] = tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=previous)
+            else:
+                options[selected] = tr("Bisheriges Mikrofon nicht verfügbar", "Previous microphone unavailable")
         return options
 
     @staticmethod
     def _names(names, selected):
-        options = {"": tr("Passend zur Sprache", "Match language"), **names}
+        options = {"": tr("Passend zur Sprache", "Match language"), **(names or {})}
         if selected not in options:
-            options[selected] = tr("Nicht gefunden · {name}", "Not found · {name}").format(name=selected)
+            options[selected] = (selected if names is None else
+                                 tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=selected))
         return options
 
     def _default(self, *_):
@@ -329,19 +416,23 @@ class _Dialog(tk.Toplevel):
                                                        "Choose an installed voice or add one for this language "
                                                        "in system settings."))
             return
+        failed = False
         try:
             names, inputs = _catalog(data)
         except ValueError:
-            self.devices = {}
-            self.status.configure(fg=WARN, text=tr("Geräteliste nicht verfügbar. Du kannst speichern und später neu suchen.",
-                                                   "Device list unavailable. You can save now and refresh later."))
-            return
+            names, inputs, failed = {}, {}, True
         # A replacement at the same index remains a separate choice.
         name, device = self.name.get(), self.device.get()
+        previous = self.devices.get(device, "")
+        if device == (self.live.device, getattr(self.live, "device_key", "")):
+            previous = previous or getattr(self.live, "device_name", "")
         self.devices = inputs
         self.name.replace(self._names(names, name), name)
-        self.device.replace(self._inputs(inputs, device), device)
-        if not names or not inputs or (name and name not in names) or (device is not None and device not in inputs):
+        self.device.replace(self._inputs(inputs, device, previous), device)
+        if failed:
+            self.status.configure(fg=WARN, text=tr("Geräteliste nicht verfügbar. Du kannst speichern und später neu suchen.",
+                                                   "Device list unavailable. You can save now and refresh later."))
+        elif not names or not inputs or (name and name not in names) or (device is not None and device not in inputs):
             self.status.configure(fg=WARN, text=tr("Prüfe Stimmen und Mikrofone in den Systemeinstellungen "
                                                    "und wähle „Neu suchen“.",
                                                    "Check voices and microphones in system settings, then choose Refresh."))
@@ -355,8 +446,8 @@ class _Dialog(tk.Toplevel):
                 selected = self.device.get()
                 if selected is not None and selected not in self.devices:
                     self.status.configure(fg=WARN, text=tr(
-                        "Dieses Mikrofon ist nicht mehr verfügbar. Wähle das Gerät erneut oder den Systemstandard.",
-                        "This microphone is no longer available. Select it again or choose System default."))
+                        "Dieses Mikrofon ist nicht mehr verfügbar. Wähle ein anderes Gerät oder das Standardmikrofon.",
+                        "This microphone is no longer available. Choose another device or the system default microphone."))
                     self.device.box.focus_set()
                     return "break"
                 live_voice.save(voice)
@@ -368,6 +459,8 @@ class _Dialog(tk.Toplevel):
             self.live.device, self.live.device_key = selected or (None, "")
             self.live.device_name = self.devices.get(selected, "")
             self.close()
+            if getattr(self.s, "page", None) == "listen" and hasattr(self.s, "listener"):
+                self.s.listener.accept_voice(voice)
             self.live.voice_changed()
         return "break"
 

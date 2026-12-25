@@ -103,7 +103,7 @@ EN = {
     "Ein Diktat bis zur ersten Sprechpause, höchstens 20 Sekunden.": "One utterance until the first pause, up to 20 seconds.",
     "Wähle die Ansicht und steuere SkyUse mit Text oder Stimme.": "Choose a view and control SkyUse by typing or speaking.",
     "Lauschmodus": "Listening mode",
-    "Sprich das Aktivierungswort. Beim Warten bleibt der Bildschirm privat.": "Say the wake phrase. Your screen stays private while SkyUse waits.",
+    "Wähle, wie du SkyUse ansprichst und was danach passieren soll.": "Choose how to wake SkyUse and what happens next.",
     "Eingaben angehalten. Prüfe das Ziel, bevor du fortfährst.": "Input paused. Check the target before continuing.",
     "Eingaben gestoppt. Überprüfe, wer das Fenster bedient.": "Input stopped. Check who is controlling the window.",
     "Einige Quellen waren nicht verfügbar. Aktualisiere bei Bedarf den App-Index.": "Some sources were unavailable. Refresh the app index if needed.",

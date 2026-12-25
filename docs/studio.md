@@ -40,13 +40,15 @@ Opening Studio does not activate a microphone, connect to a model or capture a w
 
 ## Listening in the background
 
-Open the page directly with `skyuse studio --listen`. This opens Studio with the microphone off. To rehearse the sequence without audio or desktop access, finish the six tutorial steps and select **Practice listening mode**.
+Open **Listening mode** with **Ctrl+3** or `skyuse studio --listen`. The microphone starts off. To practice silently, finish the six tutorial steps and choose **Practice listening mode**. The exercise uses your saved wake phrase and shows the reply or a text-only notice. It opens no microphone or other app.
 
 ![Listening mode in Studio with the microphone off, a configurable reply, duration and a separate control permission.](media/skyuse-listening.png)
 
-Listening mode starts off. Set up [local speech](live.md#voice-and-microphone) in **Connection**. Open **Listening mode → Voice and microphone**. Choose your input, wake phrase and reply. Save the settings, choose **10 minutes**, **1 hour** or **Until stopped**, then select **Switch on** and confirm.
+1. If you see **Set up speech**, follow it to [local speech setup](live.md#voice-and-microphone). Under **Activation**, edit **Wake phrase** and **Spoken reply**, then choose **Microphone** and **Spoken feedback**. **Voice and language** opens the detailed settings and preview.
+2. **Save** appears when you change the phrase, reply or feedback mode. Save to use them in both Listening mode and Live. You can also try changes for this run without saving.
+3. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Select **Switch on**, review the permissions and confirm.
 
-The movable bar stays visible while Studio is in the background. Try “Jarvis”, wait for “Ja, Sir.” and say “Open Notes”. By default only the latest draft appears in Studio. Select **Stop → Review in Live** to check it before you run anything. On Windows, [direct commands](live.md#listening-mode) need a separate full access grant. Use **Stop** on the bar or **Esc** in Studio at any time.
+Say your wake phrase, then your request. The movable bar stays visible in the background. **Stop** on the bar or **Esc** in Studio ends listening. Choose **Review in Live** to check the latest draft without running it. On Windows, [direct commands](live.md#listening-mode) require **Access → Full access**. The microphone choice and permissions last for one session.
 
 ## Live guidance
 

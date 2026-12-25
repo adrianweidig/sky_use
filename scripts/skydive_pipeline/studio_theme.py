@@ -154,6 +154,26 @@ def _draw_check(canvas, height, focused):
                            width=max(1, d(2)), capstyle="round", joinstyle="round", fill=tick)
 
 
+def choice_arrow(root, width, ink):
+    """Draw the same antialiased chevron for a native combobox and the device popup."""
+    rgb = lambda color: tuple(bytes.fromhex(color[1:]))
+    bg, fg = rgb(FIELD), rgb(ink)
+    height, scale = round(width * .36), width / 32
+    image = tk.PhotoImage(master=root, width=width, height=height)
+    pixels = []
+    for y in range(height):
+        row = []
+        for x in range(width):
+            dx, dy = abs(x + .5 - width / 2), y + .5 - height / 2
+            u = min(5 * scale, max(0, (dx - dy + 2.5 * scale) / 2))
+            distance = ((dx-u)**2 + (dy+u-2.5*scale)**2)**.5
+            coverage = max(0, min(1, scale + .5 - distance))
+            row.append("#%02x%02x%02x" % tuple(round(a+(b-a)*coverage) for a,b in zip(bg,fg)))
+        pixels.append(row)
+    image.put(pixels)
+    return image
+
+
 class Theme:
     def __init__(self, root):
         dpi = root.winfo_fpixels("1i") / 96
@@ -181,6 +201,30 @@ class Theme:
 
     def d(self, units):
         return round(units * self.scale)
+
+    def choice_style(self, widget, key, *, compact=False):
+        root = widget.winfo_toplevel()._root()
+        style = ttk.Style(root)
+        width = self.d(32)
+        cache = getattr(root, "_skyuse_arrows", None)
+        if cache is None:
+            cache = root._skyuse_arrows = {}
+        if width not in cache:
+            cache[width] = {ink: choice_arrow(root, width, ink) for ink in (MUTED, PINK, DIM)}
+        self.choice_arrows = arrows = cache[width]
+        arrow = f"SkyUse{width}.downarrow"
+        if arrow not in style.element_names():
+            style.element_create(arrow, "image", arrows[MUTED], ("disabled", arrows[DIM]),
+                                 ("active", arrows[PINK]), ("focus", arrows[PINK]))
+        style.layout(key, [("Entry.field", {"sticky": "nswe", "children": [
+            (arrow, {"side": "right", "sticky": ""}),
+            ("Combobox.padding", {"sticky": "nswe", "children": [
+                ("Combobox.textarea", {"sticky": "nswe"})]})]})])
+        style.configure(key, padding=(self.d(8 if compact else 10),self.d(5),0,self.d(5)),
+                        bordercolor=LINE, lightcolor=FIELD, darkcolor=FIELD, background=FIELD)
+        style.map(key, fieldbackground=[("disabled", FIELD), ("readonly", FIELD)],
+                  foreground=[("disabled", MUTED), ("readonly", TEXT)], selectbackground=[("readonly", FIELD)],
+                  selectforeground=[("readonly", TEXT)], bordercolor=[("focus", PINK)])
 
     def f(self, size, bold=False):
         if (size, bold) not in self.cache:

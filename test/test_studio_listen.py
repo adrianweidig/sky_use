@@ -1,4 +1,4 @@
-"""Silent checks for the listening page. The only GUI test needs the isolated Linux fixture."""
+"""Silent checks for the listening page. GUI cases need the isolated Linux fixture."""
 import json
 import os
 from pathlib import Path
@@ -45,7 +45,8 @@ class PlanTests(unittest.TestCase):
                 self.assertFalse(opts.activate or opts.apply or opts.full_access or opts.report_owner)
                 self.assertTrue(opts.mic and opts.stdio)
                 self.assertEqual(live_voice.Voice.from_options(opts), VOICE)
-                for phrase in ("Draft only", VOICE.word, VOICE.answer, "Until stopped", "Esc in Studio", "Whisper Small"):
+                self.assertNotIn("Whisper Small", plan.disclosure)
+                for phrase in ("Draft only", VOICE.word, VOICE.answer, "Until stopped", "Esc in Studio", "Speech recognition runs on this device."):
                     self.assertIn(phrase, plan.disclosure)
 
     def test_full_scope_device_and_time_match_consent_and_the_worker(self):
@@ -264,6 +265,111 @@ class ListenerTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "linux" and os.environ.get("SKYUSE_STUDIO_TEST_DISPLAY") == "1",
                      "Requires the isolated Studio Xvfb fixture")
 class ListeningPageTests(unittest.TestCase):
+    def test_profile_edits_stay_local_until_save_or_start_and_survive_redraw(self):
+        import skyuse_studio
+        self.addCleanup(studio_i18n.set_language, studio_i18n.language())
+        studio_i18n.set_language("en")
+        self.enterContext(patch.object(live_voice, "load", return_value=VOICE))
+        store = self.enterContext(patch.object(live_voice, "save"))
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        errors = []
+        root.report_callback_exception = lambda *exc: errors.append(exc)
+        s = skyuse_studio.Studio(root, platform="win32", runner=Mock(), auto_status=False)
+        s.companion = LOCAL
+        s.ask = Mock(return_value=False)
+        s.go("listen")
+        root.update()
+        p = s.listener
+        fields = p.profile
+        self.assertFalse(fields.save_button.winfo_ismapped())
+        self.assertEqual((fields.wake.get(), fields.reply.get()), (VOICE.word, VOICE.answer))
+        self.assertEqual(fields.menu.widget.winfo_rooty(), fields.output.winfo_rooty())
+        self.assertEqual(fields.menu.widget.winfo_height(), fields.output.winfo_height())
+        self.assertFalse(p.preview.winfo_ismapped())
+        p.scope.configure(text="Check " * 24)
+        root.update()
+        self.assertGreaterEqual(p.scope.winfo_height(), p.scope.winfo_reqheight())
+        p.scope_hint()
+        s._local_scan = SimpleNamespace(pending=True, result=None, timer=None)
+        p.action.invoke()
+        self.assertIn("Checking", s.status["text"])
+        s.ask.assert_not_called()
+        s._local_scan.pending = False
+        s._local_scan.result = SimpleNamespace(local_stt=True, speech_models=())
+        fields.wake.focus_force()
+        root.update()
+        p.speech_changed()
+        self.assertEqual(root.focus_get(), fields.wake)
+        self.assertEqual(p.action.text, "Set up speech")
+        with patch.object(s, "install_speech") as get_pack:
+            p.action.invoke()
+            get_pack.assert_called_once_with()
+        s._local_scan.result.speech_models = (s.stt.get(),)
+        p.speech_changed()
+        self.assertEqual(p.action.text, "Switch on")
+        s.runner.assert_not_called()
+        fields.wake.delete(0, "end")
+        fields.wake.insert(0, "Stop")
+        p.action.invoke()
+        self.assertIn("reserved", s.status["text"])
+        s.ask.assert_not_called()
+        fields.word.set("North Star")
+        fields.answer.set("Ready to help")
+        # Click the visible chevron, navigate the native list and commit with Return.
+        box = fields.output
+        x, y = box.winfo_width() - s.d(16), box.winfo_height() // 2
+        self.assertIn("downarrow", box.identify(x, y))
+        self.assertNotIn("downarrow", box.identify(x, 2))
+        box.event_generate("<ButtonPress-1>", x=x, y=y)
+        root.update()
+        popup = root.tk.call("ttk::combobox::PopdownWindow", str(box))
+        self.assertTrue(root.tk.call("winfo", "ismapped", popup))
+        listing = str(popup) + ".f.l"
+        root.tk.call("event", "generate", listing, "<KeyPress-Up>")
+        root.tk.call("event", "generate", listing, "<KeyPress-Return>")
+        root.update()
+        self.assertFalse(root.tk.call("winfo", "ismapped", popup))
+        self.assertTrue(fields.save_button.winfo_ismapped())
+        self.assertEqual(fields.mode, "replies")
+        with patch.object(s.live, "voice_settings", side_effect=lambda: self.assertEqual(
+                s.live.edit_voice, fields.read())) as show:
+            fields.advanced.invoke()
+            show.assert_called_once()
+        self.assertIsNone(s.live.edit_voice)
+        self.assertTrue(fields.menu.widget.enabled)
+        s.render()
+        root.update()
+        self.assertEqual(fields.wake.get(), "North Star")
+        p.action.invoke()
+        self.assertIn("North Star", s.ask.call_args.args[1])
+        self.assertIn("Ready to help", s.ask.call_args.args[1])
+        self.assertEqual(s.live.voice, VOICE)
+        s.runner.assert_not_called()
+        store.assert_not_called()
+        with patch.object(live_voice, "save", side_effect=OSError):
+            fields.save_button.invoke()
+            self.assertTrue(fields.dirty)
+            self.assertEqual(s.live.voice, VOICE)
+        fields.save_button.invoke()
+        root.update()
+        store.assert_called_once_with(s.live.voice)
+        self.assertFalse(fields.dirty)
+        self.assertFalse(fields.save_button.winfo_ismapped())
+        self.assertEqual(s.live.voice.answer, "Ready to help")
+        fields.output.current(2)
+        fields.output.event_generate("<<ComboboxSelected>>")
+        root.update()
+        self.assertTrue(fields.fallback.winfo_ismapped())
+        self.assertEqual(str(fields.reply["state"]), "disabled")
+        self.assertEqual(fields.read().mode, "off")
+        self.assertEqual(fields.read().answer, "Ready to help")
+        p.accept_voice(VOICE)
+        root.update()
+        self.assertEqual(fields.wake.get(), VOICE.word)
+        self.assertFalse(fields.dirty)
+        self.assertFalse(errors)
+
     def test_visible_indicator_draft_and_release_on_indicator_loss(self):
         import skyuse_studio
         self.addCleanup(studio_i18n.set_language, studio_i18n.language())
@@ -292,8 +398,16 @@ class ListeningPageTests(unittest.TestCase):
         root.update()
         self.assertFalse(scroll.winfo_ismapped())
         p.times[600].invoke()
+        p.profile.word.set("Morning star")
+        p.profile.answer.set("I can hear you")
         p.action.invoke()
         root.update()
+        arguments = s.runner.call_args.args[0]
+        self.assertEqual(arguments[arguments.index("--wake-word") + 1], "Morning star")
+        self.assertIn("--acknowledgement=I can hear you", arguments)
+        self.assertNotIn("--full-access", arguments)
+        self.assertEqual(s.live.voice, VOICE)
+        self.assertFalse(p.profile.menu.widget.enabled)
         self.assertTrue(p.bar.winfo_viewable() and p.stop_button.enabled)
         self.assertFalse(p.action.enabled or p.voice_button.enabled)
         self.assertLess(p.bar.winfo_width(), root.winfo_width() // 2)

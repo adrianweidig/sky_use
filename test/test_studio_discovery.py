@@ -60,6 +60,23 @@ class DiscoveryDialogTests(unittest.TestCase):
         self.d.show_scan(state)
         return state
 
+    def test_replacing_and_closing_a_scan_cancel_only_their_own_timer(self):
+        self.s.root.after.side_effect = ("first", "second")
+        previous = ui._scan(self.s)
+        _, poll, *args = self.s.root.after.call_args.args
+        current = ui._scan(self.s)
+        self.s.root.after_cancel.assert_called_once_with("first")
+        self.assertIsNone(previous.timer)
+        poll(*args)
+        self.assertIs(self.s._local_scan, current)
+        self.assertEqual(current.timer, "second")
+        ui.cancel_scan(self.s)
+        ui.cancel_scan(self.s)
+        self.s.root.after_cancel.assert_called_with("second")
+        self.assertEqual(self.s.root.after_cancel.call_count, 2)
+        self.assertIsNone(self.s._local_scan)
+        self.assertIsNone(self.s.discovered_local_target)
+
     def test_one_scan_and_main_thread_delivery_without_inference(self):
         self.assertIsNone(ui.start_scan(self.s))
         self.assertIsNone(ui.start_scan(self.s))

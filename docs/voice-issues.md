@@ -4,11 +4,29 @@
 
 ## Local wake phrase and drafts
 
-In the current source build, **Studio → Listening mode** starts off. [Set up a local recognizer, a microphone and a reply](live.md#voice-and-microphone), then choose **Switch on** and confirm. Listening uses local speech recognition. The microphone pauses for spoken replies and actions. There is no screen capture or input while waiting.
+**Studio → Listening mode** starts off. [Set up local recognition](live.md#voice-and-microphone), then use **Wake phrase**, **Spoken reply**, **Microphone** and **Spoken feedback** directly on the page. **Voice and language** opens the same details as **Live → Voice and microphone**. **Save** appears after changes to the phrase, reply or feedback mode. Saving shares these preferences with Live. **Switch on** lets you try them without saving.
+
+Review the microphone and access settings before confirming. They apply only to this session. The microphone pauses for spoken replies and actions. There is no screen capture or input while waiting.
 
 Studio keeps only the latest draft in the listening page and omits the transcript from the floating bar and the Studio log. In a terminal, `skyuse listen --mic` emits each accepted draft on stdout. Treat this output as private. On Windows, explicitly granted full access permits direct commands. The wake phrase cannot grant permissions or identify a speaker. For AI planning, review the request in Live and authorize the selected view.
 
 The [Studio tests](../test/test_studio_listen.py) use simulated events and a fake runner. The isolated display test checks the visible bar, stop on bar loss and draft handoff. These tests do not measure microphone quality or recognition accuracy.
+
+## Windows input trial
+
+We tested a German request on Windows ARM64 with the 4.2 listening worker, a locally installed Parakeet V3 recognizer and a separate [input panel](../test/desktop_panel.py). The input was synthetic speech from a local voice, resampled and fed through the audio chunk interface. A test observer recorded the reply text instead of playing it aloud. The recognizer, voice activity detection, wake matching, foreground checks, input ownership and Windows typing path ran normally.
+
+| Step | Observed result |
+| --- | --- |
+| Select a field | SkyUse clicked the panel’s input button once. The panel acknowledged the click. |
+| Speak the configured wake phrase | The worker produced the configured acknowledgment. The first transcription took 2.62 seconds including cold model work. |
+| Dictate “Hallo, Welt.” | The worker entered its working state 167 ms after transcription started. The guarded action completed 1,079 ms later. |
+| Verify at the target | The Windows edit control reported one exact match including case and punctuation. SkyUse made one input call and closed its control session. |
+| Speak the stop command | The worker exited with `voice_stop`. The test closed its own panel. |
+
+This was one instrumented run. The audio source delivered chunks faster than real time. These intervals exclude the duration of a naturally spoken request and do not estimate microphone latency. A separate draft-only run ignored an unprompted request, accepted two wake-gated requests and stopped with zero inputs. Room noise, physical microphones, acoustic echo and other languages still need hardware trials.
+
+To repeat the behavior manually, use an empty disposable editor on Windows. Set a wake phrase and reply, explicitly select **Full access** in Listening mode, confirm and put the caret in the empty field. Speak the wake phrase, wait for the reply, then say **Schreibe folgenden Text. Hallo, Welt.** Check the exact text once and say **Stopp**. Avoid personal documents. The [worker tests](../test/test_listen_worker.py) also cover a foreground change during recognition, a busy microphone and interruption during input.
 
 ## A local Realtime server
 

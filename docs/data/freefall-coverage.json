@@ -800,15 +800,19 @@
       "feature": "Hands-free voice listening",
       "criterion": "Clear listening indicator appears; unrelated speech never triggers actions.",
       "status": "partial",
-      "note": "An explicit time-limited SkyUse Live session can accept a wake phrase and stop words. No adaptive speaker classification is provided.",
+      "note": "Listening mode has an explicit local wake phrase, visible stop bar and opt-in draft or control mode. A scripted unrelated utterance produced no command. Speaker identification and universal rejection of unrelated speech remain unverified.",
       "files": [
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/companion_live.py",
-        "scripts/skyuse_live.py"
+        "scripts/skyuse_live.py",
+        "scripts/skydive_pipeline/live_listener.py",
+        "scripts/skydive_pipeline/studio_listen.py"
       ],
       "tests": [
         "test/test_companion_live.py",
-        "test/test_live_speech_bridge.py"
+        "test/test_live_speech_bridge.py",
+        "test/test_listen_worker.py",
+        "test/test_studio_listen.py"
       ]
     },
     {
@@ -4715,18 +4719,23 @@
       "feature": "Windows microphone input",
       "criterion": "Push-to-talk captures speech with clear listening and audio disclosure.",
       "status": "partial",
-      "note": "SkyUse Live can request local microphone input. The Python device check uses a bounded probe. No Windows microphone was tested. Studio Live has opt-in microphone requests. The Windows Rust terminal accepts text and optional local speech output only.",
+      "note": "Windows status checks, explicit microphone selection and simulated input are covered. The ARM64 speech trial used injected PCM. Physical push-to-talk recording and the original terminal hotkey still require a device test.",
       "files": [
         "docs/voice-issues.md",
         "docs/windows-issues.md",
         "scripts/skyuse_live.py",
         "vendor/freefall/src/freefall/audio/sources.py",
         "scripts/skydive_pipeline/studio_live.py",
-        "vendor/freefall/clients/core/src/runner.rs"
+        "vendor/freefall/clients/core/src/runner.rs",
+        "scripts/skydive_pipeline/live_listener.py",
+        "scripts/skydive_pipeline/studio_listen.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_windows_microphone.py",
-        "test/test_live_speech_bridge.py"
+        "test/test_live_speech_bridge.py",
+        "test/test_listen_worker.py",
+        "test/test_studio_listen.py",
+        "test/test_studio_input_menu.py"
       ]
     },
     {
@@ -6528,14 +6537,18 @@
       "feature": "Voice control request",
       "criterion": "Windows can be controlled through voice commands.",
       "status": "partial",
-      "note": "Live supports scoped speech and optional control. Synthetic checks cover typing and focus loss. A full Windows voice path remains unverified for this request.",
+      "note": "On Windows ARM64 synthetic German speech passed through local recognition and the listening worker. The neutral edit control verified one exact text entry. Spoken stop closed the worker. Physical audio capture remains untested.",
       "files": [
         "docs/reproduction-issues.md",
         "docs/live.md",
-        "docs/voice-issues.md"
+        "docs/voice-issues.md",
+        "scripts/skydive_pipeline/live_listener.py",
+        "scripts/skydive_pipeline/studio_listen.py"
       ],
       "tests": [
-        "test/test_live_speech_bridge.py"
+        "test/test_live_speech_bridge.py",
+        "test/test_listen_worker.py",
+        "test/test_studio_listen.py"
       ]
     },
     {
@@ -7156,16 +7169,20 @@
       "feature": "Live spoken entry",
       "criterion": "Spoken request types text and stops successfully.",
       "status": "partial",
-      "note": "Planned typing requires an editable target with a stable identity. The test reproduces this failure class, not the original Mac incident.",
+      "note": "The Windows listening worker completed one exact dictated text entry and stopped on synthetic speech. Stable target and focus checks are covered separately. The original Mac incident remains unverified.",
       "files": [
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/companion_focus.py",
         "scripts/skyuse_pilot_session.py",
-        "vendor/freefall/src/freefall/live/agent.py"
+        "vendor/freefall/src/freefall/live/agent.py",
+        "scripts/skydive_pipeline/live_listener.py",
+        "scripts/skydive_pipeline/studio_listen.py"
       ],
       "tests": [
         "test/test_live_speech_bridge.py",
-        "test/live_focus_xvfb.sh"
+        "test/live_focus_xvfb.sh",
+        "test/test_listen_worker.py",
+        "test/test_studio_listen.py"
       ]
     },
     {
@@ -7306,19 +7323,23 @@
       "feature": "Voice task reliability",
       "criterion": "Voice-driven tasks must respond promptly and perform requested actions accurately.",
       "status": "partial",
-      "note": "A simulated Drive client now gets one address insertion on an acknowledged retry and no Return after late focus loss. The original app selection and end-to-end delay remain unverified.",
+      "note": "One Windows ARM64 synthetic speech run used 167 ms from transcription start to working state and 1079 ms more to report one action. Focus and duplicate checks use fixtures. No general speech timing or original app selection is established.",
       "files": [
         "docs/reproduction-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py",
         "docs/learning.md",
         "docs/live-evidence.md",
-        "docs/voice-issues.md"
+        "docs/voice-issues.md",
+        "scripts/skydive_pipeline/live_listener.py",
+        "scripts/skydive_pipeline/studio_listen.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_focus_replay.py",
         "test/test_learning.py",
         "vendor/freefall/tests/test_return_after_type_in_address_bar.py",
-        "vendor/freefall/tests/test_cli_stops_on_refusal.py"
+        "vendor/freefall/tests/test_cli_stops_on_refusal.py",
+        "test/test_listen_worker.py",
+        "test/test_studio_listen.py"
       ]
     },
     {

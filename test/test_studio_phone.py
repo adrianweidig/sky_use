@@ -73,7 +73,9 @@ class PhoneDialogTests(unittest.TestCase):
     def open(self):
         self.live.submit()
         self.assertFalse(self.live.phone_button.enabled)
+        self.assertFalse(self.live.phone_button.winfo_manager())
         self.event()
+        self.assertTrue(self.live.phone_button.winfo_ismapped())
         self.live.phone_button.invoke()
         self.dialog=self.live.phone
         self.root.update()

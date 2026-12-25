@@ -31,43 +31,52 @@ A shared screen starts in guidance mode. Controlling an app from a screen requir
 
 ## Voice and microphone
 
-1. In **Connection**, choose **Set up local speech** if needed. Under **Speech and voice**, select a recognizer by name, then **Get speech model** if it is missing. Setup and the model download each need confirmation. You can skip the AI planner for direct commands.
-2. Open **Voice and microphone** in **Live** or **Listening mode**. Set **Wake phrase** to `Jarvis` and **Reply to the wake phrase** to `Ja, Sir.` for this example. Choose German as the output language and select an installed German voice. Set **Spoken feedback** to **Reply only** or **Reply and results**.
-3. Adjust speed, volume and the time to start speaking after the reply. **Preview** plays the reply on this device. The microphone stays off. Choose **Save**.
-4. For Live, select a view, enable **Listen**, choose **Start Live** and confirm. To wait for speech without sharing a view, follow [Listening mode](#listening-mode) instead.
+Set up local recognition in **Connection → Speech and voice**. Choose **Set up local speech** if needed, select a recognizer and choose **Get speech model** if the model is missing. Both downloads need confirmation. Direct commands need no AI planner.
 
-Say **“Jarvis, show Save”** in one breath, or say **“Jarvis”**, wait for **“Ja, Sir.”**, then say **“Show Save”**. After a separate wake phrase you have 12 seconds by default to begin one request. Use the wake phrase again for the next one. Say **“Stop”** while listening or press **Esc** at any time.
+In **Live → Voice and microphone**, set **Wake phrase** and **Reply to the wake phrase**. Under **What SkyUse reads aloud**, choose **Reply only**, **Reply and results** or **Off**. Pick a voice, adjust speed, volume and the wait after the reply, then choose **Preview** to hear the reply with the microphone off. Choose **Save**. The same details are available under **Listening mode → Voice and language**.
 
-Recognition and output languages are separate. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. Feedback uses an installed system voice. If you hear nothing, check **Spoken feedback**, choose a matching voice and try **Preview**. On macOS use the system volume control.
+**Language of your requests** and **Reply language** are independent. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. On macOS, use the system volume control.
 
-Studio saves voice preferences locally in `SkyUse/live-voice.json`. The chosen microphone and permission to listen last for this session only. Listening pauses during final recognition, spoken replies and actions. You can save preferences before installing speech support.
-
-Under **Microphone for this session**, keep **System default** or select a specific input. SkyUse checks the selected device when it opens. If it disappears or its identity changes, select it again. A quiet microphone can stay active. Check the input and mute switch if the bar shows no speech.
+To use speech in Live, choose a view, enable **Listen**, select **Start Live** and confirm. Say the wake phrase and request together or pause for the reply. By default, you have 12 seconds to start your request after the reply. Use the wake phrase again for each new request. The microphone pauses during final recognition, spoken replies and actions. Say **“Stop”** while listening or press **Esc**.
 
 ## Listening mode
 
 [View the Listening page in Studio](media/skyuse-listening.png) · [Practice in Studio](studio.md#listening-in-the-background)
 
-The current source build adds **Listening mode** to Studio. It starts off. While waiting for the wake phrase, SkyUse processes microphone audio locally without capturing the screen or sending input. No AI planner is involved.
+Open **Listening mode** with **Ctrl+3**, **Command+3** on a Mac or `skyuse studio --listen`. It starts off. If **Set up speech** appears, [set up local recognition](#voice-and-microphone) first. While waiting for the wake phrase, SkyUse processes audio locally without capturing the screen or sending input. No AI planner is involved.
 
-1. Set up local speech in **Connection**. Open **Listening mode** with **Ctrl+3** or **Command+3** on a Mac. In **Voice and microphone**, select your input, [set the wake phrase and reply](#voice-and-microphone), then choose **Save**.
-2. Choose **10 minutes**, **1 hour** or **Until stopped**. Leave full access off for the first try. Select **Switch on**, review the microphone, duration and permissions, then confirm.
-3. Keep Studio open. You can work in another app while the small movable bar shows the listening state and **Stop**. The bar never shows your request. If the bar disappears, listening stops.
-4. Say **“Jarvis”**, wait for **“Ja, Sir.”**, then say **“Open Notes”**. By default, Studio shows the words as a draft. The app stays closed. Each new request replaces the last draft.
-5. Press **Stop** on the bar or **Esc** in Studio. Windows also checks Esc while another app has focus. While listening, you can say **“Stop”** without the wake phrase. Closing Studio ends the session.
+### Set up activation
 
-**Review a draft.** After stopping, choose **Review in Live** before leaving the page. Studio asks before replacing existing Live text. It never submits the draft for you. Choose a view and review permissions before starting Live. **Discard** clears the draft. Drafts work on Windows, macOS and Linux, including Wayland. Live review needs Windows, macOS or X11.
+| Field | What to choose |
+|---|---|
+| **Wake phrase** | Enter one to five words. “Stop” is reserved for ending the session. |
+| **Spoken reply** | Enter up to 100 characters on one line. Leave it empty for the default reply in your chosen language. |
+| **Microphone** | Keep **Default microphone** or pick an input for this session. Use **Refresh** after reconnecting a device. |
+| **Spoken feedback** | Choose **Reply and results**, **Reply only** or **Off**. Off disables the reply field and keeps status messages on screen. |
 
-**Run direct commands on Windows.** Before switching on, select **Full access for direct commands this session** and confirm. Anyone within microphone range can now give a supported command after the wake phrase. SkyUse can open apps and folders, switch windows, inspect the active window and send mouse or keyboard input without another prompt. For input, keep the target in front while speaking. If focus changes or the result is uncertain, check the window before trying again.
+**Save** appears when you change the wake phrase, reply or feedback mode. Saving updates local preferences for both Listening mode and Live in `SkyUse/live-voice.json`. To try changes temporarily, choose **Switch on** without saving. **Voice and language** opens the detailed settings and **Preview**.
 
-The [folder and Outlook limits](#full-access-for-one-session) also apply here. Neither screen text nor speech can turn full access on. Stop and start a new session to change permissions. For a request that needs a planner, use Live.
+### Start and stop
+
+1. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Choose **Switch on**, check the microphone, duration and permissions, then confirm.
+2. Keep Studio open. The movable bar shows the listening state and **Stop** while you use other apps. It hides your request. Losing the bar stops listening.
+3. Say your wake phrase, then your request. If replies are enabled, you can wait for the spoken reply between them. Studio shows only the latest draft. Nothing runs.
+4. Choose **Stop** on the bar or press **Esc** in Studio. Windows also checks Esc while another app has focus. You can say **“Stop”** while listening or close Studio. The microphone choice and all permissions expire when the session ends.
+
+**Review a draft.** After stopping, choose **Review in Live** before leaving the page. Studio asks before replacing existing Live text. It never submits the draft for you. **Discard** clears it. Drafts work on Windows, macOS and Linux, including Wayland. Live review needs Windows, macOS or X11.
+
+**Direct commands on Windows.** Choose **Access → Full access** before switching on and confirm the grant. Anyone within microphone range can then use the wake phrase to issue supported commands without another prompt. SkyUse can open apps and folders, switch windows, inspect the active window and send mouse or keyboard input. Keep the target in front while speaking. Check uncertain results before trying again.
+
+The [folder and Outlook limits](#full-access-for-one-session) apply. Speech and screen text cannot grant full access. Stop and start a new session to change permissions. For AI planning, use Live.
+
+If you see no speech signal, check the selected input and its mute switch. A quiet microphone can stay active. SkyUse checks the selected device when it opens. If the device changes or disappears, select it again.
 
 ### Listen from a terminal
 
-This example turns on the microphone for up to ten minutes with a previously installed speech model. **Each draft appears in the terminal output** and may remain in scrollback or redirected logs. Studio's floating stop bar belongs to Studio.
+This example turns on the microphone for up to ten minutes with an installed speech model. The terminal defaults to the wake phrase `SkyUse`. Use `--wake-word` and `--acknowledgement` to change the phrase and reply for one run. **Each draft appears in the terminal output** and may remain in scrollback or logs. The floating stop bar belongs to Studio.
 
 ```sh
-skyuse listen --mic --seconds 600 --stt canary:180m-flash --speech-language en --wake-word Jarvis --voice-language de --acknowledgement "Ja, Sir." --speak ack
+skyuse listen --mic --seconds 600 --stt canary:180m-flash --speech-language en --speak ack
 ```
 
 Press **Ctrl+C** to stop. The default `--seconds 0` runs until stopped. The default `--speak replies` includes brief feedback. For a particular input, use the [device pair](#terminal-examples). On Windows only, adding all three flags `--full-access --activate --apply` authorizes direct commands for this run.
@@ -107,8 +116,8 @@ List installed voices and input devices without recording. The second command pl
 
 ```sh
 skyuse voice --list
-skyuse voice --preview --voice-language de --acknowledgement "Ja, Sir."
-skyuse live --window 123.456 --whole-window --share-window --mic --stt canary:180m-flash --speech-language en --wake-word Jarvis --voice-language de --acknowledgement "Ja, Sir." --speak ack
+skyuse voice --preview --voice-language en
+skyuse live --window 123.456 --whole-window --share-window --mic --stt canary:180m-flash --speech-language en --speak ack
 ```
 
 For a Windows display, run `skyuse windows --screens`. Replace the sample ID with the returned `monitor-…` or `desktop-…` ID. The example only shows a marker.

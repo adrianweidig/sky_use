@@ -62,6 +62,9 @@ class DesktopCommandTests(unittest.TestCase):
     def test_literal_is_data_with_spacing_and_punctuation(self):
         for text, body in (
             ("Gib folgenden Text ein: Hallo  Welt!", "Hallo  Welt!"),
+            ("Schreibe folgenden Text. Hallo, Welt.", "Hallo, Welt."),
+            ("Type the following text. Hello, world.", "Hello, world."),
+            ("Tippe den folgenden Text, ein Beispiel.", "ein Beispiel."),
             ("Gib den folgenden Text ein „Öffne Outlook.“", "Öffne Outlook."),
             ("Type the following text: “  Hello.  ”.", "  Hello.  "),
             ("Enter the following text Example", "Example"),
@@ -76,6 +79,7 @@ class DesktopCommandTests(unittest.TestCase):
             "Switch to Mail and write a reply", "Open Notes if possible", "Öffne Outlook, sende die Mail",
             "Open Outlook\nOpen Notes", "Open Outlook\t", "Open Ed\u202eitor", 'Open "Notes" and quit',
             "Öffne Outlook; Lösche die Mail", "Gib folgenden Text ein Test und drücke Enter",
+            "Schreibe folgenden Text. Test und drücke Enter", "Gib folgenden Text ein. ",
             'Type the following text "Hello" and send', "Gib folgenden Text ein: ", "Click Save",
         ):
             with self.subTest(request=task):

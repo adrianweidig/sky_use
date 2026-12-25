@@ -37,8 +37,10 @@ _SHELL = re.compile(r"\b(?:cmd|pwsh|shell|wsl|zsh|sh|wscript|cscript|mshta|rundl
                     r"eingabeaufforderung)\b|\.(?:exe|cmd|bat|ps1|lnk|url|vbs|js|com|msi)$", re.I)
 _NOT_NAME = re.compile(r"\. | -\S|\b(?:und|and|or|oder|then|dann|folder|ordner|unterordner|subfolder|"
                        r"wenn|if|bildschirm|screen|zwischenablage|clipboard|to|an|mit|with)\b", re.I)
+# Local recognizers can insert a full stop at the dictation pause. Match the
+# entire introduction, never a phrase embedded in another instruction.
 _TYPE = re.compile(r"(?:gib (?:den )?folgenden text ein|(?:schreibe?|tippe) (?:den )?folgenden text|"
-                   r"(?:type|enter) (?:the )?following text)(?: *: *| +)(.+)", re.I)
+                   r"(?:type|enter) (?:the )?following text)(?: *: *|[.,] +| +)(.+)", re.I)
 
 
 def _literal(value: str) -> str:

@@ -29,11 +29,13 @@ Tippe „Ada“.
 
 ## Im Hintergrund zuhören
 
-Mit `skyuse studio --listen` öffnest du die Seite direkt. Das Mikrofon bleibt zunächst aus. Am Ende der sechs Tutorialschritte kannst du mit **Lauschmodus üben** den Ablauf ohne Ton, Mikrofon und Zugriff auf andere Fenster ausprobieren.
+Öffne **Lauschmodus** mit **Strg+3** oder `skyuse studio --listen`. Das Mikrofon bleibt zunächst aus. Nach den sechs Tutorialschritten kannst du **Lauschmodus üben** wählen. Die Übung zeigt dein gespeichertes Aktivierungswort und die Antwort oder einen Hinweis bei ausgeschalteter Sprachausgabe. Ton und Mikrofon bleiben aus. Die Übung öffnet keine andere App.
 
-Der Lauschmodus ist beim Start aus. Richte unter **Verbindung** die [lokale Spracherkennung](live.de.md#aktivierungswort-und-antwort-einstellen) ein. Öffne **Lauschmodus → Stimme und Mikrofon**. Wähle den Eingang, das Aktivierungswort und die Antwort. Speichere die Einstellungen, wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp** und bestätige **Einschalten**.
+1. Falls **Sprache einrichten** erscheint, richte darüber die [lokale Spracherkennung](live.de.md#aktivierungswort-und-antwort-einstellen) ein. Unter **Aktivierung** bearbeitest du **Aktivierungswort** und **Gesprochene Antwort**. Wähle **Mikrofon** und **Sprachausgabe**. Unter **Stimme und Sprache** findest du die Details und **Vorhören**.
+2. **Speichern** erscheint, sobald du Wort, Antwort oder Sprachausgabe änderst. Gespeicherte Einstellungen gelten für Lauschmodus und Live. Du kannst Änderungen auch ohne Speichern für diesen Start ausprobieren.
+3. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass für den ersten Versuch **Zugriff → Nur Entwurf** ausgewählt. Klicke auf **Einschalten**, prüfe die Freigaben und bestätige.
 
-Die verschiebbare Leiste bleibt sichtbar, auch wenn Studio im Hintergrund ist. Sage zum Beispiel „Jarvis“, warte auf „Ja, Sir.“ und sage „Öffne Notizen“. Zunächst erscheint nur der letzte Entwurf in Studio. Mit **Stopp → In Live prüfen** kannst du ihn vor dem Start lesen. Unter Windows lassen sich [Direktbefehle](live.de.md#lauschmodus) gesondert freigeben. **Stopp** auf der Leiste oder **Esc** in Studio beendet den Lauschmodus.
+Sage dein Aktivierungswort und dann deinen Auftrag. Die verschiebbare Leiste bleibt im Hintergrund sichtbar. **Stopp** auf der Leiste oder **Esc** in Studio beendet den Lauschmodus. Mit **In Live prüfen** kannst du den letzten Entwurf lesen, ohne ihn auszuführen. Für [Direktbefehle](live.de.md#lauschmodus) unter Windows wählst du **Zugriff → Vollzugriff**. Mikrofonwahl und Freigaben gelten nur für die Sitzung.
 
 ## Live-Begleitung
 

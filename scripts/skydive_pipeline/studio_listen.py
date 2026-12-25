@@ -5,10 +5,9 @@ import json
 import tkinter as tk
 from tkinter import ttk
 
-from . import studio_commands as spec
+from . import studio_choices, studio_commands as spec
 from .live_voice import Voice
 from .microphone import valid_device_key
-from .studio_choices import speech_name
 from .studio_i18n import language, tr
 from .studio_live import feedback, speech_status, status_text
 from .studio_theme import BASE, BLUE, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
@@ -21,7 +20,7 @@ def _durations():
 
 def _microphone(device, name):
     if device is None:
-        return tr("Systemstandard", "System default")
+        return tr("Standardmikrofon", "Default microphone")
     return " ".join(str(name).split())[:110] or tr("Eingang {}", "Input {}").format(device)
 
 
@@ -44,11 +43,11 @@ def listen_plan(*, platform, companion, stt, voice, device=None, device_key="", 
             raise ValueError(tr("Wähle das Mikrofon erneut.", "Select the microphone again."))
         args += ["--mic-device", str(device), "--mic-device-key", device_key]
 
-    intro = tr("SkyUse hört auch im Hintergrund über „{mic}“ zu. {model} erkennt Sprache lokal. "
+    intro = tr("SkyUse hört auch im Hintergrund über „{mic}“ zu. Die Spracherkennung läuft lokal. "
                "Beim Warten gibt es keine Bildschirmaufnahme und keine Eingaben.",
-               "SkyUse listens through “{mic}” even in the background. {model} recognizes speech locally. "
+               "SkyUse listens through “{mic}” even in the background. Speech recognition runs on this device. "
                "While waiting, SkyUse takes no screenshots and makes no inputs."
-               ).format(mic=_microphone(device, device_name), model=speech_name(stt))
+               ).format(mic=_microphone(device, device_name))
     if voice.mode == "off":
         prompt = tr("Sage „{word}“ und dann deinen Auftrag. Die Sprachausgabe ist aus.",
                     "Say “{word}” and then your request. Spoken feedback is off.").format(word=voice.word)
@@ -71,9 +70,7 @@ def listen_plan(*, platform, companion, stt, voice, device=None, device_key="", 
                    "SkyUse führt nichts aus. Du kannst den Entwurf nach dem Stopp in Live prüfen.",
                    "Draft only. Only the latest request appears locally in Studio. The screen stays private. "
                    "SkyUse takes no action. After stopping, you can review the draft in Live.")
-    end = tr("Mit „Stimme und Mikrofon“ änderst du die Einstellungen vor dem Einschalten. "
-             "Stopp auf der Leiste oder Esc in Studio beendet den Lauschmodus.",
-             "Use “Voice and microphone” to change settings before switching on. "
+    end = tr("Stopp auf der Leiste oder Esc in Studio beendet den Lauschmodus.",
              "Stop on the bar or Esc in Studio ends listening mode.")
     return spec.Plan(tuple(args), "\n\n".join((_durations()[seconds] + "  ·  " + intro, prompt, grant, end)))
 
@@ -157,74 +154,71 @@ class Listener:
         self.s = studio
         self.full = tk.BooleanVar(studio.root)
         self.seconds = 0
-        self.bar = self.owner = None
+        self.bar = self.owner = self.profile = None
         self.authorized, self.last_activation = False, 0
+        self.running_voice = None
         self.result = {}
         self.draft = self.tail = self.last_feedback = ""
 
     def render(self):
+        from .studio_listen_fields import Profile
         s, t, d = self.s, self.s.t, self.s.d
-        card = s.card(151, pad=15)
-        row = s.row(card, 42, 4)
-        self.action = Button(row, t, tr("Einschalten", "Switch on"), self.submit,
-                             kind="primary", icon="mic", height=41, size=14)
-        self.action.pack(side="right")
+        if s.auto_status and s.companion.get("local_stt"):
+            from .studio_discovery import start_scan
+            start_scan(s)
+        if self.profile is None:
+            self.profile = Profile(self)
+        self.profile.render()
+        self.voice_button = self.profile.advanced
+        self.locked = []
+        # Leave room for a two-line access disclosure at the smallest window size.
+        card = s.card(158, pad=17)
+
+        def group(caption):
+            row = s.row(card, 37, 6)
+            heading = t.label(row, caption, 14, TEXT, True, width=1)
+            heading.place(relheight=1, width=d(152))
+            track = tk.Frame(row, bg=FIELD, padx=d(3))
+            track.pack(side="left", fill="y", padx=(d(160), 0))
+            return track
+
+        def segment(track, title, action, active):
+            control = Button(track, t, title, action, kind="segment", active=active, height=31)
+            control.pack(side="left", pady=d(3))
+            self.locked.append(control)
+            return control
+
+        track = group(tr("Dauer", "Duration"))
+        self.times = {value: segment(track, label, lambda v=value: self.duration(v), self.seconds == value)
+                      for value, label in _durations().items()}
+        track = group(tr("Zugriff", "Access"))
+        self.modes = {False: segment(track, tr("Nur Entwurf", "Draft only"),
+                                     lambda: self.access(False), not self.full.get())}
+        if s.platform == "win32":
+            self.modes[True] = segment(track, tr("Vollzugriff", "Full access"),
+                                       lambda: self.access(True), self.full.get())
+        self.scope = t.label(card, size=12, color=MUTED, wraplength=d(555))
+        self.scope.pack(fill="x", padx=(d(160), 0))
+        self.scope_hint()
+
+        card = s.card(125, bottom=0, pad=15)
+        self.header = row = s.row(card, 43, 7)
+        ready = studio_choices.speech_step(s) == "ready"
+        self.action = Button(row, t, tr("Einschalten", "Switch on") if ready else
+                             tr("Sprache einrichten", "Set up speech"), self.submit,
+                             kind="primary", icon="mic" if ready else "settings", height=41, size=14)
         self.stop_button = Button(row, t, tr("Stopp · Esc", "Stop · Esc"), self.stop,
                                   kind="danger", icon="stop", height=41)
-        self.stop_button.pack(side="right", padx=d(10))
-        self.state = t.label(row, tr("Lauschmodus aus", "Listening mode off"), 17, TEXT, True)
-        self.state.pack(side="left", fill="x", expand=True)
-        row = s.row(card, 35, 2)
-        self.voice_button = Button(row, t, tr("Stimme und Mikrofon", "Voice and microphone"),
-                                   s.live.voice_settings, kind="link", height=32)
-        self.voice_button.pack(side="right")
-        self.wake_label = t.label(row, size=14, color=BLUE, bold=True)
-        self.wake_label.pack(side="left", fill="x", expand=True)
-        row = s.row(card, 33)
-        settings = Button(row, t, tr("Verbindung", "Connection"), lambda: s.go("settings"),
-                          kind="link", height=31)
-        settings.pack(side="right")
-        self.source = t.label(row, size=13, color=MUTED)
-        self.source.pack(side="left", fill="x", expand=True)
-        self.voice_changed()
-        self.locked = [self.action, self.voice_button, settings]
-
-        card = s.card(169, pad=15)
-        row = s.row(card, 36, 7)
-        t.label(row, tr("Dauer", "Duration"), 16, TEXT, True).pack(side="left", padx=(0, d(20)))
-        self.times = {}
-        for value, label in _durations().items():
-            button = Button(row, t, label, lambda v=value: self.duration(v),
-                            kind="segment", active=self.seconds == value, height=35)
-            button.pack(side="left", padx=(0, d(7)))
-            self.times[value] = button
-            self.locked.append(button)
-        row = s.row(card, 27, 4)
-        if s.platform == "win32":
-            self.permission = t.check(row, tr("Vollzugriff für Direktbefehle in dieser Sitzung",
-                                              "Full access for direct commands this session"), self.full)
-            self.permission.command = self.toggle_permission
-            self.permission.pack(side="left")
-            self.locked.append(self.permission)
-        else:
-            t.label(row, tr("Nur Entwurf · Direktbefehle sind unter Windows verfügbar.",
-                            "Draft only · Direct commands are available on Windows."), 14, BLUE, True).pack(side="left")
-        self.scope = t.label(card, color=MUTED, wraplength=d(700))
-        self.scope.pack(fill="x")
-        self.scope_hint()
-        t.label(card, tr("Beim Warten bleiben Bildschirm, Maus und Tastatur unberührt.",
-                         "While waiting, SkyUse leaves the screen, mouse and keyboard alone."),
-                13, MUTED).pack(fill="x", pady=(d(5), 0))
-
-        card = s.card(161, bottom=0, pad=15)
-        row = s.row(card, 35, 5)
+        self.action.pack(side="right")
+        self.locked.append(self.action)
         self.review_button = Button(row, t, tr("In Live prüfen", "Review in Live"), self.review,
                                     height=34, icon="arrow")
-        self.review_button.pack(side="right")
         self.clear_button = Button(row, t, tr("Verwerfen", "Discard"), self.discard, height=34, kind="link")
-        self.clear_button.pack(side="right", padx=d(8))
-        t.label(row, tr("Letzter Entwurf", "Latest draft"), 16, TEXT, True).pack(side="left")
-        row = s.row(card, 60, 7)
+        self.state = t.label(row, tr("Mikrofon aus", "Microphone off"), 17, TEXT, True, width=1)
+        self.state.pack(side="left", fill="x", expand=True)
+        self.message = t.label(card, size=13, color=MUTED, wraplength=d(685))
+        self.message.pack(fill="x", pady=(d(4),0))
+        row = self.draft_row = s.row(card, 45)
         self.preview = tk.Text(row, height=3, width=1, wrap="word", exportselection=False,
                                font=t.f(13), fg=TEXT, bg=FIELD, highlightthickness=0, bd=0,
                                relief="flat", padx=d(8), pady=d(4), state="disabled")
@@ -247,35 +241,78 @@ class Listener:
         preview.bind("<<DraftChanged>>", fit_scrollbar)
         self.preview.pack(side="left", fill="both", expand=True)
         self._display_draft()
-        t.label(card, tr("Stopp drücken, dann in Live prüfen. Erst dort kannst du einen KI-Auftrag starten.",
-                         "Press Stop, then review in Live. You can start an AI request there."),
-                13, MUTED).pack(fill="x")
+
+    def accept_voice(self, voice):
+        if self.profile:
+            self.profile.sync(voice)
 
     def voice_changed(self):
-        if self.s.page != "listen" or not hasattr(self, "wake_label") or not self.wake_label.winfo_exists():
+        if self.profile and self.profile.visible():
+            if self.profile.saved != self.s.live.voice:
+                self.profile.sync(self.s.live.voice)
+            self.profile.menu.sync()
+
+    def setup(self):
+        studio_choices.setup_speech(self.s)
+
+    def speech_changed(self):
+        # A scan can finish during typing. Keep the entries, focus and open device list intact.
+        if self.s.job or self.s.page != "listen":
             return
-        live, s = self.s.live, self.s
-        voice = live.voice
-        parts = [tr("Sag „{}“", "Say “{}”").format(voice.word)]
-        if voice.mode != "off":
-            parts.append(voice.acknowledgment(language()))
-        parts.append(tr("Auftrag sagen", "Speak your request"))
-        # Keep the final prompt visible even with long, user-defined phrases.
-        face = s.t.f(14, True)
-        line = "  →  ".join(parts)
-        while face.measure(line) > s.d(480):
-            index = max(range(len(parts) - 1), key=lambda i: face.measure(parts[i]))
-            if len(parts[index]) < 5:
-                break
-            parts[index] = parts[index][:-4] + "…"
-            line = "  →  ".join(parts)
-        self.wake_label.configure(text=line)
-        if s.companion.get("enabled") and s.companion.get("local_stt") and s.stt.get() in spec.BUNDLED_STT:
-            mic = _microphone(live.device, live.device_name)
-            self.source.configure(text=speech_name(s.stt.get()) + "   ·   " + mic, fg=MUTED)
+        ready = studio_choices.speech_step(self.s) == "ready"
+        self.action.icon = "mic" if ready else "settings"
+        self.action.text = (tr("Einschalten", "Switch on") if ready else
+                            tr("Sprache einrichten", "Set up speech"))
+        self.action.configure(width=self.action.face.measure(self.action.text) + self.s.d(56))
+        self.action.draw()
+        self._display_session()
+
+    def access(self, full):
+        if self.full.get() != full:
+            self.toggle_permission()
+
+    def _mode(self):
+        if not hasattr(self, "modes"):
+            return
+        for full, button in self.modes.items():
+            button.active = full == self.full.get()
+            button.draw()
+
+    def _display_session(self):
+        if not hasattr(self, "message"):
+            return
+        s, d = self.s, self.s.d
+        running = bool(s.job and s.operation == "listen")
+        self.action.pack_forget()
+        self.stop_button.pack_forget()
+        self.review_button.pack_forget()
+        self.clear_button.pack_forget()
+        (self.stop_button if running else self.action).pack(side="right")
+        if self.draft:
+            self.message.pack_forget()
+            self.draft_row.pack(fill="x")
+            if not running:
+                self.state.configure(text=tr("Letzter Entwurf", "Latest draft"), fg=TEXT)
+                self.review_button.pack(side="right", padx=(0,d(10)))
+                self.clear_button.pack(side="right", padx=(0,d(8)))
+            return
+        self.draft_row.pack_forget()
+        self.message.pack(fill="x", pady=(d(4),0))
+        if running:
+            label = tr("Sag „Stopp“ oder nutze die schwebende Leiste, um das Mikrofon auszuschalten.",
+                       "Say “Stop” or use the floating bar to turn off the microphone.")
         else:
-            self.source.configure(text=tr("Unter „Verbindung“ lokale Sprache und Sprachmodell einrichten.",
-                                          "Set up local speech and a speech model in Connection."), fg=WARN)
+            self.state.configure(text=tr("Mikrofon aus", "Microphone off"), fg=TEXT)
+            step = studio_choices.speech_step(s)
+            if step == "ready":
+                label = tr("SkyUse hört erst nach deiner Bestätigung zu. Beim Warten bleibt der Bildschirm privat.",
+                           "Listening starts after you confirm. Your screen stays private while SkyUse waits.")
+            elif step == "checking":
+                label = tr("Lokale Spracherkennung wird geprüft.", "Checking local speech recognition.")
+            else:
+                label = tr("Richte die lokale Spracherkennung ein, um den Lauschmodus zu nutzen.",
+                           "Set up local speech recognition before turning on listening mode.")
+        self.message.configure(text=label)
 
     def duration(self, value):
         if not self.s.job:
@@ -290,6 +327,7 @@ class Listener:
             self.scope_hint()
 
     def scope_hint(self):
+        self._mode()
         if self.full.get():
             text = tr("Befehle können Apps und Ordner öffnen, das aktive Fenster sehen und darin Eingaben machen.",
                       "Commands can open apps and folders, see the active window and send input to it.")
@@ -299,6 +337,7 @@ class Listener:
         self.scope.configure(text=text, fg=WARN if self.full.get() else MUTED)
 
     def _display_draft(self):
+        self._display_session()
         self.preview.configure(state="normal")
         self.preview.delete("1.0", "end")
         self.preview.insert("1.0", self.draft)
@@ -332,6 +371,9 @@ class Listener:
         s.go("live")
 
     def busy(self, busy):
+        if self.profile:
+            self.profile.busy(busy)
+        self._display_session()
         for button in self.locked:
             button.set_enabled(not busy)
         running = busy and self.s.operation == "listen"
@@ -345,9 +387,15 @@ class Listener:
         s, live = self.s, self.s.live
         if s.page != "listen" or s.job or s.closing or self.bar:
             return "break"
+        if studio_choices.speech_step(s) != "ready":
+            self.setup()
+            return "break"
+        voice = self.profile.read() if self.profile else live.voice
+        if voice is None:
+            return "break"
         try:
             plan = listen_plan(platform=s.platform, companion=s.companion, stt=s.stt.get().strip(),
-                               voice=live.voice, device=live.device, device_name=live.device_name,
+                               voice=voice, device=live.device, device_name=live.device_name,
                                device_key=live.device_key, full_access=self.full.get(), seconds=self.seconds)
         except ValueError as exc:
             s.note(str(exc), WARN)
@@ -367,6 +415,7 @@ class Listener:
                       "The stop bar is unavailable. The microphone stays off."), WARN)
             return "break"
         self.result = {}
+        self.running_voice = voice
         self.authorized, self.last_activation = "--full-access" in plan.args, 0
         self.tail = self.last_feedback = ""
         s.run(plan.args, tr("Lauschmodus", "Listening mode"), self.finished)
@@ -390,6 +439,7 @@ class Listener:
     def _release(self):
         bar, self.bar = self.bar, None
         self.owner, self.authorized, self.last_activation = None, False, 0
+        self.running_voice = None
         self.tail = self.last_feedback = ""
         self.full.set(False)
         self.s.live.device = None
@@ -398,6 +448,8 @@ class Listener:
             bar.close()
 
     def reset(self):
+        if self.profile:
+            self.profile.close()
         self.stop()
         self._release()
         self.draft, self.result = "", {}
@@ -461,17 +513,14 @@ class Listener:
         color = WARN if status in ("error", "unverified", "needs_input") else BLUE
         mic = status == "listening" and payload.get("mic") is True
         if status == "listening":
-            label = speech_status(payload, self.s.live.voice.word) or tr("Lauschmodus an", "Listening mode on")
-            if payload.get("mic_stage") == "quiet" and not payload.get("awaiting_command"):
-                label = tr("Warte auf Aktivierungswort", "Waiting for wake phrase")
+            label = speech_status(payload, (self.running_voice or self.s.live.voice).word) or tr("Lauschmodus an", "Listening mode on")
+            if payload.get("mic_stage") in ("quiet", "listening") and payload.get("awaiting_command") is not True:
+                label = tr("Warte auf das Aktivierungswort", "Waiting for wake phrase")
             color = GREEN if mic else BLUE
         elif status == "draft":
             label = tr("Entwurf in Studio", "Draft in Studio")
         self.state.configure(text=label, fg=color)
         if self.bar:
-            if (status == "listening" and payload.get("mic_stage") == "listening"
-                    and payload.get("awaiting_command") is not True):
-                label = tr("Warte auf Aktivierungswort", "Waiting for wake phrase")
             self.bar.show(label, color, mic)
         message = feedback(payload)
         if payload.get("reason") == "unsupported_request":

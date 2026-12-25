@@ -29,7 +29,7 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
     """Build the exact scope shown in the confirmation. Never import Pilot grants."""
     from . import live_scope
     from .live_voice import Voice
-    from .studio_choices import check_name, speech_name
+    from .studio_choices import check_name
     if not spec.supports_pilot(platform):
         raise ValueError(tr("Live benötigt Windows, macOS oder X11.",
                             "Live requires Windows, macOS or X11."))
@@ -136,15 +136,15 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
             args += ["--mic-device", str(device), "--mic-device-key", device_key]
         elif device_key:
             raise ValueError(tr("Wähle das Mikrofon erneut.", "Select the microphone again."))
-        note = tr("Das Mikrofon hört lokal mit {stt} zu. Sage „{word}“ und dann deinen Auftrag. "
+        note = tr("Die Spracherkennung läuft lokal. Sage „{word}“ und dann deinen Auftrag. "
                   "Die Aufnahme pausiert bei Antworten und Aktionen. Esc oder „Stopp“ beendet die Sitzung.",
-                  "The microphone listens locally with {stt}. Say “{word}” and give your request. "
+                  "Microphone audio is recognized locally. Say “{word}” and give your request. "
                   "Recording pauses during replies and actions. Press Esc or say “Stop” to end the session."
-                  ).format(stt=speech_name(stt), word=voice.word)
+                  ).format(word=voice.word)
         if voice.mode != "off":
             note += " " + tr("Du hörst „{answer}“.", "You will hear “{answer}”.").format(answer=voice.acknowledgment(language()))
         selected = (" ".join(str(device_name).split())[:110] if device is not None else
-                    tr("Systemstandard", "System default"))
+                    tr("Standardmikrofon", "Default microphone"))
         notes.append(note + "\n" + tr("Mikrofon", "Microphone") + "  ·  " + selected)
     else:
         notes.append(tr("Das Mikrofon bleibt aus.", "The microphone stays off."))
@@ -325,13 +325,11 @@ class Live:
             self.permissions.append(option)
         row = s.row(card, 36, 3)
         self.voice_button = Button(row, t, tr("Stimme und Mikrofon", "Voice and microphone"),
-                                   self.voice_settings, kind="link", height=32)
+                                   self.voice_settings, icon="settings", height=32)
         self.voice_button.pack(side="right")
         self.mic_button = t.check(row, tr("Zuhören", "Listen"), self.mic)
         self.mic_button.command = self.toggle_mic
         self.mic_button.pack(side="left", padx=(0,d(12)))
-        self.wake_label = t.label(row,"",13,BLUE)
-        self.wake_label.pack(side="left",fill="x", expand=True)
         self.locked.extend([self.voice_button,self.mic_button])
         self.scope_note = t.label(card,"",12,MUTED)
         self.scope_note.pack(fill="x")
@@ -355,14 +353,8 @@ class Live:
         if s.local_planner:
             settings = s.planner_row(row)
         else:
-            settings = Button(row, t, tr("Einrichten", "Set up"), lambda: s.go("settings"),
-                              kind="link", height=30)
-            settings.pack(side="right")
-            scan = Button(row, t, tr("Lokal suchen", "Find locally"), s.auto_setup,
-                          kind="link", height=30)
-            scan.pack(side="right")
+            settings, scan = studio_choices.connection_row(s, row)
             self.locked.append(scan)
-            t.label(row, studio_choices.summary(s), 13, BLUE).pack(side="left",fill="x",expand=True)
         self.locked.append(settings)
         card = s.card(133, bottom=0, pad=15)
         row = s.row(card, 42, 6)
@@ -373,13 +365,12 @@ class Live:
         self.stop.pack(side="right", padx=d(10))
         self.state = t.label(row, tr("Live ist aus", "Live is off"), 15, TEXT, True)
         self.state.pack(side="left")
-        self.counters = t.label(card, tr("Erst nach deiner Bestätigung beginnt die lokale Fensteraufnahme.",
-                                         "Local window capture starts only after you confirm."), 13, MUTED)
+        self.counters = t.label(card, tr("SkyUse erfasst die gewählte Ansicht erst nach deiner Bestätigung.",
+                                         "SkyUse captures the selected view only after you confirm."), 13, MUTED)
         self.counters.pack(fill="x")
         row = s.row(card, 32)
         self.phone_button = Button(row, t, tr("Telefon…", "Phone…"), self.open_phone,
                                    width=130, kind="link", height=30)
-        self.phone_button.pack(side="right")
         self.phone_button.set_enabled(False)
         self.startup = t.check(row, tr("Studio auf der Live-Seite öffnen. Das Mikrofon bleibt aus.",
                                         "Open Studio on the Live page. Microphone stays off."), self.open_live)
@@ -393,6 +384,7 @@ class Live:
             self.phone.close()
         if hasattr(self, "phone_button") and self.phone_button.winfo_exists():
             self.phone_button.set_enabled(False)
+            self.phone_button.pack_forget()
 
     def open_phone(self):
         if (not self.phone_phase or not self.s.job or self.s.job.stopping or self.s.closing
@@ -416,6 +408,8 @@ class Live:
         self.phone_phase = ("paused" if status == "paused" else
                             "busy" if self.pending or status in ("activating", "working", "busy") else
                             "review" if status in ("ambiguous", "unverified", "needs_input") else "ready")
+        if not self.phone_button.winfo_manager():
+            self.phone_button.pack(side="right", before=self.startup)
         self.phone_button.set_enabled(True)
         if self.phone:
             self.phone.status_changed(self.phone_phase)
@@ -466,6 +460,9 @@ class Live:
     def toggle_mic(self):
         self.mic.set(not self.mic.get())
         self.voice_changed()
+        if self.mic.get() and getattr(self.s, "auto_status", False) and self.s.companion.get("local_stt"):
+            from .studio_discovery import start_scan
+            start_scan(self.s)
         if self.mic.get() and not self.s.companion.get("local_stt"):
             self.s.note(tr("Unter „Verbindung“ kannst du die lokale Sprache einrichten.",
                            "Set up local speech in Connection."), WARN)
@@ -473,15 +470,6 @@ class Live:
     def voice_changed(self):
         if self.s.page == "listen" and hasattr(self.s,"listener"):
             self.s.listener.voice_changed()
-        if not hasattr(self,"wake_label") or not self.wake_label.winfo_exists():
-            return
-        word = self.voice.word
-        answer = self.voice.acknowledgment(language())
-        answer = answer if len(answer) <= 23 else answer[:22] + "…"
-        label = f"„{word}“" + (f"  →  {answer}" if self.voice.mode != "off" else "")
-        if self.mic.get() and not self.s.companion.get("local_stt"):
-            label = tr("Lokale Sprache einrichten", "Set up local speech")
-        self.wake_label.configure(text=label, fg=BLUE if self.mic.get() else MUTED)
 
     def scope_hint(self):
         if self.full.get():
@@ -631,9 +619,11 @@ class Live:
             if not self.window:
                 self.choose()
                 return "break"
-            if self.mic.get() and not (s.enabled and s.companion.get("local_stt")):
-                s.auto_setup()
-                return "break"
+            if self.mic.get():
+                from .studio_choices import setup_speech, speech_step
+                if speech_step(s) != "ready":
+                    setup_speech(s)
+                    return "break"
             target = s.local_planner
             plan = live_plan(platform=s.platform, companion=s.companion, window=self.window,
                              size=self.size, region=self.region, text=text,

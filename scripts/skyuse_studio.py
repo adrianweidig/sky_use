@@ -35,7 +35,7 @@ except ImportError:
 PAGES = {
     "task": ("Aufgabe", "Neue Aufgabe", "Beschreibe dein Ziel und lege fest, was SkyUse sehen darf."),
     "live": ("Live", "Live-Begleitung", "Wähle die Ansicht und steuere SkyUse mit Text oder Stimme."),
-    "listen": ("Lauschmodus", "Lauschmodus", "Sprich das Aktivierungswort. Beim Warten bleibt der Bildschirm privat."),
+    "listen": ("Lauschmodus", "Lauschmodus", "Wähle, wie du SkyUse ansprichst und was danach passieren soll."),
     "learn": ("Lernmodus", "Lernmodus", "Finde installierte Programme über ein lokales Verzeichnis."),
     "memory": ("Gedächtnis", "Lokales Gedächtnis", "Entscheide, welche Informationen SkyUse auf diesem Gerät behalten darf."),
     "settings": ("Verbindung", "Verbindung", "Wähle die Dienste für diese Sitzung. Zugangsdaten bleiben außerhalb von Studio."),
@@ -191,7 +191,7 @@ class Studio:
         root.bind("<Escape>", lambda e: self.stop())
         root.bind("<F1>", lambda e: self.go("tutorial"))
         self.render()
-        self.note(tr("SkyUse erfasst aktuell weder Bildschirm noch Mikrofon."))
+        self.note(self.idle_note())
         if auto_status:
             self.refresh()
 
@@ -276,6 +276,12 @@ class Studio:
     def enabled(self):
         return self.companion.get("enabled") is True
 
+    def idle_note(self):
+        if self.page == "listen":
+            return tr("Mikrofonwahl und Zugriff gelten nur für diese Sitzung.",
+                      "Microphone and access choices apply only to this session.")
+        return tr("SkyUse erfasst aktuell weder Bildschirm noch Mikrofon.")
+
     def note(self, text, color=MUTED):
         self.status.configure(text=shortened(" ".join(str(text).split()),94), fg=color)
 
@@ -283,7 +289,7 @@ class Studio:
         for btn in (*self.nav.values(), *self.language_buttons):
             btn.set_enabled(not busy)
         label, color = (tr("●   Aktiv"), PINK) if busy else (tr("●   Inaktiv", "●   Idle"), MUTED)
-        self.state.configure(text=label, fg=color)
+        self.state.configure(text="" if self.page == "listen" else label, fg=color)
         if self.editor is not None:
             self.editor.config(state="disabled" if busy else "normal")
         if busy and self.page not in ("task", "live", "listen"):
@@ -294,6 +300,10 @@ class Studio:
             self.action.set_enabled(not busy)
         if self.page == "task" and self.local_planner and getattr(self,"planner_reset",None):
             self.planner_reset.set_enabled(not busy)
+        if self.page == "task":
+            for button in getattr(self, "connection_buttons", ()):
+                if button.winfo_exists():
+                    button.set_enabled(not busy)
         if hasattr(self, "stop_button") and self.stop_button.winfo_exists():
             self.stop_button.set_enabled(busy)
         if self.page == "live":
@@ -307,8 +317,7 @@ class Studio:
         if self.local_planner and self.page == page and local_planner is None:
             return "break"
         self.cancel_search()
-        if self.page == "tutorial" and page != "tutorial":
-            self.note(tr("SkyUse erfasst aktuell weder Bildschirm noch Mikrofon."))
+        reset_note = self.page in ("listen", "tutorial") or page == "listen"
         if self.page == "live":
             self.live.reset()
         if self.page == "listen" and page != "listen":
@@ -321,6 +330,8 @@ class Studio:
         self.local_planner = local_planner
         self.found, self.search_term, self.catalog_offset = [], "", 0
         self.page = page
+        if reset_note:
+            self.note(self.idle_note())
         self.render()
         if page == "learn":
             self.refresh_catalog()
@@ -429,7 +440,7 @@ class Studio:
             t.label(row, tr("Direktbefehl oder Ziel") if pilot else tr("Ziel in eigenen Worten"),12,MUTED).pack(side="left")
             Button(row,t,tr("Beispiel einsetzen"),self.example,kind="link",height=30).pack(side="right")
         else:
-            area = tk.Frame(card,bg=FIELD,padx=d(16),pady=d(15))
+            area = tk.Frame(card,bg=FIELD,padx=d(16),pady=d(9))
             area.pack(fill="both",expand=True)
             if self.source == spec.MIC:
                 t.label(area,tr("Das Mikrofon bleibt bis zur Freigabe aus."),15,bold=True).pack(fill="x")
@@ -442,7 +453,8 @@ class Studio:
                         ).pack(fill="x")
                 t.label(area,tr("16-Bit-PCM · bis zu 30 Sekunden") if draft else tr("16-Bit-PCM · WAV-Datei"),
                         13,MUTED).pack(fill="x",pady=d(9))
-            t.label(area,tr("Spracherkennung  ·  ")+studio_choices.speech_name(self.stt.get()),12,BLUE).pack(fill="x")
+            Button(area,t,tr("Spracherkennung wählen","Choose speech recognition"),
+                   lambda:studio_choices.change_speech(self),icon="settings",height=32).pack(anchor="w")
         card = self.card(202)
         row = self.row(card,39,9)
         t.label(row,tr("Steuerung"),17,bold=True).pack(side="left")
@@ -485,11 +497,7 @@ class Studio:
         if pilot and self.local_planner:
             self.planner_row(row)
         else:
-            Button(row,t,tr("Verbindung ändern"),lambda: self.go("settings"),kind="link",height=32).pack(side="right")
-            Button(row,t,tr("Lokal suchen", "Find locally"),self.auto_setup,kind="link",height=32).pack(side="right")
-            value = (studio_choices.summary(self) if pilot or self.provider.get().strip()
-                     else tr("KI auswählen", "Choose AI"))
-            t.label(row,value,13,BLUE).pack(side="left",fill="x",expand=True)
+            self.connection_buttons = studio_choices.connection_row(self, row, direct=pilot)
         card = self.card(103,bottom=0,pad=17)
         row = self.row(card,41,7)
         ready = self.enabled or (pilot and not draft and not self.provider.get().strip())
@@ -827,6 +835,7 @@ class Studio:
 
     def dispose_search(self, event):
         if event.widget is self.root:
+            self.clear_scan()
             self.cancel_search()
             if self.search_pool:
                 self.search_pool.shutdown(wait=False,cancel_futures=True)
@@ -1007,6 +1016,11 @@ class Studio:
         self.run(args,tr("Programm starten"),opened)
         return "break"
 
+    def clear_scan(self):
+        if getattr(self, "_local_scan", None) is not None:
+            from skydive_pipeline.studio_discovery import cancel_scan
+            cancel_scan(self)
+
     def auto_setup(self):
         if not self.job:
             from skydive_pipeline import studio_discovery
@@ -1181,7 +1195,7 @@ class Studio:
     def config_result(self, data):
         self.companion = data
         self.render()
-        self.note(tr("SkyUse erfasst aktuell weder Bildschirm noch Mikrofon.") if self.enabled else
+        self.note(self.idle_note() if self.enabled or self.page == "listen" else
                   tr("Freefall unter „Verbindung“ einrichten. Die lokale App-Suche ist bereits verfügbar."))
         if self.page == "settings" and self.platform == "darwin" and self.enabled:
             def check_mac(payload):
@@ -1197,8 +1211,11 @@ class Studio:
         message += (tr("SkyUse lädt Python-Pakete aus dem Internet, richtet Freefall ein und aktiviert "
                     "die zugehörigen Werkzeuge für neue Sitzungen. Es wird kein Modell gestartet."))
         if self.ask(tr("Erweiterung installieren?"),message):
+            def installed(_):
+                self.clear_scan()
+                self.refresh()
             self.run(["companion","install"]+(["--local-stt"] if local else []),
-                     tr("Erweiterung installieren"),lambda _:self.refresh())
+                     tr("Erweiterung installieren"),installed)
 
     def install_speech(self):
         if self.job or not self.enabled:
@@ -1209,9 +1226,12 @@ class Studio:
         stt = self.stt.get().strip()
         if stt not in spec.BUNDLED_STT:
             self.note(tr("Wähle parakeet:v3, canary:180m-flash, whisper:small oder whisper:turbo aus."),WARN)
-        elif self.ask(tr("Sprachmodell laden?"),tr("„{}“ aus dem Internet auf dieses Gerät herunterladen?", "Download “{}” from the internet to this device?").format(stt)):
-            self.run(["freefall","speech-model","install",stt],tr("Sprachmodell laden"),lambda _:
-                     self.note(tr("Sprachmodell installiert.")))
+        elif self.ask(tr("Sprachmodell laden?"),tr("„{}“ aus dem Internet auf dieses Gerät herunterladen?", "Download “{}” from the internet to this device?").format(studio_choices.speech_name(stt))):
+            def installed(_):
+                self.clear_scan()
+                self.render()
+                self.note(tr("Sprachmodell installiert."))
+            self.run(["freefall","speech-model","install",stt],tr("Sprachmodell laden"),installed)
 
     def mac_action(self):
         if self.job or not self.enabled:

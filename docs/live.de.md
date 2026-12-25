@@ -29,51 +29,52 @@ Bei einer Bildschirmansicht brauchst du für Eingaben [Vollzugriff](#vollzugriff
 
 ## Aktivierungswort und Antwort einstellen
 
-1. Öffne **Verbindung**. Wähle bei Bedarf **Lokale Sprache einrichten**. Klicke unter **Sprache und Stimme** auf den Namen der Spracherkennung und wähle eine passende Variante. Fehlt das Modell, bestätige **Sprachmodell laden**. Für Direktbefehle brauchst du keinen zusätzlichen KI-Planer.
-2. Öffne in **Live** oder **Lauschmodus** den Dialog **Stimme und Mikrofon**. Gib als **Aktivierungswort** zum Beispiel `Jarvis` und als **Antwort auf das Aktivierungswort** `Ja, Sir.` ein. Wähle als **Sprachausgabe** entweder **Nur die Antwort** oder **Antwort und Ergebnisse**.
-3. Wähle **Deutsch** als Ausgabesprache und eine installierte deutsche Stimme. Stelle Tempo, Lautstärke und Wartezeit ein. **Vorhören** spielt die Antwort lokal ab. Das Mikrofon bleibt dabei aus. Klicke auf **Speichern**.
-4. Für Live wählst du die Ansicht, aktivierst **Zuhören** und bestätigst **Live starten**. Möchtest du zunächst keine Ansicht teilen, nutze den [Lauschmodus](#lauschmodus).
+Richte die lokale Erkennung unter **Verbindung → Sprache und Stimme** ein. Wähle bei Bedarf **Lokale Sprache einrichten**. Wähle die Spracherkennung und bei fehlendem Modell **Sprachmodell laden**. Beide Downloads brauchen deine Bestätigung. Für Direktbefehle brauchst du keinen KI-Planer.
 
-Du kannst beides in einem Satz sagen, etwa **„Jarvis, zeige Speichern.“** Für eine Pause dazwischen geht es so.
+Unter **Live → Stimme und Mikrofon** legst du **Aktivierungswort** und **Antwort auf das Aktivierungswort** fest. Unter **Was SkyUse vorliest** wählst du **Nur die Antwort**, **Antwort und Ergebnisse** oder **Aus**. Wähle eine Stimme und stelle Tempo, Lautstärke und Wartezeit ein. **Vorhören** spielt die Antwort bei ausgeschaltetem Mikrofon ab. Wähle **Speichern**. Dieselben Einstellungen findest du unter **Lauschmodus → Stimme und Sprache**.
 
-| Wer | Was du hörst oder sagst |
-|---|---|
-| Du | „Jarvis“ |
-| SkyUse | „Ja, Sir.“ |
-| Du | „Zeige Speichern.“ |
+**Sprache deiner Aufträge** und **Sprache der Antwort** sind unabhängig. Canary berücksichtigt eine Vorgabe für Deutsch, Englisch, Französisch oder Spanisch. Parakeet und Whisper erkennen die Sprache selbst. Auf dem Mac regelst du die Lautstärke über das System.
 
-Nach der Antwort hast du normalerweise zwölf Sekunden, um mit einem Auftrag zu beginnen. Für den nächsten Auftrag sagst du wieder das Aktivierungswort. Beim Zuhören reicht **„Stopp“** ohne Aktivierungswort. **Esc** funktioniert auch während der Ausführung.
-
-Die Erkennungssprache und die Ausgabesprache sind unabhängig. Canary berücksichtigt eine Vorgabe für Deutsch, Englisch, Französisch oder Spanisch. Parakeet und Whisper erkennen die Sprache selbst. Falls du nichts hörst, prüfe den Ausgabemodus und probiere mit **Vorhören** eine andere installierte Stimme. Auf dem Mac regelst du die Lautstärke über das System.
-
-Studio speichert die Stimmeinstellungen lokal in `SkyUse/live-voice.json`. Die Wahl des Mikrofoneingangs und die Freigabe zum Zuhören gelten nur für diese Sitzung. Bei der abschließenden Spracherkennung, bei Antworten und bei Aktionen pausiert das Mikrofon.
-
-Unter **Mikrofon für diese Sitzung** kannst du den **Systemstandard** übernehmen oder einen Eingang auswählen. SkyUse prüft das gewählte Gerät beim Öffnen. Wird es getrennt oder unter einer anderen Kennung erkannt, wähle es erneut. Auch bei Stille kann das Mikrofon aktiv sein. Meldet die Leiste kein Sprachsignal, prüfe Eingang und Stummschaltung.
+Für Live wählst du eine Ansicht, aktivierst **Zuhören** und bestätigst **Live starten**. Sage Aktivierungswort und Auftrag zusammen oder warte auf die Antwort. Danach hast du normalerweise zwölf Sekunden, um mit dem Auftrag zu beginnen. Sage vor jedem neuen Auftrag wieder das Aktivierungswort. Bei der abschließenden Erkennung, bei Antworten und bei Aktionen pausiert das Mikrofon. Zum Beenden sagst du beim Zuhören **„Stopp“** oder drückst **Esc**.
 
 ## Lauschmodus
 
 [Ansicht in Studio](media/skyuse-listening.png) · [In Studio üben](studio.de.md#im-hintergrund-zuhören)
 
-Im aktuellen Quellstand hat Studio eine eigene Seite **Lauschmodus**. Beim Start ist er aus. Während SkyUse auf das Aktivierungswort wartet, verarbeitet es den Ton lokal. Es nimmt dabei keine Bildschirmbilder auf und bedient weder Maus noch Tastatur. Ein KI-Planer ist daran nicht beteiligt.
+Öffne **Lauschmodus** mit **Strg+3**, auf dem Mac mit **Befehlstaste+3** oder direkt mit `skyuse studio --listen`. Beim Start ist er aus. Erscheint **Sprache einrichten**, [richte die lokale Erkennung ein](#aktivierungswort-und-antwort-einstellen). Beim Warten auf das Aktivierungswort verarbeitet SkyUse den Ton lokal. Dabei gibt es keine Bildschirmaufnahme und keine Eingaben. Ein KI-Planer ist daran nicht beteiligt.
 
-1. Richte die lokale Spracherkennung unter **Verbindung** ein. Öffne **Lauschmodus** mit **Strg+3**, auf dem Mac mit **Befehlstaste+3**. Wähle dort unter **Stimme und Mikrofon** den Eingang und [stelle Aktivierungswort und Antwort ein](#aktivierungswort-und-antwort-einstellen). Wähle **Speichern**.
-2. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass den Vollzugriff für den ersten Versuch aus. Klicke auf **Einschalten**, prüfe Mikrofon, Dauer und Freigaben und bestätige.
-3. Lass Studio geöffnet. Du kannst in einer anderen App weiterarbeiten. Eine kleine verschiebbare Leiste zeigt den Zustand und **Stopp**. Dein Auftrag bleibt auf der Leiste unsichtbar. Verschwindet die Leiste, endet der Lauschmodus.
-4. Sage **„Jarvis“**, warte auf **„Ja, Sir.“** und sage **„Öffne Notizen“**. Zunächst erscheint der Satz als Entwurf in Studio. Die App bleibt geschlossen. Jeder neue Auftrag ersetzt den letzten Entwurf.
-5. Klicke auf **Stopp** in der Leiste oder drücke **Esc** in Studio. Unter Windows funktioniert Esc auch in einer anderen App. Beim Zuhören reicht das Wort **„Stopp“** ohne Aktivierungswort. Beim Schließen von Studio endet die Sitzung.
+### Aktivierung einrichten
 
-**Entwurf prüfen.** Wähle nach dem Stopp **In Live prüfen**, bevor du die Seite verlässt. Steht in Live schon Text, fragt Studio vor dem Ersetzen nach. Der Auftrag startet erst, wenn du Ansicht und Freigaben geprüft und den Start bestätigt hast. **Verwerfen** löscht den Entwurf. Die Entwürfe funktionieren unter Windows, macOS und Linux einschließlich Wayland. Für Live brauchst du Windows, macOS oder X11.
+| Feld | Deine Wahl |
+|---|---|
+| **Aktivierungswort** | Gib ein bis fünf Wörter ein. „Stopp“ bleibt zum Beenden reserviert. |
+| **Gesprochene Antwort** | Gib bis zu 100 Zeichen in einer Zeile ein. Bei leerem Feld gilt die Standardantwort in deiner gewählten Sprache. |
+| **Mikrofon** | Behalte **Standardmikrofon** bei oder wähle einen Eingang für diese Sitzung. Nach dem Anschließen hilft **Neu suchen**. |
+| **Sprachausgabe** | Wähle **Antwort und Ergebnisse**, **Nur die Antwort** oder **Aus**. Bei **Aus** ist das Antwortfeld deaktiviert. Der Status bleibt sichtbar. |
 
-**Direktbefehle unter Windows.** Wähle vor dem Einschalten **Vollzugriff für Direktbefehle in dieser Sitzung** und bestätige die Freigabe. Nun kann jede Person in Hörweite nach dem Aktivierungswort einen unterstützten Befehl geben. SkyUse darf ohne weitere Rückfrage Apps und Ordner öffnen, Fenster wechseln, das aktive Fenster erfassen und darin Maus und Tastatur bedienen. Lass das Zielfenster beim Sprechen im Vordergrund. Prüfe bei einem Fokuswechsel oder unklarem Ergebnis das Fenster vor einem neuen Versuch.
+**Speichern** erscheint, wenn du Aktivierungswort, Antwort oder Sprachausgabe änderst. Damit speicherst du die Einstellungen für Lauschmodus und Live lokal in `SkyUse/live-voice.json`. Zum Ausprobieren wählst du **Einschalten** ohne vorheriges Speichern. **Stimme und Sprache** öffnet die Details und **Vorhören**.
+
+### Einschalten und beenden
+
+1. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass für den ersten Versuch **Zugriff → Nur Entwurf** ausgewählt. Klicke auf **Einschalten**, prüfe Mikrofon, Dauer und Freigaben und bestätige.
+2. Lass Studio geöffnet. Die verschiebbare Leiste zeigt auch über anderen Apps den Zustand und **Stopp**. Dein Auftrag bleibt auf der Leiste unsichtbar. Verschwindet sie, endet der Lauschmodus.
+3. Sage dein Aktivierungswort und dann deinen Auftrag. Bei aktiver Sprachausgabe kannst du dazwischen auf die Antwort warten. In Studio erscheint nur der letzte Entwurf. SkyUse führt nichts aus.
+4. Klicke auf **Stopp** in der Leiste oder drücke **Esc** in Studio. Unter Windows funktioniert Esc auch in einer anderen App. Beim Zuhören reicht **„Stopp“**. Auch das Schließen von Studio beendet die Sitzung. Mikrofonwahl und Freigaben gelten nur für diese Sitzung.
+
+**Entwurf prüfen.** Wähle nach dem Stopp **In Live prüfen**, bevor du die Seite verlässt. Steht dort schon Text, fragt Studio vor dem Ersetzen nach. Den Auftrag startest du selbst. **Verwerfen** löscht den Entwurf. Entwürfe funktionieren unter Windows, macOS und Linux einschließlich Wayland. Für Live brauchst du Windows, macOS oder X11.
+
+**Direktbefehle unter Windows.** Wähle vor dem Einschalten **Zugriff → Vollzugriff** und bestätige die Freigabe. Dann kann jede Person in Hörweite nach dem Aktivierungswort unterstützte Befehle ohne weitere Rückfrage geben. SkyUse darf Apps und Ordner öffnen, Fenster wechseln, das aktive Fenster erfassen und darin Maus und Tastatur bedienen. Lass das Zielfenster beim Sprechen im Vordergrund. Prüfe ein unklares Ergebnis vor einem neuen Versuch.
 
 Die [Grenzen für Ordner und Outlook](#vollzugriff-für-diese-sitzung) gelten auch hier. Weder Sprache noch Bildschirmtext können Vollzugriff einschalten. Für andere Rechte stoppst du die Sitzung und startest sie neu. Braucht dein Auftrag einen KI-Planer, nutze Live.
 
+Fehlt das Sprachsignal, prüfe Eingang und Stummschaltung. Auch bei Stille kann das Mikrofon aktiv sein. SkyUse prüft das gewählte Gerät beim Öffnen. Wird es getrennt oder unter einer anderen Kennung erkannt, wähle es erneut.
+
 ### Im Terminal zuhören
 
-Dieses Beispiel öffnet das Mikrofon mit einem bereits installierten Sprachmodell für höchstens zehn Minuten. **Jeder Entwurf erscheint in der Terminalausgabe** und kann im Verlauf oder in umgeleiteten Protokollen stehen bleiben. Die schwebende Stoppleiste gehört zu Studio.
+Dieses Beispiel öffnet das Mikrofon mit einem installierten Sprachmodell für höchstens zehn Minuten. Im Terminal gilt standardmäßig das Aktivierungswort `SkyUse`. Mit `--wake-word` und `--acknowledgement` kannst du Wort und Antwort für den Aufruf festlegen. **Jeder Entwurf erscheint in der Terminalausgabe** und kann im Verlauf oder in Protokollen stehen bleiben. Die schwebende Stoppleiste gehört zu Studio.
 
 ```sh
-skyuse listen --mic --seconds 600 --stt canary:180m-flash --lang de --speech-language de --wake-word Jarvis --voice-language de --acknowledgement "Ja, Sir." --speak ack
+skyuse listen --mic --seconds 600 --stt canary:180m-flash --lang de --speech-language de --speak ack
 ```
 
 Mit **Strg+C** brichst du ab. Die Voreinstellung `--seconds 0` läuft bis zum Stopp. Standardmäßig gibt `--speak replies` auch kurze Rückmeldungen. Ein Gerät wählst du mit [Nummer und Schlüssel](#befehle-im-terminal). Nur unter Windows kannst du mit allen drei Optionen `--full-access --activate --apply` Direktbefehle für diesen Aufruf freigeben.
@@ -113,8 +114,8 @@ Der erste Befehl listet Stimmen und Eingänge ohne Aufnahme auf. Der zweite spie
 
 ```sh
 skyuse voice --list
-skyuse voice --preview --voice-language de --acknowledgement "Ja, Sir."
-skyuse live --window 123.456 --whole-window --share-window --lang de --mic --stt canary:180m-flash --speech-language de --wake-word Jarvis --voice-language de --acknowledgement "Ja, Sir." --speak ack
+skyuse voice --preview --voice-language de
+skyuse live --window 123.456 --whole-window --share-window --lang de --mic --stt canary:180m-flash --speech-language de --speak ack
 ```
 
 Unter Windows listet `skyuse windows --screens` die verfügbaren Ansichten auf. Ersetze die Beispielkennung durch eine der angezeigten Kennungen für Monitor oder Desktop.

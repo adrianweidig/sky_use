@@ -20,6 +20,7 @@ class _Scan:
     pending: bool = True
     result: Discovery | None = None
     protected: Target | None = None
+    timer: str | None = None
 
     def candidates(self):
         ordinary = self.result.planners if self.result else ()
@@ -52,31 +53,44 @@ def _read(out, protected):
     out.put((result, extra))
 
 
+def cancel_scan(studio):
+    """Release our Tk timer without waiting for the background checks."""
+    state = getattr(studio, "_local_scan", None)
+    if state is not None and state.timer is not None:
+        studio.root.after_cancel(state.timer)
+        state.timer = None
+    studio._local_scan = None
+    studio.discovered_local_target = None
+
+
 def _collect(studio, state, out):
+    state.timer = None
     if studio.closing or studio._local_scan is not state:
         return
     try:
         result, extra = out.get_nowait()
     except queue.Empty:
-        studio.root.after(60, _collect, studio, state, out)
+        state.timer = studio.root.after(60, _collect, studio, state, out)
         return
     state.pending = False
     state.result = result
     state.protected = studio.discovered_local_target = extra
     if isinstance(studio.server_dialog, _Dialog):
         studio.server_dialog.show_scan(state)
+    if getattr(studio, "page", None) == "listen" and not studio.job:
+        studio.listener.speech_changed()
 
 
 def _scan(studio):
+    cancel_scan(studio)
     state = studio._local_scan = _Scan()
-    studio.discovered_local_target = None
     out = queue.SimpleQueue()
     try:
         threading.Thread(target=_read, args=(out, getattr(studio, "discover_protected_local", None)),
                          name="SkyUse discovery", daemon=True).start()
     except RuntimeError:
         out.put((None, None))
-    studio.root.after(60, _collect, studio, state, out)
+    state.timer = studio.root.after(60, _collect, studio, state, out)
     return state
 
 

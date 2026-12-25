@@ -7,7 +7,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from skydive_pipeline import companion_live, local_commands, studio_commands, studio_i18n
+from skydive_pipeline import companion_live, live_voice, local_commands, studio_commands, studio_i18n
 from skydive_pipeline.studio_strings import EN
 
 
@@ -55,6 +55,12 @@ class LanguagePackTests(unittest.TestCase):
         self.assertTrue(companion_live._GUIDE.fullmatch(text('Show "Save"')))
         self.assertIn(text('Save'), text('Show "Save"'))
         self.assertIn(text('Page 2 of 4'), text('Sky Notes   ·   Page 2 of 4'))
+        stop = {"es": "Detener", "fr": "Arrêter", "pt": "Parar", "zh": "停止"}[code]
+        self.assertEqual(live_voice.decode_heard(stop, "SkyUse"), ("stop", ""))
+        self.assertFalse(live_voice.valid_word(stop))
+        for key in ("Say “Stop” or use the floating bar to turn off the microphone.",
+                    "Choose one to five words. Stop is reserved for ending the session."):
+            self.assertIn(stop.casefold(), text(key).casefold())
 
 
 def exercise(code):

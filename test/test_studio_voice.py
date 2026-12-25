@@ -1,4 +1,4 @@
-"""Silent Live settings tests. A real Tk display is opt-in and limited to the Linux fixture."""
+"""Silent Live and listening settings tests. A real display is opt-in for the Linux fixture."""
 from contextlib import redirect_stdout
 from dataclasses import replace
 import io
@@ -96,11 +96,11 @@ class VoiceDialogTests(unittest.TestCase):
         bad = {"voices": [*LIST["voices"], LIST["voices"][0], None, {"name": "broken"}],
                "inputs": [*LIST["inputs"], LIST["inputs"][0], dict(LIST["inputs"][1], index=True)]}
         names, devices = ui._catalog(bad)
-        self.assertEqual(names, {"Test Two": "Français · Test Two"})
+        self.assertEqual(names, {"Test Two": "Test Two (Français)"})
         self.assertEqual(list(devices), [SECOND])
-        self.assertIn("Not found", self.d._names(names, "Test One")["Test One"])
-        self.assertIn("not found", self.d._inputs(devices, FIRST)[FIRST])
-        self.assertEqual(self.d._inputs(devices, None)[None], "System default")
+        self.assertIn("Unavailable", self.d._names(names, "Test One")["Test One"])
+        self.assertIn("unavailable", self.d._inputs(devices, FIRST)[FIRST])
+        self.assertEqual(self.d._inputs(devices, None)[None], "Default microphone")
         with patch.object(ui.ttk, "Combobox") as box:
             choice = ui._Choice(None, Mock(), self.d._inputs(devices, FIRST), FIRST)
             box.return_value.current.assert_called_once_with(2)
@@ -109,6 +109,72 @@ class VoiceDialogTests(unittest.TestCase):
             box.return_value.current.return_value = -1
             with self.assertRaises(ValueError):
                 choice.get()
+
+    def test_microphones_use_names_first_and_keep_exact_device_tokens(self):
+        extra = (8, "c" * 64)
+        alone = (11, "d" * 64)
+        items = [*LIST["inputs"], dict(index=8, key=extra[1], name="Input", host="USB"),
+                 dict(index=11, key=alone[1], name="Desk microphone", host="USB")]
+        devices = ui._catalog(dict(LIST, inputs=items))[1]
+        self.assertEqual(list(devices), [FIRST, SECOND, extra, alone])
+        self.assertEqual(devices[alone], "Desk microphone")
+        self.assertEqual([devices[k] for k in (FIRST, SECOND, extra)], ["Input (1)", "Input (2)", "Input (3)"])
+        self.assertNotEqual(devices[FIRST], devices[extra])
+        for token, label in devices.items():
+            self.assertFalse(label.startswith(str(token[0])))
+            self.assertNotIn(token[1], label)
+        self.assertEqual(ui._catalog(dict(LIST, inputs=items[::-1]))[1], devices)
+        self.assertEqual(self.d._inputs(None, FIRST, "Desk microphone")[FIRST], "Desk microphone")
+        self.assertIn("Unavailable", self.d._inputs({}, FIRST, "Desk microphone")[FIRST])
+        alias = dict(items[0], name="Default microphone")
+        aliases = self.d._inputs(ui._catalog(dict(LIST, inputs=[alias]))[1], FIRST)
+        self.assertNotEqual(aliases[FIRST], aliases[None])
+
+    def test_long_and_colliding_menu_labels_keep_the_full_selection_accessible(self):
+        start, end = "Conference microphone " * 2, " for recording" * 3
+        options = {None: "Default microphone", FIRST: start + "left" + end, SECOND: start + "right" + end}
+        theme = Mock(d=int)
+        theme.f.return_value.measure.side_effect = lambda text: len(text) * 7
+        with patch.object(ui.tk, "Frame"), patch.object(ui.ttk, "Combobox") as combo:
+            combo.return_value.current.return_value = 2
+            choice = ui._Choice(None, theme, options, SECOND, detail=True)
+            self.assertEqual(choice.get(), SECOND)
+            self.assertEqual(len(set(choice.shown)), len(options))
+            self.assertTrue(all(len(item) * 7 <= 258 for item in choice.shown))
+            self.assertIn("…", choice.shown[1])
+            self.assertTrue(choice.shown[1].endswith("recording"))
+            choice.detail.configure.assert_called_with(text=options[SECOND])
+            combo.return_value.current.return_value = 0
+            choice._explain()
+            choice.detail.pack_forget.assert_called_once()
+            self.assertIsNone(choice.get())
+        labels = ui._menu_labels(["Same", "same", "same (2)"], len, 40)
+        self.assertEqual(len({label.casefold() for label in labels}), 3)
+
+    def test_context_and_unsaved_draft_do_not_change_settings_on_cancel(self):
+        self.assertIn("listening mode", ui._title("listen"))
+        self.assertIn("Live", ui._title("live"))
+        self.assertIs(ui._initial_voice(self.live), self.live.voice)
+        self.live.edit_voice = object()
+        self.assertIs(ui._initial_voice(self.live), self.live.voice)
+        self.live.edit_voice = VOICE
+        self.assertIs(ui._initial_voice(self.live), VOICE)
+        self.d.close()
+        self.assertEqual(self.live.voice, live_voice.Voice())
+        self.assertIs(self.live.edit_voice, VOICE)
+        self.live.voice_changed.assert_not_called()
+        self.save.assert_not_called()
+        self.studio.runner.assert_not_called()
+
+    def test_listening_accepts_saved_voice_before_refresh(self):
+        self.studio.page = "listen"
+        self.studio.listener = Mock()
+        calls = []
+        self.studio.listener.accept_voice.side_effect = lambda voice: calls.append(("accept", voice))
+        self.live.voice_changed.side_effect = lambda: calls.append(("refresh", self.live.voice))
+        self.d.save()
+        self.assertEqual(calls, [("accept", VOICE), ("refresh", VOICE)])
+        self.save.assert_called_once_with(VOICE)
 
     def test_preview_uses_real_cli_parser_with_silent_output_and_unsaved_values(self):
         self.d.answer.get.return_value = "--list"
@@ -140,12 +206,15 @@ class VoiceDialogTests(unittest.TestCase):
         self.live.voice_changed.assert_not_called()
 
     def test_save_while_listing_persists_only_preferences_and_cancels_the_list(self):
+        self.studio.page = "live"
+        self.studio.listener = Mock()
         self.d.start()
         self.d.save()
         self.save.assert_called_once_with(VOICE)
         self.assertNotIn("device", vars(self.save.call_args.args[0]))
         self.assertEqual((self.live.voice, self.live.device), (VOICE, 0))
-        self.assertEqual((self.live.device_key, self.live.device_name), (FIRST[1], "USB · Input"))
+        self.assertEqual((self.live.device_key, self.live.device_name), (FIRST[1], "Input (1)"))
+        self.studio.listener.accept_voice.assert_not_called()
         self.assertNotIn(FIRST[1], repr(self.save.call_args))
         self.live.voice_changed.assert_called_once_with()
         self.job.stop.assert_called_once_with()
@@ -182,6 +251,10 @@ class VoiceDialogTests(unittest.TestCase):
         self.studio.runner.side_effect = OSError("private path")
         self.d.start()
         self.assertIn("save", self.d.status.configure.call_args.kwargs["text"])
+        choices, selected = self.d.device.replace.call_args.args
+        self.assertEqual(selected, FIRST)
+        self.assertIn("Unavailable", choices[FIRST])
+        self.assertNotIn(SECOND, choices)
         self.studio.runner.side_effect = None
         for payload, code in (("not json", 0), ({"voices": {}}, 0), (LIST, 1)):
             self.d.start()
@@ -199,8 +272,9 @@ class VoiceDialogTests(unittest.TestCase):
         self.finish(dict(LIST, inputs=[replacement]))
         choices, selected = self.d.device.replace.call_args.args
         self.assertEqual(selected, FIRST)
-        self.assertIn("not found", choices[FIRST])
-        self.assertEqual(choices[0, replacement["key"]], "0 · USB · Input")
+        self.assertIn("Unavailable", choices[FIRST])
+        self.assertIn("Input (1)", choices[FIRST])
+        self.assertEqual(choices[0, replacement["key"]], "Input")
         self.d.save()
         self.save.assert_not_called()
         self.d.destroy.assert_not_called()
@@ -221,6 +295,7 @@ class VoiceDialogTests(unittest.TestCase):
         self.d.poll()
         self.job.stop.assert_called_once_with()
         self.d.preview.set_enabled.assert_called_with(True)
+        self.d.name.replace.reset_mock()
         self.job = self.studio.runner.return_value = _job()
         self.d.start(preview=True)
         other = self.live.voice_dialog = Mock()
@@ -233,9 +308,11 @@ class VoiceDialogTests(unittest.TestCase):
 
     def test_localized_defaults_and_model_limits(self):
         self.assertIn("detects", ui._hint("parakeet:v3"))
-        self.assertIn("Whisper", ui._hint("whisper:turbo"))
+        self.assertNotIn("Parakeet", ui._hint("parakeet:v3"))
+        self.assertNotIn("Whisper", ui._hint("whisper:turbo"))
         self.assertIn("French", ui._hint("canary:180m-flash"))
         studio_i18n.set_language("de")
+        self.assertIn("Lauschmodus", ui._title("listen"))
         self.d.output.get.return_value = "auto"
         self.d._default()
         self.assertIn("Ja, ich höre.", self.d.default.configure.call_args.kwargs["text"])
@@ -252,7 +329,7 @@ class IsolatedVoiceWindow(unittest.TestCase):
         self.addCleanup(studio_i18n.set_language, studio_i18n.language())
         root = tk.Tk()
         self.addCleanup(root.destroy)
-        root.geometry("900x690+0+0")
+        root.geometry("735x610+0+0")
         root.update()
         save = self.enterContext(patch.object(live_voice, "save"))
         for scale, code in ((1, "de"), (1.25, "en"), (1.5, "de"), (2, "en")):
@@ -275,8 +352,11 @@ class IsolatedVoiceWindow(unittest.TestCase):
                 root.update()
                 self.assertEqual(d._read(), VOICE)
                 self.assertEqual(d.device.get(), FIRST)
-                self.assertLessEqual(d.winfo_reqheight(), theme.d(710))
-                self.assertLessEqual(d.winfo_reqwidth(), theme.d(1040))
+                self.assertLessEqual(d.winfo_reqheight(), theme.d(610))
+                self.assertLessEqual(d.winfo_reqwidth(), theme.d(735))
+                for choice in (d.hear, d.device, d.name, d.output, d.mode):
+                    self.assertGreater(choice.box.winfo_width(), theme.d(260))
+                    self.assertGreater(choice.box.winfo_height(), theme.d(16))
                 self.assertGreater(d.preview.winfo_width(), theme.d(60))
                 d.preview.event_generate("<ButtonPress-1>", x=8, y=8)
                 d.preview.event_generate("<ButtonRelease-1>", x=8, y=8)

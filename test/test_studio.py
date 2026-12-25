@@ -380,6 +380,7 @@ class StudioTests(unittest.TestCase):
         self.root = studio.tk.Tk()
         self.addCleanup(self.root.destroy)
         self.calls, self.errors = [], []
+        self.enterContext(patch("skydive_pipeline.studio_discovery.discover", return_value=None))
         self.root.report_callback_exception = lambda *exc:self.errors.append(exc)
         self.browse = self.enterContext(patch.object(studio.learning,"browse",
             return_value={**INDEX,"matches":[ITEM],"offset":0,"more":False}))
