@@ -4,6 +4,10 @@ Run `skyuse learn scan` once to opt in. SkyUse reads application registrations o
 
 ## Find and open an app
 
+For a quick start, enter or [dictate](studio.md#dictate-a-task-without-sharing-the-screen) `Open my editor` in Studio's window mode before selecting a window. **Starten** opens the local search. It never automatically scans the device or launches the first match. This shortcut recognizes simple German and English opening requests.
+
+Select **Nach Start Fenster wählen** before **App öffnen** to look for matching windows as soon as the launch is accepted. Studio waits up to two seconds plus the last system query and lets you choose the window and crop. If startup takes longer, use **Fenster wählen** to check again without another launch.
+
 In Studio choose **Lernmodus → Apps erfassen** and browse the alphabetical list or start typing. Studio searches the local index as you type. Select one row. **Spitznamen** saves a local nickname or removes a selected nickname. **App öffnen** asks before opening it. **Fenster wählen** looks for a matching visible window without launching an app. Pick the window and confirm the crop. Studio keeps the draft task and resets the previous live, focus, external sharing and success-label settings. If a program cannot be matched reliably, pick a window manually. The CLI equivalent for the filtered list is `skyuse windows --app-id 0123456789abcdef`.
 
 ```sh

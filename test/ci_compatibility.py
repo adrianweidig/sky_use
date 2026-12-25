@@ -193,6 +193,7 @@ def main():
         assert not any(status[key] for key in ("local_stt", "capture_started", "model_started"))
         detail = json.loads(run([launcher, "companion", "status", "--decision"]))
         assert detail == {**status, "decision": {"state": "missing"}}
+        assert "--voice-file" in run([launcher, "dictate", "--help"])
         if os.name == "posix":
             run([python, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",
                  "-p", "test_control_path.py", "-v"], stream=True)

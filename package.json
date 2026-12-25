@@ -24,6 +24,7 @@
     "benchmarks/pilot_fixture.py",
     "benchmarks/vision_abi.py",
     "test/test_mac_app.py",
+    "test/test_control_path.py",
     "test/test_x11_live.py",
     "test/simulation_lab.py",
     "test/test_service_connection.py",

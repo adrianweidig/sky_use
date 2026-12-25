@@ -322,7 +322,7 @@ def main():
         interpreter=target/"pipeline-venv"/companion.PY
         raise SystemExit(subprocess.call([interpreter,*FLAGS,script,*sys.argv[1:]]))
     parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse desktop tools.",
-        epilog="After installation: studio, shortcut, learn, windows, pilot, freefall <command>, native, app, companion status. Run freefall --help for the compatible CLI.")
+        epilog="After installation: studio, shortcut, learn, windows, pilot, dictate, freefall <command>, native, app, companion status. Run freefall --help for the compatible CLI.")
     parser.add_argument("--version",action="version",version="SkyUse "+VERSION)
     parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
     parser.add_argument("--client",choices=CLIENTS,action="append",default=[])

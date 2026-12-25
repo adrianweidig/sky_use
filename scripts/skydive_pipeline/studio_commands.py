@@ -78,6 +78,22 @@ def open_action(row):
     return ["learn", "open", item_id(row), "--apply"]
 
 
+def application_search(text):
+    """A plain spoken or typed opening request can prefill search, never issue a launch."""
+    if not isinstance(text,str) or not text.isprintable():
+        return None
+    phrase = re.fullmatch(r"(?i)(?:(?:bitte|please) +)?(?:öffne|oeffne|starte|open|start|launch) +"
+                          r"(?:(?:bitte|please) +)?(.{1,100})", text.strip())
+    if not phrase:
+        return None
+    name = phrase[1].removesuffix(".").strip(" \"“”„«»")
+    if (not 1 <= len(name) <= 96 or not any(c.isalnum() for c in name)
+            or re.search(r'(?i)[/\\:;|<>&=@,?*]|\b(?:und|and|dann|then)\b', name)
+            or name.startswith((".", "-"))):
+        return None
+    return name
+
+
 def remember_action(row, nickname):
     nickname = clean(nickname,"Spitzname")
     if len(nickname)>64 or not nickname.isprintable() or any(c in nickname for c in ":;&|<>/\\"):
@@ -90,6 +106,26 @@ class Plan:
     args: tuple[str, ...]
     disclosure: str
     interactive: bool = False
+
+
+def dictation(source, file, stt):
+    """Preparing an editable draft never changes the selected control surface."""
+    if stt not in BUNDLED_STT:
+        raise ValueError("Für Diktate unter „Verbindung“ ein lokales Sprachmodell wie parakeet:v3 wählen.")
+    if source == MIC:
+        args = ("--voice",)
+        consent = "SkyUse hört bis zur ersten Sprechpause zu, höchstens 20 Sekunden."
+    elif source == WAV:
+        path = Path(file)
+        if path.suffix.casefold() != ".wav" or not path.is_file():
+            raise ValueError("Bitte eine vorhandene WAV-Datei auswählen.")
+        args = ("--voice-file",str(path.absolute()))
+        consent = "SkyUse liest die ausgewählte WAV-Datei. Das Mikrofon bleibt aus."
+    else:
+        raise ValueError("Wähle Mikrofon oder WAV aus.")
+    return Plan(("dictate", *args, "--stt", stt), consent + "\n\n"
+                "Die Erkennung läuft lokal. Der Text wird an den Entwurf angehängt. "
+                "Es werden keine Bildschirmbilder erfasst oder Befehle ausgeführt.")
 
 
 @dataclass(frozen=True)
@@ -118,7 +154,7 @@ class Task:
         if self.engine not in (PILOT, FREEFALL, NATIVE) or self.source not in (TEXT, MIC, WAV):
             raise ValueError("Bitte eine gültige Eingabe und Steuerung wählen.")
         if self.engine != FREEFALL and self.source != TEXT:
-            raise ValueError("Sprache und WAV-Dateien benötigen die Bildschirmsteuerung.")
+            raise ValueError("Erstelle zuerst einen lokalen Textentwurf und prüfe ihn vor dem Start.")
         if self.mode not in ((DRY, GUIDE, BACKGROUND) if self.engine == NATIVE else (DRY, LIVE)):
             raise ValueError("Dieser Modus ist für die gewählte Steuerung nicht verfügbar.")
         decider = model(self.decider, "Entscheidung")

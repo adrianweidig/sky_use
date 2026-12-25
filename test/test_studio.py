@@ -29,6 +29,14 @@ WINDOW = dict(window="13.284",app="Editor.exe",bounds=[0,0,640,480],active=False
 
 
 class CommandTests(unittest.TestCase):
+    def test_only_simple_opening_requests_can_prefill_app_search(self):
+        for value in ("Öffne „Mein Editor“.", "Bitte starte Mein Editor", "Open Mein Editor.",
+                      "Please launch Mein Editor", "oeffne bitte Mein Editor"):
+            self.assertEqual(spec.application_search(value), "Mein Editor")
+        for value in ("Öffne", "Starte https://example.com", "Open test.txt and read it",
+                      "Öffne Fenster und klicke", "start cmd /c other", "open --new", "Open editor\nEnter"):
+            self.assertIsNone(spec.application_search(value))
+
     def plan(self, task=CROP, platform="win32", **fields):
         return replace(task,**fields).plan(enabled=True,platform=platform)
 
@@ -479,6 +487,59 @@ class StudioTests(unittest.TestCase):
         self.assertFalse(app.target)
         self.assertEqual(app.page,"learn")
 
+    def test_short_request_finds_app_then_offers_its_windows_once(self):
+        app = self.app
+        app.editor.insert("1.0","Öffne „Mein Editor“.")
+        app.hosted.set(True)
+        app.select("mode",spec.LIVE)
+        app.start()
+        self.wait_done()
+        self.assertEqual((app.page,app.query.get(),app.mode),("learn","Mein Editor",spec.DRY))
+        self.assertFalse(app.hosted.get())
+        self.find.assert_called_once_with("Mein Editor",limit=studio.PAGE_SIZE)
+        self.assertEqual(self.calls,[["companion","status"]])
+        self.assertFalse(app.current_app())
+        app.tree.selection_set("0")
+        self.root.update()
+        app.pick_after_open.set(True)
+        app.ask = Mock(return_value=True)
+        app.open_btn.invoke()
+        self.assertEqual(self.calls[-1],["learn","open",ITEM["id"],"--apply","--wait-window-ms","2000"])
+        with patch.object(studio,"Picker") as picker:
+            self.finish({"id":ITEM["id"],"launched":True,"window_state":"visible",
+                         "matched_by":"local_app_index","windows":[WINDOW]})
+            picker.assert_called_once()
+            self.assertEqual(picker.call_args.args[2],[WINDOW])
+        self.assertEqual(len(self.calls),2)
+        self.assertFalse(app.target)
+
+    def test_launch_timeout_does_not_repeat_or_retarget(self):
+        app = self.app
+        self.select_item()
+        app.pick_after_open.set(True)
+        app.ask = Mock(return_value=True)
+        app.open_btn.invoke()
+        with patch.object(studio,"Picker") as picker:
+            self.finish({"launched":True,"id":ITEM["id"],"window_state":"not_visible","windows":[]})
+            self.assertIn("Fenster wählen",app.status["text"])
+            picker.assert_not_called()
+        self.assertEqual(len(self.calls),2)
+        self.assertFalse(app.target)
+
+    def test_search_during_open_cannot_choose_a_different_window(self):
+        app = self.app
+        self.select_item()
+        app.pick_after_open.set(True)
+        app.ask = Mock(return_value=True)
+        app.open_btn.invoke()
+        app.query.set("A different program")
+        with patch.object(studio,"Picker") as picker:
+            self.finish({"id":ITEM["id"],"launched":True,"window_state":"visible",
+                         "matched_by":"local_app_index","windows":[WINDOW]})
+            picker.assert_not_called()
+        self.assertEqual(len(self.calls),2)
+        self.assertFalse(app.target)
+
     def test_open_app_has_no_side_effects_and_stop_resets_live(self):
         app = self.app
         self.assertEqual(self.calls,[["companion","status"]])
@@ -562,6 +623,11 @@ class StudioTests(unittest.TestCase):
         picker.use()
         app.select("mode",spec.LIVE)
         app.select("source",spec.MIC)
+        self.assertEqual((app.mode,app.engine),(spec.DRY,spec.PILOT))
+        self.assertEqual(app.action.text,"Als Entwurf")
+        # Full-screen voice remains available only on an explicit engine change.
+        app.select("engine",spec.FREEFALL)
+        app.select("source",spec.MIC)
         self.assertEqual((app.mode,app.engine),(spec.DRY,spec.FREEFALL))
         app.provider.set("vllm:example")
         app.ask = lambda *_:False
@@ -579,6 +645,46 @@ class StudioTests(unittest.TestCase):
         self.finish({"enabled":False})
         app.go("task")
         self.assertEqual(app.action.text,"Einrichten")
+
+    def test_dictation_preserves_scope_and_cannot_start_a_task(self):
+        app = self.app
+        app.bind_window(WINDOW,CROP.size,CROP.region)
+        app.editor.insert("1.0","Original")
+        app.select("mode",spec.LIVE)
+        app.activate.set(True)
+        app.hosted.set(True)
+        app.select("source",spec.MIC)
+        app.companion["local_stt"] = True
+        app.ask = lambda *_:False
+        app.start()
+        self.assertEqual(len(self.calls),1)
+        app.ask = lambda *_:True
+        app.start()
+        self.assertEqual(self.calls[-1],["dictate","--voice","--stt","parakeet:v3"])
+        self.finish({"text":"Spoken text","applied":0})
+        self.assertEqual(len(self.calls),2)
+        self.assertEqual((app.engine,app.mode,app.source),(spec.PILOT,spec.DRY,spec.TEXT))
+        self.assertEqual((app.region,app.target),(CROP.region,WINDOW))
+        self.assertFalse(app.hosted.get() or app.activate.get())
+        self.assertEqual(app.editor.get("1.0","end-1c"),"Original\nSpoken text")
+        self.assertNotIn("Spoken text",app.log)
+
+    def test_dictation_rejects_hosted_stt_and_drops_cancelled_output(self):
+        app = self.app
+        app.select("engine",spec.NATIVE)
+        app.select("source",spec.MIC)
+        app.companion["local_stt"] = True
+        app.ask = lambda *_:True
+        app.stt.set("openai:example")
+        app.start()
+        self.assertEqual(len(self.calls),1)
+        app.stt.set("parakeet:v3")
+        app.start()
+        app.job.stopping = True
+        self.finish({"text":"Discarded","applied":0})
+        self.assertEqual(app.engine,spec.NATIVE)
+        self.assertNotIn("Discarded",app.draft+app.log)
+        self.assertEqual(len(self.calls),2)
 
     def test_settings_checks_decision_service_without_choosing_for_the_user(self):
         app = self.app

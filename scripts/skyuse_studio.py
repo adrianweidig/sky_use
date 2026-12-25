@@ -75,6 +75,13 @@ REASONS = {
     "input_ownership_lost": "Eingaben gestoppt. Überprüfe, wer das Fenster bedient.",
     "target_changed": "Das Zielfenster hat sich geändert. Wähle den Ausschnitt neu.",
     "interrupted": "Sitzung unterbrochen.",
+    "dictation_wav": "Nutze eine 16-Bit-PCM-WAV mit bis zu 30 Sekunden, mono oder stereo.",
+    "dictation_model": "Unter „Verbindung“ lokale Sprache einrichten und das Sprachmodell laden.",
+    "dictation_empty": "Keine eindeutige Eingabe erkannt. Der bisherige Entwurf bleibt erhalten.",
+    "dictation_timeout": "Zeit abgelaufen. Das Mikrofon ist aus und der Entwurf bleibt erhalten.",
+    "dictation_cancelled": "Diktat abgebrochen. Der Entwurf bleibt erhalten.",
+    "dictation_microphone": "Mikrofon nicht verfügbar. Prüfe Gerät und Mikrofonberechtigung.",
+    "dictation_failed": "Lokale Spracherkennung fehlgeschlagen. Prüfe das Sprachmodell unter „Verbindung“.",
 }
 
 
@@ -264,8 +271,8 @@ class Studio:
             self.activate.set(False)
         elif attr == "source" and value != self.source:
             self.mode = spec.DRY
-            if value != spec.TEXT:
-                self.engine = spec.FREEFALL
+            self.activate.set(False)
+            self.hosted.set(False)
         elif attr == "mode" and value != spec.LIVE:
             self.activate.set(False)
         setattr(self, attr, value)
@@ -291,10 +298,8 @@ class Studio:
         card = self.card(205)
         row = self.row(card, 39, 12)
         t.label(row, "Dein Auftrag", 17, bold=True).pack(side="left")
-        if self.has_screen:
-            self.group(row,"source",SOURCES)
-        else:
-            t.label(row,"Texteingabe  ·  Linux",13,MUTED).pack(side="right")
+        draft = self.source != spec.TEXT and self.engine != spec.FREEFALL
+        self.group(row,"source",SOURCES)
         if self.source == spec.TEXT:
             entry = tk.Text(card, font=t.f(16), bg=FIELD, fg=TEXT, insertbackground=PINK,
                             wrap="word", height=2, padx=d(14), pady=d(11), relief="flat",
@@ -324,13 +329,15 @@ class Studio:
             area.pack(fill="both",expand=True)
             if self.source == spec.MIC:
                 t.label(area,"Das Mikrofon bleibt bis zur Freigabe aus.",15,bold=True).pack(fill="x")
-                t.label(area,"Beschreibe nach dem Start, was auf dem Bildschirm passieren soll.",13,MUTED
+                t.label(area,"Ein Diktat bis zur ersten Sprechpause, höchstens 20 Sekunden." if draft else
+                        "Beschreibe nach dem Start, was auf dem Bildschirm passieren soll.",13,MUTED
                         ).pack(fill="x",pady=d(9))
             else:
                 Button(area,t,"WAV auswählen",self.pick_audio,icon="folder").pack(side="right")
                 t.label(area,shortened(Path(self.audio.get()).name or "Keine Datei gewählt",47),15,bold=True
                         ).pack(fill="x")
-                t.label(area,"16-Bit-PCM · WAV-Datei",13,MUTED).pack(fill="x",pady=d(9))
+                t.label(area,"16-Bit-PCM · bis zu 30 Sekunden" if draft else "16-Bit-PCM · WAV-Datei",
+                        13,MUTED).pack(fill="x",pady=d(9))
             t.label(area,"Spracherkennung  ·  "+shortened(self.stt.get(),60),12,BLUE).pack(fill="x")
         card = self.card(202)
         row = self.row(card,39,9)
@@ -373,12 +380,17 @@ class Studio:
                 13,BLUE).pack(side="left")
         card = self.card(103,bottom=0,pad=17)
         row = self.row(card,41,7)
-        ready = self.enabled or (pilot and not self.provider.get().strip())
-        self.action = Button(row,t,"Starten" if ready else "Einrichten",self.start,kind="primary",
-                             icon="start" if ready else "settings",height=41,size=14,width=143)
+        ready = self.enabled or (pilot and not draft and not self.provider.get().strip())
+        action_name = ("Als Entwurf" if draft else "Starten") if ready else "Einrichten"
+        self.action = Button(row,t,action_name,self.start,kind="primary",
+                             icon=("mic" if draft else "start") if ready else "settings",height=41,size=14,width=149)
         self.action.pack(side="right")
         self.stop_button = Button(row,t,"Stopp",self.stop,icon="stop",kind="danger",height=41)
         self.stop_button.pack(side="right",padx=d(10))
+        if draft:
+            t.label(row,"Lokales Diktat",15,TEXT,True).pack(side="left")
+            t.label(card,"Nur Text in Studio. Prüfe den Entwurf, bevor du die Aufgabe startest.",13,MUTED).pack(fill="x")
+            return
         segments(row,t,NATIVE_MODES if native else MODES,self.mode,lambda v:self.select("mode",v)).pack(side="left")
         label = {spec.DRY:"SkyUse zeigt den Plan und führt keine Eingaben aus.",
                  spec.LIVE:"Live erlaubt Maus- und Tastatureingaben nach deiner Freigabe.",
@@ -429,15 +441,33 @@ class Studio:
     def start(self):
         if self.job:
             return
-        if not self.enabled and (self.engine != spec.PILOT or self.provider.get().strip()):
+        goal = self.editor.get("1.0","end-1c") if self.editor else ""
+        if self.engine == spec.PILOT and self.source == spec.TEXT and not self.target:
+            name = spec.application_search(goal)
+            if name:
+                # Only prefill local search. No scan, model call, launch or captured pixels.
+                self.mode = spec.DRY
+                self.activate.set(False)
+                self.hosted.set(False)
+                self.query.set(name)
+                self.go("learn")
+                return
+        if not self.enabled and (self.engine != spec.PILOT or self.source != spec.TEXT or self.provider.get().strip()):
             self.go("settings")
             return
         if (self.source != spec.TEXT and self.stt.get().strip() in spec.BUNDLED_STT
                 and not self.companion.get("local_stt")):
             self.note("Unter „Verbindung“ zuerst die lokale Sprache einrichten oder einen anderen Dienst wählen.",WARN)
             return
-        goal = self.editor.get("1.0","end-1c") if self.editor else ""
         try:
+            if self.source != spec.TEXT and self.engine != spec.FREEFALL:
+                plan = spec.dictation(self.source, self.audio.get(), self.stt.get().strip())
+                if self.ask("Lokales Diktat starten?", plan.disclosure):
+                    self.activate.set(False)
+                    self.hosted.set(False)
+                    self.mode = spec.DRY
+                    self.run(plan.args,"Diktat · Esc zum Stoppen",self.dictated)
+                return
             plan = spec.Task(engine=self.engine, mode=self.mode, source=self.source, text=goal,
                              audio=self.audio.get(), provider=self.provider.get(), decider=self.decider.get(),
                              stt=self.stt.get(), window=self.target.get("window",""), app=self.target.get("app",""),
@@ -452,6 +482,18 @@ class Studio:
         if self.ask(mode+" starten?",plan.disclosure):
             self.hosted.set(False)
             self.run(plan.args,mode,self.finished,interactive=plan.interactive)
+
+    def dictated(self, result):
+        text = result.get("text")
+        if (result.get("applied") != 0 or not isinstance(text,str) or not text.strip()
+                or not text.isprintable() or len(text) > 1024):
+            self.note(REASONS["dictation_empty"], WARN)
+            return
+        self.source = spec.TEXT
+        self.draft = (self.draft + "\n" if self.draft else "") + text
+        self.render()
+        self.editor.see("end")
+        self.note("Entwurf ergänzt. Prüfe den Text und starte die Aufgabe bei Bedarf separat.")
 
     def finished(self, result):
         if self.engine == spec.PILOT:
@@ -535,8 +577,11 @@ class Studio:
         self.remember_btn = Button(row,t,"Spitznamen",self.remember,kind="link")
         self.remember_btn.pack(side="right",anchor="s",padx=d(10))
         self.remember_btn.set_enabled(False)
-        t.label(row,"Fensterwahl ohne App-Start." if pilot else "Start erst nach deiner Bestätigung.",12,MUTED
-                ).pack(side="left",pady=(d(8),0))
+        self.pick_after_open = tk.BooleanVar(self.root,False)
+        if pilot:
+            t.check(row,"Nach Start Fenster wählen",self.pick_after_open).pack(side="left",pady=(d(8),0))
+        else:
+            t.label(row,"Start erst nach deiner Bestätigung.",12,MUTED).pack(side="left",pady=(d(8),0))
         self.show_entries(self.found,self.search_term)
         entry.focus_set()
 
@@ -701,7 +746,7 @@ class Studio:
         if self.window_btn:
             self.window_btn.set_enabled(bool(item))
 
-    def choose_window(self, event=None):
+    def choose_window(self, event=None, *, launched=None):
         if self.job or self.page != "learn" or not spec.supports_pilot(self.platform):
             return "break"
         if event is not None and getattr(event,"num",None) == 1:
@@ -757,7 +802,14 @@ class Studio:
                    show_all=all_windows if filtered else None)
             self.note("Wähle ein Fenster und bestätige den Ausschnitt für deine Aufgabe.")
 
-        self.run(["windows","--app-id",item],"Passende Fenster ermitteln",display)
+        if launched is None:
+            self.run(["windows","--app-id",item],"Passende Fenster ermitteln",display)
+        elif (launched.get("id") != item or launched.get("launched") is not True
+              or launched.get("window_state") not in ("visible","multiple") or not launched.get("windows")
+              or launched.get("matched_by") != "local_app_index" or launched.get("error")):
+            self.note("Start angefordert. Prüfe mit „Fenster wählen“, ob die App inzwischen sichtbar ist.",WARN)
+        else:
+            display(launched)
         return "break"
 
     def remember(self):
@@ -779,9 +831,25 @@ class Studio:
             self.note(str(exc),WARN)
             return "break"
         name = " ".join(str(row.get("name","App")).split())
-        if self.ask("App öffnen?",f"„{name}“ jetzt auf diesem Gerät starten?\n\nLokale ID  ·  {row['id']}"):
-            self.run(args,"Programm starten",lambda data:self.note(
-                "Programmstart angefordert." if data.get("launched") is True else "Die App wurde nicht geöffnet."))
+        pick = self.pick_after_open.get() and spec.supports_pilot(self.platform)
+        extra = "\nAnschließend passende Fenster zur Auswahl anzeigen." if pick else ""
+        if not self.ask("App öffnen?",f"„{name}“ jetzt auf diesem Gerät starten?{extra}\n\nLokale ID  ·  {row['id']}"):
+            return "break"
+        if self.current_app().get("id") != row["id"]:
+            self.note("Die Auswahl wurde geändert. Die App wurde nicht gestartet.",WARN)
+            return "break"
+        if pick:
+            args += ["--wait-window-ms","2000"]
+        def opened(data):
+            if data.get("launched") is not True:
+                self.note("Die App wurde nicht geöffnet.",WARN)
+            elif not pick:
+                self.note("Programmstart angefordert.")
+            elif self.current_app().get("id") != row["id"]:
+                self.note("Start angefordert. Auswahl geändert. Prüfe das Fenster separat.",WARN)
+            else:
+                self.choose_window(launched=data)
+        self.run(args,"Programm starten",opened)
         return "break"
 
     def settings_page(self):
@@ -804,9 +872,8 @@ class Studio:
         t.label(row,"Modelle",17,bold=True).pack(side="left")
         Button(row,t,"Standardwerte",self.defaults,kind="link",height=28).pack(side="right")
         fields = [("Planung",self.provider,"leer für Direktbefehle  ·  vllm:Modell"),
-                  ("Entscheidung",self.decider,"")]
-        if self.has_screen:
-            fields.append(("Spracherkennung",self.stt,"parakeet:v3  ·  whisper-local"))
+                  ("Entscheidung",self.decider,""),
+                  ("Spracherkennung",self.stt,"parakeet:v3  ·  whisper:small")]
         for label,var,hint in fields:
             row = self.row(card,35,7)
             t.label(row,label,13,MUTED,width=17).pack(side="left")
@@ -828,11 +895,6 @@ class Studio:
         row = self.row(card,39,8)
         self.action = Button(row,t,"Zur Aufgabe",lambda:self.go("task"),kind="primary",icon="arrow")
         self.action.pack(side="right")
-        if not self.has_screen:
-            t.label(row,"Linux  ·  Nativer Client",15,TEXT,True).pack(side="left")
-            t.label(card,"X11 unterstützt Fensterausschnitte. Unter Wayland nutzt der Client PipeWire.",
-                    12,MUTED).pack(fill="x",pady=d(4))
-            return
         local_stt = self.companion.get("local_stt") is True
         audio = Button(row,t,"Sprachmodell laden" if local_stt else "Lokale Sprache einrichten",
                        self.install_speech,icon="mic",height=37)
@@ -940,7 +1002,8 @@ class Studio:
                 self.done(chunk)
                 return
             self.parts[kind] = (self.parts[kind]+chunk)[-1_000_000:]
-            self.log = safe_log(self.log+chunk)
+            if self.operation != "dictate":
+                self.log = safe_log(self.log+chunk)
             if self.job.tty is not None and not self.job.stopping:
                 self.prompt(self.parts[kind].rstrip())
         self.root.after(45,self.poll)
@@ -991,6 +1054,12 @@ class Studio:
             self.note("Vorgang gestoppt. Überprüfe vor dem Fortsetzen den aktuellen Zustand.",WARN)
             return
         if code:
+            if self.operation == "dictate":
+                reason = payload.get("error")
+                if not isinstance(reason,str) or not reason.startswith("dictation_"):
+                    reason = "dictation_failed"
+                self.note(REASONS.get(reason,REASONS["dictation_failed"]), WARN)
+                return
             lines = (parts["err"].strip() or raw).splitlines()
             message = lines[-1] if lines else f"{self.label} beendet  ·  Rückgabecode {code}"
             try:

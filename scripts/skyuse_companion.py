@@ -16,7 +16,7 @@ import tomllib
 FLAGS = ["-I", "-B", "-X", "utf8"]
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 FREEFALL = ("run", "serve", "doctor", "notes", "models", "replay", "bench", "speech-model", "update")
-ACTIONS = ("freefall", "native", "app", "companion", "pilot", "windows", "studio", "shortcut", "learn", "lernmodus", "measure", *FREEFALL)
+ACTIONS = ("freefall", "native", "app", "companion", "pilot", "dictate", "windows", "studio", "shortcut", "learn", "lernmodus", "measure", *FREEFALL)
 TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -256,7 +256,7 @@ def command(home, action, args):
         from skydive_pipeline import __version__
         print(f"SkyUse {__version__}")
         if action != "--version":
-            print("Commands: studio, shortcut, learn, windows, model, check, measure, mcp, companion, pilot, native, app, freefall.")
+            print("Commands: studio, shortcut, learn, windows, model, check, measure, mcp, companion, pilot, dictate, native, app, freefall.")
             print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
         return 0
     if action in ("model", "check", "mcp"):
@@ -304,6 +304,8 @@ def command(home, action, args):
         raise RuntimeError("Enable Freefall with 'skyuse companion install' or 'setup install --with-freefall'.")
     python = python_path(home, cfg)
     src = source_dir(home)
+    if action == "dictate":
+        return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_dictate.py", *args])
     if action == "native":
         from skyuse_native_client import run
         return run(args, python=python, home=home, source=src)
@@ -325,7 +327,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "scripts"))
     # Studio interrupts the entire private group. Let the worker release held input
     # before subprocess.call can kill it during the launcher's KeyboardInterrupt.
-    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["native"], ["freefall"]):
+    if os.environ.pop("SKYUSE_STUDIO_WRAPPER", "") == "1" and sys.argv[1:2] in (["pilot"], ["native"], ["freefall"], ["dictate"]):
         import signal
         signal.signal(signal.SIGINT, lambda *_: None)
     try:

@@ -77,6 +77,8 @@ These are compatible with the [upstream Linux entry points](https://github.com/w
 | [On-device speech](../vendor/freefall/src/freefall/audio/local_speech.py) | `parakeet:v3`, `canary:180m-flash`, `whisper:small`, `whisper:turbo`. Use `skyuse freefall speech-model status`, `install` or `remove` with a model ID. | Requires the optional local speech runtime on Python 3.12 or 3.13 and compatible wheels. Downloads are explicit and checksum-checked. Local-only speech mode disables Live streaming. |
 | [Live](../vendor/freefall/src/freefall/live) | Gemini Live, Gemini Duplex, OpenAI Realtime, experimental Qwen Omni and a fake backend. Spoken replies in the Mac app can use the system voice or OpenAI. | Opt in separately. The Live provider can receive continuous audio and selected screen frames. Qwen Omni is experimental and absent from the app's model picker. |
 
+SkyUse Studio also offers [on-device dictation](studio.md#dictate-a-task-without-sharing-the-screen) before a window or native task. It uses Freefall's local recognition, speech detection and stop words. Dictation produces an editable draft without a screen session.
+
 ### MCP and privacy
 
 Installing the companion also exposes the Freefall tools through SkyUse in a new agent session. Avoid registering both routes twice. `skyuse companion disable` disables the additional integration for future sessions and preserves its data.

@@ -82,7 +82,7 @@ class Runner:
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         env = os.environ.copy()
         env.pop("SKYUSE_STUDIO_WRAPPER", None)
-        if args and args[0] in ("pilot", "native", "freefall"):
+        if args and args[0] in ("pilot", "native", "freefall", "dictate"):
             env["SKYUSE_STUDIO_WRAPPER"] = "1"
         env.update(FREEFALL_CONFIRMATIONS="true", FREEFALL_RISK_CHECK="mutating",
                    FREEFALL_POINTER="off", FREEFALL_STT="off", FREEFALL_GROUNDER="")

@@ -297,7 +297,7 @@ def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,s
 
 
 def main():
-    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","app","companion","pilot","studio","learn","lernmodus"):
+    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","app","companion","pilot","dictate","studio","learn","lernmodus"):
         from skyuse_companion import command
         raise SystemExit(command(Path(__file__).resolve().parents[1], sys.argv[1], sys.argv[2:]))
     parser=argparse.ArgumentParser(prog="skydivelocal")

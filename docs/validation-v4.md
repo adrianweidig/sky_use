@@ -24,6 +24,8 @@ These are engineering observations from December 24–25, 2026. Individual timin
 
 A changed screen during a planned form interaction exposed a stale keyboard command. The controller refused it. It can now return a negative acknowledgement for an unsent command so the planner can decide again from the new image. Another run exposed the need to recognize a blank, outlined control. Tests cover gaps, occlusions and movement. When an input may already have reached an application, a missing acknowledgement still stops the flow.
 
+The Windows ARM64 **dictation** test used the installed Parakeet v3 model. The English fixture became an exact draft in 2.14 seconds including command startup. A French stop word cancelled the draft. Silence returned no text. Each result reported zero applied actions. Isolated Studio tests checked scope preservation, declined prompts and discarded transcripts on cancellation. The live microphone path was tested with a simulated source only.
+
 ## Portable installations
 
 The [first complete four-runner check](https://github.com/adrianweidig/sky_use/actions/runs/51691564484) used revision `1f3b691` and Python 3.13. It built the single-file installer from Git, verified its payload, installed both components into a fresh user profile and checked the installed MCP configuration. Each job registered a synthetic app, saved and retrieved a nickname, checked a launch preview without opening the app, and cleared the index.

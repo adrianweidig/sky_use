@@ -17,6 +17,21 @@ Run `skyuse studio` or open **SkyUse Studio** in the application menu. Install t
 
 Opening Studio does not activate a microphone, connect to a model or capture a window. A dry run may still read the selected pixels, change focus if requested and contact configured providers. A full-screen Freefall session has a different scope from a SkyUse crop. Read the disclosure for the selected mode.
 
+## Dictate a task without sharing the screen
+
+Select **Fensterausschnitt** (one window) or **Nativer Client**, then **Mikrofon** or **WAV** and **Als Entwurf**. Review the prompt before allowing microphone access. One utterance ends after a pause or times out after 20 seconds. A WAV file can contain up to 30 seconds of mono or stereo 16-bit PCM, 8–96 kHz, up to 12 MiB. Stop words cancel the draft.
+
+The speech extension and a downloaded [local speech model](freefall-coverage.md#models-and-speech) are required. Install them under **Verbindung** first. Studio appends the recognized text to the draft, keeps the window selection and resets the run to dry mode. Dictation never invokes a planner or dispatches an action. You can edit the text and separately start the task. Select the **Freefall** engine explicitly for the original full-screen voice flow.
+
+The same local transcription is available as JSON on standard output. The text may remain in your terminal history or logs. Keep it private.
+
+```sh
+skyuse dictate --voice-file request.wav --stt parakeet:v3
+skyuse dictate --voice --stt parakeet:v3
+```
+
+With **Fensterausschnitt** and no window selected, an opening request such as `Open my editor` or `Öffne „Mein Editor“` goes to [learning mode](learning.md) when you press **Starten**. It fills in a local search. Choose the app before launching.
+
 ## Exact local instructions
 
 The basic installation can perform explicit commands without starting a model or installing the optional companion. Choose a window crop and leave the planner field empty. Type one quoted command per line or separate them with periods. These are the supported forms.
