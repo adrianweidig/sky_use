@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "source": "vendor/freefall/src/freefall/audio/local_speech.py",
+  "default_at_observation": "parakeet:v3",
+  "probe": {
+    "started_utc": "2026-12-25T18:33:13Z",
+    "finished_utc": "2026-12-25T18:34:13Z",
+    "host": "huggingface.co",
+    "method": "Anonymous revision metadata and file HEAD requests without following redirects.",
+    "metadata_requests": 10,
+    "head_requests": 31,
+    "head_http_status_counts": {
+      "302": 12,
+      "307": 14,
+      "404": 5
+    },
+    "primary_head_http_status_counts": {
+      "302": 8,
+      "307": 10
+    },
+    "primary_files": 18,
+    "primary_metadata_size_matches": 18,
+    "primary_linked_size_matches": 18,
+    "primary_lfs_sha256_matches": 8,
+    "primary_linked_etag_matches": 8,
+    "limits": "Redirects describe the first response only. LFS digests come from provider metadata. A null means no LFS comparison was available."
+  },
+  "verification": {
+    "date_utc": "2026-12-25",
+    "method": "A separate check compared file sizes and SHA-256 digests with the pinned values. Existing files were read locally. New installations followed redirects and verified each file.",
+    "totals": {
+      "existing": {
+        "models": 1,
+        "files": 4,
+        "bytes": 670480073
+      },
+      "download": {
+        "models": 3,
+        "files": 14,
+        "bytes": 1918451694
+      },
+      "verified": {
+        "models": 4,
+        "files": 18,
+        "bytes": 2588931767
+      }
+    }
+  },
+  "models": {
+    "parakeet:v3": {
+      "repo_id": "istupakov/parakeet-tdt-0.6b-v3-onnx",
+      "revision": "676e7dfc730a954fba4463b3c03611ab513fa273",
+      "source": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/676e7dfc730a954fba4463b3c03611ab513fa273",
+      "metadata_http_status": 200,
+      "files": [
+        {
+          "file": "config.json",
+          "bytes": 131,
+          "sha256": "7bca5613d27a6afbd685bc7fed04a216e75370c5e62db1d14dbd97bbdc8b29cd",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "vocab.txt",
+          "bytes": 93939,
+          "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "decoder_joint-model.int8.onnx",
+          "bytes": 18202004,
+          "sha256": "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        },
+        {
+          "file": "encoder-model.int8.onnx",
+          "bytes": 652183999,
+          "sha256": "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        }
+      ],
+      "verification": {
+        "method": "existing",
+        "verified": true,
+        "count": 4,
+        "bytes": 670480073,
+        "elapsed_s": 2.0,
+        "http_200": 0
+      }
+    },
+    "canary:180m-flash": {
+      "repo_id": "istupakov/canary-180m-flash-onnx",
+      "revision": "a5a8427ca53ed2a2f3e7ef61b7bb5fe9c77b50cb",
+      "source": "https://huggingface.co/istupakov/canary-180m-flash-onnx/tree/a5a8427ca53ed2a2f3e7ef61b7bb5fe9c77b50cb",
+      "metadata_http_status": 200,
+      "files": [
+        {
+          "file": "config.json",
+          "bytes": 193,
+          "sha256": "9aaa81c1b2c812b338e9ad4fbe008ce5e8f0dea54adcf7730b5409af0e494734",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "vocab.txt",
+          "bytes": 53555,
+          "sha256": "2dae6fc7815f9640645e0c765522b278ee0cef49b482d91f6913e334628d3e77",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "decoder-model.int8.onnx",
+          "bytes": 85230868,
+          "sha256": "ee46ef52e0c998483814808e6fac5e7bb004e1356aadd478b237fb15798fc5bd",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        },
+        {
+          "file": "encoder-model.onnx",
+          "bytes": 497185209,
+          "sha256": "26bb3b5d51019dc52ab2896204e39544b1df38612c36a9f653db44380fa37bff",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        }
+      ],
+      "verification": {
+        "method": "download",
+        "verified": true,
+        "count": 4,
+        "bytes": 582469825,
+        "elapsed_s": 31.1,
+        "http_200": 4
+      }
+    },
+    "whisper:small": {
+      "repo_id": "onnx-community/whisper-small",
+      "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+      "source": "https://huggingface.co/onnx-community/whisper-small/tree/36050c46d777d46dc4b5f43f6d90574fc38f8732",
+      "metadata_http_status": 200,
+      "files": [
+        {
+          "file": "config.json",
+          "bytes": 2227,
+          "sha256": "457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "vocab.json",
+          "bytes": 1036584,
+          "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "added_tokens.json",
+          "bytes": 34604,
+          "sha256": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "onnx/encoder_model_quantized.onnx",
+          "bytes": 92326160,
+          "sha256": "a43a83f3c5361cd591cfa7c36f14b43cf7cb22f47a415cc14a8d557be800fa92",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        },
+        {
+          "file": "onnx/decoder_model_merged_quantized.onnx",
+          "bytes": 156750845,
+          "sha256": "ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        }
+      ],
+      "verification": {
+        "method": "download",
+        "verified": true,
+        "count": 5,
+        "bytes": 250150420,
+        "elapsed_s": 9.7,
+        "http_200": 5
+      }
+    },
+    "whisper:turbo": {
+      "repo_id": "onnx-community/whisper-large-v3-turbo",
+      "revision": "360ebcde2559d60bb474678be3c1de9ef347d01a",
+      "source": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/tree/360ebcde2559d60bb474678be3c1de9ef347d01a",
+      "metadata_http_status": 200,
+      "files": [
+        {
+          "file": "config.json",
+          "bytes": 1332,
+          "sha256": "35cd83669f75bc2867f3b3a4461850392d5e308cd6ea951c3700539883c28df1",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "vocab.json",
+          "bytes": 1036558,
+          "sha256": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "added_tokens.json",
+          "bytes": 34648,
+          "sha256": "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0",
+          "head_http_status": 307,
+          "lfs_sha256_matched": null
+        },
+        {
+          "file": "onnx/encoder_model_quantized.onnx",
+          "bytes": 644822195,
+          "sha256": "d2f853dc3254fdc0079f55dd4433ea716ac98ec5574d3b475f288f2a77cebba9",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        },
+        {
+          "file": "onnx/decoder_model_merged_quantized.onnx",
+          "bytes": 439936716,
+          "sha256": "61481bd3be3a445d5a4b9070e8f8b2c6cc4fbbbbdc9f0e7ed048a132b8b84e0d",
+          "head_http_status": 302,
+          "lfs_sha256_matched": true
+        }
+      ],
+      "verification": {
+        "method": "download",
+        "verified": true,
+        "count": 5,
+        "bytes": 1085831449,
+        "elapsed_s": 36.5,
+        "http_200": 5
+      }
+    }
+  },
+  "other_revisions": [
+    {
+      "model": "parakeet:v3",
+      "role": "fallback_1",
+      "revision": "52f237ef8ceb35228717b31a9f689eec2b5d704b",
+      "metadata_http_status": 200,
+      "head_http_status_counts": {
+        "307": 2,
+        "302": 2
+      },
+      "files_matching_pinned_size": [
+        "config.json",
+        "vocab.txt"
+      ],
+      "files_matching_pinned_lfs_sha256": []
+    },
+    {
+      "model": "parakeet:v3",
+      "role": "fallback_2",
+      "revision": "30888a17aa193ffcca9f8c9348bc03cee370bcc5",
+      "metadata_http_status": 200,
+      "head_http_status_counts": {
+        "307": 2,
+        "302": 2
+      },
+      "files_matching_pinned_size": [
+        "vocab.txt",
+        "decoder_joint-model.int8.onnx",
+        "encoder-model.int8.onnx"
+      ],
+      "files_matching_pinned_lfs_sha256": [
+        "decoder_joint-model.int8.onnx",
+        "encoder-model.int8.onnx"
+      ]
+    },
+    {
+      "model": "parakeet:v3",
+      "role": "retired_0.3.0",
+      "revision": "36f28a2de19134f6ff12d6fe9da639041b92ae7f",
+      "metadata_http_status": 404,
+      "head_http_status_counts": {
+        "404": 4
+      }
+    },
+    {
+      "model": "parakeet:v3",
+      "role": "issue_2059_main_at_report",
+      "revision": "12905fe4f1766394867ef901b8ef4673a1f4fe2b",
+      "metadata_http_status": 200,
+      "head_http_status_counts": {},
+      "files_matching_pinned_size": [
+        "vocab.txt"
+      ],
+      "files_matching_pinned_lfs_sha256": []
+    },
+    {
+      "model": "parakeet:v3",
+      "role": "issue_2696_main_at_report",
+      "revision": "2b137ccbd5ba5421c1e1391a227af0ab94a9beb5",
+      "metadata_http_status": 200,
+      "head_http_status_counts": {},
+      "files_matching_pinned_size": [
+        "vocab.txt"
+      ],
+      "files_matching_pinned_lfs_sha256": []
+    },
+    {
+      "model": "canary:180m-flash",
+      "role": "retired_0.3.0",
+      "revision": "a9b578f6113a23995e1e75224ead44db1582e74b",
+      "metadata_http_status": 404,
+      "head_http_status_counts": {
+        "404": 1
+      }
+    }
+  ]
+}

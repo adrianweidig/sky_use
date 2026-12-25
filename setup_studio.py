@@ -1,8 +1,6 @@
 """User-scoped SkyUse installer. The existing bootstrap owns every installation change."""
 from __future__ import annotations
 
-import locale
-import os
 from pathlib import Path
 import queue
 import subprocess
@@ -12,17 +10,21 @@ import time
 
 SOURCE = Path(__file__).resolve().parent
 sys.path[:0] = [str(SOURCE), str(SOURCE / "scripts")]
+from skydive_pipeline.studio_i18n import LANGUAGES, system_language
+
 try:
     import tkinter as tk
     from tkinter import ttk
     from skydive_pipeline.studio_theme import (
-        BASE, GREEN, LINE, MUTED, PINK, TEXT, WARN, Button, Card, Theme, rounded, segments,
+        BASE, FIELD, GREEN, LINE, MUTED, PINK, SELECT, TEXT, WARN, Button, Card, Theme, rounded,
     )
 except ImportError:
     tk = None
 
 FLAGS = ["-I", "-B", "-X", "utf8"]
 CLIENTS = {"codex":"Codex", "claude":"Claude Code", "hermes":"Hermes"}
+# Keep the two original indices independent of the order of Studio's other languages.
+LANGUAGE_CODES = ("en", "de", *(code for code in LANGUAGES if code not in ("en", "de")))
 # Child output never goes to a widget or a log file. Only known progress and error codes cross the queue.
 ERRORS = {
     "managed": ("SkyUse is managed on this PC. Use the existing SkyUse updater. No second installation will be created.",
@@ -61,14 +63,18 @@ STAGES = {
 
 
 def language():
-    if os.name == "nt":
-        try:
-            import ctypes
-            return int(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff == 7)
-        except (AttributeError, OSError):
-            pass
-    value = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG") or locale.getlocale()[0] or ""
-    return int(value.lower().startswith(("de", "german")))
+    # Setup never loads or saves Studio's user preference.
+    code = system_language()
+    return LANGUAGE_CODES.index(code) if code in LANGUAGE_CODES else 0
+
+
+def translate(lang, en, de):
+    if lang == 1:
+        return de
+    if not 2 <= lang < len(LANGUAGE_CODES):
+        return en
+    from skydive_pipeline.setup_translations import TRANSLATIONS
+    return TRANSLATIONS.get(LANGUAGE_CODES[lang], {}).get(en) or en
 
 
 def managed(layout):
@@ -209,7 +215,10 @@ class Setup:
         root.geometry(f"{w}x{h}+{max(0,(root.winfo_screenwidth()-w)//2)}+{max(0,(root.winfo_screenheight()-h)//2-20)}")
         root.protocol("WM_DELETE_WINDOW",self.close)
         root.bind("<Escape>",lambda e:self.close())
-        self.base = tk.Frame(root,bg=BASE,padx=d(28),pady=d(23))
+        outer = tk.Frame(root,bg=BASE,padx=d(28),pady=d(23))
+        outer.pack(fill="both",expand=True)
+        self.header(outer)
+        self.base = tk.Frame(outer,bg=BASE)
         self.base.pack(fill="both",expand=True)
         self.choices["freefall"].trace_add("write",self.sync)
         if layout.WIN:
@@ -217,7 +226,7 @@ class Setup:
         self.render()
 
     def tr(self, en, de):
-        return (en,de)[self.lang]
+        return translate(self.lang, en, de)
 
     def close(self):
         if self.state == "busy":
@@ -243,15 +252,10 @@ class Setup:
         card.pack(fill="x",pady=(0,self.d(14)))
         return card.body
 
-    def render(self,lang=None):
-        if lang is not None:
-            self.lang = lang
-        for child in self.base.winfo_children():
-            child.destroy()
-        t,d,tr = self.t,self.d,self.tr
-        heights = {"choose":self.choice_height,"done":407,"busy":419,"managed":380}
-        self.root.geometry(f"{d(672)}x{d(heights[self.state])}")
-        top = tk.Frame(self.base,bg=BASE)
+    def header(self, parent):
+        # Keep the native selector and its keyboard focus across page changes.
+        t, d = self.t, self.d
+        top = tk.Frame(parent,bg=BASE)
         top.pack(fill="x",pady=(0,d(23)))
         # The same paper plane as Studio, drawn at display resolution without Pillow.
         s = d(53)
@@ -262,10 +266,42 @@ class Setup:
                              ("#c5b8ff",(108,151,169,83,117,213))):
             logo.create_polygon(*(s*n/256 for n in points),fill=color)
         logo.create_oval(s*.21,s*.23,s*.30,s*.32,fill="#a5cbff",outline="")
-        segments(top,t,[(1,"DE"),(0,"EN")],self.lang,self.render).pack(side="right")
+        style = "Setup.TCombobox"
+        t.choice_style(top, style, compact=True)
+        names = tuple(LANGUAGES[code] for code in LANGUAGE_CODES)
+        font = t.f(13)
+        # The popup uses a Tk listbox outside the themed field.
+        for option, value in (("background", FIELD), ("foreground", TEXT), ("font", font),
+                              ("selectBackground", SELECT), ("selectForeground", PINK)):
+            top.option_add("*TCombobox*Listbox." + option, value)
+        width = max(font.measure(name) for name in names) + d(56)
+        field = tk.Frame(top, bg=BASE, width=width, height=d(34))
+        field.pack(side="right")
+        self.language_box = ttk.Combobox(field, values=names, font=font, style=style, width=1,
+                                         state="readonly", takefocus=True, exportselection=False)
+        self.language_box.place(relwidth=1, relheight=1)
+        self.language_box.bind("<<ComboboxSelected>>", self.select_language)
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.language_box.bind(sequence, lambda _: "break")
         t.label(top,"SkyUse Studio",24,TEXT,True).pack(fill="x")
-        t.label(top,f"{self.layout.VERSION}   ·   "+tr("Only for this account","Nur für dein Benutzerkonto"),
-                13,MUTED).pack(fill="x",pady=(d(3),0))
+        self.account = t.label(top, size=13, color=MUTED)
+        self.account.pack(fill="x",pady=(d(3),0))
+
+    def select_language(self, event):
+        index = event.widget.current()
+        if index >= 0 and index != self.lang:
+            self.render(index)
+
+    def render(self,lang=None):
+        if lang is not None:
+            self.lang = lang
+        for child in self.base.winfo_children():
+            child.destroy()
+        d, tr = self.d, self.tr
+        heights = {"choose":self.choice_height,"done":407,"busy":419,"managed":380}
+        self.root.geometry(f"{d(672)}x{d(heights[self.state])}")
+        self.language_box.current(self.lang)
+        self.account.configure(text=f"{self.layout.VERSION}   ·   "+tr("Only for this account","Nur für dein Benutzerkonto"))
         if self.state == "choose":
             self.options()
         else:
@@ -312,7 +348,7 @@ class Setup:
             note += tr(" Requires Rust and Cargo."," Rust und Cargo erforderlich.")
         if self.error:
             key,_,client = self.error.partition(".")
-            note = (CLIENTS[client]+"  ·  " if client else "") + ERRORS[key][self.lang]
+            note = (CLIENTS[client]+"  ·  " if client else "") + tr(*ERRORS[key])
         t.label(self.base,note,13,WARN if self.error else MUTED,wraplength=d(610)
                 ).pack(fill="x",pady=(d(2),0))
         self.action = Button(self.base,t,tr("Retry","Erneut versuchen") if self.error else tr("Install","Installieren"),
@@ -345,9 +381,9 @@ class Setup:
             note = tr("Open Studio to set up a task. Reopen connected clients to load new tools.",
                       "Öffne Studio für deine erste Aufgabe. Verbundene Clients laden neue Werkzeuge beim nächsten Start.")
             if self.error:
-                note = ERRORS[self.error][self.lang]
+                note = tr(*ERRORS[self.error])
         else:
-            note = ERRORS["managed"][self.lang]
+            note = tr(*ERRORS["managed"])
         t.label(card,note,14,WARN if self.error else MUTED,wraplength=d(525)).pack(fill="x")
         if done:
             Button(self.base,t,tr("Open Studio","Studio öffnen"),self.open,kind="primary",icon="arrow",height=44
@@ -367,7 +403,7 @@ class Setup:
 
     def tick(self):
         elapsed = int(time.monotonic()-self.started)
-        self.progress.config(text=f"{STAGES[self.stage][self.lang]}   ·   {elapsed//60:02d}:{elapsed%60:02d}")
+        self.progress.config(text=f"{self.tr(*STAGES[self.stage])}   ·   {elapsed//60:02d}:{elapsed%60:02d}")
 
     def poll(self):
         while not self.events.empty():
@@ -405,19 +441,19 @@ def main():
         except (AttributeError,OSError):
             pass
     if tk is None:
-        print(("Install Python with Tk.","Installiere Python mit Tk.")[lang],file=sys.stderr)
+        print(translate(lang,"Install Python with Tk.","Installiere Python mit Tk."),file=sys.stderr)
         return 2
     try:
         root = tk.Tk()
     except tk.TclError:
-        print(("A graphical desktop is required.","Ein grafischer Desktop ist erforderlich.")[lang],file=sys.stderr)
+        print(translate(lang,"A graphical desktop is required.","Ein grafischer Desktop ist erforderlich."),file=sys.stderr)
         return 2
     try:
         import bootstrap
     except (ImportError,OSError,RuntimeError):
         from tkinter import messagebox
         root.withdraw()
-        messagebox.showerror("SkyUse Studio",ERRORS["setup"][lang])
+        messagebox.showerror("SkyUse Studio",translate(lang,*ERRORS["setup"]))
         root.destroy()
         return 2
     Setup(root,bootstrap,lang)

@@ -175,6 +175,7 @@ class DiscoveryDialogTests(unittest.TestCase):
         self.checker.assert_not_called()
 
     def test_speech_selection_is_explicit_installed_only_and_keeps_focusable_buttons(self):
+        save = self.enterContext(patch.object(ui.studio_choices.studio_recognizer, "save"))
         self.show()
         choices = self.d.speech_buttons
         self.assertTrue(choices["whisper:small"].active)
@@ -182,7 +183,9 @@ class DiscoveryDialogTests(unittest.TestCase):
         self.d.speak("whisper:turbo")
         self.d.speak("unknown")
         self.s.stt.set.assert_not_called()
+        save.assert_not_called()
         choices["parakeet:v3"].command()
+        save.assert_called_once_with("parakeet:v3")
         self.s.stt.set.assert_called_once_with("parakeet:v3")
         self.assertIs(self.d.speech_buttons, choices)
         self.assertTrue(choices["parakeet:v3"].active)

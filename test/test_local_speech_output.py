@@ -42,6 +42,17 @@ class Output(unittest.IsolatedAsyncioTestCase):
         self.com.CoInitialize.assert_called_once()
         self.com.CoUninitialize.assert_called_once()
 
+    def test_italian_system_voice_selection_uses_reply_language_or_explicit_voice(self):
+        self.tokens[0].GetAttribute.return_value = "410"
+        rows = speech.voices()
+        self.assertEqual(rows[0], {"name": "Voice A", "language": "it"})
+        self.assertEqual(speech._select(rows, Voice(hear="de"), "it"), 0)
+        self.assertEqual(speech._select(rows, Voice(hear="it", language="de"), "it"), 1)
+        self.assertEqual(speech._select(rows, Voice(name="Voice B", language="it"), "en"), 1)
+        self.assertIsNone(speech._select(rows[1:], Voice(language="it"), "en"))
+        self.assertIsNone(speech._select(rows, Voice(name="Missing", language="it"), "it"))
+        self.speaker.Speak.assert_not_called()
+
     async def test_language_rate_and_volume_apply_to_this_voice_only(self):
         self.assertTrue(await speech.speak("Ja, ich höre.", Voice(rate=-2, volume=64)))
         self.assertIs(self.speaker.Voice, self.tokens[2])

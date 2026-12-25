@@ -3,11 +3,12 @@ import re
 
 # No unconstrained prose, URL execution, substitution or splitting of quoted values.
 # An incomplete sequence is refused as a whole before starting a desktop session.
-_TYPING = frozenset({"type", "tippe", "schreibe", "escribe", "saisis", "tape", "digite", "digitar", "输入", "键入"})
-_PRESS = frozenset({"press", "drücke", "pulsa", "presiona", "appuie sur", "pressione", "按下"})
-_WAIT = frozenset({"wait for", "warte auf", "espera a", "espera", "attends", "aguarde", "等待"})
+_TYPING = frozenset({"type", "tippe", "schreibe", "escribe", "saisis", "tape", "digite", "digitar",
+                     "scrivi", "digita", "输入", "键入"})
+_PRESS = frozenset({"press", "drücke", "pulsa", "presiona", "appuie sur", "pressione", "premi", "按下"})
+_WAIT = frozenset({"wait for", "warte auf", "espera a", "espera", "attends", "aguarde", "attendi", "aspetta", "等待"})
 _CLICK = frozenset({"click", "klick", "klicke", "klick auf", "klicke auf", "haz clic en", "pulsa en",
-                    "clique sur", "clique em", "点击", "单击"})
+                    "clique sur", "clique em", "clicca su", "clicca", "fai clic su", "点击", "单击"})
 _VERBS = "|".join(re.escape(v) for v in sorted(_TYPING | _PRESS | _WAIT | _CLICK, key=lambda x: (-len(x), x)))
 _QUOTED = r'(?:"([^"\r\n]+)"|„([^“\r\n]+)“|“([^”\r\n]+)”|«([^»\r\n]+)»|「([^」\r\n]+)」)'
 _COMMAND = re.compile(
@@ -20,6 +21,8 @@ _KEY = {"strg": "ctrl", "steuerung": "ctrl", "umschalt": "shift", "eingabe": "en
         "oben": "up", "unten": "down", "links": "left", "rechts": "right",
         "entrée": "enter", "entrer": "enter", "entrar": "enter", "intro": "enter",
         "espace": "space", "espacio": "space", "espaço": "space", "maj": "shift",
+        "invio": "enter", "spazio": "space", "maiusc": "shift", "maiuscolo": "shift",
+        "su": "up", "giù": "down", "sinistra": "left", "destra": "right",
         "回车": "enter", "空格": "space", "向上": "up", "向下": "down", "向左": "left", "向右": "right"}
 
 

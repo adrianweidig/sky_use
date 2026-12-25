@@ -15,6 +15,7 @@ import time
 from .studio_commands import command
 
 _ACTIVATE = object()
+_TEST_WORD = object()
 
 
 def _interrupt_console(pid):
@@ -88,7 +89,15 @@ class _WindowsJob:
 class Runner:
     """UTF-8 logs go to Tk via a queue. Only the UI can answer a terminal prompt."""
 
-    def __init__(self, args, interactive=False, *, local_home=None, local_planner=None):
+    def __init__(self, args, interactive=False, *, local_home=None, local_planner=None,
+                 test_word=None, test_alternate=""):
+        test_phrase = bool(args and args[0] == "voice" and
+                           set(args) & {"--test-wake", "--learn-wake", "--check-pattern"})
+        if test_word is not None or test_phrase or test_alternate:
+            from .live_voice import valid_word, valid_alternate
+            if not (test_phrase and "--stdio" in args and valid_word(test_word)
+                    and valid_alternate(test_word, test_alternate)):
+                raise ValueError("Invalid wake phrase test.")
         if local_planner is not None:
             from .studio_bound_planner import job_environment
             if interactive or local_home:
@@ -112,7 +121,7 @@ class Runner:
         self.terminal = interactive and os.name == "nt"
         self.job = None
         self.tty = None
-        test_input = bool(args and args[0] == "voice" and "--test-input" in args)
+        test_input = test_phrase or bool(args and args[0] == "voice" and "--test-input" in args)
         self.listening = test_input or bool(args and args[0] == "listen")
         self.live = bool(args and (self.listening or args[0] == "live") and "--stdio" in args)
         self.allow_activation = self.live and not test_input and "--activate" in args and "--report-owner" in args
@@ -122,6 +131,9 @@ class Runner:
             if interactive:
                 raise ValueError("Live JSON and an interactive terminal cannot share input.")
             self.outbox = queue.SimpleQueue()
+            if test_phrase:
+                # The unsaved phrase stays off the command line and out of the environment.
+                self.outbox.put((_TEST_WORD, test_word, test_alternate))
         self._stop_done = threading.Event()
         launch = {}
         if args and args[0] == "local-model":
@@ -202,6 +214,10 @@ class Runner:
                     item = {"op": "stop"}
                 elif text is _ACTIVATE:
                     item = {"op": "activate"}
+                elif isinstance(text, tuple) and text[0] is _TEST_WORD:
+                    item = {"op": "test_word", "word": text[1]}
+                    if text[2]:
+                        item["alternate"] = text[2]
                 else:
                     item = {"op": "ask", "text": text}
                 data = (json.dumps(item, ensure_ascii=False) + "\n").encode("utf-8")

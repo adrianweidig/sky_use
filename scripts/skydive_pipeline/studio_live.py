@@ -1,6 +1,7 @@
 """A user-started, local-only Live session. No capture or audio in Studio."""
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import re
 import tkinter as tk
@@ -23,13 +24,30 @@ def is_screen(window):
     return window.get("kind") in ("monitor", "desktop")
 
 
+def quick_prompt(voice):
+    if voice.mode == "off":
+        prompt = tr("Sage „{}“ allein. Warte mit dem Auftrag auf das Signal in der Leiste.",
+                    "Say “{}” on its own. Wait for the prompt on the bar before speaking your command.").format(voice.word)
+    else:
+        prompt = tr("Sage „{word}“. Nach „{answer}“ hast du {wait} Sekunden für deinen Auftrag.",
+                    "Say “{word}”. After “{answer}” you have {wait} seconds to start your request."
+                    ).format(word=voice.word, answer=voice.acknowledgment(language()), wait=voice.wait)
+    return prompt + " " + tr("Schnellstart prüft nur das Klangmuster. Sprich den Auftrag getrennt. "
+                             "„Stopp“ wirkt erst nach der Aktivierung.",
+                             "Quick wake checks only the sound pattern. Speak the command separately. "
+                             "Voice stop works only after activation.")
+
+
 def live_plan(*, platform, companion, window, size, region, text="", activate=False,
               apply=False, mic=False, stt="", provider="", decider="local", watch="",
-              voice=None, device=None, device_key="", device_name="", full_access=False, whole_window=False):
+              voice=None, device=None, device_key="", device_name="", full_access=False, whole_window=False,
+              personal=False):
     """Build the exact scope shown in the confirmation. Never import Pilot grants."""
     from . import live_scope
     from .live_voice import Voice
     from .studio_choices import check_name
+    if type(personal) is not bool or personal and not mic:
+        raise ValueError(tr("Prüfe Mikrofon und Stimme.", "Check microphone and voice."))
     if not spec.supports_pilot(platform):
         raise ValueError(tr("Live benötigt Windows, macOS oder X11.",
                             "Live requires Windows, macOS or X11."))
@@ -129,6 +147,9 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
         voice = voice or Voice()
         if type(voice) is not Voice or device is not None and (type(device) is not int or not 0 <= device <= 999999):
             raise ValueError(tr("Prüfe Mikrofon und Stimme.", "Check microphone and voice."))
+        if personal:
+            voice = replace(voice, alternate="")
+            args.append("--personal-wake")
         args += ["--mic", "--stt", stt, *voice.args()]
         if device is not None:
             if not isinstance(device_key, str) or not re.fullmatch(r"[a-f0-9]{64}", device_key):
@@ -143,6 +164,10 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
                   ).format(word=voice.word)
         if voice.mode != "off":
             note += " " + tr("Du hörst „{answer}“.", "You will hear “{answer}”.").format(answer=voice.acknowledgment(language()))
+        if voice.alternate:
+            note += " " + tr("Auch „{}“ allein aktiviert SkyUse.", "“{}” alone also wakes SkyUse.").format(voice.alternate)
+        if personal:
+            note = quick_prompt(voice)
         selected = (" ".join(str(device_name).split())[:110] if device is not None else
                     tr("Standardmikrofon", "Default microphone"))
         notes.append(note + "\n" + tr("Mikrofon", "Microphone") + "  ·  " + selected)
@@ -192,6 +217,8 @@ def speech_status(payload, word):
     if stage in ("warming", "transcribing"):
         return (tr("Sprachmodell lädt", "Loading speech model") if stage == "warming"
                 else tr("Verarbeite Sprache", "Transcribing speech"))
+    if stage in ("awake", "opening") and payload.get("awaiting_command") is True and not payload.get("mic"):
+        return tr("Starte Mikrofon", "Starting microphone")
     if payload.get("awaiting_command") is True:
         return tr("Jetzt den Auftrag sagen", "Speak your command now")
     if stage == "opening":
@@ -246,6 +273,8 @@ def feedback(payload):
         "wake_missing": tr("Beginne mit dem Aktivierungswort.", "Start with your wake phrase."),
         "speech_unavailable": tr("Stimme nicht verfügbar. Prüfe die Sprachausgabe.",
                                  "Voice unavailable. Check speech output."),
+        "wake_profile_unavailable": tr("Das Klangmuster ist nicht verfügbar. Lerne das Wort erneut ein.",
+                                       "The sound pattern is unavailable. Teach the phrase again."),
         "echo_ignored": tr("Echo verworfen. Wiederhole das Aktivierungswort.",
                            "Echo ignored. Say the wake phrase again."),
         "no_speech": tr("Noch nichts gehört. Prüfe das gewählte Mikrofon.",
@@ -624,11 +653,14 @@ class Live:
                 if speech_step(s) != "ready":
                     setup_speech(s)
                     return "break"
+            from . import wake_store
+            profile = getattr(getattr(s, "listener", None), "profile", None)
+            personal = self.mic.get() and not (profile and profile.skip_pattern) and wake_store.has(self.voice.word)
             target = s.local_planner
             plan = live_plan(platform=s.platform, companion=s.companion, window=self.window,
                              size=self.size, region=self.region, text=text,
                              whole_window=self.whole, full_access=self.full.get(), voice=self.voice, device=self.device,
-                             device_key=self.device_key, device_name=self.device_name,
+                             device_key=self.device_key, device_name=self.device_name, personal=personal,
                              activate=self.activate.get(), apply=self.apply.get(), mic=self.mic.get(),
                              stt=s.stt.get().strip(), provider=target.provider if target else s.provider.get(),
                              decider="local" if target else s.decider.get(), watch="" if target else self.watch)

@@ -13,41 +13,41 @@ from .brand import arrow, gradient
 
 
 _LABELS = {
-    "ready": ("Ready", "Bereit", "Listo", "Prêt", "Pronto", "就绪"),
-    "idle": ("Watching", "Beobachtet", "Observando", "Observation", "Observando", "观察中"),
-    "changed": ("View changed", "Ansicht geändert", "Vista cambiada", "Vue modifiée", "Tela alterada", "画面已变化"),
-    "listening": ("Say “{word}”", "Sag „{word}“", "Di «{word}»", "Dites « {word} »", "Diga “{word}”", "请说“{word}”"),
-    "transcribing": ("Transcribing", "Verstehe dich", "Transcribiendo", "Transcription", "Transcrevendo", "正在转写"),
-    "opening": ("Starting mic", "Mikro startet", "Iniciando micro", "Démarrage micro", "Iniciando micro", "开启麦克风"),
-    "warming": ("Loading speech", "Lade Sprache", "Cargando voz", "Chargement voix", "Carregando voz", "加载语音"),
-    "speech": ("Hearing you", "Ich höre dich", "Te escucho", "Je vous écoute", "Estou ouvindo", "正在聆听"),
-    "awake": ("Speak now", "Sprich jetzt", "Habla ahora", "Parlez maintenant", "Fale agora", "请讲话"),
-    "speaking": ("Speaking…", "Spricht …", "Hablando…", "Réponse vocale…", "Falando…", "正在说话…"),
-    "paused": ("Paused", "Pausiert", "En pausa", "En pause", "Em pausa", "已暂停"),
-    "working": ("Checking…", "Prüft …", "Comprobando…", "Vérification…", "Verificando…", "检查中…"),
-    "tracking": ("Tracking", "Folgt dem Ziel", "Siguiendo", "Suivi", "Acompanhando", "跟踪中"),
-    "searching": ("Looking for label", "Sucht Text", "Buscando texto", "Recherche de texte", "Buscando texto", "查找文字"),
-    "ambiguous": ("Several matches", "Mehrere Treffer", "Varias opciones", "Plusieurs résultats", "Vários resultados", "多个匹配项"),
-    "found": ("Here", "Hier", "Aquí", "Ici", "Aqui", "这里"),
-    "guided": ("Preview only", "Vorschau", "Vista previa", "Aperçu", "Prévia", "仅预览"),
-    "applied": ("Input sent", "Eingabe gesendet", "Entrada enviada", "Saisie envoyée", "Entrada enviada", "已发送输入"),
-    "unverified": ("Check the result", "Ergebnis prüfen", "Revisa el resultado", "À vérifier", "Confira o resultado", "请确认结果"),
-    "verified": ("Verified", "Bestätigt", "Verificado", "Vérifié", "Verificado", "已验证"),
-    "needs_input": ("Your turn", "Du bist dran", "Tu turno", "À vous", "Sua vez", "请操作"),
-    "busy": ("Busy", "Beschäftigt", "Ocupado", "Occupé", "Ocupado", "忙碌"),
-    "error": ("Check setup", "Einrichtung prüfen", "Revisa los ajustes", "Vérifier les réglages", "Ver configurações", "检查设置"),
-    "stopped": ("Stopped", "Angehalten", "Detenido", "Arrêté", "Pausado", "已停止"),
-    "WAIT": ("AI · Wait", "KI · Warten", "IA · Espera", "IA · Patientez", "IA · Aguarde", "AI · 等待"),
-    "ACT": ("AI · Looks ready", "KI · Wirkt bereit", "IA · Parece listo", "IA · Semble prêt", "IA · Parece pronto", "AI · 似乎已就绪"),
-    "DONE": ("AI · Check result", "KI · Ergebnis prüfen", "IA · Comprueba", "IA · Vérifier", "IA · Confira", "AI · 查看结果"),
-    "REPLAN": ("AI · Review step", "KI · Schritt prüfen", "IA · Revisa el paso", "IA · Revoir l’étape", "IA · Rever etapa", "AI · 检查步骤"),
-    "SAFETY_BLOCK": ("AI · Hold", "KI · Stopp", "IA · Pausa", "IA · Pause", "IA · Pausa", "AI · 暂停"),
+    "ready": ("Ready", "Bereit", "Listo", "Prêt", "Pronto", "就绪", "Pronto"),
+    "idle": ("Watching", "Beobachtet", "Observando", "Observation", "Observando", "观察中", "In osservazione"),
+    "changed": ("View changed", "Ansicht geändert", "Vista cambiada", "Vue modifiée", "Tela alterada", "画面已变化", "Vista cambiata"),
+    "listening": ("Say “{word}”", "Sag „{word}“", "Di «{word}»", "Dites « {word} »", "Diga “{word}”", "请说“{word}”", "Di’ «{word}»"),
+    "transcribing": ("Transcribing", "Verstehe dich", "Transcribiendo", "Transcription", "Transcrevendo", "正在转写", "Trascrizione"),
+    "opening": ("Starting mic", "Mikro startet", "Iniciando micro", "Démarrage micro", "Iniciando micro", "开启麦克风", "Avvio microfono"),
+    "warming": ("Loading speech", "Lade Sprache", "Cargando voz", "Chargement voix", "Carregando voz", "加载语音", "Carico la voce"),
+    "speech": ("Hearing you", "Ich höre dich", "Te escucho", "Je vous écoute", "Estou ouvindo", "正在聆听", "Ti ascolto"),
+    "awake": ("Speak now", "Sprich jetzt", "Habla ahora", "Parlez maintenant", "Fale agora", "请讲话", "Parla ora"),
+    "speaking": ("Speaking…", "Spricht …", "Hablando…", "Réponse vocale…", "Falando…", "正在说话…", "Parlo…"),
+    "paused": ("Paused", "Pausiert", "En pausa", "En pause", "Em pausa", "已暂停", "In pausa"),
+    "working": ("Checking…", "Prüft …", "Comprobando…", "Vérification…", "Verificando…", "检查中…", "Controllo…"),
+    "tracking": ("Tracking", "Folgt dem Ziel", "Siguiendo", "Suivi", "Acompanhando", "跟踪中", "Seguo il bersaglio"),
+    "searching": ("Looking for label", "Sucht Text", "Buscando texto", "Recherche de texte", "Buscando texto", "查找文字", "Cerco il testo"),
+    "ambiguous": ("Several matches", "Mehrere Treffer", "Varias opciones", "Plusieurs résultats", "Vários resultados", "多个匹配项", "Più risultati"),
+    "found": ("Here", "Hier", "Aquí", "Ici", "Aqui", "这里", "Qui"),
+    "guided": ("Preview only", "Vorschau", "Vista previa", "Aperçu", "Prévia", "仅预览", "Solo anteprima"),
+    "applied": ("Input sent", "Eingabe gesendet", "Entrada enviada", "Saisie envoyée", "Entrada enviada", "已发送输入", "Input inviato"),
+    "unverified": ("Check the result", "Ergebnis prüfen", "Revisa el resultado", "À vérifier", "Confira o resultado", "请确认结果", "Verifica l’esito"),
+    "verified": ("Verified", "Bestätigt", "Verificado", "Vérifié", "Verificado", "已验证", "Verificato"),
+    "needs_input": ("Your turn", "Du bist dran", "Tu turno", "À vous", "Sua vez", "请操作", "Tocca a te"),
+    "busy": ("Busy", "Beschäftigt", "Ocupado", "Occupé", "Ocupado", "忙碌", "Occupato"),
+    "error": ("Check setup", "Einrichtung prüfen", "Revisa los ajustes", "Vérifier les réglages", "Ver configurações", "检查设置", "Verifica le impostazioni"),
+    "stopped": ("Stopped", "Angehalten", "Detenido", "Arrêté", "Pausado", "已停止", "Interrotto"),
+    "WAIT": ("AI · Wait", "KI · Warten", "IA · Espera", "IA · Patientez", "IA · Aguarde", "AI · 等待", "IA · Attendi"),
+    "ACT": ("AI · Looks ready", "KI · Wirkt bereit", "IA · Parece listo", "IA · Semble prêt", "IA · Parece pronto", "AI · 似乎已就绪", "IA · Sembra pronto"),
+    "DONE": ("AI · Check result", "KI · Ergebnis prüfen", "IA · Comprueba", "IA · Vérifier", "IA · Confira", "AI · 查看结果", "IA · Verifica l’esito"),
+    "REPLAN": ("AI · Review step", "KI · Schritt prüfen", "IA · Revisa el paso", "IA · Revoir l’étape", "IA · Rever etapa", "AI · 检查步骤", "IA · Verifica il passo"),
+    "SAFETY_BLOCK": ("AI · Hold", "KI · Stopp", "IA · Pausa", "IA · Pause", "IA · Pausa", "AI · 暂停", "IA · Stop"),
 }
 _W, _H = 280, 50
-_LOCALES = ("en", "de", "es", "fr", "pt", "zh")
-_DRIVE = ("Drive", "Aktiv", "Activo", "Actif", "Ativo", "控制")
-_GUIDE = ("Guide", "Hilfe", "Guía", "Guide", "Guia", "引导")
-_HINT = ("MODEL HINT", "KI-HINWEIS", "SUGERENCIA DE IA", "CONSEIL IA", "DICA DE IA", "模型提示")
+_LOCALES = ("en", "de", "es", "fr", "pt", "zh", "it")
+_DRIVE = ("Drive", "Aktiv", "Activo", "Actif", "Ativo", "控制", "Attivo")
+_GUIDE = ("Guide", "Hilfe", "Guía", "Guide", "Guia", "引导", "Guida")
+_HINT = ("MODEL HINT", "KI-HINWEIS", "SUGERENCIA DE IA", "CONSEIL IA", "DICA DE IA", "模型提示", "SUGGERIMENTO IA")
 
 
 @lru_cache(maxsize=10)

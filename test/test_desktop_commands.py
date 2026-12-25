@@ -13,6 +13,10 @@ class DesktopCommandTests(unittest.TestCase):
             ("Öffne Outlook.", "open_app", "Outlook"),
             ("Bitte starte die App „Notepad++“.", "open_app", "Notepad++"),
             ("Please launch Visual Studio Code", "open_app", "Visual Studio Code"),
+            ("Apri l’app «Note».", "open_app", "Note"),
+            ("Avvia Studio", "open_app", "Studio"),
+            ("Passa alla finestra «Calendario»", "switch_window", "Calendario"),
+            ("Passa a Note", "switch_window", "Note"),
             ("Wechsle zum Fenster „Planung - Editor“", "switch_window", "Planung - Editor"),
             ("Wechsel zu Kalender", "switch_window", "Kalender"),
             ("Switch to the Calendar window.", "switch_window", "Calendar"),
@@ -29,6 +33,8 @@ class DesktopCommandTests(unittest.TestCase):
             ("Open home", "~"),
             ("Öffne meine Dokumente.", "~/Documents"),
             ("Open my Downloads", "~/Downloads"),
+            ("Apri la cartella Documenti/Prove", "~/Documents/Prove"),
+            ("Apri la sottocartella Vacanze in Immagini", "~/Pictures/Vacanze"),
             ("Öffne den Unterordner Dokumente/Pläne/Q1", "~/Documents/Pläne/Q1"),
             ("Öffne den Unterordner Entwürfe in Dokumente", "~/Documents/Entwürfe"),
             ("Open the subfolder Samples in my Pictures", "~/Pictures/Samples"),
@@ -40,6 +46,8 @@ class DesktopCommandTests(unittest.TestCase):
                 self.assertEqual(parse(request), DesktopCommand("open_folder", target))
 
     def test_new_mail_only_as_a_draft_with_the_requested_destination(self):
+        self.assertEqual(parse('Crea una nuova email in Outlook a test@example.org con oggetto «Appunti» e testo «A presto!»'),
+                         DesktopCommand("draft_mail", "Outlook", "test@example.org", "Appunti", "A presto!"))
         self.assertEqual(parse("Öffne Outlook, schreibe eine neue Mail an test@example.org "
                                "mit dem Betreff Planung und dem Text Hallo zusammen."),
                          DesktopCommand("draft_mail", "Outlook", "test@example.org", "Planung", "Hallo zusammen."))
@@ -60,6 +68,8 @@ class DesktopCommandTests(unittest.TestCase):
         self.assertEqual(parse("Neue E-Mail mit dem Text Hallo!"), DesktopCommand("draft_mail", body="Hallo!"))
 
     def test_literal_is_data_with_spacing_and_punctuation(self):
+        self.assertEqual(parse("Scrivi il seguente testo. Buongiorno, Ada!"),
+                         DesktopCommand("type_text", body="Buongiorno, Ada!"))
         for text, body in (
             ("Gib folgenden Text ein: Hallo  Welt!", "Hallo  Welt!"),
             ("Schreibe folgenden Text. Hallo, Welt.", "Hallo, Welt."),
@@ -81,6 +91,9 @@ class DesktopCommandTests(unittest.TestCase):
             "Öffne Outlook; Lösche die Mail", "Gib folgenden Text ein Test und drücke Enter",
             "Schreibe folgenden Text. Test und drücke Enter", "Gib folgenden Text ein. ",
             'Type the following text "Hello" and send', "Gib folgenden Text ein: ", "Click Save",
+            "Apri Note e poi premi Invio", "Apri la cartella Documenti/../Altro",
+            "Passa a Note e avvia Paint", "Apri terminale", "Apri Note e clicca su Salva",
+            "Scrivi il seguente testo. Ciao, poi premi Invio", "Apri la cartella relativa",
         ):
             with self.subTest(request=task):
                 self.assertIsNone(parse(task))
@@ -107,6 +120,9 @@ class DesktopCommandTests(unittest.TestCase):
             "New email to a@example.org\r\nBcc: b@example.org", "New mail with subject Test and subject Again",
             'New email with subject "Unclosed', "New email with subject: ", "New email with body: ",
             "New email with body Okay and send it", "Neue Mail mit dem Text Test und sende sie ab",
+            "Invia email a esempio@example.org", "Nuova email a uno@example.org e due@example.org",
+            "Crea una nuova email in Outlook a test@example.org con testo Buongiorno e invia",
+            "Nuova email a uno@example.org con testo Prova e allega Documento",
             'New email with body "Hello" and attach file', "Neue Mail mit Betreff Test und dann schließen",
         ):
             with self.subTest(request=task):

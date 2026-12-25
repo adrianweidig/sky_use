@@ -17,8 +17,11 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 - [Choose observe or control access and handle a busy session](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/sessions.md)
 - [Request an authorized image crop or export labels without an image](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/vision-marks.md)
 - [Try the Studio tutorial and use direct commands without a model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/studio.md)
+- [Use the installer, tutorial and listening mode in Italian](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/studio.it.md)
 - [Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live.md)
 - [Configure a wake phrase and spoken feedback in German, with or without a shared screen](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live.de.md)
+- [Teach a local wake phrase and interpret activation latency and false positives](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/keyword-spotting.md)
+- [Compare local speech recognizers and reproduce the speech baseline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/README.md)
 - [Review privacy controls, dependency risks and their limits](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/security-review.md)
 - [Reproduce the 32-second recording on an isolated Linux test desktop](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live-evidence.md)
 

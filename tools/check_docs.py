@@ -28,7 +28,7 @@ SKIP = {".git", ".venv", ".pytest_cache", "__pycache__", "build", "dist", "node_
 # Each new page appears automatically. These lists specify the preferred order.
 GROUPS = {
     "Install and update": "getting-started distribution updates windows-setup mac-release-issues",
-    "Use SkyUse": "studio control learning sessions memory guide-references vision-marks browser",
+    "Use SkyUse": "studio studio.it control learning sessions memory guide-references vision-marks browser",
     "Connect clients and models": "mcp-clients local-mcp provider-issues account-issues decision-issues",
     "Voice and companion": "live phone-link companion freefall-coverage",
     "Privacy and safety": "security-review client-privacy-issues",
@@ -42,6 +42,7 @@ LABELS = {
     "control.md": "Test and measure visual control (German)",
     "installation.md": "Install SkyUse on Windows",
     "studio.de.md": "SkyUse Studio",
+    "studio.it.md": "SkyUse Studio (Italiano)",
     "memory.de.md": "Memory on this device",
     "models.md": "Connect your decision model",
     "platforms.md": "Windows, macOS and Linux",
@@ -54,6 +55,8 @@ EXTRAS = {
     "README.de.md": "Project overview in German",
     "paper/README.md": "Research paper and data",
     "paper/v41/README.md": "Parallel request experiments",
+    "paper/v42/README.md": "Local speech recognizers and pinned model checks",
+    "paper/v42/keyword-spotting.md": "Quick wake detection, replay methods and false activations",
     "CONTRIBUTING.md": "Contributor guide",
     "LICENSES.md": "Third-party notices",
 }
@@ -63,8 +66,11 @@ AGENT_GUIDES = {
     "docs/sessions.md": "Choose observe or control access and handle a busy session",
     "docs/vision-marks.md": "Request an authorized image crop or export labels without an image",
     "docs/studio.md": "Try the Studio tutorial and use direct commands without a model",
+    "docs/studio.it.md": "Use the installer, tutorial and listening mode in Italian",
     "docs/live.md": "Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control",
     "docs/live.de.md": "Configure a wake phrase and spoken feedback in German, with or without a shared screen",
+    "paper/v42/keyword-spotting.md": "Teach a local wake phrase and interpret activation latency and false positives",
+    "paper/v42/README.md": "Compare local speech recognizers and reproduce the speech baseline",
     "docs/security-review.md": "Review privacy controls, dependency risks and their limits",
     "docs/live-evidence.md": "Reproduce the 32-second recording on an isolated Linux test desktop",
 }

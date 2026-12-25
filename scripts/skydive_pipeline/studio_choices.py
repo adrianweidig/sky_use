@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import studio_commands as spec
+from . import studio_recognizer
 from .studio_i18n import tr
 from .studio_picker import center, modal
 from .studio_theme import BASE, BLUE, MUTED, TEXT, WARN, Button
@@ -57,6 +58,20 @@ def connection_row(s, row, *, direct=True):
     return settings, search
 
 
+def select_speech(s, choice):
+    """Remember only a deliberate choice from the included local engines."""
+    if s.job or s.closing or choice not in ("", *spec.BUNDLED_STT):
+        return False
+    s.preferred_speech = choice
+    s.stt.set(choice or spec.BUNDLED_STT[0])
+    try:
+        studio_recognizer.save(choice)
+    except (OSError, ValueError, RuntimeError):
+        s.note(tr("Die Auswahl gilt nur bis zum Schließen. Prüfe den Schreibzugriff auf den SkyUse-Ordner.",
+                  "Selection only applies until you close Studio. Check write access to the SkyUse folder."), WARN)
+    return True
+
+
 def speech_step(s):
     """Distinguish a missing extension from a missing pack. An unknown scan proves neither."""
     if not s.companion.get("enabled") or not s.companion.get("local_stt"):
@@ -68,6 +83,8 @@ def speech_step(s):
         return "checking"
     result = getattr(scan, "result", None)
     if result and result.local_stt and s.stt.get() not in result.speech_models:
+        if s.stt.get() == getattr(s, "preferred_speech", ""):
+            return "download"
         return "choose" if result.speech_models else "download"
     return "ready"
 
@@ -94,14 +111,14 @@ def change_speech(s, *, offer_download=False):
     content = tk.Frame(top, bg=BASE, padx=d(24), pady=d(20))
     content.pack(fill="both", expand=True)
     t.label(content, tr("Lokale Spracherkennung", "Local speech recognition"), 18, bold=True).pack(anchor="w")
-    t.label(content, tr("Auswählen lädt noch nichts herunter.", "Selecting a model starts no download."),
-            13, MUTED).pack(anchor="w", pady=(d(6),d(12)))
+    t.label(content, tr("Studio merkt sich deine Auswahl auf diesem Gerät.", "Studio remembers your choice on this device.")
+            + " " + tr("Auswählen lädt noch nichts herunter.", "Selecting a model starts no download."),
+            13, MUTED, wraplength=d(418)).pack(anchor="w", pady=(d(6),d(12)))
     scan = getattr(getattr(s, "_local_scan", None), "result", None)
     button = None
 
     def choose(key):
-        if not s.job:
-            s.stt.set(key)
+        if select_speech(s, key):
             top.destroy()
             s.render()
             if offer_download and scan and key not in scan.speech_models:
@@ -168,7 +185,10 @@ def advanced(s):
             info.configure(text=str(exc), fg=WARN)
             return
         for (_, target, _), value in zip(fields, result):
-            target.set(value)
+            if target is s.stt and value in spec.BUNDLED_STT and value != target.get():
+                select_speech(s, value)
+            else:
+                target.set(value)
         s.hosted.set(False)
         s.mode = spec.DRY
         top.destroy()

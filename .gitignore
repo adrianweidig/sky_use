@@ -35,6 +35,12 @@ update-result.json
 .studio-shortcut.json
 live-voice.json
 .live-voice-*.tmp
+voice-words.json
+.voice-words-*
+studio-recognizer.json
+.studio-recognizer-*
+wake-pattern.json
+.wake-pattern-*
 *.log
 scripts/stream.dll
 paper/*.aux

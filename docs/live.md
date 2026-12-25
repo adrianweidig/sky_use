@@ -31,17 +31,60 @@ A shared screen starts in guidance mode. Controlling an app from a screen requir
 
 ## Voice and microphone
 
-Set up local recognition in **Connection → Speech and voice**. Choose **Set up local speech** if needed, select a recognizer and choose **Get speech model** if the model is missing. Both downloads need confirmation. Direct commands need no AI planner.
+Set up local recognition in **Connection → Speech and voice**. Choose **Set up local speech** if needed, select a recognizer and choose **Get speech model** if the model is missing. Both downloads need confirmation. Studio remembers a bundled recognizer you explicitly choose in `studio-recognizer.json`. If its files are missing, install them or choose another. [Compare recognizers](../paper/v42/README.md)
 
 Open **Live → Voice and microphone** or **Listening mode → Voice and language**. Under **Microphone for this session**, choose an input. **Test microphone** shows a notice. Only **Start test** opens the selected input for five seconds. Speak normally and watch the local level meter. Choose **Stop** or press **Esc** to end early.
 
-Studio flags silence, clipping or a busy device. It saves and sends no audio and runs no commands. A signal confirms that sound reaches the input. The test does not check transcription. [Example with a simulated signal](media/skyuse-input-test.png) · [Test details](voice-issues.md#microphone-level-check)
+Studio flags silence, clipping or a busy device. It saves and sends no audio and runs no commands. A signal confirms that sound reaches the input. The **Input level** check does not transcribe speech. [Example with a simulated signal](media/skyuse-input-test.png) · [Test details](voice-issues.md#microphone-level-check)
 
 Set **Wake phrase** and **Reply to the wake phrase**. Under **What SkyUse reads aloud**, choose **Reply only**, **Reply and results** or **Off**. Pick a voice, adjust speed, volume and the wait after the reply, then choose **Preview** to hear the reply without opening the microphone. Choose **Save**.
 
 **Language of your requests** and **Reply language** are independent. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. On macOS, use the system volume control.
 
-To use speech in Live, choose a view, enable **Listen**, select **Start Live** and confirm. Say the wake phrase and request together or pause for the reply. By default, you have 12 seconds to start your request after the reply. Use the wake phrase again for each new request. The microphone pauses during final recognition, spoken replies and actions. Say **“Stop”** while listening or press **Esc**.
+To use speech in Live, choose a view, enable **Listen**, select **Start Live** and confirm. With standard recognition, say the wake phrase and request together or pause for the reply. With [Quick wake](#quick-wake), wait for the cue. By default, you have 12 seconds to start your request after the reply. Use the wake phrase again for each new request. The microphone pauses during final recognition, spoken replies and actions. Press **Esc** to stop. In Quick wake, spoken **“Stop”** works only after activation.
+
+## Quick wake
+
+Use **Listening mode → Teach phrase** if you prefer to say a short name, hear a reply and then speak. Choose a distinctive phrase of two or three syllables. To say the name and request in a single sentence, use standard recognition.
+
+1. Choose a microphone. Enter a wake phrase and reply, then choose **Save** to keep them. A local speech recognizer is still needed for your command.
+2. Select **Teach phrase → Start training**. Say the same phrase ten times in your usual voice within 90 seconds. Pause for about half a second after each example. Watch the counter. If the set fails, try again with less background noise.
+3. Choose **Test phrase**. Say the phrase once. Repeat the test with a similar name that should be ignored. Each test waits up to eight seconds and runs no command. [See the training dialog](media/skyuse-quick-wake.png)
+4. Close the dialog, keep **Draft only** and choose **Switch on**. Say the name by itself. Wait until the spoken reply ends or the bar asks for a command. Dictate one request and check the draft. A new request needs a new wake phrase.
+
+A check mark beside **Quick wake** means Listening mode and Live will use the sound pattern for that phrase. Clear **Use in this Studio session** to return to standard recognition. The matching pattern is available again when Studio reopens. **Delete pattern** removes it from this device. Saving a new phrase disables the previous pattern until you return to its original name or teach a new one. Training is separate from saving your voice settings.
+
+During standby, **Stop** on the bar and **Esc** in Studio still work. The microphone listens for the trained sound only. Spoken “Stop” works after activation. In Live, the selected view remains shared. Training grants no permissions. A recording or another voice can also trigger a match.
+
+SkyUse keeps one sensitive local feature file, `wake-pattern.json`, with no recording. The sound check uses no text or vision model. The microphone pauses through playback and briefly afterwards to reduce echoes. The first request can take longer while speech recognition loads. [Timing, false wakes and replay scripts](../paper/v42/keyword-spotting.md) · [Storage and limitations](voice-issues.md#quick-wake)
+
+**From a terminal**, replace Aurora and the reply with your choices. Quotes keep spaces together. The words can appear in shell history.
+
+```sh
+skyuse voice --learn-wake --wake-word "Aurora"
+skyuse voice --check-pattern --wake-word "Aurora"
+skyuse listen --mic --personal-wake --wake-word "Aurora" --acknowledgement "I'm listening." --stt parakeet:v3 --speak ack
+```
+
+With a matching profile, `skyuse live --mic` also accepts `--personal-wake`. Omit alternate spellings and `--prepare-direct` in this mode. A missing or unreadable pattern stops the request.
+
+## Test a wake phrase
+
+This test checks the standard recognizer. Use **Quick wake → Test phrase** to check a trained pattern.
+
+1. Choose **Test microphone → Wake phrase**. Check the word and microphone, then choose **Start test**. When the meter opens, say just your wake phrase once and wait in silence. The five-second test uses your installed local speech model. The microphone closes before recognition. No request can run.
+2. If the word is missed, try a quieter room. For a single name of at least five letters you can also turn on **Show the spelling if a single letter differs** and repeat the test. The result can now include one similar name. Full sentences and recordings stay out of Studio.
+3. Choose **Apply** only if you would also accept the displayed name as a wake phrase. Try it once more. Close the test and choose **Save** in voice settings. **Remove** revokes this additional spelling when saved. Changing the primary phrase also clears it.
+
+The extra spelling works on its own. An inline command still needs the original phrase. Anyone within microphone range can use either enabled wake name. [See the test](media/skyuse-wake-check.png) · [Evidence and limits](voice-issues.md#wake-phrase-test)
+
+## Custom words
+
+Open **Listening mode → Voice and language → Custom words**. Add one name or term per line and choose **Save**. The next local dictation session restores the capitalization of exact matches. For example, a saved `SkyUse` changes the standalone word `skyuse` to `SkyUse`. SkyUse stores this list on the device. It does not train a model.
+
+To check a draft, choose **Check spelling** on the Task page or stop Listening mode and use the button beside the last draft. Review each proposed change and select **Apply**. Nothing is selected initially. Similar spellings never trigger a direct command. On the Task page, use Undo to reverse an edit. Choose **Clear list → Save** to remove the dictionary.
+
+You can save up to 64 terms with up to 64 characters each, for a combined limit of 1,024 characters. Review covers up to five unambiguous single-word corrections at a time. [Limits and local storage](voice-issues.md#personal-vocabulary)
 
 ## Listening mode
 
@@ -64,8 +107,8 @@ Open **Listening mode** with **Ctrl+3**, **Command+3** on a Mac or `skyuse studi
 
 1. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Choose **Switch on**, check the microphone, duration and permissions, then confirm.
 2. Keep Studio open. The movable bar shows the listening state and **Stop** while you use other apps. It hides your request. Losing the bar stops listening.
-3. Say your wake phrase, then your request. If replies are enabled, you can wait for the spoken reply between them. Studio shows only the latest draft. Nothing runs.
-4. Choose **Stop** on the bar or press **Esc** in Studio. Windows also checks Esc while another app has focus. You can say **“Stop”** while listening or close Studio. The microphone choice and all permissions expire when the session ends.
+3. Say your wake phrase, then your request. In Quick wake, wait for the reply or the on-screen prompt. Studio shows only the latest draft. Nothing runs.
+4. Choose **Stop** on the bar or press **Esc** in Studio. Windows also checks Esc while another app has focus. You can close Studio or say **“Stop”** while dictating a command. The microphone choice and all permissions expire when the session ends.
 
 **Review a draft.** After stopping, choose **Review in Live** before leaving the page. Studio asks before replacing existing Live text. It never submits the draft for you. **Discard** clears it. Drafts work on Windows, macOS and Linux, including Wayland. Live review needs Windows, macOS or X11.
 

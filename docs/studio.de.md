@@ -1,6 +1,6 @@
 # SkyUse Studio
 
-Öffne **SkyUse Studio** über das Startmenü oder mit `skyuse studio`. Beim ersten Start übernimmt Studio eine unterstützte Systemsprache. Andernfalls startet es auf Englisch. Wähle unten links **Deutsch**, **English**, **Español**, **Français**, **Português** oder **简体中文**. Der Wechsel ist nur zwischen Aufgaben möglich. Studio merkt sich die Wahl. Für die Spracherkennung und die optionale native Mac-App gelten eigene Einstellungen.
+Öffne **SkyUse Studio** über das Startmenü oder mit `skyuse studio`. Im Installer kannst du die Sprache wechseln, ohne die ausgewählten Optionen zu verlieren. Beim ersten Start übernimmt Studio eine unterstützte Systemsprache. Andernfalls startet es auf Englisch. Wähle unten links **Deutsch**, **English**, **Español**, **Français**, **Italiano**, **Português** oder **简体中文**. Der Wechsel ist nur zwischen Aufgaben möglich. Studio merkt sich die Wahl. Für die Spracherkennung und die optionale native Mac-App gelten eigene Einstellungen.
 
 ## In sechs Schritten üben
 
@@ -12,7 +12,7 @@ Drücke **F1** oder wähle **Tutorial**. Du suchst die Beispiel-App „Sky Notes
 
 ## Die erste eigene Aufgabe
 
-Übernimm die Beschriftung der Schaltfläche genau so, wie sie im Zielfenster steht. Für eine Schaltfläche namens „Next“ lautet der deutsche Befehl `Klicke auf „Next“`. [Beispiele in allen sechs Sprachen](studio.md#exact-local-instructions)
+Übernimm die Beschriftung der Schaltfläche genau so, wie sie im Zielfenster steht. Für eine Schaltfläche namens „Next“ lautet der deutsche Befehl `Klicke auf „Next“`. [Beispiele in allen sieben Sprachen](studio.md#exact-local-instructions)
 
 1. Öffne **Aufgabe** und wähle **Fensterausschnitt**. Klicke auf **Fenster wählen** und ziehe in der Skizze ein Rechteck um das Ziel. Die Skizze zeigt nur die Fenstermaße.
 2. Wähle unter **Verbindung** die Option **Direktbefehle**. Gib auf der Aufgabenseite beispielsweise `Klicke auf „Weiter“.` ein. Die Beschriftung muss im Ausschnitt eindeutig sichtbar sein.
@@ -37,7 +37,7 @@ Das [Video zur Einrichtung](media/skyuse-listening.mp4) zeigt die Einstellungen 
 2. **Speichern** erscheint, sobald du Wort, Antwort oder Sprachausgabe änderst. Gespeicherte Einstellungen gelten für Lauschmodus und Live. Du kannst Änderungen auch ohne Speichern für diesen Start ausprobieren.
 3. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass für den ersten Versuch **Zugriff → Nur Entwurf** ausgewählt. Klicke auf **Einschalten**, prüfe die Freigaben und bestätige.
 
-Sage dein Aktivierungswort und dann deinen Auftrag. Die verschiebbare Leiste bleibt im Hintergrund sichtbar. **Stopp** auf der Leiste oder **Esc** in Studio beendet den Lauschmodus. Mit **In Live prüfen** kannst du den letzten Entwurf lesen, ohne ihn auszuführen. Für [Direktbefehle](live.de.md#lauschmodus) unter Windows wählst du **Zugriff → Vollzugriff**. Mikrofonwahl und Freigaben gelten nur für die Sitzung.
+Sage dein Aktivierungswort und dann deinen Auftrag. Für den [Schnellstart](live.de.md#schnellstart) lernst du das Wort zehnmal ein und wartest vor jedem Auftrag auf die Antwort. Die verschiebbare Leiste bleibt im Hintergrund sichtbar. **Stopp** auf der Leiste oder **Esc** in Studio beendet den Lauschmodus. Mit **In Live prüfen** kannst du den letzten Entwurf lesen, ohne ihn auszuführen. Für [Direktbefehle](live.de.md#lauschmodus) unter Windows wählst du **Zugriff → Vollzugriff**. Mikrofonwahl und Freigaben gelten nur für die Sitzung.
 
 ## Live-Begleitung
 

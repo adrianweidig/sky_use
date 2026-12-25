@@ -49,6 +49,13 @@ class PlanTests(unittest.TestCase):
                 for phrase in ("Draft only", VOICE.word, VOICE.answer, "Until stopped", "Esc in Studio", "Speech recognition runs on this device."):
                     self.assertIn(phrase, plan.disclosure)
 
+    def test_extra_spelling_is_disclosed_and_preserved_by_the_listener(self):
+        voice = live_voice.Voice(word="Aurora", alternate="Arora")
+        plan = ui.listen_plan(**dict(self.args, voice=voice, full_access=True))
+        self.assertIn("Arora", plan.disclosure)
+        with patch.object(skyuse_listen.sys, "platform", "win32"):
+            self.assertEqual(live_voice.Voice.from_options(skyuse_listen.arguments(plan.args[1:])), voice)
+
     def test_full_scope_device_and_time_match_consent_and_the_worker(self):
         studio_i18n.set_language("de")
         plan = ui.listen_plan(**self.args, full_access=True, seconds=600, device=0, device_key=KEY,

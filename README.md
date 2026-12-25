@@ -4,7 +4,7 @@
 
 **Choose a desktop window and give SkyUse a task.** SkyUse tracks the window locally as it changes. With your permission, it clicks buttons, enters text and checks for the result you described. Use Studio on its own or connect Codex, Claude Code or Hermes over MCP. Press **Esc** to stop.
 
-[**Download SkyUse 4.2.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md)
+[**Download SkyUse 4.2.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md) · [Italiano](docs/studio.it.md)
 
 [![Watch the 32-second SkyUse Live recording. SkyUse types “Launch day”, clicks “Save note” and finds “Saved” in the test window.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
 
@@ -26,7 +26,7 @@ Use **Python 3.13 with Tk** and check the [platform requirements](docs/getting-s
 
 | What you want to do | Where to start |
 | --- | --- |
-| Find a button or dictate a request | [Live](docs/live.md) · [Listening mode](docs/live.md#listening-mode) |
+| Find a button or dictate a request | [Live](docs/live.md) · [Listening mode](docs/live.md#listening-mode) · [Teach a wake phrase](docs/live.md#quick-wake) |
 | Explore optional tools | [Freefall](docs/freefall-coverage.md) · [Coverage](https://adrianweidig.github.io/sky_use/freefall.html) |
 | Let one client act while others watch | [Sessions](docs/sessions.md) · [Companion](docs/companion.md) · [Other MCP clients](docs/mcp-clients.md) |
 | Find apps and remember preferences | [Learning](docs/learning.md) · [SQLite and Hindsight](docs/memory.md) |
@@ -40,8 +40,9 @@ The [Live recording](docs/live-evidence.md) shows one save in a test window on a
 | --- | --- |
 | [Windows click and follow-up read](paper/data/desktop.json) | Median **127.8 ms** with SkyUse **3.2** and **271.5 ms** with Computer Use. Fourteen paired trials on one machine excluded agent thinking time. [Comparison in German](docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich) |
 | [4.1 concurrency study](paper/v41/concurrency.pdf) | Of five request patterns on one ARM64 host, sequential requests had the lowest median round trip (**144 ms**). Eight parallel requests yielded **16.42 answers/s** from a local text model. [Data and reproduction](paper/v41/README.md) |
+| [Quick wake](paper/v42/keyword-spotting.md) | **178 ms** median estimated reply onset in synthetic replay, excluding audio hardware. Separate human digit test on enrolled profiles found 218/260 hits and 6/2,340 false activations. [Speech model comparison](paper/v42/README.md) |
 
-Neither experiment measures end-to-end task time on the current release. [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Build results](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
+These timings cover individual steps. [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Build results](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
 
 SkyUse is independent and incorporates selected [Freefall](https://github.com/walidboulanouar/freefall) code under the [MIT license](vendor/freefall/LICENSE).
 

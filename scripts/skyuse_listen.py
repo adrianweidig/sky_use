@@ -29,13 +29,16 @@ class Parser(argparse.ArgumentParser):
 
 def arguments(argv=None):
     p = Parser(prog="skyuse listen",description=__doc__,allow_abbrev=False,
-               epilog="Say Stop, press Ctrl+C or use the Studio stop button. Windows also supports Esc.")
+               epilog="Press Ctrl+C or use the Studio stop button. Windows also supports Esc. "
+                      "In personal wake mode, spoken Stop works during the command turn only.")
     p.add_argument("--mic",action="store_true",required=True,
                    help="Allow local speech recognition for this run. Draft mode prints wake-gated text.")
     p.add_argument("--core-only",action="store_true",help=argparse.SUPPRESS)
     p.add_argument("--report-owner",action="store_true",help=argparse.SUPPRESS)
     p.add_argument("--stdio",action="store_true",help="Stop on client disconnect. Accept stop and focus replies only.")
     p.add_argument("--stt",choices=BUNDLED_STT,default=BUNDLED_STT[0],help="Use an already installed local recognizer.")
+    p.add_argument("--personal-wake", action="store_true",
+                   help="Match the enrolled phrase alone. Transcribe only the next utterance after the cue.")
     p.add_argument("--lang",choices=tuple(LANGUAGES),default="en")
     p.add_argument("--seconds",type=int,default=0,help="0 until stopped, or a time limit from 1 to 86400 seconds.")
     p.add_argument("--full-access",action="store_true",help="Allow direct spoken actions on Windows only.")
@@ -45,6 +48,8 @@ def arguments(argv=None):
     p.set_defaults(speak="replies",provider=None,decider="local",fps=8,window=None,region=(),
                    whole_window=False,success_label=None,prepare_direct=False,screen=None)
     opts = p.parse_args(argv)
+    if opts.personal_wake and opts.wake_alternate:
+        p.error("personal_wake")
     if not 0 <= opts.seconds <= 86400 or len({opts.activate,opts.apply,opts.full_access}) != 1:
         p.error("permission")
     if opts.full_access and sys.platform != "win32" or opts.report_owner and not opts.full_access:
@@ -79,6 +84,9 @@ def main(argv=None):
         if not local_speech.is_local(opts.stt) or local_speech.problem(opts.stt):
             raise Halt("dictation_model")
         with microphone_lease():
+            if not opts.personal_wake:
+                # The ordinary mode uses the selected recognizer for every utterance.
+                local_speech.preload(opts.stt)
             final = asyncio.run(listener.run())
     except (KeyboardInterrupt,asyncio.CancelledError):
         final = listener.finish("interrupted")

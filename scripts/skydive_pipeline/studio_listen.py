@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 import tkinter as tk
 from tkinter import ttk
 
@@ -9,7 +10,7 @@ from . import studio_choices, studio_commands as spec
 from .live_voice import Voice
 from .microphone import valid_device_key
 from .studio_i18n import language, tr
-from .studio_live import feedback, speech_status, status_text
+from .studio_live import feedback, quick_prompt, speech_status, status_text
 from .studio_theme import BASE, BLUE, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
 
 
@@ -25,19 +26,23 @@ def _microphone(device, name):
 
 
 def listen_plan(*, platform, companion, stt, voice, device=None, device_key="", device_name="",
-                full_access=False, seconds=0):
+                full_access=False, seconds=0, personal=False):
     """Keep the disclosure and the command together. Never inherit another page's grants."""
     if not (companion.get("enabled") is True and companion.get("local_stt") is True
             and stt in spec.BUNDLED_STT):
         raise ValueError(tr("Richte zuerst die lokale Spracherkennung und ein Modell unter „Verbindung“ ein.",
                             "Set up local speech recognition and a model in Connection first."))
-    if type(voice) is not Voice or type(seconds) is not int or seconds not in _durations():
+    if type(voice) is not Voice or type(seconds) is not int or seconds not in _durations() or type(personal) is not bool:
         raise ValueError(tr("Prüfe Stimme und Dauer.", "Check the voice and duration."))
     if type(full_access) is not bool or full_access and platform != "win32":
         raise ValueError(tr("Direktbefehle im Lauschmodus sind nur unter Windows verfügbar.",
                             "Direct commands in listening mode are available only on Windows."))
+    if personal:
+        voice = replace(voice, alternate="")
     args = ["listen", "--mic", "--stt", stt, "--stdio", "--lang", language(),
             "--seconds", str(seconds), *voice.args()]
+    if personal:
+        args.append("--personal-wake")
     if device is not None or device_key:
         if type(device) is not int or not 0 <= device <= 999999 or not valid_device_key(device_key):
             raise ValueError(tr("Wähle das Mikrofon erneut.", "Select the microphone again."))
@@ -55,6 +60,10 @@ def listen_plan(*, platform, companion, stt, voice, device=None, device_key="", 
         prompt = tr("Sage „{word}“. Nach „{answer}“ hast du {wait} Sekunden für deinen Auftrag.",
                     "Say “{word}”. After “{answer}” you have {wait} seconds to start your request."
                     ).format(word=voice.word, answer=voice.acknowledgment(language()), wait=voice.wait)
+    if voice.alternate:
+        prompt += " " + tr("Auch „{}“ allein aktiviert SkyUse.", "“{}” alone also wakes SkyUse.").format(voice.alternate)
+    if personal:
+        prompt = quick_prompt(voice)
     if full_access:
         args += ["--full-access", "--activate", "--apply", "--report-owner"]
         grant = tr("Vollzugriff für diese Sitzung. Nach dem Aktivierungswort dürfen gesprochene Befehle "
@@ -155,6 +164,8 @@ class Listener:
         self.full = tk.BooleanVar(studio.root)
         self.seconds = 0
         self.bar = self.owner = self.profile = None
+        self.pattern = None
+        self.running_personal = False
         self.authorized, self.last_activation = False, 0
         self.running_voice = None
         self.result = {}
@@ -219,6 +230,9 @@ class Listener:
         self.message = t.label(card, size=13, color=MUTED, wraplength=d(685))
         self.message.pack(fill="x", pady=(d(4),0))
         row = self.draft_row = s.row(card, 45)
+        from . import studio_words
+        self.word_check = Button(row, t, studio_words.check_label(), lambda: studio_words.review(s, listener=self),
+                                 height=32, kind="link")
         self.preview = tk.Text(row, height=3, width=1, wrap="word", exportselection=False,
                                font=t.f(13), fg=TEXT, bg=FIELD, highlightthickness=0, bd=0,
                                relief="flat", padx=d(8), pady=d(4), state="disabled")
@@ -287,6 +301,7 @@ class Listener:
         self.stop_button.pack_forget()
         self.review_button.pack_forget()
         self.clear_button.pack_forget()
+        self.word_check.pack_forget()
         (self.stop_button if running else self.action).pack(side="right")
         if self.draft:
             self.message.pack_forget()
@@ -295,12 +310,16 @@ class Listener:
                 self.state.configure(text=tr("Letzter Entwurf", "Latest draft"), fg=TEXT)
                 self.review_button.pack(side="right", padx=(0,d(10)))
                 self.clear_button.pack(side="right", padx=(0,d(8)))
+                self.word_check.pack(side="right", before=self.preview)
             return
         self.draft_row.pack_forget()
         self.message.pack(fill="x", pady=(d(4),0))
         if running:
             label = tr("Sag „Stopp“ oder nutze die schwebende Leiste, um das Mikrofon auszuschalten.",
                        "Say “Stop” or use the floating bar to turn off the microphone.")
+            if self.running_personal:
+                label = tr("Schnellstart aktiv. Beende das Warten mit Esc in Studio oder Stopp auf der Leiste.",
+                           "Quick wake is on. Press Esc in Studio or Stop on the bar to end standby.")
         else:
             self.state.configure(text=tr("Mikrofon aus", "Microphone off"), fg=TEXT)
             step = studio_choices.speech_step(s)
@@ -385,7 +404,7 @@ class Listener:
 
     def submit(self, *_):
         s, live = self.s, self.s.live
-        if s.page != "listen" or s.job or s.closing or self.bar:
+        if s.page != "listen" or s.job or s.closing or self.bar or self.pattern:
             return "break"
         if studio_choices.speech_step(s) != "ready":
             self.setup()
@@ -393,10 +412,12 @@ class Listener:
         voice = self.profile.read() if self.profile else live.voice
         if voice is None:
             return "break"
+        personal = bool(self.profile and self.profile.uses_pattern(voice))
         try:
             plan = listen_plan(platform=s.platform, companion=s.companion, stt=s.stt.get().strip(),
                                voice=voice, device=live.device, device_name=live.device_name,
-                               device_key=live.device_key, full_access=self.full.get(), seconds=self.seconds)
+                               device_key=live.device_key, full_access=self.full.get(), seconds=self.seconds,
+                               personal=personal)
         except ValueError as exc:
             s.note(str(exc), WARN)
             return "break"
@@ -416,6 +437,7 @@ class Listener:
             return "break"
         self.result = {}
         self.running_voice = voice
+        self.running_personal = personal
         self.authorized, self.last_activation = "--full-access" in plan.args, 0
         self.tail = self.last_feedback = ""
         s.run(plan.args, tr("Lauschmodus", "Listening mode"), self.finished)
@@ -440,6 +462,7 @@ class Listener:
         bar, self.bar = self.bar, None
         self.owner, self.authorized, self.last_activation = None, False, 0
         self.running_voice = None
+        self.running_personal = False
         self.tail = self.last_feedback = ""
         self.full.set(False)
         self.s.live.device = None
@@ -448,6 +471,8 @@ class Listener:
             bar.close()
 
     def reset(self):
+        if self.pattern:
+            self.pattern.close()
         if self.profile:
             self.profile.close()
         self.stop()
@@ -538,7 +563,13 @@ class Listener:
             self.s.render()
 
     def finished(self, result):
-        if result.get("effect_unknown") or result.get("check_effect_before_retry"):
+        if result.get("reason") == "wake_profile_unavailable":
+            self.s.note(tr("Das Klangmuster ist nicht verfügbar. Lerne das Wort erneut ein.",
+                           "The sound pattern is unavailable. Teach the phrase again."), WARN)
+        elif result.get("reason") == "speech_unavailable":
+            self.s.note(tr("Die Antwort war nicht hörbar. Prüfe Stimme und Lautsprecher.",
+                           "The reply could not play. Check the voice and speakers."), WARN)
+        elif result.get("effect_unknown") or result.get("check_effect_before_retry"):
             self.s.note(tr("Lauschmodus aus. Prüfe das Ergebnis vor dem nächsten Versuch.",
                            "Listening mode off. Check the result before trying again."), WARN)
         else:

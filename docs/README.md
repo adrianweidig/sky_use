@@ -21,6 +21,7 @@
 ## Use SkyUse
 
 - [SkyUse Studio](studio.md)
+- [SkyUse Studio (Italiano)](studio.it.md)
 - [Test and measure visual control (German)](control.md)
 - [Learn local application names](learning.md)
 - [Sharing a desktop with SkyUse](sessions.md)
@@ -96,6 +97,8 @@
 - [Project overview in German](../README.de.md)
 - [Research paper and data](../paper/README.md)
 - [Parallel request experiments](../paper/v41/README.md)
+- [Local speech recognizers and pinned model checks](../paper/v42/README.md)
+- [Quick wake detection, replay methods and false activations](../paper/v42/keyword-spotting.md)
 - [Contributor guide](../CONTRIBUTING.md)
 - [Third-party notices](../LICENSES.md)
 

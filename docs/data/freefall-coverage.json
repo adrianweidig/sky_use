@@ -800,19 +800,31 @@
       "feature": "Hands-free voice listening",
       "criterion": "Clear listening indicator appears; unrelated speech never triggers actions.",
       "status": "partial",
-      "note": "Listening mode has an explicit local wake phrase, visible stop bar and opt-in draft or control mode. A scripted unrelated utterance produced no command. Speaker identification and universal rejection of unrelated speech remain unverified.",
+      "note": "Studio shows a stop bar while listening. The separate wake check runs no commands. Four local recognizers ignored all 12 synthetic greetings and matched 7 of 12 isolated wake phrases. Two draft trials ignored the next unrelated utterance. These cases cannot establish speaker identity or rule out accidental activation.",
       "files": [
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/companion_live.py",
         "scripts/skyuse_live.py",
         "scripts/skydive_pipeline/live_listener.py",
-        "scripts/skydive_pipeline/studio_listen.py"
+        "scripts/skydive_pipeline/studio_listen.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "scripts/skydive_pipeline/live_voice.py",
+        "scripts/skydive_pipeline/microphone_level.py",
+        "scripts/skydive_pipeline/studio_meter.py",
+        "scripts/skydive_pipeline/live_speech.py"
       ],
       "tests": [
         "test/test_companion_live.py",
         "test/test_live_speech_bridge.py",
         "test/test_listen_worker.py",
-        "test/test_studio_listen.py"
+        "test/test_studio_listen.py",
+        "test/test_wake_check.py",
+        "test/test_wake_probe_cli.py",
+        "test/test_studio_meter.py",
+        "paper/v42/wake.ps1",
+        "paper/v42/wake.py",
+        "test/test_live_voice.py"
       ]
     },
     {
@@ -821,16 +833,21 @@
       "feature": "Custom speech vocabulary",
       "criterion": "Saved custom words improve transcription of names, products, and jargon.",
       "status": "partial",
-      "note": "A saved local vocabulary supplies Whisper hints and restores case on exact matches. Similar names stay distinct. The fixtures do not measure recognition accuracy or implement fuzzy correction.",
+      "note": "Studio saves a local personal dictionary and restores exact spellings. After listening stops, the user can review and apply individual suggestions to a draft. Suggestions never run commands. Local Whisper hints and spelling tests do not establish an accuracy gain for names or jargon.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/audio/vocab.py",
         "vendor/freefall/src/freefall/audio/stt.py",
-        "scripts/skyuse_dictate.py"
+        "scripts/skyuse_dictate.py",
+        "scripts/skydive_pipeline/voice_words.py",
+        "scripts/skydive_pipeline/voice_suggestions.py",
+        "scripts/skydive_pipeline/studio_words.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_voice_cases.py",
-        "test/test_dictation.py"
+        "test/test_dictation.py",
+        "test/test_voice_words.py",
+        "test/test_studio_words.py"
       ]
     },
     {
@@ -1028,11 +1045,13 @@
       "feature": "Localize interface strings",
       "criterion": "Onboarding, settings, and popover strings appear in selected language.",
       "status": "partial",
-      "note": "The app has a translated subset of interface labels with English fallback.",
+      "note": "The native Mac app translates a subset of onboarding, settings and popover labels and falls back to English. Studio and its installer use separate language catalogs. Their coverage does not establish complete Swift localization.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/AppLanguage.swift",
-        "vendor/freefall/app/Sources/FreefallCore/AppLabels.swift"
+        "vendor/freefall/app/Sources/FreefallCore/AppLabels.swift",
+        "scripts/skydive_pipeline/studio_i18n.py",
+        "scripts/skydive_pipeline/setup_translations.py"
       ],
       "tests": [
         "vendor/freefall/app/Tests/FreefallCoreTests/AppLanguageTests.swift"
@@ -4095,11 +4114,14 @@
       "area": "voice",
       "feature": "Speech model downloads",
       "criterion": "Speech model downloads succeed using available revisions.",
-      "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "status": "tested",
+      "note": "Current Canary Flash, Whisper Small and Whisper Turbo revisions downloaded and passed size and SHA-256 checks on Windows ARM64. The four installed Parakeet V3 files passed local checks. The retired Parakeet revision returned HTTP 404. The original Parakeet download was not repeated.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "paper/v42/registry.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
@@ -4728,7 +4750,7 @@
       "feature": "Windows microphone input",
       "criterion": "Push-to-talk captures speech with clear listening and audio disclosure.",
       "status": "partial",
-      "note": "Windows status checks, explicit microphone selection and simulated input are covered. The ARM64 speech trial used injected PCM. Physical push-to-talk recording and the original terminal hotkey still require a device test. The new opt-in level meter reports signal, silence, clipping or a busy session and supports cancellation.",
+      "note": "Windows ARM64 checks used injected PCM. Studio discloses the selected input and requires a separate start for the level check or local wake phrase test. Fixtures cover silence, clipping, cancellation and device changes. Physical push-to-talk recording and the original terminal hotkey still need a device test.",
       "files": [
         "docs/voice-issues.md",
         "docs/windows-issues.md",
@@ -4739,7 +4761,10 @@
         "scripts/skydive_pipeline/live_listener.py",
         "scripts/skydive_pipeline/studio_listen.py",
         "scripts/skydive_pipeline/microphone_level.py",
-        "scripts/skydive_pipeline/studio_meter.py"
+        "scripts/skydive_pipeline/studio_meter.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "scripts/skydive_pipeline/live_voice.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_windows_microphone.py",
@@ -4748,7 +4773,11 @@
         "test/test_studio_listen.py",
         "test/test_studio_input_menu.py",
         "test/test_microphone_level.py",
-        "test/test_studio_meter.py"
+        "test/test_studio_meter.py",
+        "test/test_wake_check.py",
+        "test/test_wake_probe_cli.py",
+        "paper/v42/wake.ps1",
+        "paper/v42/wake.py"
       ]
     },
     {
@@ -4951,11 +4980,14 @@
       "area": "voice",
       "feature": "Speech model downloads",
       "criterion": "Pinned speech models download successfully without revision errors.",
-      "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "status": "tested",
+      "note": "Fresh downloads of the current Canary Flash and both Whisper pins verified all 14 files. The current Parakeet pin listed the four expected sizes and both weight digests. Its installed files passed local verification. The retired Parakeet and Canary revisions returned HTTP 404 and remain unsupported.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "paper/v42/registry.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
@@ -5080,15 +5112,26 @@
       "area": "ui",
       "feature": "Italian localization",
       "criterion": "Italian interface text is available to users.",
-      "status": "partial",
-      "note": "Italian covers a subset of UI labels. Speech recognition remains independently configured.",
+      "status": "tested",
+      "note": "Italian is available in Studio, the graphical installer and both public pages. Tests cover the Studio catalog, placeholders, example commands and setup language selection. The installer choice applies only to setup. The native Mac app still translates a subset of its labels. Speech recognition has separate settings.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/AppLanguage.swift",
-        "vendor/freefall/app/Sources/FreefallCore/AppLabels.swift"
+        "vendor/freefall/app/Sources/FreefallCore/AppLabels.swift",
+        "scripts/skydive_pipeline/studio_i18n.py",
+        "scripts/skydive_pipeline/studio_locale_it.py",
+        "scripts/skydive_pipeline/setup_translations.py",
+        "setup_studio.py",
+        "docs/index.html",
+        "docs/freefall.html",
+        "docs/site/languages.js",
+        "docs/site/page.js"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallCoreTests/AppLanguageTests.swift"
+        "vendor/freefall/app/Tests/FreefallCoreTests/AppLanguageTests.swift",
+        "test/test_language_packs.py",
+        "test/test_local_languages.py",
+        "test/test_setup_studio.py"
       ]
     },
     {
@@ -5309,10 +5352,13 @@
       "feature": "Speech model availability",
       "criterion": "All advertised local speech models download successfully.",
       "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "note": "All four current revisions listed the 18 expected file sizes. Canary Flash and both Whisper models installed from fresh downloads. The existing Parakeet V3 files passed SHA-256 checks. A clean Parakeet download is still unverified. All four models ran locally. The retired 0.3.0 Parakeet and Canary pins returned HTTP 404.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "paper/v42/registry.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
@@ -5446,15 +5492,26 @@
       "area": "ui",
       "feature": "Simplified Chinese localization",
       "criterion": "The interface must be available in Simplified Chinese.",
-      "status": "partial",
-      "note": "Simplified Chinese is available for catalog labels with English fallback.",
+      "status": "tested",
+      "note": "Simplified Chinese is available in Studio, the graphical installer and both public pages. Tests cover the Studio catalog, placeholders, example commands and setup language selection. The installer choice applies only to setup. The native Mac app still translates a subset of its labels. Speech recognition has separate settings.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/AppLanguage.swift",
-        "vendor/freefall/app/Sources/FreefallCore/AppLabels.swift"
+        "vendor/freefall/app/Sources/FreefallCore/AppLabels.swift",
+        "scripts/skydive_pipeline/studio_i18n.py",
+        "scripts/skydive_pipeline/studio_locale_zh.py",
+        "scripts/skydive_pipeline/setup_translations.py",
+        "setup_studio.py",
+        "docs/index.html",
+        "docs/freefall.html",
+        "docs/site/languages.js",
+        "docs/site/page.js"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallCoreTests/AppLanguageTests.swift"
+        "vendor/freefall/app/Tests/FreefallCoreTests/AppLanguageTests.swift",
+        "test/test_language_packs.py",
+        "test/test_local_languages.py",
+        "test/test_setup_studio.py"
       ]
     },
     {
@@ -6206,8 +6263,8 @@
       "area": "voice",
       "feature": "Local speech model ignored",
       "criterion": "Requested local speech model transcribes before any fallback is used.",
-      "status": "partial",
-      "note": "A ready downloaded recognizer can serve as fallback. The unnamed hosted default becomes off. Explicit --stt selects a primary model. Automatic primary selection remains open.",
+      "status": "tested",
+      "note": "Studio saves an explicit choice among four bundled recognizers and passes it to Live and Listening mode. A missing selection prompts for installation without downloading or switching silently. Selection tests cover persistence, restart and reset. Each named engine transcribed synthetic speech in a separate replay. The native Mac app and its fallback policy are outside this check.",
       "files": [
         "docs/linux-issues.md",
         "docs/voice-issues.md",
@@ -6215,11 +6272,25 @@
         "vendor/freefall/src/freefall/audio/local_speech.py",
         "vendor/freefall/src/freefall/config.py",
         "vendor/freefall/src/freefall/safety/egress.py",
-        "vendor/freefall/src/freefall/cli.py"
+        "vendor/freefall/src/freefall/cli.py",
+        "scripts/skyuse_studio.py",
+        "scripts/skydive_pipeline/studio_recognizer.py",
+        "scripts/skydive_pipeline/studio_choices.py",
+        "scripts/skydive_pipeline/studio_live.py",
+        "scripts/skydive_pipeline/studio_listen.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "paper/v42/registry.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_speech_fallback.py",
-        "vendor/freefall/tests/test_ptt_overlay_fits.py"
+        "vendor/freefall/tests/test_ptt_overlay_fits.py",
+        "test/test_studio_recognizer.py",
+        "test/test_studio_speech_selection.py",
+        "test/test_studio_listen.py",
+        "test/test_wake_check.py",
+        "paper/v42/wake.ps1",
+        "paper/v42/wake.py"
       ]
     },
     {
@@ -6550,7 +6621,7 @@
       "feature": "Voice control request",
       "criterion": "Windows can be controlled through voice commands.",
       "status": "partial",
-      "note": "On Windows ARM64 synthetic German speech passed through local recognition and the listening worker. The neutral edit control verified one exact text entry. Spoken stop closed the worker. Physical audio capture remains untested. A second check measured local levels using a simulated 48 kHz input.",
+      "note": "On Windows ARM64 a synthetic German request went through local recognition and the listening worker. A neutral edit control verified one text entry and a spoken stop ended the session. Separate level and wake checks used simulated input. No physical microphone or room audio was tested.",
       "files": [
         "docs/reproduction-issues.md",
         "docs/live.md",
@@ -6558,14 +6629,21 @@
         "scripts/skydive_pipeline/live_listener.py",
         "scripts/skydive_pipeline/studio_listen.py",
         "scripts/skydive_pipeline/microphone_level.py",
-        "scripts/skydive_pipeline/studio_meter.py"
+        "scripts/skydive_pipeline/studio_meter.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "scripts/skydive_pipeline/live_voice.py"
       ],
       "tests": [
         "test/test_live_speech_bridge.py",
         "test/test_listen_worker.py",
         "test/test_studio_listen.py",
         "test/test_microphone_level.py",
-        "test/test_studio_meter.py"
+        "test/test_studio_meter.py",
+        "test/test_wake_check.py",
+        "test/test_wake_probe_cli.py",
+        "paper/v42/wake.ps1",
+        "paper/v42/wake.py"
       ]
     },
     {
@@ -6719,11 +6797,14 @@
       "area": "voice",
       "feature": "Speech model installation",
       "criterion": "Speech model installation succeeds when the download connection works.",
-      "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "status": "tested",
+      "note": "On Windows ARM64 the installer followed redirects and verified 14 downloaded files for Canary Flash, Whisper Small and Whisper Turbo. It checked the four existing Parakeet files locally. The reported Parakeet connection error lacks a revision and HTTP status, so its cause remains unknown.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "paper/v42/registry.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",
@@ -7340,7 +7421,7 @@
       "feature": "Voice task reliability",
       "criterion": "Voice-driven tasks must respond promptly and perform requested actions accurately.",
       "status": "partial",
-      "note": "One Windows ARM64 synthetic speech run used 167 ms from transcription start to working state and 1079 ms more to report one action. Focus and duplicate checks use fixtures. No general speech timing or original app selection is established.",
+      "note": "One Windows ARM64 trial took 167 ms from transcription start to working state and another 1,079 ms to report one action. A separate 36-call replay classified 11 of 12 inline wake prefixes as tasks. It did not score command text or execute tasks. Warm timings exclude real-time audio capture and waiting for silence. Physical input and general task accuracy remain unverified.",
       "files": [
         "docs/reproduction-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py",
@@ -7348,7 +7429,12 @@
         "docs/live-evidence.md",
         "docs/voice-issues.md",
         "scripts/skydive_pipeline/live_listener.py",
-        "scripts/skydive_pipeline/studio_listen.py"
+        "scripts/skydive_pipeline/studio_listen.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "scripts/skydive_pipeline/live_voice.py",
+        "scripts/skydive_pipeline/microphone_level.py",
+        "scripts/skydive_pipeline/studio_meter.py"
       ],
       "tests": [
         "vendor/freefall/tests/test_skyuse_focus_replay.py",
@@ -7356,7 +7442,12 @@
         "vendor/freefall/tests/test_return_after_type_in_address_bar.py",
         "vendor/freefall/tests/test_cli_stops_on_refusal.py",
         "test/test_listen_worker.py",
-        "test/test_studio_listen.py"
+        "test/test_studio_listen.py",
+        "test/test_wake_check.py",
+        "test/test_wake_probe_cli.py",
+        "test/test_studio_meter.py",
+        "paper/v42/wake.ps1",
+        "paper/v42/wake.py"
       ]
     },
     {
@@ -7499,10 +7590,13 @@
       "feature": "Speech model downloads",
       "criterion": "Default speech models download successfully from available revisions.",
       "status": "partial",
-      "note": "Offline fixtures check pinned speech-model fallback and reuse of verified files. Availability of current upstream downloads remains unverified.",
+      "note": "The default Parakeet V3 revision listed all four expected sizes. The existing files passed SHA-256 checks and recognition ran. No fresh default-model download was measured. Canary Flash and both Whisper models installed from fresh downloads. The retired Parakeet and Canary configuration paths returned HTTP 404.",
       "files": [
         "docs/voice-issues.md",
-        "vendor/freefall/src/freefall/audio/local_speech.py"
+        "vendor/freefall/src/freefall/audio/local_speech.py",
+        "paper/v42/README.md",
+        "paper/v42/results.json",
+        "paper/v42/registry.json"
       ],
       "tests": [
         "vendor/freefall/tests/test_local_speech.py",

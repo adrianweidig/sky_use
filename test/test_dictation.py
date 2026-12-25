@@ -73,7 +73,10 @@ class VoiceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(draft.Path, "home", return_value=self.home))
-        self.enterContext(patch.dict(draft.os.environ, {"FREEFALL_STT_LANGUAGE": "", "FREEFALL_STT_CUSTOM_WORDS": ""}))
+        self.enterContext(patch.dict(draft.os.environ, {
+            "LOCALAPPDATA": str(self.home), "XDG_STATE_HOME": str(self.home),
+            "FREEFALL_STT_LANGUAGE": "", "FREEFALL_STT_CUSTOM_WORDS": "",
+        }))
         draft.os.environ.pop("FREEFALL_STT_LANGUAGE")
         draft.os.environ.pop("FREEFALL_STT_CUSTOM_WORDS")
         self.guard = self.enterContext(patch("socket.create_connection",side_effect=AssertionError))

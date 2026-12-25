@@ -27,7 +27,7 @@ try:
     from skydive_pipeline.studio_tutorial import Tutorial
     from skydive_pipeline.studio_live import Live
     from skydive_pipeline.studio_listen import Listener
-    from skydive_pipeline import studio_choices
+    from skydive_pipeline import studio_choices, studio_recognizer
 except ImportError:
     tk = None
 
@@ -143,7 +143,9 @@ class Studio:
         self.job, self.closing, self.draft, self.editor, self.log = None, False, "", None, ""
         self.server_dialog = None
         self.local_planner = None
-        self.provider, self.decider, self.stt = tk.StringVar(root), tk.StringVar(root, "local"), tk.StringVar(root, "parakeet:v3")
+        self.preferred_speech = studio_recognizer.load()
+        self.provider, self.decider = tk.StringVar(root), tk.StringVar(root, "local")
+        self.stt = tk.StringVar(root, self.preferred_speech or spec.BUNDLED_STT[0])
         self.audio, self.private, self.query = tk.StringVar(root), tk.StringVar(root), tk.StringVar(root)
         self.success_label = tk.StringVar(root)
         self.activate, self.hosted, self.pipewire = (tk.BooleanVar(root) for _ in range(3))
@@ -439,6 +441,10 @@ class Studio:
             row = self.row(card,32)
             t.label(row, tr("Direktbefehl oder Ziel") if pilot else tr("Ziel in eigenen Worten"),12,MUTED).pack(side="left")
             Button(row,t,tr("Beispiel einsetzen"),self.example,kind="link",height=30).pack(side="right")
+            from skydive_pipeline import studio_words
+            self.word_check = Button(row, t, studio_words.check_label(), lambda: studio_words.review(self),
+                                     kind="link", height=30)
+            self.word_check.pack(side="right")
         else:
             area = tk.Frame(card,bg=FIELD,padx=d(16),pady=d(9))
             area.pack(fill="both",expand=True)
@@ -1182,7 +1188,7 @@ class Studio:
         if not self.job:
             self.provider.set("")
             self.decider.set("local")
-            self.stt.set("parakeet:v3")
+            studio_choices.select_speech(self, "")
             self.hosted.set(False)
             self.render()
 
@@ -1225,7 +1231,8 @@ class Studio:
             return
         stt = self.stt.get().strip()
         if stt not in spec.BUNDLED_STT:
-            self.note(tr("Wähle parakeet:v3, canary:180m-flash, whisper:small oder whisper:turbo aus."),WARN)
+            self.note(tr("Wähle unter Verbindung ein installiertes Sprachmodell.",
+                         "Choose an installed speech model in Connection."), WARN)
         elif self.ask(tr("Sprachmodell laden?"),tr("„{}“ aus dem Internet auf dieses Gerät herunterladen?", "Download “{}” from the internet to this device?").format(studio_choices.speech_name(stt))):
             def installed(_):
                 self.clear_scan()
@@ -1456,6 +1463,9 @@ class Studio:
             self.note(tr("Eigene Sitzung beenden …"))
 
     def close(self):
+        if self.listener.pattern:
+            self.listener.pattern.close(shutdown=True)
+            return
         if self.live.voice_dialog:
             self.live.voice_dialog.close(shutdown=True)
             return

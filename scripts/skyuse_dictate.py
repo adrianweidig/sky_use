@@ -15,6 +15,7 @@ from time import monotonic
 import tomllib
 import wave
 
+from skydive_pipeline import voice_words
 from skydive_pipeline.microphone import mono, pcm16
 from skydive_pipeline.studio_commands import BUNDLED_STT
 
@@ -37,6 +38,7 @@ class MicrophoneSession:
     def __init__(self):
         self._active = False
         self._selection = self._recognizer = None
+        self.personal_words = ()
         self.wait_start: int | None = None
         self.standby = False
         self._wait_until = None
@@ -48,6 +50,12 @@ class MicrophoneSession:
             raise DictationError("dictation_model")
         if self._recognizer is None:
             language, words = speech_settings()
+            try:
+                self.personal_words = voice_words.read()
+            except ValueError:
+                # The editor reports invalid storage. Existing local dictation
+                # remains usable, without repairing or disclosing the file.
+                self.personal_words = ()
             self._recognizer = local_speech.LocalTranscription(stt, language, custom_words=words)
             self._selection = stt
         return self._recognizer
@@ -130,14 +138,27 @@ def wav_input(file):
     return pcm, rate
 
 
+def _transcript(raw, personal_words):
+    """Keep Freefall's configured vocabulary intact, even when both lists are full."""
+    from freefall.audio.utterance import clean_transcript
+    from freefall.audio.vocab import canonical_spelling
+
+    text = clean_transcript(raw)
+    if personal_words and text and len(text) <= 1024:
+        # A local spelling chosen in Studio wins over a different capitalization.
+        return canonical_spelling(text, personal_words)
+    return text
+
+
 class _DraftRecognition:
     """Offer one local hint, always followed by an independent full recognition."""
 
-    def __init__(self, recognizer, callback):
+    def __init__(self, recognizer, callback, personal_words):
         from freefall.audio.early import EarlyTranscriber
 
         self.early = EarlyTranscriber(recognizer, rate=16000, first_only=True)
         self.callback = callback
+        self.personal_words = personal_words
         self.raw = None
         self.started = False
 
@@ -147,7 +168,7 @@ class _DraftRecognition:
             self.callback(None)
 
     async def feed(self, chunk, events, vad):
-        from freefall.audio.utterance import clean_transcript, is_stop
+        from freefall.audio.utterance import is_stop
 
         ending = any(e.kind == "end" for e in events)
         if not self.started:
@@ -163,7 +184,7 @@ class _DraftRecognition:
             if raw != self.raw or (ending and await self.early.take() != self.raw):
                 self.discard()
         elif raw and not ending:
-            text = clean_transcript(raw)
+            text = _transcript(raw, self.personal_words)
             if text and text.isprintable() and len(text) <= 1024 and not is_stop(text):
                 self.raw = raw
                 self.callback(text)
@@ -234,15 +255,16 @@ async def microphone(*, draft=None):
 
 async def transcribe(stt, file=None, *, on_partial=None):
     from freefall.audio import local_speech
-    from freefall.audio.utterance import clean_transcript, heard_speech, is_stop
+    from freefall.audio.utterance import heard_speech, is_stop
 
     if stt not in BUNDLED_STT or not local_speech.is_local(stt) or local_speech.problem(stt):
         raise DictationError("dictation_model")
     report, session = _mic_status.get() if file is None else (None, None)
-    recognizer = (session or MicrophoneSession()).recognizer(stt)
+    session = session or MicrophoneSession()
+    recognizer = session.recognizer(stt)
     draft = None
     if file is None and on_partial is not None:
-        draft = _DraftRecognition(recognizer, on_partial)
+        draft = _DraftRecognition(recognizer, on_partial, session.personal_words)
         try:
             pcm, rate = await microphone(draft=draft)
         finally:
@@ -268,7 +290,7 @@ async def transcribe(stt, file=None, *, on_partial=None):
             loading.cancel()
     if draft is not None and draft.raw != raw:
         draft.discard()  # compare before punctuation, spacing or tag cleanup
-    text = clean_transcript(raw)
+    text = _transcript(raw, session.personal_words)
     if not text or not text.isprintable() or len(text) > 1024:
         raise DictationError("dictation_empty")
     if is_stop(text):

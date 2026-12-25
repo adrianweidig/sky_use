@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from array import array
 import asyncio
-from contextlib import aclosing
+from contextlib import aclosing, contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import os
@@ -12,6 +13,34 @@ import re
 # Stable PortAudio error codes. Never classify translated device error text.
 _INVALID_CHANNEL_COUNT = -9998
 _INVALID_SAMPLE_RATE = -9997
+_quick = ContextVar("quick_capture", default=False)
+
+
+@contextmanager
+def quick_capture():
+    """Keep the optimization local to the acoustic wake and its command."""
+    token = _quick.set(True)
+    try:
+        yield
+    finally:
+        _quick.reset(token)
+
+
+def _quick_default():
+    from .audio_route import shared_default
+    import sounddevice as sd
+
+    device = shared_default(sd, "input")
+    if device:
+        try:
+            rate = int(device["default_samplerate"])
+            if not 8000 <= rate <= 96000 or rate != device["default_samplerate"]:
+                return None
+            sd.check_input_settings(device=device["index"], samplerate=rate, channels=1, dtype="int16")
+            return device["index"], input_key(device, "Windows WASAPI")
+        except Exception:
+            pass
+    return None
 
 
 def valid_device_key(key):
@@ -74,6 +103,8 @@ async def _device_pcm(device, rate, key):
         sd.check_input_settings(**settings)
 
     frames = native * CHUNK_MS // 1000
+    if _quick.get():
+        settings["latency"] = "low"
     with sd.RawInputStream(**settings, blocksize=frames) as stream:
         while True:
             # Only read data PortAudio reports as immediately available.
@@ -100,7 +131,10 @@ async def pcm16(rate):
 
     selection = os.environ.get("SKYUSE_MIC_DEVICE")
     key = os.environ.get("SKYUSE_MIC_DEVICE_KEY")
-    if selection is None and key is None:
+    automatic = _quick_default() if _quick.get() and selection is None and key is None else None
+    if automatic is not None:
+        device, key = automatic
+    elif selection is None and key is None:
         delivered = False
         try:
             async with aclosing(mic_chunks(rate=rate)) as source:

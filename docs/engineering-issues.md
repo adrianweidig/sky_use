@@ -12,7 +12,7 @@ The [interactive register](https://adrianweidig.github.io/sky_use/freefall.html)
 | Documented | Instructions, contribution guidance or an operational setting addresses the request. |
 | External | The result depends on another maintainer, a device, provider, account or third-party decision. |
 
-One row can include several clients. Mixed evidence is recorded conservatively. Search terms and issue notes are in English. The controls support English, German, Spanish, French, Portuguese and Chinese. Local language-model drafts helped categorize and summarize the reports. Test links and the linked source provide the evidence. A classification alone cannot close an upstream issue.
+One row can include several clients. Mixed evidence is recorded conservatively. Search terms and issue notes are in English. The controls support English, German, Spanish, French, Italian, Portuguese and Simplified Chinese. Local language-model drafts helped categorize and summarize the reports. Test links and the linked source provide the evidence. A classification alone cannot close an upstream issue.
 
 ## Import and release
 

@@ -1,6 +1,8 @@
 # Freshness and control in a Windows desktop agent
 
-**New for SkyUse 4.1** · [When parallel requests help](v41/concurrency.pdf) · [800 decisions, Live events and reproducible analysis](v41/README.md)
+**SkyUse 4.2** · [Personal keyword spotting, timing and false activations](v42/keyword-spotting.md) · [Four local recognizers, file verification and 36 trials](v42/README.md)
+
+**SkyUse 4.1** · [When parallel requests help](v41/concurrency.pdf) · [800 decisions, Live events and reproducible analysis](v41/README.md)
 
 The earlier report below and its original inputs remain versioned independently.
 

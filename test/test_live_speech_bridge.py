@@ -30,6 +30,7 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
         home = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, {
             "HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": home, "FREEFALL_OWNER_TOKEN": "",
+            "LOCALAPPDATA": home, "XDG_STATE_HOME": home,
         }))
         self.enterContext(patch.object(overlay, "Overlay"))
         self.enterContext(patch.object(local_speech, "problem", return_value=None))
@@ -69,6 +70,26 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
             mic.assert_not_called()
         self.assertEqual(self.desktop.calls, [])
         self.assertEqual(self.model.calls, [])
+
+    async def test_personal_gate_reuses_profile_across_live_commands_and_forwards_only_the_request(self):
+        from skydive_pipeline import local_speech_output, wake_audio
+        from freefall.audio import local_speech
+        self.model.scripts = ['say "Here"\npoint 25 40\ndone "shown"\n']
+        cached = object()
+        with patch.object(wake_audio, "load") as load, patch.object(wake_audio, "wait", return_value=True) as wait, \
+                patch.object(local_speech, "preload") as warm, \
+                patch.object(local_speech_output, "prepare_reply", return_value=cached) as prep, \
+                patch.object(local_speech_output, "play_reply", return_value=True) as play, \
+                patch("skyuse_dictate.transcribe", side_effect=["where is the button?", "Stop"]) as stt:
+            result = await self.run_voice("--personal-wake", "--wake-word", "Aurora", "--speak", "ack")
+        load.assert_called_once_with("Aurora")
+        warm.assert_called_once_with("whisper:small")
+        prep.assert_awaited_once()
+        self.assertEqual((wait.await_count, play.await_count, stt.await_count), (2, 2, 2))
+        self.assertEqual(result["applied"], 0)
+        self.assertEqual(len(self.model.calls), 1)
+        self.assertIn("where is the button?", str(self.model.calls[0]["messages"]))
+        self.assertNotIn("Aurora", str(self.model.calls))
 
     async def test_guide_receives_the_crop_at_recognition_time(self):
         frames = []

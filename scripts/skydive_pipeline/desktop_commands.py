@@ -17,30 +17,35 @@ class DesktopCommand:
     body: str = field(default="", repr=False)
 
 
-_OPEN = r"(?:öffne|oeffne|open|starte?|launch)"
-_SWITCH = r"(?:wechs(?:le|el|ele) (?:zu(?:m)?|ins)|switch to|focus)"
-_APP = r"(?:(?:die |the )?app|(?:das )?programm|(?:the )?application) "
-_FOLDER = r"(?:(?:das|den|meinen|my|the) +)?(?:unterordner|ordner|verzeichnis|subfolder|folder|directory) +"
+_OPEN = r"(?:öffne|oeffne|open|starte?|launch|apri|avvia)"
+_SWITCH = r"(?:wechs(?:le|el|ele) (?:zu(?:m)?|ins)|switch to|focus|passa a(?:lla)?)"
+_APP = r"(?:(?:die |the |l['’])?app|(?:das )?programm|(?:the )?application|(?:l['’])?applicazione) "
+_FOLDER = r"(?:(?:das|den|meinen|my|the|la) +)?(?:unterordner|ordner|verzeichnis|subfolder|folder|directory|(?:sotto)?cartella) +"
 _HOME = {
     "~": "~", "home": "~", "benutzerordner": "~", "home folder": "~", "heimverzeichnis": "~",
     "desktop": "~/Desktop", "schreibtisch": "~/Desktop", "downloads": "~/Downloads",
     "documents": "~/Documents", "dokumente": "~/Documents", "pictures": "~/Pictures",
     "bilder": "~/Pictures", "music": "~/Music", "musik": "~/Music", "videos": "~/Videos",
+    "documenti": "~/Documents", "immagini": "~/Pictures", "musica": "~/Music", "scrivania": "~/Desktop",
 }
 _CHAIN = re.compile(r"[;|`]|&&|\$\(|\b(?:dann|then|danach|anschließend|afterwards|"
                     r"sende(?:n)?|(?:ab|ver)sende(?:n)?|(?:ver)?schick(?:e|en)?|"
                     r"drücke?|press|klicke?|click|lösche?|bestätige?|confirm|bcc|cc|"
-                    r"forward|attach|weiterleiten|anhängen|versenden|abschicken)\b", re.I)
-_EXTRA = re.compile(r"(?:\b(?:und|and|please|bitte) |[,.:!] +)(?:öffne|oeffne|open|launch|"
-                    r"starte?|wechsle|switch|tippe|type|schreibe?|write|run|führe|close|schließe)\b", re.I)
+                    r"forward|attach|weiterleiten|anhängen|versenden|abschicken|poi|quindi|invia|inoltra|"
+                    r"allega|premi|clicca|elimina|conferma|ccn)\b", re.I)
+_EXTRA = re.compile(r"(?:\b(?:und|and|please|bitte|e) |[,.:!] +)(?:öffne|oeffne|open|launch|"
+                    r"starte?|wechsle|switch|tippe|type|schreibe?|write|run|führe|close|schließe|"
+                    r"apri|avvia|chiudi|passa|digita|scrivi|esegui|fai clic)\b", re.I)
 _SHELL = re.compile(r"\b(?:cmd|pwsh|shell|wsl|zsh|sh|wscript|cscript|mshta|rundll32|taskmgr|"
                     r"eingabeaufforderung)\b|\.(?:exe|cmd|bat|ps1|lnk|url|vbs|js|com|msi)$", re.I)
 _NOT_NAME = re.compile(r"\. | -\S|\b(?:und|and|or|oder|then|dann|folder|ordner|unterordner|subfolder|"
-                       r"wenn|if|bildschirm|screen|zwischenablage|clipboard|to|an|mit|with)\b", re.I)
+                       r"wenn|if|bildschirm|screen|zwischenablage|clipboard|to|an|mit|with|"
+                       r"cartella|sottocartella|appunti di sistema|schermo)\b", re.I)
 # Local recognizers can insert a full stop at the dictation pause. Match the
 # entire introduction, never a phrase embedded in another instruction.
 _TYPE = re.compile(r"(?:gib (?:den )?folgenden text ein|(?:schreibe?|tippe) (?:den )?folgenden text|"
-                   r"(?:type|enter) (?:the )?following text)(?: *: *|[.,] +| +)(.+)", re.I)
+                   r"(?:type|enter) (?:the )?following text|(?:scrivi|digita) il (?:seguente testo|testo seguente))"
+                   r"(?: *: *|[.,] +| +)(.+)", re.I)
 
 
 def _literal(value: str) -> str:
@@ -77,7 +82,7 @@ def _open(value: str) -> DesktopCommand | None:
     switch = bool(re.fullmatch(_SWITCH, item[1], re.I))
     name = item[2].removesuffix(".").removesuffix("!").strip()
     if switch:
-        name = re.sub(r"^(?:(?:dem |das )?fenster|(?:the )?window) +", "", name, flags=re.I)
+        name = re.sub(r"^(?:(?:dem |das )?fenster|(?:the )?window|finestra) +", "", name, flags=re.I)
         name = re.sub(r"^(?:the )?(.+) window$", r"\1", name, flags=re.I)
     else:
         folder = re.match(_FOLDER, name, re.I)
@@ -108,23 +113,23 @@ def _open(value: str) -> DesktopCommand | None:
 
 
 _OUTLOOK = re.compile(rf"{_OPEN} +(?:(?:bitte|please) +)?(?:microsoft +)?outlook"
-                      r"(?:[,.] *(?:(?:und|and|dann|then) +)?| +(?:und|and|dann|then) +)", re.I)
+                      r"(?:[,.] *(?:(?:und|and|dann|then|e) +)?| +(?:und|and|dann|then|e) +)", re.I)
 _MAIL = re.compile(
-    r"(?:(schreibe?|erstelle?|verfasse?|compose|write|create|draft|öffne|oeffne|open) +)?"
-    r"(?:(?:mir|bitte|please) +)?(in (?:microsoft )?outlook +)?(?:(?:eine|a|an) +)?(neue? +|new +)?"
+    r"(?:(schreibe?|erstelle?|verfasse?|compose|write|create|draft|öffne|oeffne|open|crea|scrivi|apri) +)?"
+    r"(?:(?:mir|bitte|please) +)?(in (?:microsoft )?outlook +)?(?:(?:eine|a|an|una) +|un['’])?(neue? +|new +|nuova +)?"
     r"(?:e[-‑ ]?)?mail\b( in (?:microsoft )?outlook\b)?", re.I)
-_TO = re.compile(r" +(?:an|to) +([^ ,]+)", re.I)
+_TO = re.compile(r" +(?:an|to|a) +([^ ,]+)", re.I)
 _ADDRESS = re.compile(r"[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@"
                       r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.ASCII | re.I)
-_FIELD = r"(?:, *| +)(?:(?:und|and|mit|with) +)?(?:(?:dem|the) +)?"
-_SUBJECT = re.compile(_FIELD + r"(?:betreff|subject)(?: *: *| +)", re.I)
-_BODY = re.compile(_FIELD + r"(?:text|inhalt|body|message)(?: *: *| +)", re.I)
+_FIELD = r"(?:, *| +)(?:(?:und|and|mit|with|con|e) +)?(?:(?:dem|the|il) +)?"
+_SUBJECT = re.compile(_FIELD + r"(?:betreff|subject|oggetto)(?: *: *| +)", re.I)
+_BODY = re.compile(_FIELD + r"(?:text|inhalt|body|message|testo|messaggio)(?: *: *| +)", re.I)
 
 
 def _draft(value: str) -> DesktopCommand | None:
     outlook = _OUTLOOK.match(value)
     header = _MAIL.match(value, outlook.end() if outlook else 0)
-    if not header or (not header[3] and (header[1] or "").casefold() in {"", "öffne", "oeffne", "open"}):
+    if not header or (not header[3] and (header[1] or "").casefold() in {"", "öffne", "oeffne", "open", "apri"}):
         return None
     target = "Outlook" if outlook or header[2] or header[4] else ""
     tail = value[header.end():]

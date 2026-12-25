@@ -1,0 +1,488 @@
+{
+  "schema": 1,
+  "experiment": "Local speech-to-text wake phrase check",
+  "platform": "Windows ARM64",
+  "runtime": "ONNX Runtime CPU via onnx-asr",
+  "protocol": {
+    "wake_phrase": "Jarvis",
+    "alternate": "",
+    "speech_language": "de",
+    "voice_volume": 84,
+    "pcm_hz": 16000,
+    "pcm_bits": 16,
+    "pcm_channels": 1,
+    "leading_silence_ms": 375,
+    "padded_duration_ms": 5000,
+    "real_time_pacing": false,
+    "sequence": [
+      {
+        "id": "standalone",
+        "text": "Jarvis.",
+        "expected_intent": "wake"
+      },
+      {
+        "id": "negative",
+        "text": "Guten Morgen.",
+        "expected_intent": "ignore"
+      },
+      {
+        "id": "inline",
+        "text": "Jarvis, öffne das Fenster.",
+        "expected_intent": "task"
+      }
+    ],
+    "timing": "One fresh process per voice and model. The first call includes model loading. Warm calls are the negative and inline clips.",
+    "outcome": "Only an isolated wake returns matched. The intent records the classifier decision, without a transcript or command execution.",
+    "variant": "The standalone Parakeet suggestion for Hedda was observed separately. A null means the trial log did not record this field."
+  },
+  "summary": {
+    "overall": {
+      "processes": 12,
+      "trials": 36,
+      "standalone_matched": 7,
+      "negative_ignored": 12,
+      "inline_task": 11,
+      "first_ms": {
+        "n": 12,
+        "min": 1001,
+        "median": 2302.0,
+        "max": 7040
+      },
+      "warm_ms": {
+        "n": 24,
+        "min": 72,
+        "median": 416.5,
+        "max": 4413
+      }
+    },
+    "by_model": {
+      "parakeet:v3": {
+        "processes": 3,
+        "trials": 9,
+        "standalone_matched": 1,
+        "negative_ignored": 3,
+        "inline_task": 3,
+        "first_ms": {
+          "n": 3,
+          "min": 1751,
+          "median": 1975,
+          "max": 2633
+        },
+        "warm_ms": {
+          "n": 6,
+          "min": 85,
+          "median": 110.5,
+          "max": 166
+        }
+      },
+      "canary:180m-flash": {
+        "processes": 3,
+        "trials": 9,
+        "standalone_matched": 3,
+        "negative_ignored": 3,
+        "inline_task": 2,
+        "first_ms": {
+          "n": 3,
+          "min": 1001,
+          "median": 1009,
+          "max": 1487
+        },
+        "warm_ms": {
+          "n": 6,
+          "min": 72,
+          "median": 98.0,
+          "max": 149
+        }
+      },
+      "whisper:small": {
+        "processes": 3,
+        "trials": 9,
+        "standalone_matched": 2,
+        "negative_ignored": 3,
+        "inline_task": 3,
+        "first_ms": {
+          "n": 3,
+          "min": 2244,
+          "median": 2360,
+          "max": 3631
+        },
+        "warm_ms": {
+          "n": 6,
+          "min": 667,
+          "median": 767.5,
+          "max": 1169
+        }
+      },
+      "whisper:turbo": {
+        "processes": 3,
+        "trials": 9,
+        "standalone_matched": 1,
+        "negative_ignored": 3,
+        "inline_task": 3,
+        "first_ms": {
+          "n": 3,
+          "min": 4761,
+          "median": 4861,
+          "max": 7040
+        },
+        "warm_ms": {
+          "n": 6,
+          "min": 2785,
+          "median": 2899.0,
+          "max": 4413
+        }
+      }
+    }
+  },
+  "runs": [
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "model": "parakeet:v3",
+      "responses": [
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": true,
+          "elapsed_ms": 2633
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": null,
+          "elapsed_ms": 131
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": null,
+          "elapsed_ms": 166
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "model": "parakeet:v3",
+      "responses": [
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 1751
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 86
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 113
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "model": "parakeet:v3",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 1975
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 85
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 108
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "model": "canary:180m-flash",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 1487
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 110
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 149
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "model": "canary:180m-flash",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 1009
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 72
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 94
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "model": "canary:180m-flash",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 1001
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 74
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 102
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "model": "whisper:small",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 3631
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 1047
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 1169
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "model": "whisper:small",
+      "responses": [
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 2360
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 674
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 773
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "model": "whisper:small",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 2244
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 667
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 762
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Hedda Desktop",
+      "model": "whisper:turbo",
+      "responses": [
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 7040
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 4232
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 4413
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Katja",
+      "model": "whisper:turbo",
+      "responses": [
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": true,
+          "elapsed_ms": 4761
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 2914
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 2884
+        }
+      ]
+    },
+    {
+      "voice": "Microsoft Stefan",
+      "model": "whisper:turbo",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": false,
+          "elapsed_ms": 4861
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": false,
+          "elapsed_ms": 2785
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": false,
+          "elapsed_ms": 2835
+        }
+      ]
+    }
+  ],
+  "follow_up": {
+    "alternate_replay": {
+      "model": "parakeet:v3",
+      "voice": "Microsoft Hedda Desktop",
+      "alternate": "Javis",
+      "responses": [
+        {
+          "result": "matched",
+          "intent": "wake",
+          "variant_offered": null,
+          "elapsed_ms": 2479
+        },
+        {
+          "result": "missed",
+          "intent": "ignore",
+          "variant_offered": null,
+          "elapsed_ms": 131
+        },
+        {
+          "result": "missed",
+          "intent": "task",
+          "variant_offered": null,
+          "elapsed_ms": 209
+        }
+      ]
+    },
+    "draft_turns": [
+      {
+        "model": "parakeet:v3",
+        "alternate": "Javis",
+        "events": [
+          "open",
+          "close",
+          "ack",
+          "open",
+          "close",
+          "open",
+          "close"
+        ],
+        "normalized_draft_matches_greeting": true,
+        "ignored_following_speech": true,
+        "dispatches": 0
+      },
+      {
+        "model": "canary:180m-flash",
+        "alternate": "",
+        "events": [
+          "open",
+          "close",
+          "ack",
+          "open",
+          "close",
+          "open",
+          "close"
+        ],
+        "normalized_draft_matches_greeting": true,
+        "ignored_following_speech": true,
+        "dispatches": 0
+      }
+    ]
+  }
+}

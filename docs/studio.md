@@ -14,7 +14,7 @@ The screenshot and video show Studio 4.1 on an isolated Debian ARM64 display (Xv
 
 Press **F1** or choose **Tutorial** to practice without capturing a real window. Find the sample app, choose a region in the actual window picker, write a quoted command, preview its plan, identify the success line and stop a practice session with **Esc**. The exercises use synthetic data, start no services and leave your task draft in place. At the end, **Go to task** returns to a dry run. Choose a real target separately.
 
-Studio starts in the system language when supported and otherwise uses English. Choose **English**, **Deutsch**, **Español**, **Français**, **Português** or **简体中文** at the bottom of the sidebar. The menu is available when no task is running. Studio saves only the language code in `SkyUse/studio-language.json` under LocalAppData on Windows, Application Support on macOS or the XDG state directory on Linux. Speech recognition and the optional native Mac app have separate language settings.
+The installer language applies to setup only. You can change it without losing your choices. Studio starts in the system language when supported and otherwise uses English. Choose **English**, **Deutsch**, **Español**, **Français**, **Italiano**, **Português** or **简体中文** at the bottom of the sidebar. The menu is available when no task is running. Studio saves only the language code in `SkyUse/studio-language.json` under LocalAppData on Windows, Application Support on macOS or the XDG state directory on Linux. Speech recognition and the optional native Mac app have separate language settings.
 
 Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
 
@@ -50,7 +50,7 @@ Open **Listening mode** with **Ctrl+3** or `skyuse studio --listen`. The microph
 2. **Save** appears when you change the phrase, reply or feedback mode. Save to use them in both Listening mode and Live. You can also try changes for this run without saving.
 3. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Select **Switch on**, review the permissions and confirm.
 
-Say your wake phrase, then your request. The movable bar stays visible in the background. **Stop** on the bar or **Esc** in Studio ends listening. Choose **Review in Live** to check the latest draft without running it. On Windows, [direct commands](live.md#listening-mode) require **Access → Full access**. The microphone choice and permissions last for one session.
+Say your wake phrase, then your request. For [Quick wake](live.md#quick-wake), teach the phrase ten times and wait for the reply before each command. The movable bar stays visible in the background. **Stop** on the bar or **Esc** in Studio ends listening. Choose **Review in Live** to check the latest draft without running it. On Windows, [direct commands](live.md#listening-mode) require **Access → Full access**. The microphone choice and permissions last for one session.
 
 ## Live guidance
 
@@ -112,6 +112,7 @@ Copy the label exactly as it appears in the target window, even if Studio uses a
 | Deutsch | `Öffne Notes` | `Zeig mir „Next“` | `Klicke auf „Next“` |
 | Español | `Abre Notes` | `Muestra «Next»` | `Haz clic en «Next»` |
 | Français | `Ouvre Notes` | `Montre «Next»` | `Clique sur «Next»` |
+| Italiano | `Apri Notes` | `Mostra «Next»` | `Clicca su «Next»` |
 | Português | `Abra Notes` | `Mostre “Next”` | `Clique em “Next”` |
 | 简体中文 | `打开Notes` | `显示「Next」` | `点击「Next」` |
 

@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .local_discovery import Discovery, discover
+from . import studio_choices
 from .studio_commands import BUNDLED_STT
 from .studio_i18n import tr
 from .studio_local_endpoint import SERVERS, Target
@@ -120,7 +121,7 @@ def _current(studio, state):
 def _choose_speech(studio, state, spec):
     if (_current(studio, state) and state.result and state.result.local_stt
             and spec in BUNDLED_STT and spec in state.result.speech_models):
-        studio.stt.set(spec)
+        studio_choices.select_speech(studio, spec)
 
 
 def _verify(studio, state, target):
@@ -286,7 +287,7 @@ class _Dialog(tk.Toplevel):
                    icon="mic", kind="link", height=34).pack(side="left")
             return
         for spec in result.speech_models:
-            label = spec.replace(":", " ").replace("-", " ").title()
+            label = studio_choices.speech_name(spec)
             button = Button(self.speech, self.s.t, label, lambda s=spec: self.speak(s), kind="segment",
                             height=34, active=spec == self.s.stt.get())
             button.pack(side="left", padx=self.s.d(2))

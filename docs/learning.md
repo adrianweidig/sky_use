@@ -4,7 +4,7 @@ Run `skyuse learn scan` once to opt in. SkyUse reads application registrations o
 
 ## Find and open an app
 
-For a quick start, enter or [dictate](studio.md#dictate-a-task-without-sharing-the-screen) `Open my editor` in Studio's window mode before selecting a window. **Start** opens the local search. It never automatically scans the device or launches the first match. Try a [short opening request in any of the six Studio languages](studio.md#exact-local-instructions).
+For a quick start, enter or [dictate](studio.md#dictate-a-task-without-sharing-the-screen) `Open my editor` in Studio's window mode before selecting a window. **Start** opens the local search. It never automatically scans the device or launches the first match. Try a [short opening request in any of the seven Studio languages](studio.md#exact-local-instructions).
 
 Select **Choose window after launch** before **Open app** to look for matching windows as soon as the launch is accepted. Studio waits up to two seconds plus the last system query and lets you choose the window and crop. If startup takes longer, use **Choose window** to check again without another launch.
 

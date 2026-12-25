@@ -84,13 +84,13 @@ def application_search(text):
     """A plain spoken or typed opening request can prefill search, never issue a launch."""
     if not isinstance(text,str) or not text.isprintable():
         return None
-    phrase = re.fullmatch(r"(?i)(?:(?:bitte|please) +)?(?:(?:öffne|oeffne|starte|open|start|launch|abrir|abre|abra|ouvre|lance) +|打开 *)"
+    phrase = re.fullmatch(r"(?i)(?:(?:bitte|please) +)?(?:(?:öffne|oeffne|starte|open|start|launch|abrir|abre|abra|ouvre|lance|apri|avvia) +|打开 *)"
                           r"(?:(?:bitte|please) +)?(.{1,100})", text.strip())
     if not phrase:
         return None
     name = phrase[1].removesuffix(".").removesuffix("。").strip(" \"“”„«»「」")
     if (not 1 <= len(name) <= 96 or not any(c.isalnum() for c in name)
-            or re.search(r'(?i)[/\\:;|<>&=@,?*]|\b(?:und|and|dann|then|puis|et|luego|después|depois)\b|然后|并且', name)
+            or re.search(r'(?i)[/\\:;|<>&=@,?*]|\b(?:und|and|dann|then|puis|et|luego|después|depois|poi|e (?:apri|avvia|scrivi|clicca))\b|然后|并且', name)
             or name.startswith((".", "-"))):
         return None
     return name

@@ -52,7 +52,7 @@ class VoiceDialogTests(unittest.TestCase):
         d.after = Mock(return_value="scheduled")
         d.after_cancel, d.destroy, d.lift = Mock(), Mock(), Mock()
         d.status, d.preview, d.refresh, d.entry, d.default = Mock(), Mock(), Mock(), Mock(), Mock()
-        for field in ("word", "answer", "hear", "name", "mode", "rate", "volume", "wait"):
+        for field in ("word", "alternate", "answer", "hear", "name", "mode", "rate", "volume", "wait"):
             setattr(d, field, Mock())
             getattr(d, field).get.return_value = getattr(VOICE, field)
         d.output, d.device = Mock(), Mock()
@@ -305,6 +305,24 @@ class VoiceDialogTests(unittest.TestCase):
         self.assertIs(self.live.voice_dialog, other)
         self.d.name.replace.assert_not_called()
         self.save.assert_not_called()
+
+    def test_italian_default_and_preview_keep_recognition_and_voice_choices(self):
+        self.assertEqual(ui._LANGS["it"], studio_i18n.LANGUAGES["it"])
+        names, _ = ui._catalog(dict(voices=[dict(name="Example", language="it")], inputs=[]))
+        self.assertEqual(names["Example"], "Example (Italiano)")
+        self.d.answer.get.return_value = ""
+        self.d.output.get.return_value = "auto"
+        with patch.object(ui, "language", return_value="it"):
+            self.d._default()
+            self.assertIn("Ti ascolto.", self.d.default.configure.call_args.kwargs["text"])
+            self.d.start(preview=True)
+        args = self.studio.runner.call_args.args[0]
+        self.assertEqual(args[:4], ["voice", "--preview", "--lang", "it"])
+        self.assertEqual(args[args.index("--speech-language") + 1], VOICE.hear)
+        self.assertEqual(args[args.index("--voice-language") + 1], "auto")
+        self.assertIn("--voice-name=" + VOICE.name, args)
+        self.save.assert_not_called()
+        self.play.assert_not_awaited()
 
     def test_localized_defaults_and_model_limits(self):
         self.assertIn("detects", ui._hint("parakeet:v3"))

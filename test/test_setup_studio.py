@@ -1,4 +1,5 @@
 """GUI tests are opt-in under an isolated Xvfb. No test invokes a real installer or app."""
+import ast
 import io
 import os
 from pathlib import Path
@@ -36,6 +37,60 @@ def drain(events):
     while not events.empty():
         result.append(events.get())
     return result
+
+
+class SetupLanguageTests(unittest.TestCase):
+    def test_installer_catalogs_cover_the_same_controls_and_diagnostics(self):
+        from skydive_pipeline.setup_translations import TRANSLATIONS
+        expected = {en for en, _ in (*setup.STAGES.values(), *setup.ERRORS.values())}
+        tree = ast.parse(Path(setup.__file__).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", getattr(node.func, "attr", None))
+            if name in ("tr", "translate"):
+                words = node.args[1:] if name == "translate" else node.args
+                if len(words) == 2 and isinstance(words[0], ast.Constant):
+                    expected.add(words[0].value)
+        self.assertEqual(set(TRANSLATIONS), set(setup.LANGUAGE_CODES[2:]))
+        for code, messages in TRANSLATIONS.items():
+            with self.subTest(language=code):
+                self.assertEqual(set(messages), expected)
+                for source, value in messages.items():
+                    self.assertTrue(value.strip() and value.isprintable(), source)
+                    self.assertEqual(source.startswith(" "), value.startswith(" "), source)
+                    for product in ("SkyUse", "Python", "Freefall", "Rust", "Cargo", "Tk", "Studio"):
+                        if product in source:
+                            self.assertIn(product, value)
+
+    def test_system_language_and_english_fallback_without_studio_preferences(self):
+        self.assertEqual(setup.LANGUAGE_CODES[:2], ("en", "de"))
+        self.assertCountEqual(setup.LANGUAGE_CODES, setup.LANGUAGES)
+        en, de = setup.STAGES["check"]
+        catalogues = {code: {en: code} for code in setup.LANGUAGE_CODES[2:]}
+        module = SimpleNamespace(TRANSLATIONS=catalogues)
+        with patch.dict(sys.modules, {"skydive_pipeline.setup_translations": module}), \
+                patch("skydive_pipeline.studio_i18n._file", side_effect=AssertionError):
+            for index, code in enumerate(setup.LANGUAGE_CODES):
+                with self.subTest(code=code), patch.object(setup, "system_language", return_value=code):
+                    self.assertEqual(setup.language(), index)
+                    self.assertEqual(setup.translate(index, en, de), {"en": en, "de": de}.get(code, code))
+                    if index >= 2:
+                        self.assertEqual(setup.translate(index, *setup.ERRORS["managed"]), setup.ERRORS["managed"][0])
+            with patch.object(setup, "system_language", return_value="unknown"):
+                self.assertEqual(setup.language(), 0)
+
+    def test_translated_console_hints_without_tk_or_display(self):
+        translations = {"Install Python with Tk.": "Installa Python con Tk.",
+                        "A graphical desktop is required.": "Serve un desktop grafico."}
+        module = SimpleNamespace(TRANSLATIONS={"it": translations})
+        missing_display = SimpleNamespace(Tk=Mock(side_effect=RuntimeError), TclError=RuntimeError)
+        with patch.dict(sys.modules, {"skydive_pipeline.setup_translations": module}), \
+                patch.object(sys, "platform", "linux"), patch.object(setup, "system_language", return_value="it"):
+            for tk, expected in zip((None, missing_display), translations.values()):
+                with patch.object(setup, "tk", tk), patch.object(sys, "stderr", io.StringIO()) as output:
+                    self.assertEqual(setup.main(), 2)
+                    self.assertEqual(output.getvalue().strip(), expected)
 
 
 class SetupTests(unittest.TestCase):
@@ -177,6 +232,52 @@ class SetupUiTests(unittest.TestCase):
         self.errors = []
         self.root.report_callback_exception = lambda *exc:self.errors.append(exc)
 
+    def pick_language(self, app, code):
+        box = app.language_box
+        index = setup.LANGUAGE_CODES.index(code)
+        box.current(index)
+        box.event_generate("<<ComboboxSelected>>")
+        self.root.update()
+        self.assertFalse(self.errors)
+        self.assertEqual(app.lang, index)
+        self.assertIs(app.language_box, box)
+        self.assertEqual(box.get(), setup.LANGUAGES[code])
+
+    def test_language_field_keeps_choices_and_keyboard_focus_without_pillow(self):
+        from skydive_pipeline.setup_translations import TRANSLATIONS
+        with patch.dict(sys.modules, {"PIL": None}), patch.object(sys, "version_info", (3, 13)), \
+                patch("skydive_pipeline.studio_i18n._file", side_effect=AssertionError):
+            app = setup.Setup(self.root, self.config, 0)
+            self.root.update()
+            for key in ("register_launcher", "speech", "claude", "hermes"):
+                app.choices[key].set(True)
+            chosen = {key: var.get() for key, var in app.choices.items()}
+            box = app.language_box
+            self.assertTrue(box.instate(["readonly"]))
+            self.assertTrue(box.tk.getboolean(box["takefocus"]))
+            self.assertEqual(tuple(box["values"]), tuple(setup.LANGUAGES[c] for c in setup.LANGUAGE_CODES))
+            box.focus_force()
+            self.root.update()
+            # Use Tk's own popup and list bindings on the isolated Xvfb display.
+            box.event_generate("<Down>")
+            self.root.update()
+            popup = box.tk.call("focus")
+            self.assertNotEqual(str(popup), str(box))
+            for key in ("<Down>", "<Return>"):
+                box.tk.call("event", "generate", popup, key)
+            self.root.update()
+            self.assertEqual(app.lang, 1)
+            self.assertEqual(app.action.text, "Installieren")
+            for code in (*setup.LANGUAGE_CODES[2:], "en"):
+                with self.subTest(code=code):
+                    self.pick_language(app, code)
+                    self.assertEqual(app.action.text, TRANSLATIONS[code]["Install"] if code != "en" else "Install")
+                    self.assertEqual({k: var.get() for k, var in app.choices.items()}, chosen)
+                    self.assertIs(self.root.focus_get(), box)
+                    self.assertLessEqual(app.account.winfo_reqwidth(), app.account.winfo_width())
+        self.config.client_path.assert_not_called()
+        self.spawn.assert_not_called()
+
     def test_defaults_localization_and_speech_dependency(self):
         with patch.dict(os.environ,{"LC_ALL":"de_DE.UTF-8"}):
             self.assertEqual(setup.language(),1)
@@ -213,7 +314,11 @@ class SetupUiTests(unittest.TestCase):
         marker.parent.mkdir()
         marker.touch()
         app = setup.Setup(self.root,self.config,1)
+        self.root.update()
+        self.pick_language(app, "it")
         self.assertEqual(app.state,"managed")
+        card = app.base.winfo_children()[0]
+        self.assertEqual(card.body.winfo_children()[-1]["text"], app.tr(*setup.ERRORS["managed"]))
         app.begin()
         app.open()
         self.spawn.assert_not_called()
@@ -226,19 +331,21 @@ class SetupUiTests(unittest.TestCase):
             release.wait(2)
             events.put(("done",""))
         app = setup.Setup(self.root,self.config,1)
+        self.root.update()
         with patch.object(setup,"install",side_effect=fake_install) as install:
             app.begin()
             app.begin()
             self.assertTrue(started.wait(1))
             self.assertEqual(app.state,"busy")
-            app.render(0)
-            self.root.update()
+            self.pick_language(app, "fr")
+            self.assertTrue(app.progress["text"].startswith(app.tr(*setup.STAGES[app.stage])))
             release.set()
             end = time.monotonic()+2
             while app.state=="busy" and time.monotonic()<end:
                 self.root.update()
                 time.sleep(.01)
             self.assertEqual(app.state,"done")
+            self.pick_language(app, "zh")
             install.assert_called_once()
         self.assertFalse(self.errors)
         self.spawn.assert_not_called()

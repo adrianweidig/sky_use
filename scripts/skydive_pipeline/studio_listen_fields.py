@@ -5,7 +5,7 @@ from dataclasses import replace
 import tkinter as tk
 from tkinter import ttk
 
-from . import live_voice
+from . import live_voice, wake_store
 from .studio_i18n import language, tr
 from .studio_input_menu import InputMenu
 from .studio_theme import CARD, FIELD, GREEN, LINE, MUTED, PINK, TEXT, WARN, Button
@@ -21,6 +21,7 @@ class Profile:
         self.answer = tk.StringVar(s.root)
         self.mode = s.live.voice.mode
         self.saved = None
+        self.skip_pattern = False
         self.menu = self.frame = None
         self.sync(s.live.voice)
         for value in (self.word, self.answer):
@@ -28,6 +29,7 @@ class Profile:
 
     def sync(self, voice):
         self.saved, self.mode = voice, voice.mode
+        self.enrolled = wake_store.has(voice.word)
         self.word.set(voice.word)
         self.answer.set(voice.answer)
         if self.visible():
@@ -77,6 +79,8 @@ class Profile:
         self.advanced = Button(row, t, tr("Stimme und Sprache", "Voice and language"),
                                self.configure, icon="settings", height=34)
         self.advanced.pack(side="right")
+        self.learn = Button(row, t, tr("Wort lernen", "Teach phrase"), self.teach, height=34, icon="mic")
+        self.learn.pack(side="right", padx=(d(6), d(8)))
         self.save_button = Button(row, t, tr("Speichern", "Save"), self.save, icon="check",
                                   kind="primary", height=34)
         t.label(row, tr("Aktivierung", "Activation"), 17, TEXT, True).pack(side="left")
@@ -118,12 +122,19 @@ class Profile:
         self.reply.configure(state="disabled" if busy or self.mode == "off" else "normal")
         self.menu.set_enabled(not busy)
         self.advanced.set_enabled(not busy)
+        self.learn.set_enabled(not busy)
         self.save_button.set_enabled(not busy)
 
     def changed(self, *_):
         if not self.visible():
             return
         active = self.s.job is None
+        trained = self.enrolled and self.word.get().strip() == self.saved.word
+        text = (tr("Schnellstart", "Quick wake") if trained else tr("Wort lernen", "Teach phrase"))
+        self.learn.text = text
+        self.learn.icon = "check" if trained and not self.skip_pattern else "mic"
+        self.learn.configure(width=self.learn.face.measure(text) + self.s.d(56))
+        self.learn.draw()
         enabled = self.mode != "off"
         self.reply.configure(state="normal" if active and enabled else "disabled")
         focused = str(self.reply.tk.call("focus", "-displayof", str(self.reply)))
@@ -158,7 +169,9 @@ class Profile:
             self.s.note(tr("Die Antwort darf höchstens 100 Zeichen in einer Zeile enthalten.",
                            "Use up to 100 characters on one line for the reply."), WARN)
             return
-        return replace(self.s.live.voice, word=word, answer=answer, mode=self.mode)
+        current = self.s.live.voice
+        return replace(current, word=word, answer=answer, mode=self.mode,
+                       alternate=current.alternate if word == current.word else "")
 
     def save(self, *_):
         if self.visible() and self.s.job is None and (voice := self.read()):
@@ -185,3 +198,27 @@ class Profile:
             live.voice_settings()
         finally:
             live.edit_voice = None
+
+    def uses_pattern(self, voice):
+        return self.enrolled and self.saved.word == voice.word and not self.skip_pattern
+
+    def teach(self):
+        from .studio_pattern import Pattern
+        if not self.visible() or self.s.job or self.listener.pattern or not self.read():
+            return
+        if not (self.s.companion.get("enabled") is True and self.s.companion.get("local_stt") is True):
+            self.listener.setup()
+            return
+        if self.dirty:
+            if not self.s.ask(tr("Änderungen speichern?", "Save changes?"),
+                              tr("Speichere zuerst das Wort und die Antwort. Das Mikrofon bleibt noch aus.",
+                                 "Save the phrase and reply first. Your microphone stays off.")):
+                return
+            self.save()
+            if self.dirty:
+                return
+        self.menu.close()
+        try:
+            self.listener.pattern = Pattern(self)
+        except ValueError:
+            self.s.note(tr("Wähle das Mikrofon erneut.", "Select the microphone again."), WARN)

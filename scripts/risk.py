@@ -2,10 +2,16 @@
 import re
 
 CRITICAL = {
-    "delete": r"\b(delete|remove|erase|destroy|löschen|lösche|entfernen|entferne|papierkorb)\b",
-    "pay": r"\b(pay|purchase|buy|checkout|bezahlen|bezahle|kaufen|kaufe|zahlung|bestellen)\b",
-    "send": r"\b(send|submit|publish|post|absenden|senden|schicken|veröffentlichen|veröffentliche)\b",
-    "system": r"\b(powershell|cmd\.exe|terminal|sudo|bash|regedit|format|shutdown|systemsteuerung)\b",
+    # These are signals for review. They do not authenticate the action or its destination.
+    # CJK button labels often have no space between the verb and the object.
+    "delete": (r"\b(delete|remove|erase|destroy|löschen|lösche|entfernen|entferne|papierkorb|"
+               r"elimina|rimuovi|cancella|supprimer|effacer|eliminar|borrar|excluir|remover)\b|删除|移除|清空"),
+    "pay": (r"\b(pay|purchase|buy|checkout|bezahlen|bezahle|kaufen|kaufe|zahlung|bestellen|"
+            r"paga|acquista|compra|conferma ordine|payer|acheter|commander|comprar|pagar)\b|付款|支付|购买|下单"),
+    "send": (r"\b(send|submit|publish|post|absenden|senden|schicken|veröffentlichen|veröffentliche|"
+             r"invia|pubblica|spedisci|envoyer|publier|soumettre|enviar|publicar|submeter)\b|发送|提交|发布"),
+    "system": (r"\b(powershell|cmd\.exe|terminal|sudo|bash|regedit|format|shutdown|systemsteuerung|"
+               r"terminale|spegni|riavvia|formatta|éteindre|redémarrer|apagar el equipo|reiniciar|desligar)\b|关机|重启|格式化"),
 }
 SYSTEM_APPS = {"cmd.exe","powershell.exe","pwsh.exe","windowsterminal.exe",
                "wt.exe","bash.exe","wsl.exe","regedit.exe","taskmgr.exe"}

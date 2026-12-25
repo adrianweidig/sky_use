@@ -1,0 +1,88 @@
+# How quickly can a short name wake SkyUse?
+
+[Try Quick wake](../../docs/live.md#quick-wake) · [Synthetic trials](keyword-results.json) · [Human speech trials](digit-results.json) · [Speech recognition baseline](README.md)
+
+A local sound match can let SkyUse reply before it loads a speech recognizer. In a Windows ARM64 replay, the median estimate from the end of the spoken name to the first reply signal was **178 ms**. This figure combines audio sample counts and timed software steps. The test excluded the microphone, driver and speaker. We do not yet know how long a person in the room will wait.
+
+## Choose a path
+
+| Goal | Suggested starting point | Trade-off |
+| --- | --- | --- |
+| Say a name, hear a brief reply, then make a request | Teach a short phrase ten times. Try **Quick wake** with a local system voice. | Needs a pause and a separate command. A recording can trigger it. |
+| Speak a whole sentence beginning with the name | Standard recognition with the local recognizer you have already installed | Waits for the complete utterance. No examples needed. |
+| Choose a recognizer for a German command | Try Canary 180M Flash if first-use cost matters, or keep an installed Parakeet V3 and test it with your voice. | They had the two shortest median warm calls on this PC. The small test did not score command wording. |
+| Decide which recognized action to execute | Use the direct command parser or an authorized planner after recognition. | The wake detector can answer only whether the sound matches. It never grants access or chooses an action. |
+
+## Three names in three voices
+
+[Windows generator](keywords.ps1) · [Replay and timing code](keywords.py) · [Per-trial results](keyword-results.json)
+
+On 25 December 2026, we enrolled each of three German Microsoft system voices separately for each name. Each of the nine profiles received ten examples of its own name. Each then heard ten positive probes and 36 negative phrases spoken by the same synthetic voice. Test volume, speed, leading silence and white noise varied according to the scripts. The negative list includes similar names, the reply itself and longer sentences. It repeats across conditions, so the 324 probes are correlated.
+
+| Condition | Correct activations | False activations | Median final packet processing | Estimated reply onset, median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Jarvis | 30/30 | 0/108 | 1.15 ms | 177.8 / 189.0 ms |
+| All three names, including Jarvis | 90/90 | 0/324 | 1.29 ms | 177.6 / 188.5 ms |
+
+The other names were Aurora and Orion. These are repeatable synthesis tests. The same voice synthesizer produced enrollment and test audio, sometimes at the same rate. They make an easier task than everyday speech.
+
+**What the clock means.** The input source delivers 30 ms packets faster than real time. We take the end of the last clean 10 ms input block above −45 dBFS RMS as the reference. For each match, `response_ms` adds three components.
+
+1. `gap_ms` counts input audio up to the final packet boundary. Its median was 130 ms. The detector first tries after 120 ms of quiet. The reference and detector use different silence thresholds.
+2. `match_ms + output_ms` uses elapsed time from delivery of that final packet through recognition, source closure and a software output callback. The callback consumes prepared samples without a sound device.
+3. `pcm_lead_ms` counts time inside the reply up to the first sample with absolute amplitude above 32 in signed 16-bit PCM. The prepared German reply “Ja, Sir.” in Microsoft Hedda Desktop contributed 46.17 ms.
+
+Percentiles use the nearest rank. The total is computed per trial before aggregation. It excludes process startup, pattern loading, reply synthesis at session start, time spent speaking the name and any actual device or room delay. A different voice or reply can have a different lead-in. [The full-transcription baseline](README.md) times a different interval. Dividing one measurement by the other would be misleading.
+
+**When can the next command begin?** We found an additional delay after the spoken reply. At the default rate the prepared “Ja, Sir.” waveform lasted 2,079 ms, including about 655 ms of trailing zeros. The final implementation keeps 10 ms after the last nonzero sample. With the same voice and rate the waveform lasted 1,435 ms, so the software can move on 644 ms sooner. At rates −2 and +2 the durations went from 2,594 to 1,795 ms and from 1,676 to 1,157 ms, respectively. These are sample counts, not a change in response onset. The microphone stays closed during playback and for a further 120 ms to reduce echo. The [regression test](../../test/test_speech_cache.py) checks that a long pause inside a reply and even a last sample of amplitude one survive. The trial records above predate this change to trailing zeros.
+
+**Reference prompts.** We also replayed the same three Jarvis stimuli from the baseline with each voice, using its own enrolled pattern. The detector accepted all three standalone names and ignored all three greetings. It also activated in all three combined sentences after a pause following the name. An activation only starts the cue. SkyUse closes the source and listens for a new utterance after the cue, so none of those inline commands were passed on. The extra Aurora and Orion checks use the same structure. All nine final enrollment checks kept all ten examples after the consistency safeguard was added.
+
+**Two command trials.** We exercised enrollment and the listening CLI with simulated 48 kHz mono input, a real in-memory system voice, dry output and local recognizers. After “Hallo”, “Janis” and “Jarvis”, each process closed standby input, passed a single reply to the output callback and only then started loading the command recognizer. The next utterance yielded one draft in each case, “Guten Morgen!” from Parakeet V3 and “Guten Morgen.” from Canary Flash. The harness stopped the listener after the draft. The last two records under `turns` show zero captured frames and zero actions. These accelerated replays do not test spoken stop or real acoustic echo.
+
+## Six human speakers
+
+[Replay code](digits.py) · [Data by digit](digit-results.json) · [Original Free Spoken Digit Dataset](https://github.com/Jakobovski/free-spoken-digit-dataset/tree/26eb9aaf76e81b692f806f9140c2d2777410d7a1)
+
+Short English digits provide a harder, reproducible check on real speech. The dataset has six speakers, ten digits per speaker and 50 utterances per digit. Each speaker and digit defines one potential wake profile. We use only recordings from the enrolled speaker for both positive and negative probes. This measures the ability to distinguish sounds within one voice. It says nothing about identifying a person or excluding an unfamiliar speaker.
+
+| Stage | Enrolled | Correct activations | Misses | False activations | Correct rejections |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development, recordings 25–29 | 52/60 | 197/260 | 63 | 1/2,340 | 2,339 |
+| Test, recordings 0–4 | 52/60 | 218/260 | 42 | 6/2,340 | 2,334 |
+
+Eight profiles could not be used. One lacked ten usable samples and seven failed consistency checks. Each remaining profile received five target utterances and 45 other digits. The test hit rate was **83.8%** among enrolled profiles, with a **0.26%** false activation rate per negative probe. For “eight” the detector caught just 17 of 30 positives. Four of the six false activations occurred in profiles for “two”. It matters which word you teach.
+
+We interpolated the original 8 kHz mono speech to 16 kHz, added 450 ms of leading and 600 ms of trailing silence and used the production segmenter. For enrollment we took the first ten clips with exactly one usable segment from recordings 5–24. The experiment allowed up to 20 attempts per profile. We used the development set for detector settings. A later two-group regression test exposed that five examples each of two sounds could pass the original neighbor check. We added the connected-group rule after the first test run and recomputed the affected profiles. This reduced eligible profiles from 54 to 52. The test set is therefore a regression check, with no claim of an untouched final evaluation.
+
+The clips are isolated words. They contain no long stretches of office noise, conversation or television. Counts per negative probe cannot predict false activations per hour. A deployment study should measure physical end-of-word to audible response with an independent recording, hold out additional people and rooms, and include hours of everyday background sound. Test a similar name before allowing any desktop control.
+
+## The binary decision
+
+[Audio segmentation](../../scripts/skydive_pipeline/wake_audio.py) · [Detector](../../scripts/skydive_pipeline/wake_pattern.py) · [Storage](../../scripts/skydive_pipeline/wake_store.py)
+
+The detector represents a short sound as a sequence of 16 quantized cepstral features from overlapping 30 ms frames. It compares 32 time steps against the ten examples with a bounded dynamic time warp. At least eight examples must form a connected group. A candidate needs a plausible duration, three close neighbors and a low mean distance under a profile-specific cutoff. Long speech, silence and clipping can lead to rejection. The standby path produces a yes or no decision without text generation or a network call.
+
+This approach uses the existing local audio runtime and NumPy. [Raven](https://github.com/rhasspy/rhasspy-wake-raven) is another example of template-based wake detection. [openWakeWord](https://github.com/dscripka/openWakeWord) provides pretrained classifiers, including “hey jarvis”, and documents [optional verifier models](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md). [sherpa-onnx](https://github.com/k2-fsa/sherpa/blob/master/docs/source/onnx/kws/index.rst) and [Porcupine](https://github.com/Picovoice/porcupine) offer other keyword spotting paths. We did not import these engines or distribute their weights. The comparison here covers only the SkyUse paths.
+
+## Reproduce the checks
+
+Use the SkyUse Python environment with local speech support. For synthetic trials, use Windows with the specified German system voices and the in-memory SAPI output available. These commands produce JSON on standard output and never open audio devices. Use the actual Python executable for that environment.
+
+```powershell
+foreach ($voice in 'Microsoft Hedda Desktop', 'Microsoft Katja', 'Microsoft Stefan') {
+    foreach ($word in 'Jarvis', 'Aurora', 'Orion') {
+        .\paper\v42\keywords.ps1 -Python python -Voice $voice -Word $word
+        .\paper\v42\keywords.ps1 -Python python -Voice $voice -Word $word -Reference
+    }
+}
+```
+
+For human speech, supply a local ZIP of the [pinned FSDD revision](https://github.com/Jakobovski/free-spoken-digit-dataset/tree/26eb9aaf76e81b692f806f9140c2d2777410d7a1). The tested archive had SHA-256 `beaca4fb849cad13103b2cffba913b3d7fdb5f15222da4ddd07187b3c38a757a`. GitHub may regenerate its ZIP. The script reads matching WAV entries in memory and never extracts the archive.
+
+```sh
+python -I -B paper/v42/digits.py path/to/fsdd.zip --development
+python -I -B paper/v42/digits.py path/to/fsdd.zip
+```
+
+Credit to the [Free Spoken Digit Dataset contributors](https://github.com/Jakobovski/free-spoken-digit-dataset) for the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) recordings. Only aggregate counts are distributed here. No recordings, learned patterns or voice files are bundled.

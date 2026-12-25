@@ -1,0 +1,97 @@
+"""Short-lived mono PCM for a single Windows voice session. No device is kept open."""
+from __future__ import annotations
+
+from contextlib import suppress
+from dataclasses import dataclass
+from importlib.util import find_spec
+import sys
+import threading
+from time import monotonic
+
+_FORMAT = 22  # SAPI SAFT22kHz16BitMono
+_RATE = 22050
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Reply:
+    pcm: bytes
+
+
+def available() -> bool:
+    # Importing sounddevice initializes PortAudio. Leave that to actual playback.
+    if "sounddevice" in sys.modules:
+        return callable(getattr(sys.modules["sounddevice"], "RawOutputStream", None))
+    return find_spec("sounddevice") is not None
+
+
+def bind(speaker, dispatch):
+    """Fail before Speak unless the voice has accepted this exact memory sink."""
+    stream = dispatch("SAPI.SpMemoryStream")
+    fmt = dispatch("SAPI.SpAudioFormat")
+    fmt.Type = _FORMAT
+    stream.Format = fmt
+    speaker.AllowAudioOutputFormatChangesOnNextSet = False
+    speaker.AudioOutputStream = stream
+    attached = speaker.AudioOutputStream
+    if attached._oleobj_ != stream._oleobj_ or attached.Format.Type != _FORMAT:
+        raise ValueError("unavailable memory output")
+    return stream
+
+
+def capture(stream, timeout: int) -> Reply | None:
+    if stream.Format.Type != _FORMAT:
+        return None
+    data = memoryview(stream.GetData())
+    if not 0 < data.nbytes <= 2 * _RATE * timeout or data.nbytes % 2:
+        return None
+    samples = data.cast("B").cast("h")
+    # Keep 10 ms before the first signal. Tolerate near-zero dither at startup.
+    onset = next((i for i, sample in enumerate(samples) if abs(sample) > 4), None)
+    if onset is None:
+        return None
+    # SAPI can append more than half a second of zeros. The mic stays closed
+    # through playback. Keep every nonzero sample and 10 ms of trailing silence.
+    end = next(i + 1 for i in range(len(samples) - 1, onset - 1, -1) if samples[i])
+    pad = _RATE // 100
+    return Reply(samples[max(0, onset - pad):end + pad].tobytes())
+
+
+def play(reply: Reply, cancelled: threading.Event, timeout: int) -> bool:
+    """Drain only this output stream. Stop never touches a microphone or another stream."""
+    if cancelled.is_set():
+        return False
+    import sounddevice as sd
+    from .audio_route import output_options
+
+    finished = threading.Event()
+    pcm, position = reply.pcm, 0
+    deadline = monotonic() + min(timeout, len(pcm) / (2 * _RATE) + 2)
+
+    def write(out, frames, _time, status):
+        nonlocal position
+        size = frames * 2
+        if cancelled.is_set() or status.output_underflow:
+            out[:] = bytes(size)
+            raise sd.CallbackAbort
+        chunk = pcm[position:position + size]
+        out[:] = chunk.ljust(size, b"\0")
+        position += len(chunk)
+        if position == len(pcm):
+            raise sd.CallbackStop
+
+    stream = sd.RawOutputStream(samplerate=_RATE, channels=1, dtype="int16", latency="low",
+                                prime_output_buffers_using_stream_callback=True,
+                                 callback=write, finished_callback=finished.set, **output_options(sd, _RATE))
+    try:
+        if cancelled.is_set() or monotonic() >= deadline:
+            return False
+        stream.start()
+        while not cancelled.is_set() and monotonic() < deadline:
+            if finished.wait(.01):
+                return position == len(pcm) and not cancelled.is_set()
+        return False
+    finally:
+        if not finished.is_set():
+            with suppress(Exception):
+                stream.abort()
+        stream.close()

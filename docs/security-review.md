@@ -2,6 +2,14 @@
 
 **25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
 
+## Personal voice controls in 4.2.1
+
+The [optional wake check](live.md#quick-wake) is a convenience feature. Anyone nearby, a recording or a similar sound could trigger it. Full access still requires a separate grant. Use draft mode on shared devices. The spoken stop command works only after activation in Quick wake. The visible stop control and Esc work during standby.
+
+Training is explicit, limited to 90 seconds and closes the microphone before replacing a profile. No waveform is saved. The [local file](../scripts/skydive_pipeline/wake_store.py) contains a phrase digest and quantized speech features. These features can reveal information about a voice and the digest is guessable. Protect the file as personal data. It is not encrypted. **Delete pattern** removes the file. The typed phrase, reply and selected voice have separate settings. Deleting a pattern does not erase those settings.
+
+[Storage tests](../test/test_wake_store.py) cover invalid content, linked files and failed replacement. [Listener tests](../test/test_personal_listen.py) and [input tests](../test/test_personal_wake.py) cover the two-turn boundary, interruption and failures. The tests use artificial or recorded inputs. See [recognition errors and timing limits](../paper/v42/keyword-spotting.md). No account authentication or speaker identity verification was evaluated.
+
 ## Advisory status
 
 The Python requirement files and Rust lock files are unchanged since 4.1.2. The table retains the 4.1 dependency review. It does not cover every installed environment. The [release inventory](distribution.md) lists the packages detected in the source archive.
@@ -22,7 +30,8 @@ The D-Bus migration also removes earlier informational notices for the zvariant 
 | Boundary | Enforced behavior | Evidence |
 | --- | --- | --- |
 | Listening mode | The wake phrase cannot grant desktop access. Studio shows a draft for review. CLI drafts can remain in terminal history. A foreground change during recognition cancels direct commands. Anyone in earshot can use an enabled microphone. SkyUse does not authenticate the speaker. | [Listener tests](../test/test_listen_worker.py) · [turns and replies](../test/test_live_voice.py) |
-| Microphone test | Opening settings leaves the input closed. An explicit test checks the selected device and reports only levels and status. Closing or hiding the dialog requests a stop. A signal does not prove speech recognition works. | [Input binding](../test/test_microphone_level.py) · [dialog and cancellation](../test/test_studio_meter.py) |
+| Custom words | The unencrypted `voice-words.json` sits beside the local voice profile. A malformed or linked file is refused. Clear the list and save to remove it. Enter no secrets. A name in a later task follows that task's provider settings. A spelling suggestion cannot grant access or run a command. | [Storage](../test/test_voice_words.py) · [draft review](../test/test_studio_words.py) |
+| Microphone test | Opening settings leaves the input closed. The level test returns only readings and status. The separate wake test closes the source before local recognition. Explicit preview permits one similar spelling. Saving it expands the set of standalone wake names. Closing or hiding the dialog requests a stop. | [Input binding](../test/test_microphone_level.py) · [wake test](../test/test_wake_check.py) · [dialog and cancellation](../test/test_studio_meter.py) |
 | Monitor sharing | The Windows monitor source requires a separate grant. A screen lock or changed display layout invalidates the image. All visible windows in the chosen area can appear in the stream. | [Display tests](../test/test_desktop_source.py) · [Windows trial](live-evidence.md#windows-monitor-trial) |
 | Direct commands | The session grant, target and control lease are checked before input. Classic Outlook support creates an unsent draft. Text in an app cannot grant permissions. | [Action tests](../test/test_desktop_actions.py) · [permission guide](live.md) |
 | Protected local planner | Discovery of the protected endpoint reads no credential. The selected route requires an exact local binding. A changed binding or HTTP redirect ends the request. | [Binding](../test/test_protected_planner.py) · [transport](../test/test_protected_provider.py) |

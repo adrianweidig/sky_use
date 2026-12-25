@@ -20,9 +20,10 @@
       const value = t(node.dataset.label);
       if (value) node.setAttribute("aria-label", value);
     }
-    for (const link of all("a[data-doc]")) {
-      let file = link.dataset.doc;
+    for (const link of all('a[data-doc], a[data-t="docs"]')) {
+      let file = link.dataset.doc || "getting-started.md";
       if (locale === "de" && ["studio.md","memory.md"].includes(file)) file = file.replace(".md",".de.md");
+      if (locale === "it") file = link.dataset.docIt || (file === "getting-started.md" ? "studio.it.md" : file);
       link.href = docs + file;
     }
     for (const link of all('a[data-page]')) {
@@ -51,9 +52,9 @@
 
   const media = [
     ["skyuse-live.mp4", "skyuse-live.png", "liveNote", "live-evidence.md"],
-    ["skyuse-studio.mp4", "skyuse-studio.png", "studioNote", "studio.md"],
+    ["skyuse-studio.mp4", "skyuse-studio.png", "studioNote", "studio.md", "studio.it.md#tutorial"],
     ["skyuse-demo.mp4", "skyuse-poster.jpg", "gameNote", "video.md"],
-    ["skyuse-listening.mp4", "skyuse-listening-poster.png", "voiceNote", "studio.md"]
+    ["skyuse-listening.mp4", "skyuse-listening-poster.png", "voiceNote", "studio.md", "studio.it.md#ascolto"]
   ];
   const clipNames = ["live", "tutorial", "game", "voice"];
   const film = el("film");
@@ -74,7 +75,7 @@
     if (index === current || !media[index]) return;
     current = index;
     generation++;
-    const [file, poster, description, notes] = media[index];
+    const [file, poster, description, notes, notesIt] = media[index];
     const path = "media/" + file;
     film.pause();
     film.poster = "media/" + poster;
@@ -82,6 +83,7 @@
     film.load();
     el("mp4").href = path;
     el("notes").dataset.doc = notes;
+    el("notes").dataset.docIt = notesIt || notes;
     el("caption").dataset.t = description;
     for (const button of videos) button.setAttribute("aria-pressed", String(+button.dataset.video === index));
     translate();

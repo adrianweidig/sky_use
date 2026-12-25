@@ -15,11 +15,11 @@ from .studio_launcher import _check_path, _exists
 _language = "de"
 LANGUAGES = {
     "en": "English", "de": "Deutsch", "es": "Español",
-    "fr": "Français", "pt": "Português", "zh": "简体中文",
+    "fr": "Français", "it": "Italiano", "pt": "Português", "zh": "简体中文",
 }
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=5)
 def _catalogue(code: str) -> dict[str, str]:
     # Explicit imports keep the single-file installer and a source checkout
     # equivalent. No pack name or path ever comes from the preference file.
@@ -27,6 +27,8 @@ def _catalogue(code: str) -> dict[str, str]:
         from .studio_locale_es import MESSAGES
     elif code == "fr":
         from .studio_locale_fr import MESSAGES
+    elif code == "it":
+        from .studio_locale_it import MESSAGES
     elif code == "pt":
         from .studio_locale_pt import MESSAGES
     elif code == "zh":
@@ -58,7 +60,7 @@ def system_language() -> str:
             get_ui = ctypes.WinDLL("kernel32.dll", winmode=0x800).GetUserDefaultUILanguage
             get_ui.argtypes, get_ui.restype = [], ctypes.c_uint16
             lid = get_ui()
-            return {7: "de", 10: "es", 12: "fr", 22: "pt", 4: "zh"}.get(lid & 0x3ff, "en")
+            return {7: "de", 10: "es", 12: "fr", 16: "it", 22: "pt", 4: "zh"}.get(lid & 0x3ff, "en")
         except (AttributeError, OSError):
             pass
     value = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG")

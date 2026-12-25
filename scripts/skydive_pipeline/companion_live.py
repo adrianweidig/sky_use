@@ -16,17 +16,20 @@ from .local_commands import _QUOTED, _TYPING
 from .session_end import End, classify
 from . import live_scope, live_control
 from .live_speech import Speech
+from .live_voice import STOP as _VOICE_STOP
 
 
-_SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:-moi)?|muestra|muéstrame|mostre|显示|指出"
+_SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:-moi)?|muestra|muéstrame|mostre|mostra(?:mi)?|显示|指出"
 _GUIDE = re.compile(rf'(?:{_SHOW})(?: +|(?<=[一-鿿])){_QUOTED}[.。]?', re.I)
-_STOP = re.compile(r"(?:(?:sky ?use)[ ,:]+)?(?:stop|stopp|cancel|abbrechen|arrête|annuler|parar|detener|cancelar|dừng(?: lại)?|停止|取消)[.!。]?", re.I)
+_STOP = re.compile(r"(?:(?:sky ?use)[ ,:]+)?" + _VOICE_STOP.pattern, _VOICE_STOP.flags)
 _VOICE = re.compile(r"sky ?use[ ,:]+(.+)", re.I)
-_SPOKEN_ACTION = re.compile(rf"({_SHOW}|click|klicke?(?: auf)?|press|drücke|haz clic en|clique sur|clique em|点击|按下)(?: +|(?<=[一-鿿]))(.+)", re.I)
+_SPOKEN_ACTION = re.compile(rf"({_SHOW}|click|klicke?(?: auf)?|press|drücke|haz clic en|clique sur|clique em|"
+                            rf"clicca(?: su)?|fai clic su|premi|点击|按下)(?: +|(?<=[一-鿿]))(.+)", re.I)
 _TYPE_WORDS = "|".join(sorted(_TYPING | {"gõ"}))
 _SPOKEN_TYPE = re.compile(rf"(?:{_TYPE_WORDS})(?: +|(?<=[一-鿿]))(.+)", re.I)
-_AFTER_TYPE = re.compile(r"(?:, *| +)(?:then stop|dann stopp|rồi dừng|sau đó dừng)[.!。]?$", re.I)
-_TYPE_CONTEXT = re.compile(r"\s(?:into|in (?:the|this|das|den)|vào|then|dann|rồi|sau đó)\s", re.I)
+_AFTER_TYPE = re.compile(r"(?:, *| +)(?:then stop|dann stopp|poi (?:fermati|ferma|interrompi)|rồi dừng|sau đó dừng)[.!。]?$", re.I)
+_TYPE_CONTEXT = re.compile(r"\s(?:into|in (?:the|this|das|den)|vào|then|dann|rồi|sau đó|poi|"
+                           r"nel(?:la)? (?:campo|finestra)|e (?:clicca|premi|invia|apri))\s", re.I)
 _ADVICE = ("WAIT", "DONE", "REPLAN", "ACT", "SAFETY_BLOCK")
 _END = ("interrupted", "manual_stop", "time_limit", "user_stop", "input_closed", "voice_stop")
 _TARGET_NOT_READY = {"target_not_in_foreground", "window_not_found", "window_outside_screen",
@@ -372,7 +375,7 @@ class Live:
         return dict(event="live", status=status, origin=self.origin, frames=self.frames,
                     mode="drive" if self.opts.apply else "guide", requests=self.requests,
                     applied=self.applied, actions=self.actions, verified=self.verified,
-                    mic=self.mic is not None and self.speech.stage not in ("speaking", "transcribing", "warming"),
+                    mic=self.mic is not None and self.speech.stage not in ("speaking", "transcribing", "warming", "awake", "opening"),
                     full_access=self.full_access, elapsed_ms=round((monotonic() - self.started) * 1000),
                     **self.speech.event(),
                     **({"advice": self.advice} if self.advice else {}), **extra)
@@ -591,7 +594,7 @@ class Live:
             pending.cancel()
             with suppress(asyncio.CancelledError):
                 await pending
-        self.speech.clear()
+        self.speech.clear(end=False)
 
     async def accept(self, origin, text, draft=None):
         await self.silence()
@@ -892,6 +895,7 @@ class Live:
                 self.collect()
             with suppress(Exception):
                 await self.silence()
+            self.speech.clear()
             if self.controller:
                 self.controller.close()
                 self.controller = None

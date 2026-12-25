@@ -11,14 +11,17 @@ import tempfile
 import unicodedata
 
 from .studio_launcher import _check_path, _exists
+from .voice_matching import one_edit
 
-LANGS = ("de", "en", "es", "fr", "pt", "zh", "it", "nl", "pl")
 SAY_YES = {"de": "Ja, ich höre.", "en": "I'm listening.", "es": "Te escucho.",
            "fr": "Je vous écoute.", "pt": "Estou ouvindo.", "zh": "我在听。",
            "it": "Ti ascolto.", "nl": "Ik luister.", "pl": "Słucham."}
+# Recognition uses these codes only as optional hints. A reply language
+# never implies that a recognizer or a matching system voice is installed.
+LANGS = tuple(SAY_YES)
 # No speech, wake phrase or recognizer output can grant capabilities.
 STOP = re.compile(r"(?:stop|stopp|cancel|abbrechen|arrête|arrêter|annuler|parar|pare|detener|cancelar|"
-                  r"dừng(?: lại)?|停止|取消|ferma|fermati|annulla|annuleren|zatrzymaj|anuluj)[.!?。！？]*", re.I)
+                  r"dừng(?: lại)?|停止|取消|ferma|fermati|annulla|interrompi|annuleren|zatrzymaj|anuluj)[.!?。！？]*", re.I)
 
 
 def safe_line(value, limit, *, empty=False):
@@ -32,6 +35,22 @@ def valid_word(value):
             and value[0].isalnum() and value[-1].isalnum())
 
 
+def valid_alternate(word, alternate):
+    """At most one explicitly chosen, close spelling of a single wake name."""
+    if alternate == "":
+        return True
+    return (valid_word(word) and valid_word(alternate) and min(len(word), len(alternate)) >= 5
+            and word.isalpha() and alternate.isalpha() and one_edit(word.casefold(), alternate.casefold()))
+
+
+def alternate_candidate(word, text):
+    """For the optional test only. Never return an utterance, address or command."""
+    if type(text) is not str or len(text) > 48:
+        return ""
+    name = unicodedata.normalize("NFC", text.strip()).rstrip(".,!?:。！？：，")
+    return name if name and valid_alternate(word, name) else ""
+
+
 @dataclass(frozen=True)
 class Voice:
     word: str = "SkyUse"
@@ -43,9 +62,11 @@ class Voice:
     volume: int = 85
     wait: int = 12
     mode: str = "replies"
+    alternate: str = ""
 
     def __post_init__(self):
         if not (valid_word(self.word) and safe_line(self.answer, 100, empty=True)
+                and valid_alternate(self.word, self.alternate)
                 and safe_line(self.name, 140, empty=True) and self.hear in ("auto", *LANGS)
                 and self.language in ("auto", *LANGS)
                 and type(self.rate) is int and -6 <= self.rate <= 6
@@ -61,7 +82,8 @@ class Voice:
         return self.answer or SAY_YES[self.lang(ui)]
 
     def args(self):
-        return ["--wake-word", self.word, "--acknowledgement=" + self.answer, "--speech-language", self.hear,
+        return ["--wake-word", self.word, *(["--wake-alternate", self.alternate] if self.alternate else []),
+                "--acknowledgement=" + self.answer, "--speech-language", self.hear,
                 "--voice-language", self.language, "--voice-name=" + self.name, "--voice-rate", str(self.rate),
                 "--voice-volume", str(self.volume), "--command-seconds", str(self.wait), "--speak", self.mode]
 
@@ -70,7 +92,8 @@ class Voice:
         return cls(getattr(opts, "wake_word", "SkyUse"), getattr(opts, "acknowledgement", ""),
                    getattr(opts, "speech_language", "auto"), getattr(opts, "voice_language", "auto"),
                    getattr(opts, "voice_name", ""), getattr(opts, "voice_rate", 0), getattr(opts, "voice_volume", 85),
-                   getattr(opts, "command_seconds", 12), getattr(opts, "speak", "off"))
+                   getattr(opts, "command_seconds", 12), getattr(opts, "speak", "off"),
+                   getattr(opts, "wake_alternate", ""))
 
 
 def settings_path():
@@ -104,7 +127,15 @@ def load():
             data = f.read(2049)
         if len(data) <= 2048:
             obj = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
+            if isinstance(obj, dict):
+                obj.setdefault("alternate", "")
             if isinstance(obj, dict) and set(obj) == {field.name for field in fields(Voice)}:
+                # This phrase was a valid wake phrase in 4.2.0. It now stops a
+                # session. Preserve the old voice, volume and muted preference.
+                # The UI shows the replacement before asking to start listening.
+                if isinstance(obj["word"], str) and obj["word"].casefold() == "interrompi":
+                    obj["word"] = Voice.word
+                    obj["alternate"] = ""
                 return Voice(**obj)
     except (OSError, KeyError, TypeError, ValueError, RuntimeError, RecursionError):
         pass
@@ -135,13 +166,21 @@ def save(voice):
             temporary.unlink(missing_ok=True)
 
 
-def decode_heard(value, word, *, armed=False):
+def decode_heard(value, word, *, armed=False, alternate=""):
     """Return stop, wake, task or ignore. A wake word must be the first whole phrase."""
     if type(value) is not str or len(value) > 1024 or not value.isprintable():
         return "ignore", ""
     value = unicodedata.normalize("NFC", value.strip())
     if not value:
         return "ignore", ""
+    if alternate and valid_alternate(word, alternate):
+        alt = re.match(rf"{re.escape(alternate)}(?:$|[\s,.!?:。，！？：]+)", value, re.I)
+        if alt:
+            tail = value[alt.end():].strip()
+            if STOP.fullmatch(tail):
+                return "stop", ""
+            # The spelling never prefixes a command, even during a second turn.
+            return ("ignore", "") if tail else ("wake", "")
     pattern = r"sky\s?use" if word.casefold() == "skyuse" else r"\s+".join(
         re.escape(part) for part in unicodedata.normalize("NFC", word).split())
     match = re.match(rf"(?:{pattern})(?:$|[\s,.!?:。，！？：]+)", value, re.I)
@@ -157,6 +196,7 @@ def decode_heard(value, word, *, armed=False):
 
 def add_arguments(p, *, preview=False):
     p.add_argument("--wake-word", default="SkyUse", help="Local wake phrase. Say it alone or before a command.")
+    p.add_argument("--wake-alternate", default="", help="Optional close spelling for a standalone wake name only.")
     p.add_argument("--acknowledgement", default="", help="Short spoken answer to the wake phrase.")
     p.add_argument("--speech-language", default="auto", choices=("auto", *LANGS), help="Hint for supported recognizers.")
     p.add_argument("--voice-language", default="auto", choices=("auto", *LANGS))
@@ -189,9 +229,5 @@ def configure(opts):
         return
     if voice.hear != "auto":
         os.environ["FREEFALL_STT_LANGUAGE"] = voice.hear
-    if voice.word != "SkyUse":
-        prior = os.environ.get("FREEFALL_STT_CUSTOM_WORDS", "")
-        terms = list(dict.fromkeys([voice.word, *filter(None, prior.split(","))]))[:64]
-        while len(",".join(terms)) > 1024:
-            terms.pop()
-        os.environ["FREEFALL_STT_CUSTOM_WORDS"] = ",".join(terms)
+    # decode_heard matches the wake phrase independently of spelling hints.
+    # Setting an environment override here would hide the user's Freefall list.

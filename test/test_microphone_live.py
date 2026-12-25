@@ -34,6 +34,7 @@ class LiveMicrophone(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError))
         self.enterContext(patch.object(local_speech, "problem", return_value=None))
         self.enterContext(patch.object(dictate, "speech_settings", return_value=("de", ("Example",))))
+        self.enterContext(patch.object(dictate.voice_words, "read", return_value=()))
         self.recognizer = self.enterContext(patch.object(local_speech, "LocalTranscription"))
         self.decode = self.recognizer.return_value.transcribe = AsyncMock(return_value="Test sentence.")
         self.info = dict(index=4, hostapi=0, name="Example", max_input_channels=2, max_output_channels=0,

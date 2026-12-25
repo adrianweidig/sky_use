@@ -58,6 +58,44 @@ class LanguageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             i18n.set_language("unknown", persist=True)
 
+    def test_italian_regional_variants_and_explicit_choice(self):
+        with patch("ctypes.WinDLL", create=True) as dll, patch.object(sys, "platform", "win32"):
+            for langid in (0x0410, 0x0810):  # Italian (Italy and Switzerland)
+                dll.return_value.GetUserDefaultUILanguage.return_value = langid
+                self.assertEqual(i18n.system_language(), "it")
+        for value in ("it_IT.UTF-8", "it-CH"):
+            with patch.dict(os.environ, {"LC_ALL": value}):
+                self.assertEqual(i18n.load_language(), "it")
+        self.assertFalse(self.path.exists())
+        self.assertTrue(i18n.set_language("it", persist=True))
+        i18n.set_language("en")
+        self.assertEqual(i18n.load_language(), "it")
+
+    @unittest.skipUnless(studio.tk, "Tk unavailable")
+    def test_italian_menu_switch_preserves_draft_and_respects_active_job(self):
+        i18n.set_language("it")
+        app = Mock(job=None, page="task", nav={}, language_buttons=[Mock()], _languages=None)
+        app.change_language.side_effect = lambda code: studio.Studio.change_language(app, code)
+        app.render.side_effect = lambda: studio.Studio.render(app)
+        app.panel.winfo_children.return_value = []
+        draft = 'Apri Sky Notes\nClicca su "Avanti"'
+        app.editor.get.return_value = draft
+        with patch.object(studio.tk, "Menu") as menu:
+            studio.Studio.language_menu(app)
+        items = [call.kwargs for call in menu.return_value.add_command.call_args_list]
+        selected = menu.return_value.tk_popup.call_args.args[2]
+        self.assertEqual(items[selected]["label"], "✓  Italiano")
+        switch = next(item["command"] for item in items if item["label"].strip() == "English")
+        app.job = object()
+        switch()
+        self.assertEqual(i18n.language(), "it")
+        app.render.assert_not_called()
+        app.job = None
+        switch()
+        self.assertEqual(i18n.language(), "en")
+        self.assertEqual(app.draft, draft)
+        app.task_page.assert_called_once_with()
+
     def test_invalid_or_unsafe_files_are_never_followed(self):
         self.path.parent.mkdir()
         self.path.write_bytes(b"{" * 200)
@@ -95,6 +133,23 @@ class LivePolicyTests(unittest.TestCase):
         data = dict(platform="win32", companion={}, window=WINDOW, size=(960,600), region=REGION)
         data.update(args)
         return live_plan(**data)
+
+    def test_personal_wake_never_enables_a_microphone_or_applies_input_by_itself(self):
+        from skydive_pipeline.live_voice import Voice
+        from skyuse_live import arguments
+        with english():
+            with self.assertRaises(ValueError):
+                self.plan(personal=True)
+            plan = self.plan(companion={"enabled": True, "local_stt": True},
+                             mic=True, personal=True, stt="parakeet:v3", voice=Voice(
+                                 word="Aurora", answer="I'm listening.", alternate="Aurorra"))
+            opts = arguments(plan.args[1:])
+            self.assertTrue(opts.mic and opts.personal_wake)
+            self.assertFalse(opts.wake_alternate or opts.activate or opts.apply)
+            self.assertIn("Quick wake", plan.disclosure)
+            self.assertIn("Aurora", plan.disclosure)
+            self.assertIn("I'm listening.", plan.disclosure)
+            self.assertNotIn("Aurorra", plan.disclosure)
 
     def test_guide_has_no_input_focus_or_mic_permissions(self):
         with english():
@@ -314,6 +369,11 @@ class PracticeTests(unittest.TestCase):
             self.assertEqual(s.keys, "Ctrl")
             self.assertEqual(s.editor.get("1.0", "end-1c"), "Spitznamen")
             self.assertEqual(s.nav["memory"].text, "Memory")
+            s.change_language("it")
+            self.assertEqual(s.language_buttons[0].text, "Italiano   ▾")
+            self.assertEqual(s.abort.text, "Interrompi")
+            self.assertEqual(s.editor.get("1.0", "end-1c"), "Spitznamen")
+            s.change_language("en")
             s.go("tutorial")
             s.tutorial.fill()
             self.assertEqual(s.tutorial.answer.get(), "Open Sky Notes")

@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "description": "Work with local apps through a live window stream, a searchable application index and optional Freefall tools.",
   "private": true,
   "license": "UNLICENSED",
@@ -107,6 +107,10 @@
     "paper/v41/*.json",
     "paper/v41/*.py",
     "paper/v41/*.pdf",
+    "paper/v42/*.md",
+    "paper/v42/*.json",
+    "paper/v42/*.py",
+    "paper/v42/*.ps1",
     "benchmarks/costs.py",
     "benchmarks/decision_concurrency.py",
     "benchmarks/fixtures/text-actions.json",

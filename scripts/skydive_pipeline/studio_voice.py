@@ -15,7 +15,7 @@ from .studio_i18n import LANGUAGES, language, tr
 from .studio_theme import BASE, BLUE, CARD, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
 
 
-_LANGS = {**LANGUAGES, "it": "Italiano", "nl": "Nederlands", "pl": "Polski"}
+_LANGS = {**LANGUAGES, "nl": "Nederlands", "pl": "Polski"}
 
 
 def _title(page):
@@ -213,7 +213,13 @@ class _Dialog(tk.Toplevel):
         t.choice_style(self, "SkyUseVoice.TCombobox", compact=True)
         outer = tk.Frame(self, bg=BASE, padx=d(16), pady=d(13))
         outer.pack(fill="both", expand=True)
-        t.label(outer, self.heading, 20, bold=True, wraplength=d(664)).pack(fill="x")
+        from . import studio_words
+        header = tk.Frame(outer, bg=BASE)
+        header.pack(fill="x")
+        self.words_button = Button(header, t, studio_words.dictionary_label(),
+                                   lambda: studio_words.edit(self.s, self), height=33)
+        self.words_button.pack(side="right", padx=(d(8),0))
+        t.label(header, self.heading, 20, bold=True, wraplength=d(458)).pack(side="left", fill="x", expand=True)
         t.label(outer, tr("Die Einstellungen gelten für Live und den Lauschmodus. Erst der Test öffnet das Mikrofon.",
                           "These settings apply to Live and listening mode. The microphone stays off until you start a test."),
                 13, MUTED, wraplength=d(664)).pack(fill="x", pady=(d(4), d(10)))
@@ -229,11 +235,21 @@ class _Dialog(tk.Toplevel):
                 16, bold=True, wraplength=d(300)).pack(fill="x")
         self._label(listen, tr("Aktivierungswort", "Wake phrase"))
         self.word = tk.StringVar(self, voice.word)
+        self.alternate = tk.StringVar(self, voice.alternate)
         self.entry = t.entry(listen, self.word, width=1, exportselection=False)
         self.entry.pack(fill="x", ipady=d(6))
-        t.label(listen, tr("Sag das Wort und deinen Auftrag zusammen oder warte auf die Antwort.",
-                           "Say the phrase and your request together or wait for the reply."),
-                12, MUTED, wraplength=d(300)).pack(fill="x", pady=(d(4), 0))
+        hint = t.label(listen, "", 12, MUTED, wraplength=d(300))
+        hint.pack(fill="x", pady=(d(4), 0))
+        def display_variant(*_):
+            name = self.alternate.get()
+            hint.configure(text=(
+                tr("Auch „{}“ allein weckt SkyUse. Im Mikrofontest kannst du die Variante entfernen.",
+                   "“{}” alone also wakes SkyUse. Remove this spelling in Test microphone.").format(name)
+                if name else tr("Sag das Wort und deinen Auftrag zusammen oder warte auf die Antwort.",
+                                "Say the phrase and your request together or wait for the reply.")))
+        self.word.trace_add("write", lambda *_: self.alternate.set(""))
+        self.alternate.trace_add("write", display_variant)
+        display_variant()
         self._label(listen, tr("Sprache deiner Aufträge", "Language of your requests"))
         choices = {code: _LANGS[code] for code in live_voice.LANGS}
         self.hear = _Choice(listen, t, {"auto": tr("Automatisch", "Automatic"), **choices}, voice.hear)
@@ -306,8 +322,7 @@ class _Dialog(tk.Toplevel):
         return options
 
     def _default(self, *_):
-        code = self.output.get()
-        text = live_voice.SAY_YES[language() if code == "auto" else code]
+        text = live_voice.Voice(language=self.output.get()).acknowledgment(language())
         self.default.configure(text=tr("Leer lassen für „{}“", "Leave blank for “{}”").format(text))
 
     def _read(self):
@@ -319,7 +334,8 @@ class _Dialog(tk.Toplevel):
             self.entry.focus_set()
             return None
         try:
-            return live_voice.Voice(word=word, answer=answer, hear=self.hear.get(), language=self.output.get(),
+            return live_voice.Voice(word=word, alternate=self.alternate.get(), answer=answer,
+                                     hear=self.hear.get(), language=self.output.get(),
                                     name=self.name.get(), rate=self.rate.get(), volume=self.volume.get(),
                                     wait=self.wait.get(), mode=self.mode.get())
         except (ValueError, tk.TclError):

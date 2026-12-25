@@ -162,7 +162,7 @@ footer .brand { font-size: 21px }
 @media (min-width: 1550px) { .hero { grid-template-columns: minmax(0, .88fr) minmax(0,1.12fr) } }
 @media (max-width: 1140px) {
   .hero { grid-template-columns: minmax(0,.88fr) minmax(0,1.12fr); gap: 34px }
-  :lang(de) .cta,:lang(fr) .cta,:lang(es) .cta,:lang(pt) .cta { gap: 14px; font-size: 14px }
+  :lang(de) .cta,:lang(fr) .cta,:lang(es) .cta,:lang(it) .cta,:lang(pt) .cta { gap: 14px; font-size: 14px }
   .switch button { padding: 8px 11px }
   .primary { padding-inline: 16px }
   .terminal { padding: 16px }
@@ -211,7 +211,7 @@ footer .brand { font-size: 21px }
   .locale svg { width: 16px }
   nav a { padding-block: 5px }
   .hero h1 { font-size: clamp(42px,11vw,60px); margin-block: 19px }
-  :lang(de) .hero h1, :lang(pt) .hero h1, :lang(es) .hero h1, :lang(fr) .hero h1 { font-size: clamp(37px,9vw,54px) }
+  :lang(de) .hero h1, :lang(pt) .hero h1, :lang(es) .hero h1, :lang(fr) .hero h1, :lang(it) .hero h1 { font-size: clamp(37px,9vw,54px) }
   .intro p,.install p { font-size: 15px }
   .intro small { display: block; font-size: 12px }
   .cta { margin-block: 23px 15px; gap: 18px; font-size: 14px }

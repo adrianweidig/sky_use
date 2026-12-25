@@ -11,6 +11,7 @@ import sys
 import threading
 from time import monotonic
 
+from . import speech_cache
 from .live_voice import Voice, safe_line
 
 _TIMEOUT = 25
@@ -95,8 +96,8 @@ def _allowed(text, voice):
     return isinstance(voice, Voice) and voice.mode != "off" and safe_line(text, 240)
 
 
-def _sapi(text, voice, ui, cancelled, *, wav_path=None):
-    """SAPI speaks asynchronously. Only a private offline check can redirect it to WAV."""
+def _sapi(text, voice, ui, cancelled, *, wav_path=None, prepare=False):
+    """Use one selection, voice settings and cancellation path for every SAPI output."""
     def play(speaker, dispatch):
         choices = list(_tokens(speaker))
         pick = _select([row for row, _ in choices], voice, ui)
@@ -107,7 +108,9 @@ def _sapi(text, voice, ui, cancelled, *, wav_path=None):
         output = None
         playing = False
         try:
-            if wav_path is not None:
+            if prepare:
+                memory = speech_cache.bind(speaker, dispatch)
+            elif wav_path is not None:
                 output = dispatch("SAPI.SpFileStream")
                 output.Open(str(wav_path), 3, False)  # SSFMCreateForWrite
                 speaker.AudioOutputStream = output
@@ -119,7 +122,9 @@ def _sapi(text, voice, ui, cancelled, *, wav_path=None):
             while not cancelled.is_set() and monotonic() < deadline:
                 if speaker.WaitUntilDone(40):
                     playing = False
-                    return not cancelled.is_set()
+                    if cancelled.is_set():
+                        return False
+                    return speech_cache.capture(memory, _TIMEOUT) if prepare else True
             return False
         finally:
             if playing:
@@ -130,6 +135,8 @@ def _sapi(text, voice, ui, cancelled, *, wav_path=None):
                 output.Close()
 
     try:
+        if prepare and not speech_cache.available():
+            return False
         return _allowed(text, voice) and not cancelled.is_set() and _windows(play)
     except Exception:
         return False
@@ -162,9 +169,9 @@ def _unix(text, voice, ui, cancelled):
             process.wait(timeout=.5)
 
 
-async def speak(text, voice, ui="de") -> bool:
-    """One local reply at a time. Never queue a stale answer behind a busy voice."""
-    if not _allowed(text, voice) or not _PLAYING.acquire(blocking=False):
+async def _exclusive(operation):
+    """Never queue a stale answer behind a busy voice."""
+    if not _PLAYING.acquire(blocking=False):
         return False
     cancelled, done = threading.Event(), asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -173,8 +180,7 @@ async def speak(text, voice, ui="de") -> bool:
     def worker():
         nonlocal success
         try:
-            output = _sapi if sys.platform == "win32" else _unix
-            success = output(text, voice, ui, cancelled)
+            success = operation(cancelled)
         except Exception:
             success = False
         finally:
@@ -198,3 +204,26 @@ async def speak(text, voice, ui="de") -> bool:
         if not done.is_set():
             with suppress(TimeoutError):
                 await asyncio.wait_for(done.wait(), timeout=.5)
+
+
+async def speak(text, voice, ui="de") -> bool:
+    """Speak a single local reply."""
+    if not _allowed(text, voice):
+        return False
+    output = _sapi if sys.platform == "win32" else _unix
+    return await _exclusive(lambda cancelled: output(text, voice, ui, cancelled))
+
+
+async def prepare_reply(text, voice, ui="de") -> speech_cache.Reply | None:
+    """Silently prepare a session-owned Windows reply, or leave normal speech available."""
+    if sys.platform != "win32" or not _allowed(text, voice):
+        return None
+    result = await _exclusive(lambda cancelled: _sapi(text, voice, ui, cancelled, prepare=True))
+    return result if type(result) is speech_cache.Reply else None
+
+
+async def play_reply(handle) -> bool:
+    """Play one prepared reply. A failed or interrupted playback is never replayed."""
+    if sys.platform != "win32" or type(handle) is not speech_cache.Reply:
+        return False
+    return await _exclusive(lambda cancelled: speech_cache.play(handle, cancelled, _TIMEOUT))

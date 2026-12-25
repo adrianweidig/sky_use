@@ -92,6 +92,21 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.hear("Bitte Jarvis, öffne Outlook"))
         self.assertIsNone(await self.hear("Jarvison, öffne Outlook"))
 
+    async def test_italian_replies_keep_requested_and_verified_actions_distinct(self):
+        preference = voice.Voice(word="Aurora", hear="de")
+        self.owner.opts = options(preference)
+        self.owner.opts.lang = "it"
+        self.speech = live_speech.Speech(self.owner)
+        self.assertEqual(await self.hear("Aurora", "Mostra la finestra"), "Mostra la finestra")
+        self.spoken.assert_awaited_once_with("Ti ascolto.", preference, "it")
+        self.speech.queue("applied", "app_requested")
+        self.assertEqual(self.speech.queued, "Ho richiesto l’apertura. Controlla la finestra.")
+        self.speech.queue("applied", "window_focused")
+        self.assertEqual(self.speech.queued, "Aperto.")
+        self.speech.voice = replace(preference, language="fr")
+        self.speech.queue("applied", "draft_verified")
+        self.assertEqual(self.speech.queued, "Brouillon ouvert.")
+
     async def test_timeout_and_empty_followup_consume_the_single_attempt(self):
         for expired in (EXPIRE, dictate.DictationError("dictation_timeout"), dictate.DictationError("dictation_empty")):
             self.assertIsNone(await asyncio.wait_for(self.hear("Jarvis", expired), timeout=1))
@@ -194,6 +209,49 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
 
 
 class VoiceOptions(unittest.TestCase):
+    def test_one_chosen_variant_wakes_on_its_own_and_never_arms_inline_requests(self):
+        alt = replace(JARVIS, alternate="Javis")
+        self.assertEqual(voice.Voice.from_options(options(alt)), alt)
+        self.assertEqual(voice.decode_heard("Javis.", "Jarvis"), ("ignore", ""))
+        for armed in (True, False):
+            def classify(text):
+                return voice.decode_heard(text, "Jarvis", alternate="Javis", armed=armed)
+            self.assertEqual(classify("JAVIS!"), ("wake", ""))
+            self.assertEqual(classify("Javis, open Notes"), ("ignore", ""))
+            self.assertEqual(classify("Javis Stop"), ("stop", ""))
+            self.assertEqual(classify("Jarvis, open Notes"), ("task", "open Notes"))
+        self.assertEqual(voice.alternate_candidate("Jarvis", "Javis."), "Javis")
+        for variant in ("Chavez", "Jarvis", "jarvis", "Javi", "Javis mail", "Javi5",
+                        "Javis@example.org", "[Javis]", "Javis, hi", "Javis-stop", 42, None):
+            with self.subTest(variant=variant):
+                self.assertEqual(voice.alternate_candidate("Jarvis", variant), "")
+                with self.assertRaises(ValueError):
+                    replace(JARVIS, alternate=variant)
+        self.assertFalse(voice.valid_alternate("Fermo", "Ferma"))
+
+    def test_italian_stop_is_a_whole_utterance_and_reserved_wake_word(self):
+        for word in ("Ferma", "Fermati", "Annulla", "Interrompi"):
+            self.assertFalse(voice.valid_word(word))
+            self.assertEqual(voice.decode_heard(word + "!", "Aurora"), ("stop", ""))
+            self.assertEqual(voice.decode_heard("Aurora, " + word, "Aurora"), ("stop", ""))
+        sentence = "Interrompi la riproduzione"
+        self.assertEqual(voice.decode_heard(sentence, "Aurora"), ("ignore", ""))
+        self.assertEqual(voice.decode_heard(sentence, "Aurora", armed=True), ("task", sentence))
+
+    def test_italian_reply_and_recognition_hint_are_independent(self):
+        for ui, hear, output, answer in (("it", "auto", "auto", "Ti ascolto."),
+                                        ("de", "de", "it", "Ti ascolto."),
+                                        ("it", "it", "en", "I'm listening.")):
+            with self.subTest(ui=ui, hear=hear, output=output), patch.dict(os.environ, {}, clear=True):
+                settings = voice.Voice(hear=hear, language=output)
+                opts = options(settings)
+                opts.lang = ui
+                voice.configure(opts)
+                self.assertEqual(os.environ.get("FREEFALL_STT_LANGUAGE"), None if hear == "auto" else hear)
+                self.assertEqual(settings.acknowledgment(ui), answer)
+        for phrases in live_speech._MESSAGES.values():
+            self.assertEqual(set(phrases), set(voice.LANGS))
+
     def test_wake_word_boundaries_unicode_and_stop_variants(self):
         for word, phrase, task in (("SkyUse", "Sky Use, show Next", "show Next"),
                                    ("Hey Zoé", "HEY  Zoe\u0301: montre la suite", "montre la suite"),
@@ -227,7 +285,7 @@ class VoiceOptions(unittest.TestCase):
             self.assertEqual(os.environ["SKYUSE_MIC_DEVICE"], "3")
             self.assertEqual(os.environ["SKYUSE_MIC_DEVICE_KEY"], opts.mic_device_key)
             self.assertEqual(os.environ["FREEFALL_STT_LANGUAGE"], "de")
-            self.assertEqual(os.environ["FREEFALL_STT_CUSTOM_WORDS"], "Jarvis,Example")
+            self.assertEqual(os.environ["FREEFALL_STT_CUSTOM_WORDS"], "Example,Jarvis")
             opts.mic = False
             with self.assertRaisesRegex(ValueError, "invalid_microphone"):
                 voice.configure(opts)
@@ -236,6 +294,12 @@ class VoiceOptions(unittest.TestCase):
             voice.configure(opts)
             self.assertNotIn("SKYUSE_MIC_DEVICE", os.environ)
             self.assertNotIn("SKYUSE_MIC_DEVICE_KEY", os.environ)
+
+    def test_wake_phrase_does_not_replace_profile_spelling_hints(self):
+        with patch.dict(os.environ, {}, clear=True):
+            voice.configure(options())
+            self.assertNotIn("FREEFALL_STT_CUSTOM_WORDS", os.environ)
+            self.assertEqual(voice.decode_heard("jarvis", "Jarvis"), ("wake", ""))
 
     def test_explicit_input_requires_both_session_arguments(self):
         parser = argparse.ArgumentParser(allow_abbrev=False)
@@ -262,6 +326,13 @@ class VoiceOptions(unittest.TestCase):
 
 
 class VoicePreferences(unittest.TestCase):
+    def test_voice_profile_without_variant_still_loads(self):
+        old = asdict(JARVIS)
+        old.pop("alternate")
+        self.assertEqual(self.load(json.dumps(old).encode()), JARVIS)
+        updated = replace(JARVIS, alternate="Javis")
+        self.assertEqual(self.load(json.dumps(asdict(updated)).encode()), updated)
+
     def setUp(self):
         self.path = Mock()
         self.info = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_nlink=1, st_size=0, st_dev=1, st_ino=2)
@@ -291,10 +362,16 @@ class VoicePreferences(unittest.TestCase):
         raw = self.temp.return_value.__enter__.return_value.write.call_args.args[0]
         self.assertEqual(json.loads(raw), asdict(settings))
         self.assertEqual(set(json.loads(raw)), {"word", "answer", "hear", "language", "name",
-                                               "rate", "volume", "wait", "mode"})
+                                               "rate", "volume", "wait", "mode", "alternate"})
         self.assertEqual(self.load(raw), settings)
         with self.assertRaises(ValueError):
             voice.save({"mic": True, "full_access": True})
+
+    def test_legacy_italian_wake_phrase_only_replaces_the_reserved_word(self):
+        settings = replace(JARVIS, word="SkyUse", language="it", volume=12, mode="off")
+        for word in ("Interrompi", "INTERROMPI"):
+            self.assertEqual(self.load(json.dumps({**asdict(settings), "word": word}).encode()), settings)
+        self.replace.assert_not_called()
 
     def test_malformed_oversized_and_capability_fields_revert_to_defaults(self):
         valid = asdict(JARVIS)

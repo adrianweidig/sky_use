@@ -230,6 +230,7 @@ class PauseRecognition(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(utterance, "heard_speech", return_value=True))
         self.enterContext(patch.object(local_speech, "problem", return_value=None))
         self.enterContext(patch.object(dictate, "speech_settings", return_value=("", ())))
+        self.enterContext(patch.object(dictate.voice_words, "read", return_value=()))
         self.enterContext(patch.object(local_speech, "LocalTranscription")).return_value.transcribe = recognize
 
     async def recognize(self):

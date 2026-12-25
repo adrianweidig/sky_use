@@ -20,7 +20,7 @@ from skydive_pipeline.studio_theme import Theme
 KEY = "a" * 64
 
 
-def job(*_):
+def job(*_, **_options):
     return SimpleNamespace(events=queue.SimpleQueue(), stop=Mock())
 
 
@@ -34,6 +34,11 @@ class MeterTests(unittest.TestCase):
         v.owner.closed = False
         v.owner.meter = v
         v.args = meter.command((0, KEY))
+        v.wake, v.word, v.modes = False, "", (Mock(), Mock())
+        v.owner.alternate.get.return_value = ""
+        v.offer = Mock()
+        v.offer.get.return_value = False
+        v.show_option = Mock()
         v.job = v.timer = v.interrupted = None
         v.closed = v.closing = v.close_owner = v.shutdown = False
 
@@ -87,6 +92,74 @@ class MeterTests(unittest.TestCase):
         v.owner.close.assert_called_once_with(shutdown=True)
         self.assertIsNone(v.owner.meter)
         self.assertNotIn("Signal detected", str(v.status.configure.call_args_list))
+
+    def test_phrase_test_requires_both_evidence_and_exit_status(self):
+        events = '{"level":46}\n{"stage":"recognizing"}\n'
+        for result in ("matched", "missed"):
+            parser = meter.Levels(wake=True)
+            source = events + json.dumps({"result": result}) + "\n"
+            for byte in source:
+                parser.feed(byte)
+            self.assertEqual(parser.finish(0), result)
+            self.assertEqual(parser.finish(1), "failed")
+            with self.assertRaises(ValueError):
+                meter.Levels().feed(source)
+        for payload in ('{"result":"matched"}\n', '{"level":45}\n{"result":"matched"}\n',
+                        '{"stage":"recognizing"}\n', '{"level":12}\n{"result":"signal"}\n',
+                        events + '{"level":25}\n', events + '{"text":"audio"}\n',
+                        events + '{"result":"missed","detail":"private"}\n'):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                meter.Levels(wake=True).feed(payload)
+
+    def test_recognizer_test_cannot_change_modes_or_execute(self):
+        v = self.v
+        v.note = Mock()
+        v.owner.s.stt.get.return_value = "parakeet:v3"
+        v.owner.hear.get.return_value = "de"
+        v.owner.word.get.return_value = "Abendlicht"
+        v.choose(True)
+        v.owner.s.runner.assert_not_called()
+        v.begin()
+        args = v.owner.s.runner.call_args.args[0]
+        self.assertIn("--test-wake", args)
+        self.assertNotIn("Abendlicht", args)
+        self.assertEqual(v.owner.s.runner.call_args.kwargs, {"test_word": "Abendlicht", "test_alternate": ""})
+        v.choose(False)
+        self.assertTrue(v.wake)
+        self.send(("out", '{"level":52}\n{"stage":"recognizing"}\n'))
+        self.assertIn("Microphone off", v.status.configure.call_args.kwargs["text"])
+        self.send(("out", '{"result":"matched"}\n'), ("done", 0))
+        self.assertIn("recognized", v.status.configure.call_args.kwargs["text"])
+        v.owner.s.runner.assert_called_once()
+        self.assertIsNone(v.job)
+        v.choose(False)
+        self.assertFalse(v.wake)
+
+    def test_invalid_keyword_or_remote_model_never_opens_input(self):
+        v = self.v
+        v.note = Mock()
+        for keyword, model in (("Ferma", "parakeet:v3"), ("Abendlicht", "hosted")):
+            v.owner.s.stt.get.return_value = model
+            v.owner.hear.get.return_value = "auto"
+            v.owner.word.get.return_value = keyword
+            v.choose(True)
+            v.begin()
+            v.owner.s.runner.assert_not_called()
+            v.start.set_enabled.assert_called_with(False)
+
+    def test_spelling_preview_requires_an_opt_in_and_only_one_similar_name(self):
+        prefix = '{"level":46}\n{"stage":"recognizing"}\n'
+        accepted = '{"variant":"Arora"}\n'
+        p = meter.Levels(wake=True, suggest_for="Aurora")
+        p.feed(prefix + accepted + '{"result":"missed"}\n')
+        self.assertEqual((p.finish(0), p.variant), ("missed", "Arora"))
+        with self.assertRaises(ValueError):
+            meter.Levels(wake=True).feed(prefix + accepted)
+        for event in (accepted, prefix + accepted * 2, prefix + '{"variant":"Aurora"}\n',
+                      prefix + '{"variant":"Arora text"}\n', prefix + '{"variant":"Moonlight"}\n',
+                      prefix + '{"variant":{"name":"Arora"}}\n'):
+            with self.subTest(event=event), self.assertRaises(ValueError):
+                meter.Levels(wake=True, suggest_for="Aurora").feed(event)
 
     def test_child_unmap_does_not_stop_but_hiding_dialog_does(self):
         v = self.v
@@ -166,7 +239,8 @@ class MeterWindow(unittest.TestCase):
         self.addCleanup(root.destroy)
         root.geometry("765x630+0+0")
         root.update()
-        for scale, code in ((1, "de"), (1.25, "es"), (1.5, "fr"), (1.5, "pt"), (1.5, "zh"), (2, "en")):
+        for scale, code in ((1, "de"), (1.25, "es"), (1.5, "fr"), (1.5, "pt"), (1.5, "zh"),
+                            (1.5, "it"), (2, "en")):
             with self.subTest(scale=scale, code=code):
                 studio_i18n.set_language(code)
                 theme = Theme(root)
@@ -218,6 +292,45 @@ class MeterWindow(unittest.TestCase):
                 self.assertIs(d.grab_current(), d)
                 click(d.test_input)
                 test = d.meter
+                click(test.modes[1])
+                self.assertIn("Aurora", test.status.cget("text"))
+                self.assertIsNone(test.job)
+                click(test.start)
+                self.assertTrue(test.wake)
+                self.assertIn("--test-wake", studio.runner.call_args.args[0])
+                self.assertNotIn("Aurora", studio.runner.call_args.args[0])
+                self.assertEqual(studio.runner.call_args.kwargs["test_word"], "Aurora")
+                self.assertTrue(all(not b.enabled for b in test.modes))
+                self.assertNotIn("--suggest-spelling", studio.runner.call_args.args[0])
+                test.top.after_cancel(test.timer)
+                test.job.events.put(("out", '{"level":62}\n{"stage":"recognizing"}\n{"result":"missed"}\n'))
+                test.job.events.put(("done", 0))
+                test.poll()
+                root.update()
+                click(test.option)
+                click(test.start)
+                self.assertIn("--suggest-spelling", studio.runner.call_args.args[0])
+                test.top.after_cancel(test.timer)
+                test.job.events.put(("out", '{"level":62}\n{"stage":"recognizing"}\n'
+                                            '{"variant":"Arora"}\n{"result":"missed"}\n'))
+                test.job.events.put(("done", 0))
+                test.poll()
+                root.update()
+                self.assertEqual(d._read().alternate, "")
+                click(test.option_button)
+                self.assertEqual(d._read().alternate, "Arora")
+                self.assertEqual(live.voice.alternate, "")
+                click(test.start)
+                self.assertEqual(studio.runner.call_args.kwargs["test_alternate"], "Arora")
+                self.assertNotIn("Arora", studio.runner.call_args.args[0])
+                self.assertNotIn("--suggest-spelling", studio.runner.call_args.args[0])
+                test.top.after_cancel(test.timer)
+                test.job.events.put(("out", '{"level":51}\n{"stage":"recognizing"}\n{"result":"matched"}\n'))
+                test.job.events.put(("done", 0))
+                test.poll()
+                root.update()
+                click(test.remove_button)
+                self.assertEqual(d._read().alternate, "")
                 click(test.start)
                 d.close(shutdown=True)
                 test.job.stop.assert_called_once()

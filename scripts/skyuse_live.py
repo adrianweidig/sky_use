@@ -54,7 +54,9 @@ def arguments(argv=None):
     p.add_argument("--stdio", action="store_true",
                    help='Read one UTF-8 JSON request per line, e.g. {"op":"ask","text":"…"}, status or stop.')
     p.add_argument("--mic", action="store_true",
-                   help='Enable local commands with your wake word. Requires --stt. Say “Stop” to end.')
+                   help='Enable local commands with your wake word. Requires --stt. Press Esc to end.')
+    p.add_argument("--personal-wake", action="store_true",
+                   help="Match the enrolled phrase alone before a command. Voice stop only works after wake.")
     live_voice.add_arguments(p)
     p.add_argument("--stt", choices=BUNDLED_STT, help="Already installed local speech model.")
     p.add_argument("--prepare-direct", action="store_true",
@@ -88,6 +90,8 @@ def arguments(argv=None):
     elif (not re.fullmatch(r"[1-9][0-9]{0,19}\.[1-9][0-9]{0,19}", opts.window or "")
             or opts.share_screen or not opts.share_window or opts.whole_window == bool(opts.region)):
         p.error("invalid_window")
+    if opts.personal_wake and (not opts.mic or opts.wake_alternate or opts.prepare_direct):
+        p.error("personal_wake")
     if (opts.mic != bool(opts.stt) or not 1 <= opts.fps <= 30 or not 1 <= opts.seconds <= 3600
             or (not opts.mic and (opts.mic_device is not None or opts.speak != "off"))):
         p.error("invalid_options")
