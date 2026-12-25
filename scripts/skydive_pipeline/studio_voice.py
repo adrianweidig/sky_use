@@ -12,10 +12,12 @@ from . import live_voice, neural_catalog, studio_voice_pack as pack
 from .microphone import valid_device_key
 from .studio_commands import BUNDLED_STT
 from .studio_i18n import LANGUAGES, language, tr
+from .spoken_languages import EXTRA_REPLIES
 from .studio_theme import BASE, BLUE, CARD, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
 
 
 _LANGS = {**LANGUAGES, "nl": "Nederlands", "pl": "Polski"}
+_LANGS.update({code: items["label"] for code, items in EXTRA_REPLIES.items()})
 
 
 def _title(page):
@@ -277,7 +279,8 @@ class _Dialog(tk.Toplevel):
         self.mode = _Choice(speak, t, {"off": tr("Aus", "Off"), "ack": tr("Nur die Antwort", "Reply only"),
                                        "replies": tr("Antwort und Ergebnisse", "Reply and results")}, voice.mode)
         self._label(speak, tr("Sprache der Antwort", "Reply language"))
-        self.output = _Choice(speak, t, {"auto": tr("Wie Studio", "Match Studio"), **choices}, voice.language)
+        replies = dict(sorted(_LANGS.items(), key=lambda entry: entry[1].casefold()))
+        self.output = _Choice(speak, t, {"auto": tr("Wie Studio", "Match Studio"), **replies}, voice.language)
         self.output.box.bind("<<ComboboxSelected>>", self._default)
         self._default()
         row = tk.Frame(speak, bg=CARD)

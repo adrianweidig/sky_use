@@ -22,9 +22,15 @@ def _check(stop):
         raise InterruptedError
 
 
+_PUNCTUATION = str.maketrans({
+    "‘": "'", "’": "'", "ʼ": "'", "“": '"', "”": '"', "„": '"',
+    "‑": "-", "‐": "-", "–": "-", "—": "-", "−": "-",
+})
+
+
 def _ids(table, text, language):
-    sentence = unicodedata.normalize("NFKD", text)
-    if sentence[-1] not in ".!?…":
+    sentence = unicodedata.normalize("NFKD", text).translate(_PUNCTUATION)
+    if sentence[-1] not in ".!?。؟।":
         sentence += "."
     tagged = f"<{language}>{sentence}</{language}>"
     if len(tagged) > 400:

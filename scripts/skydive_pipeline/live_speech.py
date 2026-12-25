@@ -5,6 +5,7 @@ import asyncio
 import unicodedata
 
 from .live_voice import Voice, decode_heard
+from .spoken_languages import EXTRA_REPLIES
 
 # Fixed messages. Do not speak screen text, addresses, draft contents or model reasoning.
 _MESSAGES = {
@@ -78,6 +79,10 @@ _MESSAGES = {
         "pt": "Tudo pronto.", "zh": "准备好了。", "it": "Ci sono.", "nl": "Ik ben klaar.", "pl": "Możesz zaczynać.",
     },
 }
+
+
+for _key, _phrases in _MESSAGES.items():
+    _phrases.update({code: items[_key] for code, items in EXTRA_REPLIES.items()})
 
 
 def response(key, language):

@@ -1,6 +1,8 @@
 """Identifiers for the ten optional synthetic voices. Safe to import without audio dependencies."""
 from __future__ import annotations
 
+from .spoken_languages import EXTRA_REPLIES
+
 REVISION = "aafc6e32416a594460b32413efc49d7fe4ce6d46"
 SOURCE = "https://huggingface.co/supertone-oss-archive/supertonic-3"
 LICENSE_URL = f"{SOURCE}/blob/{REVISION}/LICENSE"
@@ -17,5 +19,4 @@ def alias(name: str) -> str:
 
 
 def supported(language: str) -> bool:
-    # Offer the intersection of SkyUse reply languages and the fixed voice pack.
-    return language in ("de", "en", "es", "fr", "it", "nl", "pl", "pt")
+    return language in ("de", "en", "es", "fr", "it", "nl", "pl", "pt") or language in EXTRA_REPLIES

@@ -15,10 +15,14 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import skyuse_dictate as dictate
 from skyuse_pilot import Halt
-from skydive_pipeline import live_speech, live_voice as voice, local_speech_output as output
+from skydive_pipeline import live_speech, live_voice as voice, local_speech_output as output, neural_catalog
 
 JARVIS = voice.Voice(word="Jarvis", answer="Ja, Sir.", hear="de", language="de", wait=8)
 EXPIRE = object()
+INPUT_LANGS = ("de", "en", "es", "fr", "pt", "zh", "it", "nl", "pl")
+SUPERTONIC_LANGS = set(
+    "en ko ja ar bg cs da de el es et fi fr hi hr hu id it lt lv nl pl pt ro ru sk sl sv tr uk vi".split()
+)
 
 
 def options(preference=JARVIS, *, mic=True):
@@ -106,6 +110,19 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
         self.speech.voice = replace(preference, language="fr")
         self.speech.queue("applied", "draft_verified")
         self.assertEqual(self.speech.queued, "Brouillon ouvert.")
+
+    async def test_korean_reply_keeps_one_wake_gated_german_command(self):
+        preference = voice.Voice(language="ko", hear="de")
+        self.owner.opts = options(preference)
+        self.speech = live_speech.Speech(self.owner)
+        self.assertIsNone(await self.hear("Öffne Outlook"))
+        self.assertEqual(await self.hear("SkyUse", "Öffne Outlook"), "Öffne Outlook")
+        self.assertIsNone(await self.hear("Öffne Outlook"))
+        self.spoken.assert_awaited_once_with(voice.SAY_YES["ko"], preference, "de")
+        self.assertRegex(voice.SAY_YES["ko"], "[가-힣]")
+        self.speech.queue("applied", "window_focused")
+        self.assertEqual(self.speech.queued, live_speech._MESSAGES["opened"]["ko"])
+        self.assertRegex(self.speech.queued, "[가-힣]")
 
     async def test_timeout_and_empty_followup_consume_the_single_attempt(self):
         for expired in (EXPIRE, dictate.DictationError("dictation_timeout"), dictate.DictationError("dictation_empty")):
@@ -249,8 +266,26 @@ class VoiceOptions(unittest.TestCase):
                 voice.configure(opts)
                 self.assertEqual(os.environ.get("FREEFALL_STT_LANGUAGE"), None if hear == "auto" else hear)
                 self.assertEqual(settings.acknowledgment(ui), answer)
-        for phrases in live_speech._MESSAGES.values():
-            self.assertEqual(set(phrases), set(voice.LANGS))
+
+    def test_complete_reply_catalog_preserves_system_chinese_and_original_input_hints(self):
+        self.assertEqual(tuple(voice.LANGS), INPUT_LANGS)
+        expected = SUPERTONIC_LANGS | {"zh"}
+        self.assertCountEqual(voice.REPLY_LANGS, expected)
+        self.assertEqual({lang for lang in expected if neural_catalog.supported(lang)}, SUPERTONIC_LANGS)
+        self.assertFalse(neural_catalog.supported("xx"))
+        self.assertEqual(set(voice.SAY_YES), expected)
+        for key, phrases in live_speech._MESSAGES.items():
+            self.assertEqual(set(phrases), expected, key)
+
+    def test_output_only_languages_are_invalid_recognizer_hints(self):
+        parser = argparse.ArgumentParser(allow_abbrev=False, exit_on_error=False)
+        voice.add_arguments(parser)
+        for lang in sorted(SUPERTONIC_LANGS.difference(INPUT_LANGS)):
+            with self.subTest(lang=lang):
+                with self.assertRaises(ValueError):
+                    voice.Voice(hear=lang)
+                with self.assertRaises(argparse.ArgumentError):
+                    parser.parse_args(["--speech-language", lang])
 
     def test_wake_word_boundaries_unicode_and_stop_variants(self):
         for word, phrase, task in (("SkyUse", "Sky Use, show Next", "show Next"),
@@ -268,12 +303,20 @@ class VoiceOptions(unittest.TestCase):
             self.assertEqual(voice.decode_heard(invalid, "Jarvis", armed=True), ("ignore", ""))
 
     def test_language_selection_cli_round_trip_and_session_only_microphone(self):
-        for lang in voice.LANGS:
-            preference = voice.Voice(language=lang, hear=lang, name="Voice A", rate=-3, volume=52, wait=30)
-            self.assertEqual(voice.Voice.from_options(options(preference)), preference)
-            self.assertEqual(preference.acknowledgment("de"), voice.SAY_YES[lang])
-            for key in live_speech._MESSAGES:
-                self.assertTrue(voice.safe_line(live_speech.response(key, lang), 240))
+        for lang in voice.REPLY_LANGS:
+            with self.subTest(lang=lang), patch.dict(os.environ, {}, clear=True):
+                hint = lang if lang in INPUT_LANGS else "de"
+                preference = voice.Voice(language=lang, hear=hint, name="Voice A", rate=-3, volume=52, wait=30)
+                opts = options(preference)
+                self.assertEqual(voice.Voice.from_options(opts), preference)
+                voice.configure(opts)
+                self.assertEqual(os.environ["FREEFALL_STT_LANGUAGE"], hint)
+                self.assertEqual(opts.lang, "de")
+                self.assertEqual(preference.acknowledgment("de"), voice.SAY_YES[lang])
+                self.assertTrue(voice.safe_line(voice.SAY_YES[lang], 100))
+                for key, phrases in live_speech._MESSAGES.items():
+                    self.assertEqual(live_speech.response(key, lang), phrases[lang])
+                    self.assertTrue(voice.safe_line(phrases[lang], 240), key)
         self.assertEqual(len({live_speech.response("opened", lang) for lang in voice.LANGS}), 9)
         self.assertEqual(voice.Voice().acknowledgment("unknown"), voice.SAY_YES["en"])
         self.assertEqual(JARVIS.acknowledgment("es"), "Ja, Sir.")
@@ -373,10 +416,21 @@ class VoicePreferences(unittest.TestCase):
             self.assertEqual(self.load(json.dumps({**asdict(settings), "word": word}).encode()), settings)
         self.replace.assert_not_called()
 
+    def test_extended_reply_preferences_round_trip_with_german_input_hint(self):
+        for lang in ("sv", "ja", "ar"):
+            with self.subTest(lang=lang):
+                settings = voice.Voice(language=lang, hear="de")
+                voice.save(settings)
+                raw = self.temp.return_value.__enter__.return_value.write.call_args.args[0]
+                restored = self.load(raw)
+                self.assertEqual(restored, settings)
+                self.assertEqual(voice.Voice.from_options(options(restored)), settings)
+
     def test_malformed_oversized_and_capability_fields_revert_to_defaults(self):
         valid = asdict(JARVIS)
         for raw in (b"{", b"\xff", b"[]", b"{}", json.dumps(valid).encode().ljust(2049),
                     json.dumps({**valid, "mic_device": 1, "full_access": True}).encode(),
+                    json.dumps({**valid, "language": "sv", "hear": "sv"}).encode(),
                     json.dumps({**valid, "volume": True}).encode(),
                     json.dumps({**valid, "word": "Stopp"}).encode(),
                     json.dumps(valid).encode()[:-1] + b', "word": "Duplicate"}'):

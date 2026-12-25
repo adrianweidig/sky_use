@@ -140,6 +140,16 @@ class Setup(unittest.TestCase):
 
 
 class Replies(unittest.IsolatedAsyncioTestCase):
+    def test_curly_apostrophes_and_native_sentence_endings(self):
+        table = range(65536)
+        for code, text, expected in (("fr", "Je n’ai pas compris.", "Je n'ai pas compris."),
+                                     ("it", "L’accesso", "L'accesso."),
+                                     ("ja", "はい。", "はい。"),
+                                     ("hi", "जी।", "जी।"),
+                                     ("ar", "نعم؟", "نعم؟")):
+            ids = speech._ids(table, text, code)
+            self.assertEqual("".join(map(chr, ids)), f"<{code}>{expected}</{code}>")
+
     async def test_unavailable_explicit_voice_never_switches_backends(self):
         with patch.object(pack, "installed", return_value=False), patch.object(output, "_sapi") as win, \
                 patch.object(output, "_unix") as unix, patch.object(speech_cache, "play") as play:

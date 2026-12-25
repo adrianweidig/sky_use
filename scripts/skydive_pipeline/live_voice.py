@@ -11,6 +11,7 @@ import tempfile
 import unicodedata
 
 from .studio_launcher import _check_path, _exists
+from .spoken_languages import EXTRA_REPLIES
 from .voice_matching import one_edit
 
 SAY_YES = {"de": "Ja, ich höre.", "en": "I'm listening.", "es": "Te escucho.",
@@ -19,6 +20,9 @@ SAY_YES = {"de": "Ja, ich höre.", "en": "I'm listening.", "es": "Te escucho.",
 # Recognition uses these codes only as optional hints. A reply language
 # never implies that a recognizer or a matching system voice is installed.
 LANGS = tuple(SAY_YES)
+# Extra languages affect speech output only. Keep the recognizer hint list independent.
+SAY_YES.update({code: items["wake"] for code, items in EXTRA_REPLIES.items()})
+REPLY_LANGS = tuple(SAY_YES)
 # No speech, wake phrase or recognizer output can grant capabilities.
 STOP = re.compile(r"(?:stop|stopp|cancel|abbrechen|arrête|arrêter|annuler|parar|pare|detener|cancelar|"
                   r"dừng(?: lại)?|停止|取消|ferma|fermati|annulla|interrompi|annuleren|zatrzymaj|anuluj)[.!?。！？]*", re.I)
@@ -68,7 +72,7 @@ class Voice:
         if not (valid_word(self.word) and safe_line(self.answer, 100, empty=True)
                 and valid_alternate(self.word, self.alternate)
                 and safe_line(self.name, 140, empty=True) and self.hear in ("auto", *LANGS)
-                and self.language in ("auto", *LANGS)
+                and self.language in ("auto", *REPLY_LANGS)
                 and type(self.rate) is int and -6 <= self.rate <= 6
                 and type(self.volume) is int and 1 <= self.volume <= 100
                 and type(self.wait) is int and 3 <= self.wait <= 30
@@ -199,7 +203,7 @@ def add_arguments(p, *, preview=False):
     p.add_argument("--wake-alternate", default="", help="Optional close spelling for a standalone wake name only.")
     p.add_argument("--acknowledgement", default="", help="Short spoken answer to the wake phrase.")
     p.add_argument("--speech-language", default="auto", choices=("auto", *LANGS), help="Hint for supported recognizers.")
-    p.add_argument("--voice-language", default="auto", choices=("auto", *LANGS))
+    p.add_argument("--voice-language", default="auto", choices=("auto", *REPLY_LANGS))
     p.add_argument("--voice-name", default="", help="Exact installed voice description from skyuse voice --list.")
     p.add_argument("--voice-rate", type=int, default=0, help="Local rate from -6 to 6.")
     p.add_argument("--voice-volume", type=int, default=85, help="Per-voice volume from 1 to 100 when supported.")

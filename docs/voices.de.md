@@ -18,7 +18,7 @@ Im Lauschmodus erzeugt SkyUse die KI-Antwort nur beim [Schnellstart](live.de.md#
 
 Du brauchst die [optionale Freefall-Erweiterung](installation.md#studio-und-lauschmodus-einrichten) mit ONNX Runtime. Der Prozessor deines Rechners erzeugt die Sprache lokal. SkyUse lädt den Antworttext dafür nicht hoch.
 
-Die Profile unterstützen in SkyUse Antworten auf Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch und Portugiesisch. Für Chinesisch wählst du eine installierte Systemstimme.
+Jede der zehn Stimmen kann in [31 Sprachen](https://huggingface.co/supertone-oss-archive/supertonic-3#supported-languages) antworten. Wenn du das Antwortfeld leer lässt, hörst du die Standardbegrüßung in der gewählten Sprache. Deinen eigenen Text liest SkyUse so vor, wie du ihn eingibst. Die Sprache deiner Befehle und die Sprache der Oberfläche bleiben unabhängig davon. Für Chinesisch wählst du eine installierte Systemstimme.
 
 | F-Profile | M-Profile |
 | --- | --- |
@@ -49,6 +49,21 @@ Im Terminal verwendest du die Profilkennung. Dieses Beispiel spielt eine kurze A
 ```sh
 skyuse voice --preview --voice-name "Supertonic 3 F5" --voice-language de --acknowledgement "Ich höre zu."
 ```
+
+## Verfügbare Antwortsprachen
+
+| | | | |
+| --- | --- | --- | --- |
+| Arabisch · ar | Bulgarisch · bg | Dänisch · da | Deutsch · de |
+| Englisch · en | Estnisch · et | Finnisch · fi | Französisch · fr |
+| Griechisch · el | Hindi · hi | Indonesisch · id | Italienisch · it |
+| Japanisch · ja | Koreanisch · ko | Kroatisch · hr | Lettisch · lv |
+| Litauisch · lt | Niederländisch · nl | Polnisch · pl | Portugiesisch · pt |
+| Rumänisch · ro | Russisch · ru | Schwedisch · sv | Slowakisch · sk |
+| Slowenisch · sl | Spanisch · es | Tschechisch · cs | Türkisch · tr |
+| Ukrainisch · uk | Ungarisch · hu | Vietnamesisch · vi | |
+
+Mit `python tools/voice_check.py --full` in der Python-Umgebung der Erweiterung lässt sich die Sprachausgabe aus dem Repository prüfen. Der Test erzeugt jede Begrüßung mit allen Stimmen und die festen Statusmeldungen mit Noah. Er prüft die Audiosignale im Arbeitsspeicher. Aussprache und Übersetzungsqualität musst du beim Anhören beurteilen.
 
 ## Wann die Stimme antwortet
 

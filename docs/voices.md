@@ -18,7 +18,7 @@ In Listening mode, SkyUse prepares the AI reply in advance only for [Quick wake]
 
 You need the [optional Freefall environment](getting-started.md#studio-and-the-optional-companion) with ONNX Runtime. Your CPU generates speech locally. SkyUse does not upload the reply text for synthesis.
 
-SkyUse supports these profiles for replies in English, German, Spanish, French, Italian, Dutch, Polish and Portuguese. For Chinese, choose an installed system voice.
+Every profile supports [31 reply languages](https://huggingface.co/supertone-oss-archive/supertonic-3#supported-languages). Leave the custom reply blank to hear the built-in greeting in the selected language. A custom reply is spoken as written. The language of your commands and the Studio interface stay independent. For Chinese, choose an installed system voice.
 
 | F profiles | M profiles |
 | --- | --- |
@@ -49,6 +49,21 @@ Use the profile ID in the terminal. This example plays a short reply using F5.
 ```sh
 skyuse voice --preview --voice-name "Supertonic 3 F5" --voice-language en --acknowledgement "I'm listening."
 ```
+
+## Available reply languages
+
+| | | | |
+| --- | --- | --- | --- |
+| Arabic · ar | Bulgarian · bg | Croatian · hr | Czech · cs |
+| Danish · da | Dutch · nl | English · en | Estonian · et |
+| Finnish · fi | French · fr | German · de | Greek · el |
+| Hindi · hi | Hungarian · hu | Indonesian · id | Italian · it |
+| Japanese · ja | Korean · ko | Latvian · lv | Lithuanian · lt |
+| Polish · pl | Portuguese · pt | Romanian · ro | Russian · ru |
+| Slovak · sk | Slovenian · sl | Spanish · es | Swedish · sv |
+| Turkish · tr | Ukrainian · uk | Vietnamese · vi | |
+
+To check synthesis locally, run `python tools/voice_check.py --full` in the companion environment from a source checkout. It generates every greeting with each voice, then each standard status phrase with Noah. It checks the signal in memory without playing, recording or saving audio. A valid waveform cannot establish pronunciation or translation quality.
 
 ## What the delay means
 
