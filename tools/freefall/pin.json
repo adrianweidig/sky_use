@@ -52,9 +52,9 @@
     "tests/fixtures/voice/silence.wav"
   ],
   "base_sha256": "ec08bb76b605041286b9f88a7724757c7c8c78fe72cd909f81dc666afae2c45f",
-  "snapshot_sha256": "1e6f27ab4dfcf8dbe68bb88eaf6230b9014dbc8121f208d0be6540f3d983a8c9",
-  "patch_sha256": "420dfe7a0a253ba7104b9e5b50f8d8abaf121e5cea4e0b7df510e948a9265afd",
-  "runtime_sha256": "00ac76d5318db3d63703987efb9284405a3d03fe8766f501f95cdd810bcd654c",
+  "snapshot_sha256": "c478cf8fe53c75db234ba2e18dde4685490e5040a13f1ee01c035154876c8c69",
+  "patch_sha256": "be2bd65f333b77fca99ce61a936fa3182d01a0cd064e1b2c3300b6a2dd920573",
+  "runtime_sha256": "999b5c9694885d07d14743c00d23efbcc246154b9573c831f582d2aa67d303e0",
   "patched": [
     "LICENSE-Dexter",
     "Makefile",
@@ -142,6 +142,7 @@
     "app/Sources/FreefallCore/RoutineRules.swift",
     "app/Sources/FreefallCore/Safety.swift",
     "app/Sources/FreefallCore/SessionEndpoints.swift",
+    "app/Sources/FreefallCore/Shortcuts.swift",
     "app/Sources/freefall-client/Probe.swift",
     "app/Tests/FreefallAppTests/AzureProfileTests.swift",
     "app/Tests/FreefallAppTests/BrainReportedRecipientsTests.swift",
@@ -215,6 +216,7 @@
     "app/Tests/FreefallCoreTests/BrainLaunchTests.swift",
     "app/Tests/FreefallCoreTests/CapturePlanTests.swift",
     "app/Tests/FreefallCoreTests/ChatGPTPlanTests.swift",
+    "app/Tests/FreefallCoreTests/CommandBoxTests.swift",
     "app/Tests/FreefallCoreTests/CompanionTests.swift",
     "app/Tests/FreefallCoreTests/DisclosureTests.swift",
     "app/Tests/FreefallCoreTests/FirstWorkingModelTests.swift",

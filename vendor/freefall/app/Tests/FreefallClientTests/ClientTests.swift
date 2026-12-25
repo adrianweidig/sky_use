@@ -700,10 +700,12 @@ import Testing
             ex.pointerLocation = { (150, 150) }
             var asked = 0
             let app = StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)
-            let pill = StackedWindow(x: 140, y: 140, w: 100, h: 26, isTarget: false, owner: "Freefall")
+            let pill = Executor.clickStack([], target: 500, own: 700, ownClickThrough: [],
+                                           ownTakingClicks: [CGRect(x: 140, y: 140, width: 100, height: 26)],
+                                           windowServer: nil)
             ex.windowStack = {
                 asked += 1
-                return yields && asked > 2 ? [app] : [pill, app]
+                return yields && asked > 2 ? [app] : pill + [app]
             }
             let out = ex.execute(.click(x: 150, y: 150, button: .left, count: 1), mapping: m)
             #expect(elapsedMicros == (yields ? 20_000 : 50_000))
@@ -782,7 +784,7 @@ import Testing
     }
 
     /// The blocker is the first window under the point, including
-    /// Freefall's own pill, and a window without an owner name still reads.
+    /// SkyUse's own pill, and a window without an owner name still reads.
     @Test func offTargetNamesTheFirstWindowUnderThePoint() {
         let info = [row(600, layer: 3, 150, 150, 100, 80, name: "Slack"), row(601, layer: 0, 120, 120, 300, 200, name: "Mail"),
                     row(602, layer: 0, 400, 380, 50, 50), row(500, layer: 0, 100, 100, 400, 300, name: "FixtureApp")]
@@ -792,7 +794,10 @@ import Testing
         }
         #expect(blocker(200, 200) == "Slack")  // Slack's panel is above Mail
         #expect(blocker(300, 300) == "Mail")
-        #expect(blocker(200, 200, pill: [CGRect(x: 190, y: 190, width: 20, height: 20)]) == "Freefall")
+        #expect(blocker(200, 200, pill: [CGRect(x: 190, y: 190, width: 20, height: 20)]) == "SkyUse")
+        let sameName = [row(712, layer: 3, 150, 150, 100, 80, name: "SkyUse")]
+        let external = Executor.clickStack(sameName, target: 500, own: 700, ownClickThrough: [], ownTakingClicks: [])
+        #expect(external.first?.ownOverlay == false)
         #expect(blocker(410, 390) == nil)  // a window with no owner name
         for owner in [nil, ""] as [String?] {
             let msg = Executor.offTarget(app: "FixtureApp", blocker: StackedWindow(x: 0, y: 0, w: 1, h: 1, isTarget: false, owner: owner))

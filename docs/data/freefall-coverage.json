@@ -650,9 +650,9 @@
       "id": 138,
       "area": "tools",
       "feature": "Model-free routine replay",
-      "criterion": "Saved tasks replay deterministically without model calls.",
-      "status": "review",
-      "note": "Supported completed tasks can become local, named routines after explicit review.",
+      "criterion": "Save a supported task as a named routine. Replay it with current elements and no new planner requests.",
+      "status": "tested",
+      "note": "An isolated Swift history fixture stored a routine. A Linux ARM64 Python replay used the current element table and made zero planner calls. Unsupported tasks still need a plan. Verified on Intel macOS with unsolicitedDraftIsIgnoredAndNoRunCanStartBeforeVerification.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/RoutineStore.swift",
@@ -661,7 +661,8 @@
       ],
       "tests": [
         "vendor/freefall/app/Tests/FreefallAppTests/RoutineTests.swift",
-        "vendor/freefall/app/Tests/FreefallClientTests/RoutineSessionTests.swift"
+        "vendor/freefall/app/Tests/FreefallClientTests/RoutineSessionTests.swift",
+        "vendor/freefall/tests/test_routines.py"
       ]
     },
     {
@@ -775,8 +776,8 @@
       "area": "tools",
       "feature": "Exportable task receipts",
       "criterion": "History exports requested actions, results, confirmations, and before/after captures.",
-      "status": "review",
-      "note": "Receipts use optional text and thumbnails. A pending action stays unverified.",
+      "status": "tested",
+      "note": "The receipt tests verify confirmation labels, optional text, separate picture consent and run-scoped thumbnails. The default export leaves out text and pictures. Verified on Intel macOS with receiptFramesStayWithTheirOwnRun.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/RunReceipt.swift",
@@ -980,17 +981,17 @@
       "id": 156,
       "area": "input",
       "feature": "URL request handoff",
-      "criterion": "Links prefill the popover; execution requires user confirmation.",
-      "status": "review",
-      "note": "Both URL schemes validate and preview a single request before use.",
+      "criterion": "Opening a supported link must offer a reviewable draft, with no automatic submission.",
+      "status": "tested",
+      "note": "The parser returns a draft. The preview keeps existing text intact and cannot submit the draft. The user must choose to use it. Verified on Intel macOS with parsingOnlyReturnsDataAndNeverExecutesTheRequest.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/AppLink.swift",
         "vendor/freefall/app/Sources/FreefallApp/IncomingDraft.swift"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallCoreTests/AppLinkTests.swift",
-        "vendor/freefall/app/Tests/FreefallAppTests/LinkDraftTests.swift"
+        "vendor/freefall/app/Tests/FreefallAppTests/LinkDraftTests.swift",
+        "vendor/freefall/app/Tests/FreefallCoreTests/AppLinkTests.swift"
       ]
     },
     {
@@ -1191,8 +1192,8 @@
       "area": "input",
       "feature": "Verify background typing delivery",
       "criterion": "Background typing reports success only after target text appears.",
-      "status": "review",
-      "note": "The client checks readable background field delivery against the original focus and process.",
+      "status": "partial",
+      "note": "Readable fields reject unchanged or replaced targets. Repeated text needs a matching increase in occurrences. Delivery in arbitrary applications is unverified. Verified on Intel macOS with axTypeRequiresCountIncreaseWhenAppendingDuplicateTextViaAXValue.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Executor.swift"
@@ -1280,14 +1281,16 @@
       "area": "voice",
       "feature": "Opt-in spoken replies",
       "criterion": "Spoken replies must default off and require explicit opt-in.",
-      "status": "review",
-      "note": "The Mac voice preference defaults to false. Quiet sessions also suppress spoken live replies. macOS playback is unverified.",
+      "status": "tested",
+      "note": "Default sessions leave speech off. A saved opt-in survives a settings reload, including migration of existing preferences. Verified on Intel macOS with sessionsCaptureAndTapByDefaultAndBlankFramesHoldNoPixels.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
         "vendor/freefall/app/Sources/FreefallApp/SettingsView.swift"
       ],
       "tests": [
+        "vendor/freefall/app/Tests/FreefallAppTests/OnboardingModelChangeTests.swift",
+        "vendor/freefall/app/Tests/FreefallClientTests/ClientTests.swift",
         "vendor/freefall/app/Tests/FreefallAppTests/ListeningAudioWatchTests.swift"
       ]
     },
@@ -1361,8 +1364,8 @@
       "area": "mac",
       "feature": "macOS build compatibility",
       "criterion": "Source builds must succeed on macOS with installed command-line tools.",
-      "status": "review",
-      "note": "DrawLayer and the app use a ViewState alias to avoid the State macro that failed with Command Line Tools. The reported SDK still needs a native build.",
+      "status": "partial",
+      "note": "The packaged app and fixtures built and signed on Intel and Apple Silicon macOS 26. The original report names a separate macOS 27.3 Command Line Tools installation that has not been exercised.",
       "files": [
         "docs/mac-release-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/UI/DrawLayer.swift",
@@ -1520,9 +1523,9 @@
       "id": 759,
       "area": "ui",
       "feature": "Manual provider onboarding",
-      "criterion": "Manual onboarding must offer every built-in provider.",
-      "status": "review",
-      "note": "DeepSeek appears in the manual provider picker.",
+      "criterion": "Manual onboarding must offer DeepSeek and other built-in key providers.",
+      "status": "tested",
+      "note": "The manual picker includes DeepSeek. The companion test also checks every built-in provider that accepts a key. No registered account is needed. Verified on Intel macOS with configureManuallyOffersDeepSeek.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/OnboardingAgentStep.swift",
@@ -1845,8 +1848,8 @@
       "area": "provider",
       "feature": "Provider status race",
       "criterion": "Edits must reset status and ignore stale responses.",
-      "status": "review",
-      "note": "Editing a pending key invalidates the response. A failed Keychain write cannot report success.",
+      "status": "tested",
+      "note": "Editing while a key check runs resets the form. A stale response writes nothing, retry remains possible and a failed save keeps the replacement visible. Verified on Intel macOS with editingDuringAKeyCheckAllowsRetryAndIgnoresLateResults.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/OnboardingAgentStep.swift"
@@ -3094,8 +3097,8 @@
       "area": "voice",
       "feature": "Local speech setting clarity",
       "criterion": "Live availability clearly reflects active local speech settings.",
-      "status": "review",
-      "note": "Local-only speech settings limit hosted Live. The Mac warning text needs client-side verification.",
+      "status": "tested",
+      "note": "Onboarding names the selected local speech model and explains how to change recognition settings before enabling Live. Verified on Intel macOS with aSpeechModelIsNamedInsteadOfTheSwitch.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/src/freefall/safety/egress.py",
@@ -3689,16 +3692,18 @@
       "area": "mac",
       "feature": "Clean Swift builds",
       "criterion": "Target sources compile without concurrency or closure-capture warnings.",
-      "status": "review",
-      "note": "The pinned source contains the reviewed capture and speech concurrency changes. Device validation remains open.",
+      "status": "tested",
+      "note": "The Apple Silicon macOS 26 workflow built and signed the app using Swift 6.3.3. Neither Capture.swift nor SpeechModel.swift emitted the reported concurrency warning. The protected filter retry fixture passed. This checks compilation and update bookkeeping.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/Capture.swift",
-        "vendor/freefall/app/Sources/FreefallClient/Speech.swift"
+        "vendor/freefall/app/Sources/FreefallClient/Speech.swift",
+        "vendor/freefall/app/Sources/FreefallApp/SpeechModel.swift"
       ],
       "tests": [
         "vendor/freefall/app/Tests/FreefallClientTests/CaptureStartTests.swift",
-        "vendor/freefall/app/Tests/FreefallClientTests/SpokenReplyTests.swift"
+        "vendor/freefall/app/Tests/FreefallClientTests/SpokenReplyTests.swift",
+        "vendor/freefall/app/Tests/FreefallClientTests/NeverTouchTests.swift"
       ]
     },
     {
@@ -4435,16 +4440,18 @@
       "id": 1797,
       "area": "windows",
       "feature": "Detect quoted service targets",
-      "criterion": "Quoted service commands must trigger the safety prompt.",
-      "status": "review",
-      "note": "An offline Windows policy fixture in test_safety_tasks_capture.py checks confirmation for several Defender changes. The linked general Windows policy tests do not establish coverage of every service reference in this report.",
+      "criterion": "Require confirmation for the reported quoted service names, remote target syntax and Defender display names on Windows.",
+      "status": "tested",
+      "note": "The Python and Rust policy fixtures from PR 1798 passed. The Python selection checked 93 cases, including ordinary text and higher-priority denials. Two Rust tests exercised the Windows rule and its platform boundary. No service or setting was touched.",
       "files": [
         "docs/windows-issues.md",
-        "vendor/freefall/src/freefall/safety/gate.py"
+        "vendor/freefall/src/freefall/safety/gate.py",
+        "vendor/freefall/clients/brain/gate/src/pypatterns.rs"
       ],
       "tests": [
         "vendor/freefall/tests/test_windows_policy.py",
-        "vendor/freefall/tests/test_safety_tasks_capture.py"
+        "vendor/freefall/clients/brain/gate/src/deny.rs",
+        "vendor/freefall/clients/brain/gate/src/rules.rs"
       ]
     },
     {
@@ -4468,8 +4475,8 @@
       "area": "ui",
       "feature": "Bounded confirmation controls",
       "criterion": "Long summaries must keep all confirmation actions visible.",
-      "status": "review",
-      "note": "One display owns the pill, accessibility actions and click area. A hidden buddy still allows deliberate confirmation and takeover remains active. Mac CI and pointer handoff need verification.",
+      "status": "partial",
+      "note": "The placement test keeps the action edge inside a narrow display. Another test rejects immediate clicks during the first half second. Physical multi-monitor layouts remain unverified. Verified on Intel macOS with nowIgnoresTheFirstHalfSecond.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/UI/Overlay.swift",
@@ -4478,9 +4485,9 @@
         "vendor/freefall/app/Sources/FreefallClient/UI/PillPlacement.swift"
       ],
       "tests": [
+        "vendor/freefall/app/Tests/FreefallClientTests/PillPlacementTests.swift",
         "vendor/freefall/app/Tests/FreefallClientTests/ConfirmPillTests.swift",
-        "vendor/freefall/app/Tests/FreefallClientTests/ClientTests.swift",
-        "vendor/freefall/app/Tests/FreefallClientTests/PillPlacementTests.swift"
+        "vendor/freefall/app/Tests/FreefallClientTests/ClientTests.swift"
       ]
     },
     {
@@ -4729,8 +4736,8 @@
       "area": "live",
       "feature": "Dry-run status accuracy",
       "criterion": "Dry-run records and summaries explicitly state nothing was executed.",
-      "status": "partial",
-      "note": "Intel macOS verified the planned click wording. History and copied logs now mark dry runs explicitly and remove the model's completion claim. A new fixture covers older steps and exported text.",
+      "status": "tested",
+      "note": "The Apple Silicon fixture dryRunHistoryAndCopiesCannotClaimARealClick verified planned clicks, redacted typing, removal of a false completion claim and preservation of the live summary. The export accepts localized dry-run notices.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
@@ -5214,8 +5221,8 @@
       "area": "mac",
       "feature": "Application path errors",
       "criterion": "Existing app paths produce accurate, actionable errors.",
-      "status": "partial",
-      "note": "Six Python instant-command cases passed. A missing .app gives path guidance and leaves normal links and folder messages intact. The Swift workspace uses injected directories and process responses.",
+      "status": "tested",
+      "note": "On Apple Silicon, standardAppPathsDistinguishLookupFromWorkspaceFailure distinguished the requested TextEdit path from invalid paths, timeouts and workspace failures. Six Python hint cases passed. Directory entries and the launcher were simulated.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/OpenTarget.swift",
@@ -5338,8 +5345,8 @@
       "area": "ui",
       "feature": "Settings heading overlap",
       "criterion": "Settings headings and controls must remain readable while scrolling.",
-      "status": "review",
-      "note": "Settings section headers scroll with their content.",
+      "status": "tested",
+      "note": "Hosted settings panes were scrolled offscreen. Each heading moved with the content while the window retained its accessible title. Verified on Intel macOS with eachSettingsPaneHasAScrollingHeadingAndWindowTitle.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/SettingsView.swift"
@@ -5353,14 +5360,18 @@
       "area": "voice",
       "feature": "Push-to-talk shortcut settings",
       "criterion": "Voice settings must configure, synchronize, and persist the shortcut.",
-      "status": "review",
-      "note": "Push-to-talk shortcuts belong to the client settings. Native key conflict behavior was not verified here.",
+      "status": "partial",
+      "note": "Voice and Shortcuts share a single recorder and an immediate settings update. Conflicting reset requests leave the other shortcuts intact. OS registration remains a separate device check.",
       "files": [
         "docs/voice-issues.md",
         "vendor/freefall/app/Sources/FreefallApp/SettingsView.swift",
-        "vendor/freefall/app/Sources/FreefallApp/ShortcutRecorder.swift"
+        "vendor/freefall/app/Sources/FreefallApp/ShortcutRecorder.swift",
+        "vendor/freefall/app/Sources/FreefallApp/AppState.swift",
+        "vendor/freefall/app/Sources/FreefallCore/Shortcuts.swift"
       ],
-      "tests": []
+      "tests": [
+        "vendor/freefall/app/Tests/FreefallAppTests/SettingsScrollTests.swift"
+      ]
     },
     {
       "id": 2106,
@@ -5533,9 +5544,9 @@
       "id": 2161,
       "area": "input",
       "feature": "Modifier alias parsing consistency",
-      "criterion": "Shared grammar aliases must parse identically on macOS.",
-      "status": "review",
-      "note": "Right-side modifier aliases are accepted by the parser.",
+      "criterion": "Parse the reported right-hand modifier aliases using the shared command spelling.",
+      "status": "tested",
+      "note": "Right-hand Control, Alt and Windows aliases normalize to the corresponding Mac keys. Verified on Intel macOS with rightModifierAliases.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/Keys.swift",
@@ -5596,10 +5607,11 @@
       "id": 2173,
       "area": "windows",
       "feature": "Background result handling",
-      "criterion": "Background actions complete without missing result identifiers.",
-      "status": "review",
-      "note": "Missing command IDs are handled for refused shortcuts and result messages. The reported Windows installation remains unverified.",
+      "criterion": "A command without a result ID must not crash the task or discard valid results. Check delivery in the requested Windows app separately.",
+      "status": "partial",
+      "note": "A simulated Windows session continued planning after a refused shortcut. Python tests cover skipped timing reports and receipt of a mixed result batch. The user's MSI, provider and physical Notepad entry remain outside that evidence.",
       "files": [
+        "docs/windows-issues.md",
         "docs/mac-issues.md",
         "vendor/freefall/src/freefall/server/dispatch.py",
         "vendor/freefall/src/freefall/server/session.py"
@@ -5851,8 +5863,8 @@
       "area": "live",
       "feature": "Accessibility query targeting",
       "criterion": "Untargeted accessibility queries must return only frontmost app elements.",
-      "status": "review",
-      "note": "Accessible search stays within the requested application and active session.",
+      "status": "tested",
+      "note": "A query naming a different application cannot override the bound session. Without a target, the same request retains the default foreground scope. Verified on Intel macOS with aQueryNamingAnotherAppDoesNotWidenTheRead.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/ClientSession.swift",
@@ -6854,9 +6866,9 @@
       "id": 2539,
       "area": "input",
       "feature": "Space text entry blocked",
-      "criterion": "Typing text containing spaces is denied in a focused web field.",
-      "status": "review",
-      "note": "A settled field report checks generation, target and task freshness before publication.",
+      "criterion": "Allow ordinary text containing spaces when the correct editable field has settled. Keep unverified targets blocked.",
+      "status": "partial",
+      "note": "The Swift fixtures aStableTextFieldGetsOneSettledFocusReport and focusRefreshNeedsTheSameCommandAndApp passed on Intel macOS. No Safari field received text in those fixtures.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/ClientStateReports.swift",
@@ -6932,12 +6944,13 @@
       "id": 2567,
       "area": "ui",
       "feature": "History sidebar clips content",
-      "criterion": "Section headers, row icons, and selection highlight are clipped at left edge.",
-      "status": "review",
-      "note": "History resizes its window and accounts for wait time and gaps in timing bars.",
+      "criterion": "Show the task search field, day headings and row icons within the left column at narrow widths.",
+      "status": "partial",
+      "note": "Search sits in the sidebar with an inset for row selection. Timing tracks fit narrow and wide views in the Intel test. The original macOS 15 clipping report needs a device check.",
       "files": [
         "docs/mac-issues.md",
-        "vendor/freefall/app/Sources/FreefallApp/HistoryView.swift"
+        "vendor/freefall/app/Sources/FreefallApp/HistoryView.swift",
+        "vendor/freefall/app/Sources/FreefallApp/main.swift"
       ],
       "tests": [
         "vendor/freefall/app/Tests/FreefallAppTests/HistoryViewTests.swift"
@@ -6947,15 +6960,16 @@
       "id": 2575,
       "area": "privacy",
       "feature": "Capture changes accessibility silently",
-      "criterion": "Screen capture silently alters foreground app accessibility and leaves it enabled.",
-      "status": "review",
-      "note": "The manual Accessibility ledger only restores settings the client changed.",
+      "criterion": "Restore temporary accessibility changes once the target is idle and preserve any pre-existing settings.",
+      "status": "partial",
+      "note": "The Intel Swift tests aFlippedAppLeftIdleIsTakenBackAndAskedAgainLater and theFlippedListIsSetBackAtTheNextLaunch passed. The permission ledger was simulated. User-visible notices and the precise Electron workload remain unverified.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallClient/SecureFieldMask.swift"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallClientTests/SecureFieldMaskTests.swift"
+        "vendor/freefall/app/Tests/FreefallClientTests/SecureFieldMaskTests.swift",
+        "vendor/freefall/app/Tests/FreefallClientTests/SecureFieldWebFocusTests.swift"
       ]
     },
     {
@@ -7056,16 +7070,16 @@
       "area": "privacy",
       "feature": "Recording permission prompt",
       "criterion": "Enabled recording stops repeated permission prompts.",
-      "status": "review",
-      "note": "A recent frame can supplement preflight evidence. Withheld or expired images do not count.",
+      "status": "partial",
+      "note": "Only a recent captured picture can spare a repeat prompt. Frame evidence alone cannot mark the permission granted. A persistent permission-store failure needs hardware testing. Verified on Intel macOS with aRecordedFrameAloneCannotConfirmThePermissionRow.",
       "files": [
         "docs/mac-issues.md",
         "vendor/freefall/app/Sources/FreefallCore/InputReadiness.swift",
         "vendor/freefall/app/Sources/FreefallApp/AppState.swift"
       ],
       "tests": [
-        "vendor/freefall/app/Tests/FreefallClientTests/CaptureStartTests.swift",
-        "vendor/freefall/app/Tests/FreefallAppTests/InputReadinessAppTests.swift"
+        "vendor/freefall/app/Tests/FreefallAppTests/InputReadinessAppTests.swift",
+        "vendor/freefall/app/Tests/FreefallClientTests/CaptureStartTests.swift"
       ]
     },
     {

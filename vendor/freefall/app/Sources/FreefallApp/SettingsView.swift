@@ -516,15 +516,27 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder var talkShortcut: some View {
+        LabeledContent(state.uiLabel("Push to talk (hold)")) {
+            ShortcutRecorder(current: state.companion.talk, others: state.talkAlternatives, clearable: false) {
+                if let shortcut = $0 { state.setTalkShortcut(shortcut) }
+            }
+        }
+        if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+        if state.companion.talk != .defaultTalk {
+            let conflict = state.talkConflict(.defaultTalk)
+            Button(state.uiLabel("Restore ⌃Space")) { state.setTalkShortcut(.defaultTalk) }
+                .buttonStyle(LinkButton()).disabled(conflict?.blocking == true)
+            if let conflict, conflict.blocking {
+                Text(conflict.message).font(T.callout).foregroundStyle(P.cutaway)
+            }
+        }
+    }
+
     var shortcuts: some View {
         Form {
             Section(header: firstHeader("Keys")) {
-                LabeledContent(state.uiLabel("Push to talk (hold)")) {
-                    ShortcutRecorder(current: state.companion.talk, others: [state.companion.stop, state.companion.open, state.companion.askRegion],
-                                     clearable: false) { s in
-                        if let s { state.companion.talk = s }
-                    }
-                }
+                talkShortcut
                 LabeledContent(state.uiLabel("Open the command box")) {
                     ShortcutRecorder(current: state.companion.open, others: [state.companion.talk, state.companion.stop, state.companion.askRegion],
                                      clearable: true) { s in
@@ -545,15 +557,8 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent(state.uiLabel("Confirm / cancel")) { HStack { Keycap(text: "Return"); Keycap(text: "Esc") } }
-                if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
                 Text("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused.")
                     .font(T.callout).foregroundStyle(P.ink2)
-                if state.companion.talk != .defaultTalk {
-                    Button(state.uiLabel("Restore ⌃Space")) {
-                        if state.companion.askRegion == .defaultTalk { state.companion.askRegion = nil }
-                        state.companion.talk = .defaultTalk
-                    }.buttonStyle(LinkButton())
-                }
             }
         }
     }
@@ -563,6 +568,7 @@ struct SettingsView: View {
     var voice: some View {
         Form {
             Section(header: firstHeader("Voice")) {
+                talkShortcut
                 Picker(state.uiLabel("Microphone"), selection: Binding(get: { state.companion.microphoneUID ?? "" },
                                                         set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 })) {
                     Text(state.uiLabel("System default")).tag("")

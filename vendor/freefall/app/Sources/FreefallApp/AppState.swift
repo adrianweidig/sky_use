@@ -429,6 +429,22 @@ final class AppState: ObservableObject {
     }
     /// Set by the app delegate: re-register the global shortcuts.
     var shortcutsChanged: (() -> Void)?
+
+    /// Voice and Shortcuts edit the same binding. Recheck against the latest
+    /// settings even if another pane changed while recording.
+    var talkAlternatives: [Shortcut?] { [companion.stop, companion.open, companion.askRegion] }
+
+    func talkConflict(_ shortcut: Shortcut) -> ShortcutRules.Conflict? {
+        ShortcutRules.conflict(shortcut, others: talkAlternatives.compactMap { $0 })
+    }
+
+    func setTalkShortcut(_ shortcut: Shortcut) {
+        guard talkConflict(shortcut)?.blocking != true else { return }
+        // A deliberate reset must survive the input-source migration at startup.
+        defaults.set(true, forKey: CompanionSettings.talkMovedKey)
+        if companion.talk != shortcut { companion.talk = shortcut }
+    }
+
     var openRegionSelection: () -> Void = {}
     var cancelRegionSelection: () -> Void = {}
     /// A shortcut another app or macOS already holds, in plain words.
@@ -2174,15 +2190,25 @@ extension Step {
     func historyStep(dryRun: Bool) -> Step {
         guard (dryRun || via == "dry-run"), ok, status == .done else { return self }
         var result = self
-        if case .done? = CommandParser.parse(line)?.command {
-            result.line = "done"
-            result.text = "Dry run finished"
-        } else if !Self.isPersisted(line: line, text: text) {
-            result.text = Self.words(for: line, dryRun: true)
-        } else if text.hasPrefix("Typed ") {
-            result.text = "Would type " + text.dropFirst(6)
+        if Self.isPersisted(line: line, text: text) {
+            if text.hasPrefix("Typed ") { result.text = "Would type " + text.dropFirst(6) }
+            return result
         }
+        guard let command = CommandParser.parse(line)?.command,
+              let label = Self.plannedLabel(command) else { return self }
+        if case .done = command { result.line = "done" }
+        result.text = label
         return result
+    }
+
+    /// Keep the recorded wording of observations and waits on every reload.
+    private static func plannedLabel(_ command: FreefallCore.Command) -> String? {
+        switch command {
+        case .done: return "Dry run finished"
+        case .double: return "Would double click"
+        case .move, .release, .releaseMouse: return "Would \(command.verb)"
+        default: return command.isMutating ? "Would \(command.verb)" : nil
+        }
     }
 
     var persisted: Step {
@@ -2287,14 +2313,7 @@ extension Step {
             return "\(command?.verb.capitalized ?? "Step") failed (\(reason))"
         }
         guard let c = command else { return dryRun ? "Planned step" : line }
-        if dryRun {
-            switch c {
-            case .done: return "Dry run finished"
-            case .double: return "Would double click"
-            case .move, .release, .releaseMouse: return "Would \(c.verb)"
-            default: if c.isMutating { return "Would \(c.verb)" }
-            }
-        }
+        if dryRun, let label = plannedLabel(c) { return label }
         switch c {
         case .type(let t): return "Typed \"\(t)\""
         case .click: return "Clicked"

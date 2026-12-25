@@ -131,6 +131,7 @@ extension AppLanguage {
         "Settings": ["设置", "設定", "設定", "설정", "Ajustes", "Réglages", "Einstellungen", "Ajustes", "Impostazioni", "Настройки", "الإعدادات", "सेटिंग्स"],
         "Setup": ["设置", "設定", "セットアップ", "설정", "Configuración", "Configuration", "Einrichtung", "Configuração", "Configurazione", "Настройка", "الإعداد", "सेटअप"],
         "Share": ["共享", "分享", "共有", "공유", "Compartir", "Partager", "Teilen", "Compartilhar", "Condividi", "Поделиться", "مشاركة", "साझा करें"],
+        "Search tasks": ["搜索任务", "搜尋任務", "タスクを検索", "작업 검색", "Buscar tareas", "Rechercher des tâches", "Aufgaben suchen", "Pesquisar tarefas", "Cerca attività", "Поиск задач", "البحث عن مهام", "कार्य खोजें"],
         "Shortcuts": ["快捷键", "快速鍵", "ショートカット", "단축키", "Atajos", "Raccourcis", "Kurzbefehle", "Atalhos", "Scorciatoie", "Сочетания клавиш", "الاختصارات", "शॉर्टकट"],
         "Show the buddy": ["显示小助手", "顯示小幫手", "バディを表示", "버디 표시", "Mostrar el buddy", "Afficher le compagnon", "Buddy anzeigen", "Mostrar o buddy", "Mostra il buddy", "Показывать помощника", "إظهار الرفيق", "बडी दिखाएँ"],
         "Skip": ["跳过", "略過", "スキップ", "건너뛰기", "Omitir", "Passer", "Überspringen", "Pular", "Salta", "Пропустить", "تخطٍّ", "छोड़ें"],

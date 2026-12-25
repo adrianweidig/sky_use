@@ -2,6 +2,34 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import FreefallApp
+import FreefallCore
+
+@MainActor @Test func voiceAndShortcutsShareTalkAndPreserveConflictingBindings() {
+    let storeID = "SkyUse.settings.talk." + UUID().uuidString
+    let store = UserDefaults(suiteName: storeID)!
+    defer { store.removePersistentDomain(forName: storeID) }
+    let state = AppState(store: store)
+    var changes = 0
+    state.shortcutsChanged = { changes += 1 }
+    let custom = Shortcut(keyCode: 40, modifiers: [.option, .cmd])
+    state.setTalkShortcut(custom)
+    #expect(changes == 1 && state.companion.talk == custom)
+    #expect(CompanionSettings.load(from: store).talk == custom)
+
+    for slot in [\CompanionSettings.open, \CompanionSettings.stop, \CompanionSettings.askRegion] {
+        let saved = state.companion[keyPath: slot]
+        state.companion[keyPath: slot] = .defaultTalk
+        let before = changes
+        #expect(state.talkConflict(.defaultTalk)?.blocking == true)
+        state.setTalkShortcut(.defaultTalk)
+        #expect(changes == before && state.companion.talk == custom)
+        #expect(state.companion[keyPath: slot] == .defaultTalk)
+        state.companion[keyPath: slot] = saved
+    }
+    state.setTalkShortcut(.defaultTalk)
+    let relaunched = CompanionSettings.load(from: store, symbolicHotKeys: nil, keyboardSources: 5)
+    #expect(relaunched.settings.talk == .defaultTalk && !relaunched.moved)
+}
 
 #if DEBUG
 @MainActor

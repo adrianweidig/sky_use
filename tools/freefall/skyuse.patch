@@ -696,16 +696,32 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
                  shortcutsChanged?()
              }
              if companion.memoryEnabled != oldValue.memoryEnabled { sendMemory() }
-@@ -324,6 +429,8 @@
+@@ -324,6 +429,24 @@
      }
      /// Set by the app delegate: re-register the global shortcuts.
      var shortcutsChanged: (() -> Void)?
++
++    /// Voice and Shortcuts edit the same binding. Recheck against the latest
++    /// settings even if another pane changed while recording.
++    var talkAlternatives: [Shortcut?] { [companion.stop, companion.open, companion.askRegion] }
++
++    func talkConflict(_ shortcut: Shortcut) -> ShortcutRules.Conflict? {
++        ShortcutRules.conflict(shortcut, others: talkAlternatives.compactMap { $0 })
++    }
++
++    func setTalkShortcut(_ shortcut: Shortcut) {
++        guard talkConflict(shortcut)?.blocking != true else { return }
++        // A deliberate reset must survive the input-source migration at startup.
++        defaults.set(true, forKey: CompanionSettings.talkMovedKey)
++        if companion.talk != shortcut { companion.talk = shortcut }
++    }
++
 +    var openRegionSelection: () -> Void = {}
 +    var cancelRegionSelection: () -> Void = {}
      /// A shortcut another app or macOS already holds, in plain words.
      @Published var shortcutNote: String?
      /// Why the open shortcut does not work on this Mac (set when shortcuts
-@@ -344,15 +451,71 @@
+@@ -344,15 +467,71 @@
      /// The try in progress after a drop; 0 when connected or not recovering.
      private(set) var reconnectAttempt = 0
      private var reconnectWork: DispatchWorkItem?
@@ -778,7 +794,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      @Published var listening = false
      @Published var live = false
      @Published var liveDetail: String?
-@@ -422,7 +585,8 @@
+@@ -422,7 +601,8 @@
      lazy var runCodexLogin: (CodexLaunch, @escaping (URL) -> Void, @escaping (Int32?, Bool) -> Void) -> () -> Void
          = { launch, page, done in AppState.codexLogin(launch, page: page, done: done) }
      /// Where `codex` is and what it runs with; nil when it is not installed. Replaced in tests.
@@ -788,7 +804,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      /// Restart our brain so its Codex app-server reads a new sign-in; replaced in tests.
      lazy var restartBrainForNewSignIn: () -> Void = { [unowned self] in
          DispatchQueue.global().async { [self] in
-@@ -438,7 +602,18 @@
+@@ -438,7 +618,18 @@
      var quietSessions = false
      var pendingText: [PendingText] = []
      var forcedMode: InputMode?
@@ -808,7 +824,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      let mic: any MicrophoneStreaming
      var audioSeq: UInt32 = 0
      /// Monotonic clock for the microphone arrival watchdog; replaced in tests.
-@@ -458,17 +633,23 @@
+@@ -458,17 +649,23 @@
      var confirmStarted: [String: Date] = [:]
      /// The brain session task and command ids belong to (set on connect).
      var brainSession: String?
@@ -833,7 +849,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          // Not ⌃Space on a Mac where macOS switches the input source on it: the
          // default, and a saved ⌃Space once (the popover says so). Sample and
          // self-test settings keep the plain default.
-@@ -512,12 +693,15 @@
+@@ -512,12 +709,15 @@
          }
          driveConsent = d.bool(forKey: "driveConsent")
          confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
@@ -849,7 +865,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          hidePasswordManagers = d.object(forKey: "hidePasswordManagers") as? Bool ?? true
          drawingOn = d.object(forKey: "drawingOn") as? Bool ?? true
          drawingsVisible = d.object(forKey: "drawingsVisible") as? Bool ?? true
-@@ -525,32 +709,39 @@
+@@ -525,32 +725,39 @@
          onboarded = d.bool(forKey: "onboarded")
          captureMode = CaptureMode(rawValue: d.string(forKey: "captureMode") ?? "") ?? .defaultMode
          privateApp = d.string(forKey: "privateApp") ?? ""
@@ -892,7 +908,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          overlay.drawing.setVisibleToModel(drawingsVisible)
          if !drawingOn { overlay.drawing.store.setPaused(true) }
      }
-@@ -564,13 +755,21 @@
+@@ -564,13 +771,21 @@
              UserDefaults(suiteName: "com.apple.HIToolbox")?.array(forKey: "AppleEnabledInputSources") as? [[String: Any]])
      }
  
@@ -916,7 +932,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
  
      /// What the connected brain says about its speech-to-text
      /// (`session.created.voice_local`); nil before it says so or for an older brain.
-@@ -580,6 +779,7 @@
+@@ -580,6 +795,7 @@
      /// Mac). A brain the app did not start can use other companies than the
      /// settings say, so the disclosure names these too (public #1250).
      @Published var brainReportsSpecs: [String] = []
@@ -924,7 +940,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      /// The connected brain's speech-to-text, when it leaves the Mac.
      @Published var brainReportsSpeech: String?
      /// The connected brain runs on this Mac and says no frame or app text
-@@ -590,6 +790,15 @@
+@@ -590,6 +806,15 @@
      /// this Mac: what the disclosure says, and what drops the Live model's
      /// company from the recipients. The setting alone never counts.
      var voiceStaysLocal: Bool { BrainLaunch.Voice.staysLocal(brainReported: brainReportsVoiceLocal) }
@@ -940,7 +956,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
  
      /// "Voice stays on this Mac" turned on or off: Live streams the microphone
      /// to its model, so turning it on ends Live; then restart our brain.
-@@ -603,13 +812,17 @@
+@@ -603,13 +828,17 @@
  
      /// Who receives data: the model's company, the Live model's (only while
      /// Live is on), OpenAI when its key is saved (speech-to-text and the
@@ -962,7 +978,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      /// The indicator names the voice alone (`Disclosure.onlyVoiceLeaves`).
-@@ -643,29 +856,46 @@
+@@ -643,29 +872,46 @@
      /// its config file); nil for the company's own API. The onboarding key
      /// check sends the key there, as the brain will.
      func brainBaseURL(vendor: String) -> String? {
@@ -1018,7 +1034,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      /// Apps Private mode can share: running apps with a Dock icon, not Freefall.
-@@ -680,7 +910,19 @@
+@@ -680,7 +926,19 @@
      /// A capture change takes effect on a fresh session.
      func captureChanged(_ changed: Bool) {
          guard changed, session != nil else { return }
@@ -1038,7 +1054,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      func acceptDisclosure() {
-@@ -702,9 +944,17 @@
+@@ -702,9 +960,17 @@
          consent.accepted == nil ? nil : Disclosure.newRecipientsLine(consent.unaccepted(shownRecipients))
      }
  
@@ -1058,7 +1074,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      /// What the session gets: Demo forces dry run whatever the mode switch says.
-@@ -716,7 +966,8 @@
+@@ -716,7 +982,8 @@
      /// of that process only: the selected provider's, the Live model's, and
      /// OpenAI's (speech-to-text, safety checker). Read only for our own brain.
      var keyAccountsForBrain: [String] {
@@ -1068,7 +1084,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      /// What to say when the app uses a brain it did not start.
-@@ -736,6 +987,9 @@
+@@ -736,6 +1003,9 @@
          return InputReadiness.blocking(permissions, for: input)
      }
  
@@ -1078,7 +1094,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      /// The grants macOS reports, plus whether this session's capture just
      /// delivered a real frame: the Screen Recording preflight can say no
      /// while capture works, and a frame is the better evidence.
-@@ -747,8 +1001,7 @@
+@@ -747,8 +1017,7 @@
  
      /// Writes the status file `freefall-client doctor` reads (no keys, no text).
      func recordStatus(_ permissions: InputReadiness.Permissions? = nil) {
@@ -1088,7 +1104,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          recordReadiness(InputReadiness.Status(checkedAt: Date(), appPath: Bundle.main.bundlePath,
                                                permissions: permissions ?? currentPermissions(), provider: provider,
                                                modelKey: key, talkShortcutProblem: shortcutNote))
-@@ -756,20 +1009,55 @@
+@@ -756,20 +1025,55 @@
  
      /// Plain-words check before a real run: does the picked provider have a key?
      var missingKey: String? {
@@ -1146,7 +1162,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          reconnectWork?.cancel()  // a connect now replaces a scheduled retry
          reconnectWork = nil
          let attempt = UUID()
-@@ -778,9 +1066,18 @@
+@@ -778,9 +1082,18 @@
          session = nil
          brainReportsVoiceLocal = nil  // the next brain says for itself
          brainReportsSpecs = []
@@ -1165,7 +1181,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          // Nothing is captured or sent before the user accepted the disclosure.
          // The first look is the one exception: it captures nothing, its brain
          // runs the Demo model with no keys on this Mac (OnboardingFlow.firstLookAllowed).
-@@ -849,8 +1146,12 @@
+@@ -849,8 +1162,12 @@
      lazy var ensureBrain: (String, @escaping (BrainProcess.Outcome) -> Void) -> Void = { [unowned self] url, done in
          let accounts = self.brainAccounts
          let read = self.brainKeys
@@ -1179,7 +1195,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      /// No session can open (the brain did not start, for example after a
-@@ -925,7 +1226,7 @@
+@@ -925,7 +1242,7 @@
              useDemoModel()
          } else {
              provider = name
@@ -1188,7 +1204,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          }
          applyBrainSettings()
      }
-@@ -943,7 +1244,8 @@
+@@ -943,7 +1260,8 @@
          }
      }
  
@@ -1198,7 +1214,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          session?.close()
          session = nil
          var cfg = SessionConfig()
-@@ -951,6 +1253,10 @@
+@@ -951,6 +1269,10 @@
              // Only the brain this app started, at the address it bound.
              cfg.brainURL = own.url
              cfg.ownerToken = own.token
@@ -1209,7 +1225,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          } else if autoStartBrain, BrainLaunch.localEndpoint(url.absoluteString) != nil {
              // Auto-start on and a local address, but no brain of ours to prove
              // itself (it exited, or never started): never fall back to a
-@@ -968,10 +1274,15 @@
+@@ -968,10 +1290,15 @@
          cfg.mode = effectiveMode
          cfg.driveConsent = driveConsent
          cfg.captureMode = captureMode
@@ -1225,7 +1241,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          cfg.pointerTolerance = pointerTolerance
          cfg.capture.includeOwnWindows = letModelSeeFreefall
          cfg.capture.hidePasswordManagers = hidePasswordManagers
-@@ -1002,7 +1313,12 @@
+@@ -1002,7 +1329,12 @@
              guard let self, let s, self.session === s else { return }
              self.status = .connected
              self.brainSession = created.session
@@ -1239,7 +1255,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
              self.brainReportsDecider = created.decider
              // An older brain reports its planner and checker but not `stt`:
              // its speech-to-text is named as unknown unless the voice stays here.
-@@ -1014,7 +1330,8 @@
+@@ -1014,7 +1346,8 @@
              // The brain speaks of its own computer. Only one on this Mac can
              // say that the screen stays here: a remote one receives the frames.
              let brainIsHere = BrainLaunch.localEndpoint(s.config.brainURL.absoluteString) != nil
@@ -1249,7 +1265,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
              // The brain sends screen, text or audio to a company the user
              // has not accepted (a hand-started brain with a key in its shell,
              // or a safety checker set outside the config file the app reads):
-@@ -1029,7 +1346,13 @@
+@@ -1029,7 +1362,13 @@
                  self.showDisclosure()
                  return
              }
@@ -1263,7 +1279,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
              if !self.firstLook { self.sendMemory() }  // before any queued request, so its plan gets it
              let queued = self.pendingText
              self.pendingText.removeAll()
-@@ -1051,11 +1374,47 @@
+@@ -1051,11 +1390,47 @@
              // Only a connection that was up, or a retry, recovers by itself:
              // a session refused before it opened (Drive without Input
              // Monitoring) would only fail again.
@@ -1313,7 +1329,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          }
          s.events.liveState = { [weak self, weak s] l in
              guard let self, let s, self.session === s else { return }
-@@ -1066,39 +1425,177 @@
+@@ -1066,39 +1441,177 @@
              self?.demoSaid = text
              self?.showAnswer(text)
          }
@@ -1496,7 +1512,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          } else {
              // Sent once the session is up (the brain may take a few seconds to start).
              pendingText.append(PendingText(text: t, replay: replay))
-@@ -1234,7 +1731,16 @@
+@@ -1234,7 +1747,16 @@
      }
  
      func stop() {
@@ -1513,7 +1529,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          session?.userStop()
          cancelFirstLook("Stopped before it finished.")
      }
-@@ -1359,8 +1865,22 @@
+@@ -1359,8 +1881,22 @@
      /// Live on: the mic streams continuously to the live model, which watches
      /// the screen and acts through the same safety gate and modes.
      func setLive(_ on: Bool) {
@@ -1536,7 +1552,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          // Live streams the mic to its model: refused while the voice stays on
          // this Mac (the brain refuses it too), before asking for any consent.
          if voiceKeptLocal || voiceStaysLocal {
-@@ -1403,8 +1923,10 @@
+@@ -1403,8 +1939,10 @@
  
      /// Push to talk: hold ⌃Space. In Live mode the mic is already open.
      func startListening() {
@@ -1547,7 +1563,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          guard disclosureAccepted else { needsDisclosure = true; showDisclosure(); return }
          // A denied microphone records silence: say so instead of showing Listening.
          if let problem = checkReadiness(for: .spoken) {
-@@ -1415,15 +1937,27 @@
+@@ -1415,15 +1953,27 @@
          session?.resumeInput()
          mic.deviceID = chosenMicrophone
          session?.beginTalk()
@@ -1578,7 +1594,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      func stopListening() {
-@@ -1431,7 +1965,8 @@
+@@ -1431,7 +1981,8 @@
          mic.stop()
          endAudioCapture()
          listening = false
@@ -1588,7 +1604,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          overlay.model.set(state: .thinking)
      }
  
-@@ -1499,6 +2034,33 @@
+@@ -1499,6 +2050,33 @@
      func copyAnswer() {
          guard let answer else { return }
          answerNote = AnswerActions.copy(answer, to: pasteboard) ? "Copied" : "Could not copy"
@@ -1622,7 +1638,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      /// Type the answer into the focused field of the app the user was in.
-@@ -1552,21 +2114,36 @@
+@@ -1552,21 +2130,36 @@
  
      // MARK: - Task bookkeeping
  
@@ -1662,7 +1678,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  
      func clock(_ c: ClockReport) {
-@@ -1577,7 +2154,10 @@
+@@ -1577,7 +2170,10 @@
          tasks[i].steps[j].act = c.disp
          tasks[i].steps[j].app = c.app
          tasks[i].steps[j].check = c.fb
@@ -1674,7 +1690,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  }
  
-@@ -1585,31 +2165,136 @@
+@@ -1585,31 +2181,139 @@
      /// What history.json keeps of this step: a typed value only as its length
      /// ("Typed 12 chars"), never the text. The step on screen keeps the words
      /// until the app quits. Older files lose their typed text on the next save.
@@ -1689,15 +1705,25 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
 +    func historyStep(dryRun: Bool) -> Step {
 +        guard (dryRun || via == "dry-run"), ok, status == .done else { return self }
 +        var result = self
-+        if case .done? = CommandParser.parse(line)?.command {
-+            result.line = "done"
-+            result.text = "Dry run finished"
-+        } else if !Self.isPersisted(line: line, text: text) {
-+            result.text = Self.words(for: line, dryRun: true)
-+        } else if text.hasPrefix("Typed ") {
-+            result.text = "Would type " + text.dropFirst(6)
++        if Self.isPersisted(line: line, text: text) {
++            if text.hasPrefix("Typed ") { result.text = "Would type " + text.dropFirst(6) }
++            return result
 +        }
++        guard let command = CommandParser.parse(line)?.command,
++              let label = Self.plannedLabel(command) else { return self }
++        if case .done = command { result.line = "done" }
++        result.text = label
 +        return result
++    }
++
++    /// Keep the recorded wording of observations and waits on every reload.
++    private static func plannedLabel(_ command: FreefallCore.Command) -> String? {
++        switch command {
++        case .done: return "Dry run finished"
++        case .double: return "Would double click"
++        case .move, .release, .releaseMouse: return "Would \(command.verb)"
++        default: return command.isMutating ? "Would \(command.verb)" : nil
++        }
 +    }
 +
 +    var persisted: Step {
@@ -1818,18 +1844,11 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
 +            return "\(command?.verb.capitalized ?? "Step") failed (\(reason))"
 +        }
 +        guard let c = command else { return dryRun ? "Planned step" : line }
-+        if dryRun {
-+            switch c {
-+            case .done: return "Dry run finished"
-+            case .double: return "Would double click"
-+            case .move, .release, .releaseMouse: return "Would \(c.verb)"
-+            default: if c.isMutating { return "Would \(c.verb)" }
-+            }
-+        }
++        if dryRun, let label = plannedLabel(c) { return label }
          switch c {
          case .type(let t): return "Typed \"\(t)\""
          case .click: return "Clicked"
-@@ -1622,6 +2307,8 @@
+@@ -1622,6 +2326,8 @@
          case .say(let t): return "Said \"\(t)\""
          case .done(let t): return t.isEmpty ? "Done" : t
          case .inspect: return "Looked closer"
@@ -1838,7 +1857,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          case .pressElement: return "Pressed"
          case .typeElement(_, let t): return "Typed \"\(t)\""
          case .focusElement: return "Focused"
-@@ -1642,13 +2329,41 @@
+@@ -1642,13 +2348,41 @@
          try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
          return dir.appendingPathComponent("history.json")
      }
@@ -1887,7 +1906,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
      /// The file's bytes: the kept records, each typed value only as its length.
      static func encoded(_ t: [TaskRecord], session: String?) -> Data? {
-@@ -1664,10 +2379,17 @@
+@@ -1664,10 +2398,17 @@
      /// title stays as asked: Replay runs it again.
      var persisted: TaskRecord {
          let typed = steps.compactMap(\.typedText)
@@ -1908,7 +1927,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
              r.title = "\(title.split(separator: " ", maxSplits: 1)[0]) \(Self.length(value))"
          }
          return r
-@@ -1683,6 +2405,10 @@
+@@ -1683,6 +2424,10 @@
  
      /// `type X` / `write X` (X quoted or not): X, else nil.
      static func typedRequest(_ title: String) -> String? {
@@ -1919,7 +1938,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          let parts = title.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
          guard parts.count == 2, ["type", "write"].contains(parts[0].lowercased()) else { return nil }
          var rest = String(parts[1])
-@@ -1692,10 +2418,35 @@
+@@ -1692,10 +2437,35 @@
          return rest.isEmpty ? nil : rest
      }
  
@@ -1958,7 +1977,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
      }
  }
  
-@@ -1735,7 +2486,12 @@
+@@ -1735,7 +2505,12 @@
          AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
              && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
      }
@@ -1972,7 +1991,7 @@ diff --git a/app/Sources/FreefallApp/AppState.swift b/app/Sources/FreefallApp/Ap
          // macOS lists an app under a privacy setting only after the app has asked for it.
          switch pane {
          case "Privacy_Microphone":
-@@ -1744,7 +2500,9 @@
+@@ -1744,7 +2519,9 @@
                  return
              }
          case "Privacy_ScreenCapture":
@@ -2705,8 +2724,29 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
  
      var filtered: [TaskRecord] {
          Self.filter(state.tasks, matching: query)
-@@ -39,22 +62,23 @@
-         NavigationSplitView {
+@@ -35,26 +58,56 @@
+         return visible.first { $0.id == selection } ?? visible.first { $0.state != "active" } ?? visible.first
+     }
+ 
+-    var body: some View {
+-        NavigationSplitView {
++    #if DEBUG
++    var sidebarFrame: ((String, CGRect) -> Void)?
++    #endif
++
++    /// A real inset leaves room for the selection background on macOS 15.
++    /// Keep search inside the column even when no toolbar items fit.
++    private var sidebar: some View {
++        VStack(spacing: 8) {
++            TextField(state.uiLabel("Search tasks"), text: $query)
++                .textFieldStyle(.roundedBorder)
++                .accessibilityLabel(state.uiLabel("Search tasks"))
++                .padding(.horizontal, 4)
++                #if DEBUG
++                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
++                    sidebarFrame?("search", $0)
++                }
++                #endif
              List(selection: $selection) {
                  ForEach(groups, id: \.0) { g in
 -                    Section(g.0) {
@@ -2715,16 +2755,36 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
                      }
                  }
              }
-             .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
+-            .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
 -            .navigationSplitViewColumnWidth(230)
-+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
-         } detail: {
-             if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
-                 detail(t)
-             } else {
+-        } detail: {
+-            if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
+-                detail(t)
+-            } else {
 -                Text(Self.searchTerm(query).isEmpty ? "No tasks yet" : "No tasks match your search").font(T.body).foregroundStyle(P.ink2)
-+                Text(Self.searchTerm(query).isEmpty ? state.uiLabel("No tasks yet") : state.uiLabel("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
-             }
+-            }
++            .listStyle(.sidebar)
++            #if DEBUG
++            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
++                sidebarFrame?("list", $0)
++            }
++            #endif
++        }
++        .padding(8)
++        .frame(minWidth: 200, idealWidth: 230, maxWidth: 280)
++    }
++
++    var body: some View {
++        HSplitView {
++            sidebar
++            Group {
++                if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
++                    detail(t)
++                } else {
++                    Text(Self.searchTerm(query).isEmpty ? state.uiLabel("No tasks yet") : state.uiLabel("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
++                }
++            }
++            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
          }
          .tint(P.canopy)
 -        .frame(width: 780, height: 520)
@@ -2733,7 +2793,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
          .onAppear {
              if selection == nil { selection = Self.detailTask(from: state.tasks, matching: query, selection: nil)?.id }
          }
-@@ -82,28 +106,54 @@
+@@ -82,28 +135,54 @@
                  VStack(alignment: .leading, spacing: 4) {
                      Text(t.title).font(T.title).foregroundStyle(P.ink)
                      Text(meta(t, waited: waited)).font(T.caption).foregroundStyle(P.ink2)
@@ -2792,7 +2852,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
                          NSPasteboard.general.clearContents()
                          NSPasteboard.general.setString(log, forType: .string)
                      }.buttonStyle(SecondaryButton())
-@@ -113,6 +163,40 @@
+@@ -113,6 +192,40 @@
              .frame(maxWidth: .infinity, alignment: .leading)
          }
          .background(P.surface)
@@ -2833,7 +2893,7 @@ diff --git a/app/Sources/FreefallApp/HistoryView.swift b/app/Sources/FreefallApp
      }
  
      func meta(_ t: TaskRecord, waited: Double) -> String {
-@@ -137,47 +221,113 @@
+@@ -137,47 +250,113 @@
              }
              HStack(spacing: 4) {
                  Hatch().frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2))
@@ -4983,7 +5043,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                  }
                  permissionRow(ControlPermission.name(), granted.accessibility) {
                      PermissionsModel.open("Privacy_Accessibility")
-@@ -310,44 +408,151 @@
+@@ -310,45 +408,157 @@
          return apps
      }
  
@@ -5095,6 +5155,23 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
 +                Button(state.uiLabel(button), action: action)
 +                    .accessibilityLabel(Self.permissionLabel(title, request: button == "Allow"))
 +                    .accessibilityValue(sawFrame ? "Frame received. Access unconfirmed." : ok ? "Allowed" : "Not enabled")
++            }
++        }
++    }
++
++    @ViewBuilder var talkShortcut: some View {
++        LabeledContent(state.uiLabel("Push to talk (hold)")) {
++            ShortcutRecorder(current: state.companion.talk, others: state.talkAlternatives, clearable: false) {
++                if let shortcut = $0 { state.setTalkShortcut(shortcut) }
++            }
++        }
++        if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
++        if state.companion.talk != .defaultTalk {
++            let conflict = state.talkConflict(.defaultTalk)
++            Button(state.uiLabel("Restore ⌃Space")) { state.setTalkShortcut(.defaultTalk) }
++                .buttonStyle(LinkButton()).disabled(conflict?.blocking == true)
++            if let conflict, conflict.blocking {
++                Text(conflict.message).font(T.callout).foregroundStyle(P.cutaway)
              }
          }
      }
@@ -5104,15 +5181,14 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
 -            Section(header: FormHeader("Keys")) {
 -                LabeledContent("Push to talk (hold)") {
 -                    ShortcutRecorder(current: state.companion.talk, others: [state.companion.stop, state.companion.open],
-+            Section(header: firstHeader("Keys")) {
-+                LabeledContent(state.uiLabel("Push to talk (hold)")) {
-+                    ShortcutRecorder(current: state.companion.talk, others: [state.companion.stop, state.companion.open, state.companion.askRegion],
-                                      clearable: false) { s in
-                         if let s { state.companion.talk = s }
-                     }
-                 }
+-                                     clearable: false) { s in
+-                        if let s { state.companion.talk = s }
+-                    }
+-                }
 -                LabeledContent("Open the command box") {
 -                    ShortcutRecorder(current: state.companion.open, others: [state.companion.talk, state.companion.stop],
++            Section(header: firstHeader("Keys")) {
++                talkShortcut
 +                LabeledContent(state.uiLabel("Open the command box")) {
 +                    ShortcutRecorder(current: state.companion.open, others: [state.companion.talk, state.companion.stop, state.companion.askRegion],
                                       clearable: true) { s in
@@ -5136,26 +5212,24 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                      }
                  }
 -                LabeledContent("Confirm / cancel") { HStack { Keycap(text: "Return"); Keycap(text: "Esc") } }
+-                if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
 +                LabeledContent(state.uiLabel("Confirm / cancel")) { HStack { Keycap(text: "Return"); Keycap(text: "Esc") } }
-                 if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
                  Text("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused.")
                      .font(T.callout).foregroundStyle(P.ink2)
-                 if state.companion.talk != .defaultTalk {
+-                if state.companion.talk != .defaultTalk {
 -                    Button("Restore ⌃Space") { state.companion.talk = .defaultTalk }.buttonStyle(LinkButton())
-+                    Button(state.uiLabel("Restore ⌃Space")) {
-+                        if state.companion.askRegion == .defaultTalk { state.companion.askRegion = nil }
-+                        state.companion.talk = .defaultTalk
-+                    }.buttonStyle(LinkButton())
-                 }
+-                }
              }
          }
-@@ -357,23 +562,30 @@
+     }
+@@ -357,23 +567,31 @@
  
      var voice: some View {
          Form {
 -            Section(header: FormHeader("Voice")) {
 -                Picker("Microphone", selection: Binding(get: { state.companion.microphoneUID ?? "" },
 +            Section(header: firstHeader("Voice")) {
++                talkShortcut
 +                Picker(state.uiLabel("Microphone"), selection: Binding(get: { state.companion.microphoneUID ?? "" },
                                                          set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 })) {
 -                    Text("System default").tag("")
@@ -5189,7 +5263,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                          Text("Your speech is turned into text by a Whisper server on this Mac (\(BrainLaunch.Voice.localURL)), never sent to a cloud service. The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model. Set up the server once: the README section Voice that stays on your Mac.")
                              .font(T.callout).foregroundStyle(P.ink2)
                          if let m = LocalSpeechModel.named(state.speechModel) {
-@@ -383,7 +595,7 @@
+@@ -383,7 +601,7 @@
                          }
                      }
                  }
@@ -5198,7 +5272,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                      state.voiceLanguage = code
                      state.brainSettingsChanged()
                  })) {
-@@ -393,22 +605,22 @@
+@@ -393,22 +611,22 @@
                      .font(T.callout).foregroundStyle(P.ink2)
              }
              SpeechRecognitionSection(state: state)
@@ -5227,7 +5301,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                      if state.voiceEngine == .system {
                          ForEach(SystemSpeech.voices, id: \.id) { v in Text(v.name).tag(v.id) }
                      } else {
-@@ -417,16 +629,16 @@
+@@ -417,16 +635,16 @@
                  }
                  .disabled(!state.voiceOn)
                  HStack {
@@ -5250,7 +5324,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                          .accessibilityHint("Speaks one sample line in the chosen voice. No microphone needed.")
                  }
                  .disabled(!state.voiceOn)
-@@ -445,18 +657,23 @@
+@@ -445,18 +663,23 @@
      @ViewState var launchNote: String?
  
      var startupSection: some View {
@@ -5281,7 +5355,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                  }
              }
          }
-@@ -469,25 +686,25 @@
+@@ -469,25 +692,25 @@
      @ViewState var memoryContents = MemoryStore.Contents()
  
      var memorySection: some View {
@@ -5315,7 +5389,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                  state.clearMemory()
                  memoryContents = state.memory.load()
              }
-@@ -499,7 +716,7 @@
+@@ -499,7 +722,7 @@
      /// Per-app notes (#143): the brain keeps them and sends an app's notes
      /// only while that app is the one Freefall works in or the one in front.
      var appNotesSection: some View {
@@ -5324,7 +5398,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
              Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one Freefall works in or the one in front, never for other apps. They never turn confirmations off.")
                  .font(T.callout).foregroundStyle(P.ink2)
              Text(Disclosure.appNotesLine(recipient: state.notesRecipient)).font(T.callout).foregroundStyle(P.ink2)
-@@ -517,17 +734,17 @@
+@@ -517,17 +740,17 @@
                                  Text(line).font(T.callout).lineLimit(2).textSelection(.enabled)
                              }
                          }
@@ -5347,7 +5421,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                  appNotes.add(app: noteApp, note: noteText) { ok in if ok { noteText = "" } }
              }
              .disabled(appNotes.working || noteApp.isEmpty || noteText.trimmingCharacters(in: .whitespaces).isEmpty)
-@@ -538,13 +755,13 @@
+@@ -538,13 +761,13 @@
              isPresented: Binding(get: { removeNotesApp != nil }, set: { if !$0 { removeNotesApp = nil } }),
              titleVisibility: .visible
          ) {
@@ -5364,7 +5438,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
          }
          .onAppear {
              appNotes.refreshChoices()
-@@ -554,7 +771,7 @@
+@@ -554,7 +777,7 @@
  
      var about: some View {
          Form {
@@ -5373,7 +5447,7 @@ diff --git a/app/Sources/FreefallApp/SettingsView.swift b/app/Sources/FreefallAp
                  HStack(spacing: 12) {
                      DropMark(size: 36)
                      VStack(alignment: .leading) {
-@@ -563,9 +780,18 @@
+@@ -563,9 +786,18 @@
                      }
                  }
              }
@@ -6167,16 +6241,18 @@ diff --git a/app/Sources/FreefallApp/main.swift b/app/Sources/FreefallApp/main.s
  
      /// The app menu's update item follows the update phase (title, progress, enabled).
      func refreshUpdateItem() {
-@@ -439,7 +564,7 @@
+@@ -438,8 +563,8 @@
+             style.insert(.fullSizeContentView)
          case "history":
              view = AnyView(HistoryView(state: state))
-             title = "History"
+-            title = "History"
 -            style.insert(.fullSizeContentView)
-+            style.formUnion([.fullSizeContentView, .resizable])
++            title = state.uiLabel("History")
++            style.insert(.resizable)
          case "disclosure":
              view = AnyView(DisclosureView(state: state, done: onboardingDone))
              title = "What Freefall sends"
-@@ -450,6 +575,12 @@
+@@ -450,14 +575,24 @@
          let w = NSWindow(contentViewController: host)
          w.styleMask = style
          w.title = title
@@ -6189,7 +6265,9 @@ diff --git a/app/Sources/FreefallApp/main.swift b/app/Sources/FreefallApp/main.s
          if name == "onboarding" {
              w.titlebarAppearsTransparent = true
              w.titleVisibility = .hidden
-@@ -458,6 +589,10 @@
+         }
+-        if name == "settings" || name == "history" {
++        if name == "settings" {
              // Quiet chrome like the mock: no visible title, content runs under the bar.
              w.titleVisibility = .hidden
              w.titlebarAppearsTransparent = true
@@ -10124,7 +10202,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      /// The windows a HID click can land on, front to back, from
-@@ -112,9 +142,11 @@
+@@ -112,9 +142,13 @@
      static func clickStack(_ info: [[String: Any]], target pid: pid_t, own: pid_t,
                             ownClickThrough: Set<Int>, ownTakingClicks: [CGRect],
                             pointer: (x: Double, y: Double)? = nil,
@@ -10133,12 +10211,14 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
 +                           bundleID: ((pid_t) -> String?)? = nil) -> [StackedWindow] {
          var out = ownTakingClicks.map {
 -            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false, owner: "Freefall")
-+            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false,
-+                          owner: "Freefall", bundleID: bundleID?(own))
++            var row = StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false,
++                                    owner: "SkyUse", bundleID: bundleID?(own))
++            row.ownOverlay = true
++            return row
          }
          for w in info {
              guard let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
-@@ -127,8 +159,11 @@
+@@ -127,8 +161,11 @@
                 CGRect(x: x, y: y, width: bw, height: bh).insetBy(dx: -0.5, dy: -0.5)
                     .contains(CGPoint(x: pointer.x, y: pointer.y)) { continue }
              if owner == own, let n = (w[kCGWindowNumber as String] as? NSNumber)?.intValue, ownClickThrough.contains(n) { continue }
@@ -10152,7 +10232,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          }
          return out
      }
-@@ -155,8 +190,30 @@
+@@ -155,8 +192,30 @@
          return (Double(p.x), Double(p.y))
      }
  
@@ -10184,7 +10264,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      /// Asks macOS to bring a process to the front. The accessibility request
      /// is the fallback: macOS may decline `activate` from an app that is not
      /// active itself.
-@@ -171,12 +228,15 @@
+@@ -171,12 +230,15 @@
      /// user shares). The session sets it; nil falls back to the target app
      /// by name, taken once per command.
      public var boundTarget: () -> ProcessIdentity? = { nil }
@@ -10201,7 +10281,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      struct TargetLeftFront: Error {}
-@@ -233,15 +293,22 @@
+@@ -233,15 +295,22 @@
      public var frontmostWait: Double = 0.5
      /// How long a click waits for Freefall's own status pill to let it through.
      var pillWait: Double = 0.15
@@ -10225,7 +10305,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          // Dry-run and Guide never get a poster that can reach the OS.
          self.poster = poster ?? (mode == .dryRun || mode == .guide ? RecordingPoster() : CGEventPoster())
          self.clock = clock
-@@ -262,9 +329,10 @@
+@@ -262,9 +331,10 @@
  
      public func targetPID(at point: CGPoint?) -> pid_t? {
          if let name = targetApp {
@@ -10239,7 +10319,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          if let path = launchingPath {
              // A Background `open` of an app still launching: its keys wait for
              // it, and never go to the app used before or the one in front.
-@@ -274,8 +342,107 @@
+@@ -274,8 +344,107 @@
              return pid
          }
          if let last = lastPID { return last }
@@ -10348,7 +10428,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      // MARK: - Execute
-@@ -286,11 +453,26 @@
+@@ -286,11 +455,26 @@
  
      /// `confirmed`: the user said yes to this line (`WireCommand.confirmed`).
      /// Without it, typing into a password field is refused (`secure_field`).
@@ -10376,21 +10456,24 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          // Guide never acts: refused before planning, so nothing is posted or held.
          if mode == .guide && !cmd.isGuideSafe {
              return ExecOutcome(ok: false, error: Self.guideRefusal, via: "none")
-@@ -349,10 +531,10 @@
+@@ -348,11 +532,11 @@
+                 guard var stack = windowStack() else {
                      return ExecOutcome(ok: false, error: "no_target_app", via: "none", planned: planned, cursor: cursor)
                  }
-                 // Freefall's own pill is over the point: it yields within a frame or two.
+-                // Freefall's own pill is over the point: it yields within a frame or two.
 -                let deadline = Date().addingTimeInterval(pillWait)
-+                let deadline = pillUptime() + pillWait
-                 while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Freefall",
+-                while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Freefall",
 -                      Date() < deadline {
 -                    usleep(10_000)
++                // Only our own pill can yield. A process name does not identify it.
++                let deadline = pillUptime() + pillWait
++                while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.ownOverlay == true,
 +                      pillUptime() < deadline {
 +                    pillSleep(10_000)
                      stack = windowStack() ?? []
                  }
                  if let off = CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation()) {
-@@ -411,7 +593,8 @@
+@@ -411,7 +595,8 @@
                  : keysTo != nil && planned.allSatisfy({ Self.isKey($0) || $0.kind == .sleep }) ? "pid-events" : "hid-events"
              return ExecOutcome(ok: true, via: via, postedAt: t, planned: planned, cursor: cursor)
          case .background:
@@ -10400,7 +10483,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          }
      }
  
-@@ -421,8 +604,27 @@
+@@ -421,8 +606,27 @@
      /// (Private Drive: the shared app's pid).
      func postAll(_ evs: [OSEvent], to target: PostTarget, keysTo: PostTarget? = nil, beforeKey: (() -> Bool)? = nil) throws {
          do {
@@ -10428,7 +10511,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                  // Lock, log out and Force Quit chords reach loginwindow even when
                  // posted to one process: never, in any acting mode, however the
                  // keys were held. Nor system shortcuts where keys stay in the
-@@ -433,6 +635,11 @@
+@@ -433,6 +637,11 @@
                  if e.kind == .unicode, shortcutModifierHeld || e.flags & Self.shortcutFlags != 0 {
                      throw RefusedKeys(message: Self.modifiedTypeRefused)
                  }
@@ -10440,7 +10523,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                  try poster.post(e, to: Self.isKey(e) ? keysTo ?? target : target)
                  if e.kind != .sleep { postedCount += 1 }
                  let at = e.x.flatMap { x in e.y.map { CGPoint(x: x, y: $0) } }
-@@ -457,7 +664,20 @@
+@@ -457,7 +666,20 @@
          }
      }
  
@@ -10462,7 +10545,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none", planned: planned, cursor: cursor) }
  
          switch cmd {
-@@ -468,6 +688,7 @@
+@@ -468,6 +690,7 @@
              return ExecOutcome(ok: true, via: "noop", postedAt: clock.now(), planned: planned)
          case .inspect:
              guard let p = cursor, let pid = targetPID(at: p) else { return fail("no_target_app") }
@@ -10470,7 +10553,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              let node = AXNode.application(pid: pid).element(at: p)
              return ExecOutcome(ok: true, via: "ax-read", postedAt: clock.now(), observed: node?.summary ?? [:], planned: planned, cursor: cursor)
          default:
-@@ -475,22 +696,27 @@
+@@ -475,22 +698,27 @@
          }
  
          guard let pid = targetPID(at: cursor) else { return fail("no_target_app") }
@@ -10499,7 +10582,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              }
          case .type(let text):
              if let out = axType(text, app: app, planned: planned) { return out }
-@@ -505,9 +731,45 @@
+@@ -505,9 +733,45 @@
                  }
              }
          case .press(let keys) where keys.count == 1:
@@ -10546,7 +10629,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          }
  
          // Fallback: events to the process; the real pointer stays put.
-@@ -520,27 +782,63 @@
+@@ -520,27 +784,63 @@
              return fail("\(error)")
          }
          var observed: [String: String] = ["pid": String(pid)]
@@ -10619,7 +10702,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              }
              node = n.parent
          }
-@@ -608,7 +906,11 @@
+@@ -608,7 +908,11 @@
              return ExecOutcome(ok: false, error: "stale_target", via: "none")
          }
          let range = NSRange(location: 0, length: value.utf16.count)
@@ -10632,7 +10715,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              return ExecOutcome(ok: false, error: "selection_unverified", via: "none")
          }
          selectedAll = SelectedAll(pid: pid, field: field, matchesFocus: matchesFocus, range: range, valueHash: value.hashValue)
-@@ -627,7 +929,10 @@
+@@ -627,7 +931,10 @@
          let t = clock.now()
          let expected = Self.normalizeAXText(text)
          guard let attribute = [kAXSelectedTextAttribute, kAXValueAttribute].first(where: field.isSettable),
@@ -10644,7 +10727,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              // An ambiguous write must never be retried as an append.
              return ExecOutcome(ok: false, error: "replacement_unverified", via: "none")
          }
-@@ -671,20 +976,32 @@
+@@ -671,20 +978,32 @@
          waitForAXValue(field) { Self.didAXInsert(text, before: before, after: $0, requireCountIncrease: requireCountIncrease) }
      }
  
@@ -10680,7 +10763,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          return axType(text, field: AXTextField(node), planned: planned)
      }
  
-@@ -721,18 +1038,45 @@
+@@ -721,18 +1040,45 @@
      }
  
      /// Return confirms and Escape cancels the focused element when it supports it.
@@ -10729,7 +10812,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      // MARK: - open "name"
-@@ -747,8 +1091,15 @@
+@@ -747,8 +1093,15 @@
          }
          if let t = OpenTarget.resolve(name, home: fm.homeDirectoryForCurrentUser.path, isFolder: isFolder,
                                        list: { (try? fm.contentsOfDirectory(atPath: $0)) ?? [] }) {
@@ -10745,7 +10828,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          if !name.hasPrefix("/"), !name.hasPrefix("~"), let url = Apps.find(name)?.bundleURL { return .app(path: url.path) }
          return ApplicationNames.installed(name)
      }
-@@ -811,8 +1162,10 @@
+@@ -811,8 +1164,10 @@
      /// reports only the opened app's display name for verification.
      func open(_ name: String) -> ExecOutcome {
          func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
@@ -10758,7 +10841,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let target: OpenTarget
          do {
              if let url = try OpenTarget.linkURL(name) {
-@@ -822,6 +1175,9 @@
+@@ -822,6 +1177,9 @@
                          return fail("off_target_app")
                      }
                      browser = app
@@ -10768,7 +10851,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                  }
                  target = .link(url: url, browser: browser)
              } else {
-@@ -833,6 +1189,11 @@
+@@ -833,6 +1191,11 @@
          } catch {
              return fail("open_invalid_url")
          }
@@ -10780,7 +10863,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let kind: String
          switch target {
          case .link(let url, _):
-@@ -863,24 +1224,97 @@
+@@ -863,24 +1226,97 @@
                  // running can be missing from it here. Keys then went to the
                  // app in front ("open calculator and add 2 and 2" typed into
                  // Finder, public benchmark). Its keys wait for it instead.
@@ -10886,7 +10969,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      }
  
      // MARK: - copy X Y W H
-@@ -914,12 +1348,25 @@
+@@ -914,12 +1350,25 @@
      /// The running process for an app bundle path. Replaceable in tests.
      public var runningPID: (String) -> pid_t? = { path in
          let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -10913,7 +10996,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
      /// How long a key line waits for that app to appear. Replaceable in tests.
      public var launchWait: TimeInterval = 2.0
  
-@@ -927,8 +1374,8 @@
+@@ -927,8 +1376,8 @@
      func waitRunning(_ path: String) -> pid_t? {
          let deadline = Date().addingTimeInterval(launchWait)
          while true {
@@ -10924,7 +11007,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              usleep(50_000)
          }
      }
-@@ -954,9 +1401,13 @@
+@@ -954,9 +1403,13 @@
          func fail(_ why: String, _ detail: String? = nil) -> ExecOutcome {
              ExecOutcome(ok: false, error: why, via: "none", observed: detail.map { ["detail": $0] } ?? [:])
          }
@@ -10939,7 +11022,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let now = ElementReader.snapshot(node)
          if let why = ElementCheck.changed(expected, now) { return fail("stale_target", why) }
          guard let now else { return fail("stale_target", "element gone") }
-@@ -976,11 +1427,18 @@
+@@ -976,11 +1429,18 @@
              return fail("target_changed")
          }
          lastPID = pid
@@ -10959,7 +11042,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              lastFocused = node
              return true
          }
-@@ -1000,14 +1458,20 @@
+@@ -1000,14 +1460,20 @@
          case .pressElement:
              if node.isText {
                  if focus() { return ExecOutcome(ok: true, via: "ax-focus", postedAt: t, observed: node.summary, cursor: center) }
@@ -10982,7 +11065,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
              if !confirmed, Self.mayBeSecure(node) { return Self.secureFieldRefusal }
              if let selection {
                  var out = replaceSelection(selection, text: text, pid: pid, requested: node, planned: [])
-@@ -1015,7 +1479,7 @@
+@@ -1015,7 +1481,7 @@
                  return out
              }
              var out = typeIntoElement(text, pid: pid, mapping: mapping, focus: focus, axOnly: axOnly,
@@ -10991,7 +11074,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
                                        clickCenter: { atCenter(.click(x: 0, y: 0, button: .left, count: 1)) })
              if out.ok { out.cursor = center }
              return out
-@@ -1054,8 +1518,10 @@
+@@ -1054,8 +1520,10 @@
      public lazy var typesIntoSecureField: () -> Bool = { [unowned self] in self.focusIsSecure() }
  
      func focusIsSecure() -> Bool {
@@ -11004,7 +11087,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          let lastSecure = pid.map { p in lastFocused.map { $0.pid == p && $0.isSecure } ?? false } ?? false
          return Self.secureOrUnread(pid: pid, lastSecure: lastSecure, read: { p in
              SecureFieldMask.enableManualAccessibility(pid: p)  // Electron apps list their fields only then
-@@ -1114,10 +1580,15 @@
+@@ -1114,10 +1582,15 @@
      /// `axOnly`: no click at the centre; a field that refuses AX focus, or a
      /// drive-mode target that is not frontmost, refuses with `ax_focus_failed`.
      static let axFocusFailed = ExecOutcome(ok: false, error: "ax_focus_failed", via: "none",
@@ -11021,7 +11104,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          var clicked = false
          if !focus() {
              if axOnly { return Self.axFocusFailed }
-@@ -1125,6 +1596,7 @@
+@@ -1125,6 +1598,7 @@
              guard c.ok else { return c }
              clicked = true
          }
@@ -11029,7 +11112,7 @@ diff --git a/app/Sources/FreefallClient/Executor.swift b/app/Sources/FreefallCli
          if let out = axInsert() { return out }
          if mode == .drive && frontmostPID() != pid {
              if !clicked {
-@@ -1137,6 +1609,7 @@
+@@ -1137,6 +1611,7 @@
                                     observed: ["detail": "target app is not frontmost; keys would reach another app"])
              }
          }
@@ -13519,7 +13602,7 @@ diff --git a/app/Sources/FreefallCore/AppLabels.swift b/app/Sources/FreefallCore
 new file mode 100644
 --- /dev/null
 +++ b/app/Sources/FreefallCore/AppLabels.swift
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,174 @@
 +// Static labels adapted from the Freefall translation catalogs (PR #2594).
 +// Columns follow AppLanguage.all after English. Keep the two in sync.
 +// zh-Hans, zh-Hant, ja, ko, es, fr, de, pt, it, ru, ar, hi
@@ -13653,6 +13736,7 @@ new file mode 100644
 +        "Settings": ["设置", "設定", "設定", "설정", "Ajustes", "Réglages", "Einstellungen", "Ajustes", "Impostazioni", "Настройки", "الإعدادات", "सेटिंग्स"],
 +        "Setup": ["设置", "設定", "セットアップ", "설정", "Configuración", "Configuration", "Einrichtung", "Configuração", "Configurazione", "Настройка", "الإعداد", "सेटअप"],
 +        "Share": ["共享", "分享", "共有", "공유", "Compartir", "Partager", "Teilen", "Compartilhar", "Condividi", "Поделиться", "مشاركة", "साझा करें"],
++        "Search tasks": ["搜索任务", "搜尋任務", "タスクを検索", "작업 검색", "Buscar tareas", "Rechercher des tâches", "Aufgaben suchen", "Pesquisar tarefas", "Cerca attività", "Поиск задач", "البحث عن مهام", "कार्य खोजें"],
 +        "Shortcuts": ["快捷键", "快速鍵", "ショートカット", "단축키", "Atajos", "Raccourcis", "Kurzbefehle", "Atalhos", "Scorciatoie", "Сочетания клавиш", "الاختصارات", "शॉर्टकट"],
 +        "Show the buddy": ["显示小助手", "顯示小幫手", "バディを表示", "버디 표시", "Mostrar el buddy", "Afficher le compagnon", "Buddy anzeigen", "Mostrar o buddy", "Mostra il buddy", "Показывать помощника", "إظهار الرفيق", "बडी दिखाएँ"],
 +        "Skip": ["跳过", "略過", "スキップ", "건너뛰기", "Omitir", "Passer", "Überspringen", "Pular", "Salta", "Пропустить", "تخطٍّ", "छोड़ें"],
@@ -14209,7 +14293,7 @@ diff --git a/app/Sources/FreefallCore/CapturePlan.swift b/app/Sources/FreefallCo
      /// The first point where `planned` would press, release or scroll that is
      /// not on any of the target's windows (Quartz global points), e.g. a gap
      /// between two windows or the crop's padding. In drive mode such an event
-@@ -145,19 +279,72 @@
+@@ -145,19 +279,74 @@
      }
  }
  
@@ -14270,6 +14354,8 @@ diff --git a/app/Sources/FreefallCore/CapturePlan.swift b/app/Sources/FreefallCo
 +    public var bundleID: String?
 +    public var layer: Int
 +    public var verifiedWindowServer = false
++    /// Set only for the companion's own tracked interactive rectangles.
++    public var ownOverlay = false
 +    public init(x: Double, y: Double, w: Double, h: Double, isTarget: Bool, owner: String? = nil,
 +                bundleID: String? = nil, layer: Int = 0)
 +    {
@@ -16411,6 +16497,18 @@ new file mode 100644
 +        return (host, canonical)
 +    }
 +}
+diff --git a/app/Sources/FreefallCore/Shortcuts.swift b/app/Sources/FreefallCore/Shortcuts.swift
+--- a/app/Sources/FreefallCore/Shortcuts.swift
++++ b/app/Sources/FreefallCore/Shortcuts.swift
+@@ -295,7 +295,7 @@
+     /// The same rules against every other Freefall shortcut (talk, stop, open).
+     public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
+         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
+-            return Conflict(message: "\(s.display) is already a Freefall shortcut. Each one needs its own keys.", blocking: true)
++            return Conflict(message: "\(s.display) is already a SkyUse shortcut. Each one needs its own keys.", blocking: true)
+         }
+         return conflict(s, other: nil)
+     }
 diff --git a/app/Sources/freefall-client/Probe.swift b/app/Sources/freefall-client/Probe.swift
 --- a/app/Sources/freefall-client/Probe.swift
 +++ b/app/Sources/freefall-client/Probe.swift
@@ -17044,10 +17142,43 @@ diff --git a/app/Tests/FreefallAppTests/FirstModelAppTests.swift b/app/Tests/Fre
 diff --git a/app/Tests/FreefallAppTests/HistoryViewTests.swift b/app/Tests/FreefallAppTests/HistoryViewTests.swift
 --- a/app/Tests/FreefallAppTests/HistoryViewTests.swift
 +++ b/app/Tests/FreefallAppTests/HistoryViewTests.swift
-@@ -1,6 +1,19 @@
+@@ -1,6 +1,52 @@
++import AppKit
  import Foundation
++import SwiftUI
  import Testing
  @testable import FreefallApp
++
++#if DEBUG
++@MainActor @Test func historyKeepsSearchAndListInsideTheWindow() async throws {
++    _ = NSApplication.shared
++    let state = onboardingState()
++    let now = Date()
++    state.tasks = [0, 1, 7].map { days in
++        TaskRecord(id: String(days), title: "Test", state: "done",
++                   started: now.addingTimeInterval(-Double(days) * 86400), mode: "dry-run")
++    }
++    let window = AppWindows.make("history", state: state)
++    #expect(!window.styleMask.contains(.fullSizeContentView))
++    #expect(window.styleMask.contains(.resizable))
++    for size in [HistoryView.defaultSize, HistoryView.minimumSize] {
++        var frames: [String: CGRect] = [:]
++        var history = HistoryView(state: state)
++        history.sidebarFrame = { frames[$0] = $1 }
++        let host = NSHostingView(rootView: history)
++        window.contentView = host
++        window.setContentSize(size)
++        host.layoutSubtreeIfNeeded()
++        await Task.yield()
++        let search = try #require(frames["search"])
++        let list = try #require(frames["list"])
++        #expect(search.minX >= 7 && list.minX >= 7)
++        #expect(search.width > 100 && search.height > 0 && list.height > 100)
++        #expect(search.maxY <= list.minY)
++        #expect(host.bounds.contains(search) && host.bounds.contains(list))
++    }
++}
++#endif
 +
 +@MainActor @Test func historyTimingSegmentsFitNarrowAndWideTracks() {
 +    let values = [1.0, 0, 1, 10000, 1, 1]
@@ -17925,11 +18056,39 @@ diff --git a/app/Tests/FreefallAppTests/SettingsScrollTests.swift b/app/Tests/Fr
 new file mode 100644
 --- /dev/null
 +++ b/app/Tests/FreefallAppTests/SettingsScrollTests.swift
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,83 @@
 +import AppKit
 +import SwiftUI
 +import Testing
 +@testable import FreefallApp
++import FreefallCore
++
++@MainActor @Test func voiceAndShortcutsShareTalkAndPreserveConflictingBindings() {
++    let storeID = "SkyUse.settings.talk." + UUID().uuidString
++    let store = UserDefaults(suiteName: storeID)!
++    defer { store.removePersistentDomain(forName: storeID) }
++    let state = AppState(store: store)
++    var changes = 0
++    state.shortcutsChanged = { changes += 1 }
++    let custom = Shortcut(keyCode: 40, modifiers: [.option, .cmd])
++    state.setTalkShortcut(custom)
++    #expect(changes == 1 && state.companion.talk == custom)
++    #expect(CompanionSettings.load(from: store).talk == custom)
++
++    for slot in [\CompanionSettings.open, \CompanionSettings.stop, \CompanionSettings.askRegion] {
++        let saved = state.companion[keyPath: slot]
++        state.companion[keyPath: slot] = .defaultTalk
++        let before = changes
++        #expect(state.talkConflict(.defaultTalk)?.blocking == true)
++        state.setTalkShortcut(.defaultTalk)
++        #expect(changes == before && state.companion.talk == custom)
++        #expect(state.companion[keyPath: slot] == .defaultTalk)
++        state.companion[keyPath: slot] = saved
++    }
++    state.setTalkShortcut(.defaultTalk)
++    let relaunched = CompanionSettings.load(from: store, symbolicHotKeys: nil, keyboardSources: 5)
++    #expect(relaunched.settings.talk == .defaultTalk && !relaunched.moved)
++}
 +
 +#if DEBUG
 +@MainActor
@@ -19280,7 +19439,7 @@ diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/Freefal
      }
  
      @Test func wholeScreenDriveKeepsTypingIntoWhateverIsInFront() {
-@@ -682,6 +694,10 @@
+@@ -682,15 +694,22 @@
              let poster = RecordingPoster()
              let ex = Executor(mode: .drive, targetApp: "FixtureApp", poster: poster)
              ex.pillWait = 0.05
@@ -19290,9 +19449,14 @@ diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/Freefal
 +            ex.pointerLocation = { (150, 150) }
              var asked = 0
              let app = StackedWindow(x: 100, y: 100, w: 200, h: 100, isTarget: true)
-             let pill = StackedWindow(x: 140, y: 140, w: 100, h: 26, isTarget: false, owner: "Freefall")
-@@ -690,7 +706,8 @@
-                 return yields && asked > 2 ? [app] : [pill, app]
+-            let pill = StackedWindow(x: 140, y: 140, w: 100, h: 26, isTarget: false, owner: "Freefall")
++            let pill = Executor.clickStack([], target: 500, own: 700, ownClickThrough: [],
++                                           ownTakingClicks: [CGRect(x: 140, y: 140, width: 100, height: 26)],
++                                           windowServer: nil)
+             ex.windowStack = {
+                 asked += 1
+-                return yields && asked > 2 ? [app] : [pill, app]
++                return yields && asked > 2 ? [app] : pill + [app]
              }
              let out = ex.execute(.click(x: 150, y: 150, button: .left, count: 1), mapping: m)
 -            #expect(out.ok == yields && poster.log.isEmpty == !yields)
@@ -19301,7 +19465,28 @@ diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/Freefal
              #expect(OwnWindows.pillYields)
          }
      }
-@@ -1116,6 +1133,25 @@
+@@ -765,7 +784,7 @@
+     }
+ 
+     /// The blocker is the first window under the point, including
+-    /// Freefall's own pill, and a window without an owner name still reads.
++    /// SkyUse's own pill, and a window without an owner name still reads.
+     @Test func offTargetNamesTheFirstWindowUnderThePoint() {
+         let info = [row(600, layer: 3, 150, 150, 100, 80, name: "Slack"), row(601, layer: 0, 120, 120, 300, 200, name: "Mail"),
+                     row(602, layer: 0, 400, 380, 50, 50), row(500, layer: 0, 100, 100, 400, 300, name: "FixtureApp")]
+@@ -775,7 +794,10 @@
+         }
+         #expect(blocker(200, 200) == "Slack")  // Slack's panel is above Mail
+         #expect(blocker(300, 300) == "Mail")
+-        #expect(blocker(200, 200, pill: [CGRect(x: 190, y: 190, width: 20, height: 20)]) == "Freefall")
++        #expect(blocker(200, 200, pill: [CGRect(x: 190, y: 190, width: 20, height: 20)]) == "SkyUse")
++        let sameName = [row(712, layer: 3, 150, 150, 100, 80, name: "SkyUse")]
++        let external = Executor.clickStack(sameName, target: 500, own: 700, ownClickThrough: [], ownTakingClicks: [])
++        #expect(external.first?.ownOverlay == false)
+         #expect(blocker(410, 390) == nil)  // a window with no owner name
+         for owner in [nil, ""] as [String?] {
+             let msg = Executor.offTarget(app: "FixtureApp", blocker: StackedWindow(x: 0, y: 0, w: 1, h: 1, isTarget: false, owner: owner))
+@@ -1116,6 +1138,25 @@
      }
  
      // MARK: Overlay math
@@ -19327,7 +19512,7 @@ diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/Freefal
  
      @Test func flightArcsUpAndLandsOnTarget() {
          let s = CGPoint(x: 100, y: 500), t = CGPoint(x: 700, y: 500)
-@@ -1370,6 +1406,43 @@
+@@ -1370,6 +1411,43 @@
          #expect(noopSets == 2)
      }
  
@@ -22450,6 +22635,18 @@ diff --git a/app/Tests/FreefallCoreTests/ChatGPTPlanTests.swift b/app/Tests/Free
      }
  
      @Test func relativeEmptyAndCurrentFolderPathEntriesNeverRun() {
+diff --git a/app/Tests/FreefallCoreTests/CommandBoxTests.swift b/app/Tests/FreefallCoreTests/CommandBoxTests.swift
+--- a/app/Tests/FreefallCoreTests/CommandBoxTests.swift
++++ b/app/Tests/FreefallCoreTests/CommandBoxTests.swift
+@@ -176,7 +176,7 @@
+ @Test func everyFreefallShortcutNeedsItsOwnKeys() {
+     let c = ShortcutRules.conflict(Shortcut.defaultTalk, others: [Shortcut.defaultTalk])
+     #expect(c?.blocking == true)
+-    #expect(c?.message.contains("already a Freefall shortcut") == true)
++    #expect(c?.message.contains("already a SkyUse shortcut") == true)
+     #expect(!ShortcutRules.allowed(Shortcut(keyCode: 53, modifiers: [.control]), others: []))  // Esc
+     #expect(!ShortcutRules.allowed(Shortcut("cmd+space")!, others: []))  // Spotlight
+ }
 diff --git a/app/Tests/FreefallCoreTests/CompanionTests.swift b/app/Tests/FreefallCoreTests/CompanionTests.swift
 --- a/app/Tests/FreefallCoreTests/CompanionTests.swift
 +++ b/app/Tests/FreefallCoreTests/CompanionTests.swift

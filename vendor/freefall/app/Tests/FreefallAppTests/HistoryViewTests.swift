@@ -1,6 +1,39 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import FreefallApp
+
+#if DEBUG
+@MainActor @Test func historyKeepsSearchAndListInsideTheWindow() async throws {
+    _ = NSApplication.shared
+    let state = onboardingState()
+    let now = Date()
+    state.tasks = [0, 1, 7].map { days in
+        TaskRecord(id: String(days), title: "Test", state: "done",
+                   started: now.addingTimeInterval(-Double(days) * 86400), mode: "dry-run")
+    }
+    let window = AppWindows.make("history", state: state)
+    #expect(!window.styleMask.contains(.fullSizeContentView))
+    #expect(window.styleMask.contains(.resizable))
+    for size in [HistoryView.defaultSize, HistoryView.minimumSize] {
+        var frames: [String: CGRect] = [:]
+        var history = HistoryView(state: state)
+        history.sidebarFrame = { frames[$0] = $1 }
+        let host = NSHostingView(rootView: history)
+        window.contentView = host
+        window.setContentSize(size)
+        host.layoutSubtreeIfNeeded()
+        await Task.yield()
+        let search = try #require(frames["search"])
+        let list = try #require(frames["list"])
+        #expect(search.minX >= 7 && list.minX >= 7)
+        #expect(search.width > 100 && search.height > 0 && list.height > 100)
+        #expect(search.maxY <= list.minY)
+        #expect(host.bounds.contains(search) && host.bounds.contains(list))
+    }
+}
+#endif
 
 @MainActor @Test func historyTimingSegmentsFitNarrowAndWideTracks() {
     let values = [1.0, 0, 1, 10000, 1, 1]

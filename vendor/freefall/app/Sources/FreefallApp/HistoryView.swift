@@ -58,8 +58,23 @@ struct HistoryView: View {
         return visible.first { $0.id == selection } ?? visible.first { $0.state != "active" } ?? visible.first
     }
 
-    var body: some View {
-        NavigationSplitView {
+    #if DEBUG
+    var sidebarFrame: ((String, CGRect) -> Void)?
+    #endif
+
+    /// A real inset leaves room for the selection background on macOS 15.
+    /// Keep search inside the column even when no toolbar items fit.
+    private var sidebar: some View {
+        VStack(spacing: 8) {
+            TextField(state.uiLabel("Search tasks"), text: $query)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(state.uiLabel("Search tasks"))
+                .padding(.horizontal, 4)
+                #if DEBUG
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                    sidebarFrame?("search", $0)
+                }
+                #endif
             List(selection: $selection) {
                 ForEach(groups, id: \.0) { g in
                     Section(state.uiLabel(g.0)) {
@@ -67,14 +82,28 @@ struct HistoryView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
-        } detail: {
-            if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
-                detail(t)
-            } else {
-                Text(Self.searchTerm(query).isEmpty ? state.uiLabel("No tasks yet") : state.uiLabel("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
+            .listStyle(.sidebar)
+            #if DEBUG
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                sidebarFrame?("list", $0)
             }
+            #endif
+        }
+        .padding(8)
+        .frame(minWidth: 200, idealWidth: 230, maxWidth: 280)
+    }
+
+    var body: some View {
+        HSplitView {
+            sidebar
+            Group {
+                if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
+                    detail(t)
+                } else {
+                    Text(Self.searchTerm(query).isEmpty ? state.uiLabel("No tasks yet") : state.uiLabel("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
+                }
+            }
+            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
         }
         .tint(P.canopy)
         .toolbar { RoutineMenu(state: state) }

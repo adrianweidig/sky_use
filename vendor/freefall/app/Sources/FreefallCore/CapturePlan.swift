@@ -334,6 +334,8 @@ public struct StackedWindow: Equatable, Sendable {
     public var bundleID: String?
     public var layer: Int
     public var verifiedWindowServer = false
+    /// Set only for the companion's own tracked interactive rectangles.
+    public var ownOverlay = false
     public init(x: Double, y: Double, w: Double, h: Double, isTarget: Bool, owner: String? = nil,
                 bundleID: String? = nil, layer: Int = 0)
     {

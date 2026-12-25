@@ -145,8 +145,10 @@ public final class Executor {
                            windowServer: pid_t? = WindowServerProcess.pid,
                            bundleID: ((pid_t) -> String?)? = nil) -> [StackedWindow] {
         var out = ownTakingClicks.map {
-            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false,
-                          owner: "Freefall", bundleID: bundleID?(own))
+            var row = StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false,
+                                    owner: "SkyUse", bundleID: bundleID?(own))
+            row.ownOverlay = true
+            return row
         }
         for w in info {
             guard let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
@@ -530,9 +532,9 @@ public final class Executor {
                 guard var stack = windowStack() else {
                     return ExecOutcome(ok: false, error: "no_target_app", via: "none", planned: planned, cursor: cursor)
                 }
-                // Freefall's own pill is over the point: it yields within a frame or two.
+                // Only our own pill can yield. A process name does not identify it.
                 let deadline = pillUptime() + pillWait
-                while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Freefall",
+                while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.ownOverlay == true,
                       pillUptime() < deadline {
                     pillSleep(10_000)
                     stack = windowStack() ?? []
