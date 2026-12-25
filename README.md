@@ -1,12 +1,14 @@
 # SkyUse
 
+[![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
+
 **Choose a desktop window and give SkyUse a task.** SkyUse tracks the window locally as it changes. With your permission, it clicks buttons, enters text and checks for the result you described. Use Studio on its own or connect Codex, Claude Code or Hermes over MCP. Press **Esc** to stop.
 
-[**Download SkyUse 4.1.2**](https://github.com/adrianweidig/sky_use/releases/download/v4.1.2/SkyUse-4.1.2.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md)
+[**Download SkyUse 4.2.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.2.0/SkyUse-4.2.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md)
 
 [![Watch the 32-second SkyUse Live recording. SkyUse types “Launch day”, clicks “Save note” and finds “Saved” in the test window.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
 
-[**Watch Live · 32 s**](https://adrianweidig.github.io/sky_use/#film) · [Studio tour · 48 s](https://adrianweidig.github.io/sky_use/?video=tutorial#film) · [Game test · 1:59](https://adrianweidig.github.io/sky_use/?video=game#film)
+[**Watch Live · 32 s**](https://adrianweidig.github.io/sky_use/#film) · [Studio tour · 48 s](https://adrianweidig.github.io/sky_use/?video=tutorial#film) · [Voice · 32 s](https://adrianweidig.github.io/sky_use/?video=voice#film) · [Game test · 1:59](https://adrianweidig.github.io/sky_use/?video=game#film)
 
 ## First result in Studio
 
@@ -14,7 +16,7 @@ Use **Python 3.13 with Tk** and check the [platform requirements](docs/getting-s
 
 | Windows | macOS and Linux |
 | --- | --- |
-| `py -3.13 SkyUse-4.1.2.pyz` | `python3.13 SkyUse-4.1.2.pyz` |
+| `py -3.13 SkyUse-4.2.0.pyz` | `python3.13 SkyUse-4.2.0.pyz` |
 
 1. Choose **Install**. Setup downloads the required packages and includes Studio.
 2. Select **Open Studio**, press **F1** and choose **Insert example → Check**.
@@ -24,7 +26,7 @@ Use **Python 3.13 with Tk** and check the [platform requirements](docs/getting-s
 
 | What you want to do | Where to start |
 | --- | --- |
-| Find a button or dictate a request | [Live](docs/live.md) · [Listening mode in the source build](docs/live.md#listening-mode) |
+| Find a button or dictate a request | [Live](docs/live.md) · [Listening mode](docs/live.md#listening-mode) |
 | Explore optional tools | [Freefall](docs/freefall-coverage.md) · [Coverage](https://adrianweidig.github.io/sky_use/freefall.html) |
 | Let one client act while others watch | [Sessions](docs/sessions.md) · [Companion](docs/companion.md) · [Other MCP clients](docs/mcp-clients.md) |
 | Find apps and remember preferences | [Learning](docs/learning.md) · [SQLite and Hindsight](docs/memory.md) |

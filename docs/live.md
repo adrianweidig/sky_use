@@ -41,7 +41,7 @@ To use speech in Live, choose a view, enable **Listen**, select **Start Live** a
 
 ## Listening mode
 
-[View the Listening page in Studio](media/skyuse-listening.png) · [Practice in Studio](studio.md#listening-in-the-background)
+[Setup video · 32 s](media/skyuse-listening.mp4) · [View the Listening page in Studio](media/skyuse-listening.png) · [Practice in Studio](studio.md#listening-in-the-background)
 
 Open **Listening mode** with **Ctrl+3**, **Command+3** on a Mac or `skyuse studio --listen`. It starts off. If **Set up speech** appears, [set up local recognition](#voice-and-microphone) first. While waiting for the wake phrase, SkyUse processes audio locally without capturing the screen or sending input. No AI planner is involved.
 

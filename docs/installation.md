@@ -12,7 +12,7 @@ Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwe
 
 ## Aktualisierung auf 4.1
 
-Lade das [Paket der Version 4.1.2](https://github.com/adrianweidig/sky_use/releases/tag/v4.1.2) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsel den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [Paket der Version 4.2.0](https://github.com/adrianweidig/sky_use/releases/tag/v4.2.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsel den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
 Öffne nach der Installation eine neue Clientsitzung. `skyuse_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skyuse_start` sowie `route_by_label` und `task_click` bei `skyuse_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 
@@ -75,7 +75,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-4.1.2.tgz
+npm install --global .\skyuse-4.2.0.tgz
 skyuse install --client codex
 skyuse model
 skyuse check

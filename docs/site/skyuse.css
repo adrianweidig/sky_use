@@ -98,7 +98,7 @@ h1 em { font-style: normal; color: var(--pink) }
 .switch button:hover { color: var(--text); background-color: #1d2232 }
 .switch button[aria-pressed=true] { color: var(--text); background-color: #30354b; box-shadow: 0 1px 5px #00000028, inset 0 1px 0 #ffffff0f }
 .selects { margin: 0 auto 18px }
-.selects button { display: flex; gap: 9px; align-items: center; justify-content: center }
+.selects button { display: flex; gap: 7px; padding-inline: clamp(7px, 1vw, 12px); align-items: center; justify-content: center }
 .selects button[aria-pressed=true] { color: #ffafd6; background-color: #39243a }
 time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 650 }
 .screen {
@@ -238,6 +238,13 @@ footer .brand { font-size: 21px }
   .numbers { margin-block: 30px }
   .numbers strong { font-size: 40px }
   .numbers h3 { font-size: 14px }
+}
+@media (min-width: 981px) and (max-width: 1120px) {
+  .selects time { display: none }
+}
+@media (max-width: 510px) {
+  .selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 370px }
+  .selects button { padding-inline: 5px }
 }
 @media (max-width: 405px) {
   .locale svg,.git svg { display: none }

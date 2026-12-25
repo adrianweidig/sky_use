@@ -52,8 +52,10 @@
   const media = [
     ["skyuse-live.mp4", "skyuse-live.png", "liveNote", "live-evidence.md"],
     ["skyuse-studio.mp4", "skyuse-studio.png", "studioNote", "studio.md"],
-    ["skyuse-demo.mp4", "skyuse-poster.jpg", "gameNote", "video.md"]
+    ["skyuse-demo.mp4", "skyuse-poster.jpg", "gameNote", "video.md"],
+    ["skyuse-listening.mp4", "skyuse-listening-poster.png", "voiceNote", "studio.md"]
   ];
+  const clipNames = ["live", "tutorial", "game", "voice"];
   const film = el("film");
   const start = el("start");
   const videos = all("[data-video]");
@@ -85,7 +87,14 @@
     translate();
     showPoster();
   }
-  for (const button of videos) button.addEventListener("click", () => chooseClip(+button.dataset.video));
+  for (const button of videos) button.addEventListener("click", () => {
+    const index = +button.dataset.video;
+    chooseClip(index);
+    const url = new URL(location.href);
+    if (index === 0) url.searchParams.delete("video");
+    else url.searchParams.set("video", clipNames[index]);
+    history.replaceState(null, "", url);
+  });
   start.addEventListener("click", async () => {
     const own = generation;
     showControls();
@@ -100,7 +109,7 @@
   film.addEventListener("play", showControls);
   showPoster();
   const clip = query.searchParams.get("video");
-  if (clip === "tutorial" || clip === "game") chooseClip(clip === "tutorial" ? 1 : 2);
+  chooseClip(clipNames.indexOf(clip));
 
   const systems = all("[data-os]");
   const command = el("command");

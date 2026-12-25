@@ -7911,15 +7911,19 @@
     {
       "id": 2892,
       "area": "linux",
-      "feature": "Linux adoption progress",
-      "criterion": "Linux users can install and use app without rebuilding it.",
-      "status": "review",
-      "note": "The Linux client and Studio remain separate. The community implementation was not installed or benchmarked.",
+      "feature": "Linux installation and speech entry point",
+      "criterion": "Install on a Linux desktop, open a visible listening interface and invoke local voice controls.",
+      "status": "partial",
+      "note": "An unprivileged offline Debian ARM64 installation built the vision library, registered ten MCP tools and opened Studio in Listening mode under Xvfb. No CachyOS, Piper or community widget test. The installer still requires Cargo.",
       "files": [
         "docs/linux-issues.md",
-        "scripts/skyuse_studio.py"
+        "scripts/skyuse_studio.py",
+        "scripts/skydive_pipeline/studio_listen.py"
       ],
-      "tests": []
+      "tests": [
+        "test/ci_compatibility.py",
+        "test/test_studio_listen.py"
+      ]
     },
     {
       "id": 2893,

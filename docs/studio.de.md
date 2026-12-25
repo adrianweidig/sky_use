@@ -29,6 +29,8 @@ Tippe „Ada“.
 
 ## Im Hintergrund zuhören
 
+Das [Video zur Einrichtung](media/skyuse-listening.mp4) zeigt die Einstellungen und springt dann direkt zur Zusatzübung. Im [Windows-Test](voice-issues.md#windows-input-trial) haben wir die Spracheingabe separat mit vorbereiteten Tondateien geprüft.
+
 Öffne **Lauschmodus** mit **Strg+3** oder `skyuse studio --listen`. Das Mikrofon bleibt zunächst aus. Nach den sechs Tutorialschritten kannst du **Lauschmodus üben** wählen. Die Übung zeigt dein gespeichertes Aktivierungswort und die Antwort oder einen Hinweis bei ausgeschalteter Sprachausgabe. Ton und Mikrofon bleiben aus. Die Übung öffnet keine andere App.
 
 1. Falls **Sprache einrichten** erscheint, richte darüber die [lokale Spracherkennung](live.de.md#aktivierungswort-und-antwort-einstellen) ein. Unter **Aktivierung** bearbeitest du **Aktivierungswort** und **Gesprochene Antwort**. Wähle **Mikrofon** und **Sprachausgabe**. Unter **Stimme und Sprache** findest du die Details und **Vorhören**.
@@ -95,7 +97,7 @@ Starte im Ordner der Datei zum Beispiel `skyuse freefall run --config "skyuse-vl
 
 **Lernmodus** erfasst installierte Apps auf Wunsch. Suche lokal nach einem Namen oder vergib eigene Spitznamen. **Gedächtnis** lässt dich auswählen, welche Notizen gespeichert bleiben. **Verbindung** bestimmt Planer, Entscheidungsmodell und Spracherkennung. Trage dort keine Kennwörter oder API-Schlüssel ein.
 
-Im aktuellen Quellstand wechselst du mit **Strg+1** bis **Strg+7** zwischen den Seiten. Unter macOS verwendest du die Befehlstaste. **Strg+Eingabe** öffnet die Auftragsprüfung, übermittelt einen Live-Auftrag oder öffnet die Bestätigung für den Lauschmodus.
+Mit **Strg+1** bis **Strg+7** wechselst du zwischen den Seiten. Unter macOS verwendest du die Befehlstaste. **Strg+Eingabe** öffnet die Auftragsprüfung, übermittelt einen Live-Auftrag oder öffnet die Bestätigung für den Lauschmodus.
 
 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|

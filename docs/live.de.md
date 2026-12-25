@@ -39,7 +39,7 @@ Für Live wählst du eine Ansicht, aktivierst **Zuhören** und bestätigst **Liv
 
 ## Lauschmodus
 
-[Ansicht in Studio](media/skyuse-listening.png) · [In Studio üben](studio.de.md#im-hintergrund-zuhören)
+[Einrichtung im Video · 32 s](media/skyuse-listening.mp4) · [Ansicht in Studio](media/skyuse-listening.png) · [In Studio üben](studio.de.md#im-hintergrund-zuhören)
 
 Öffne **Lauschmodus** mit **Strg+3**, auf dem Mac mit **Befehlstaste+3** oder direkt mit `skyuse studio --listen`. Beim Start ist er aus. Erscheint **Sprache einrichten**, [richte die lokale Erkennung ein](#aktivierungswort-und-antwort-einstellen). Beim Warten auf das Aktivierungswort verarbeitet SkyUse den Ton lokal. Dabei gibt es keine Bildschirmaufnahme und keine Eingaben. Ein KI-Planer ist daran nicht beteiligt.
 

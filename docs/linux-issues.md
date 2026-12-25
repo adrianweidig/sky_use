@@ -49,10 +49,16 @@ The [two-source check](../benchmarks/pipewire/README.md) runs Python and Rust ag
 
 For #139, #142, #774 and #2082, [synthetic session tests](../vendor/freefall/tests/test_routine_capture.py) pair each subsequent control with a newer frame and its own accessibility table. They check capture time when the client reports it, including delayed metadata and unchanged images. An expired wait stops the routine and leaves the next queued request pending. [Resuming in the same session](../vendor/freefall/tests/test_routine_resume.py) rechecks the target and mode, then skips acknowledged steps. The saved checkpoint excludes connection-specific clocks. With legacy clients that supply no capture clock, only frame sequence and receipt order are available.
 
+## Studio on Linux ARM64
+
+For [#2892](https://github.com/walidboulanouar/freefall/issues/2892), we ran the SkyUse 4.2.0 installer on an isolated Debian ARM64 system with Python 3.13, Tk, Cargo and pre-fetched Python wheels. Setup ran as an unprivileged user without network access. The home and data directories included spaces. Setup built the Rust vision library and created a desktop shortcut. The installed launcher reported all ten core tools. Both Codex and Claude registrations matched the installed server, which returned the same ten tools over stdio. Under Xvfb, `skyuse studio --listen` opened a visible window and closed normally.
+
+This covers the SkyUse core installer and the entry point to [Listening mode](live.md#listening-mode). First install still needs a Rust toolchain. This test did not cover CachyOS, the community desktop widget, Piper, physical audio input or a standalone AppImage.
+
 ## Test conditions
 
 The CLI, browser shortcut, disclosure and speech checks above used offline Linux ARM64 fixtures with Python 3.13 or Rust. They exercise generated audio, simulated responses, local test sockets and in-memory events. They do not measure real speech recognition speed.
 
 The desktop integration tests used Xvfb, a private D-Bus, two overlapping GTK applications and a scripted local model. One run also opened another window in the target process. The test read controls, typed into the target, observed the new state, pressed a button once and stopped the client. [Reproduction steps](linux-dbus.md) use no real desktop or external API.
 
-These checks do not certify every compositor, Chromium build, local model's throughput or released AppImage. The optional GLIBC check only inspects the native client. Requests for portal-free Wayland Drive (#3025) and a standalone Rust GUI AppImage (#833, #1147, #2412, #2778, #2892, #2936) remain outside this client. Use `skyuse studio` for the separate SkyUse interface.
+These checks do not certify every compositor, Chromium build, local model's throughput or released AppImage. The optional GLIBC check only inspects the native client. Requests for portal-free Wayland Drive (#3025) and a standalone Rust GUI AppImage (#833, #1147, #2412, #2778, #2936) remain outside this client. Use `skyuse studio` for the separate SkyUse interface.

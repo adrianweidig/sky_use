@@ -2,6 +2,8 @@
 
 SkyUse consumes a service you select. It never starts a model, discovers arbitrary ports, downloads weights or creates accounts. With the optional Freefall companion installed, select a decision backend separately from the planner. A local checker alone does not keep a hosted planner's inputs on your machine.
 
+In **Studio → Connection → Checks**, **Built-in rules** maps to `local` and **Local decision model** to `skyuse`. If the second choice is disabled, set up Freefall, select a service in your model manager and choose **Check status**. A running server still needs to provide a connection to SkyUse.
+
 | Choose | Use it for | What it receives |
 | --- | --- | --- |
 | `local` | Offline keyword checks | No network requests |

@@ -18,7 +18,7 @@ Studio starts in the system language when supported and otherwise uses English. 
 
 Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
 
-In the current source build, use **Ctrl+1** through **Ctrl+7** to switch pages. On macOS use **Command** in place of Ctrl.
+Use **Ctrl+1** through **Ctrl+7** to switch pages. On macOS use **Command** in place of Ctrl.
 
 | Page | What you can do |
 |---|---|
@@ -39,6 +39,8 @@ In the current source build, use **Ctrl+1** through **Ctrl+7** to switch pages. 
 Opening Studio does not activate a microphone, connect to a model or capture a window. A dry run may still read the selected pixels, change focus if requested and contact configured providers. A full-screen Freefall session has a different scope from a SkyUse crop. Read the disclosure for the selected mode.
 
 ## Listening in the background
+
+The [setup video](media/skyuse-listening.mp4) shows the settings and skips ahead to the extra exercise. A separate [Windows trial](voice-issues.md#windows-input-trial) tested voice input with prerecorded audio.
 
 Open **Listening mode** with **Ctrl+3** or `skyuse studio --listen`. The microphone starts off. To practice silently, finish the six tutorial steps and choose **Practice listening mode**. The exercise uses your saved wake phrase and shows the reply or a text-only notice. It opens no microphone or other app.
 

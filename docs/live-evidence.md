@@ -21,6 +21,21 @@ These are single observations. Follow-up times run from pressing **Send** to the
 
 The test ran without external networking, model calls, audio or access to the host desktop. It measures the local direct-command and OCR path in a virtual display. Results on physical desktops and with a planner can differ.
 
+## Windows monitor trial
+
+The [screen source](../scripts/skydive_pipeline/desktop_source.py) was also exercised on a Windows ARM64 desktop with three displays. A non-activating test surface covered one 3840 × 2160 monitor to the left of the primary display. The test stopped if the foreground window, input timestamp, coverage or display geometry changed. It sent no input and saved no images.
+
+Ten 1024 × 576 samples and one JPEG preview passed five marker checks each. A rectangle moved after sample five. Median time from the start of the backend read through the following scope check was 62.21 ms for the ten samples. The slowest took 91.16 ms. These timings exclude JPEG encoding, inference and input.
+
+A second trial compared the [Windows scaling modes](../scripts/skydive_pipeline/desktop_source_windows.py) for the 144 × 90 change detector. With a fixed background, the test placed one bright square at seven positions for each side length. It alternated the filter order randomly at each position. Each sample was compared byte for byte with that filter’s blank baseline.
+
+| Scaling method | 4 px | 10 px | 20 px | 36 px | 72 px | Median read |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HALFTONE, shipped | 7/7 | 7/7 | 7/7 | 7/7 | 7/7 | 75.844 ms |
+| COLORONCOLOR, experimental | 0/7 | 3/7 | 4/7 | 7/7 | 7/7 | 57.555 ms |
+
+The quicker filter missed 14 of 35 changes. The [70 individual timings](../benchmarks/results/windows-screen-filter.csv) show lower read times for COLORONCOLOR in 33 of the 35 pairs. The median paired saving was 20.91 ms. The CSV contains timings and test settings only. Detection counts are available in aggregate above. SkyUse keeps HALFTONE. The second trial times the backend read alone. Its figures describe one display, one session and high-contrast shapes. They cannot establish a frame rate for other machines or a recognition rate for text.
+
 ## Reproduce the recording
 
 Use Docker with Linux containers from the repository root. Building the two images downloads dependencies. The [recorder](../test/live_evidence/run.sh) then runs offline as an unprivileged user, using its own X server, D-Bus and temporary home. It verifies the note, the final session record and the video stream before returning. Choose a new output directory for each run.

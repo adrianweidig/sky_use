@@ -4,7 +4,9 @@
 
 Unter Windows gelten die Befehle im entpackten Ordner. Ersetze `setup.cmd` auf macOS und Linux durch `sh setup.sh`. Nach einer npm-Installation lautet der Befehl auf allen Plattformen `skyuse`.
 
-In **Studio → Verbindung** wählst du mit **local · Regeln** die lokale Prüfung ohne weiteres Modell oder mit **skyuse · Modell** einen lokalen Entscheidungsdienst für Freefall. **Status prüfen** und `skyuse companion status --decision` lesen ausschließlich die Konfiguration. `ready` ist eine aktuelle Meldung des Modellmanagers. `configured` bezeichnet einen manuell eingerichteten, noch ungeprüften Dienst. `missing` bedeutet, dass SkyUse keine Verbindung vorliegt. Ein separat gestartetes Modell kann trotzdem laufen. SkyUse startet keine Modelle und wechselt bei einem Ausfall nicht selbstständig den Anbieter.
+Unter **Studio → Verbindung → Prüfung** wählst du **Integrierte Regeln** oder **Lokales Entscheidungsmodell**. Ist die zweite Option grau, prüfe zuerst, ob Freefall eingerichtet ist. Wähle im Modellmanager einen Dienst aus und klicke in Studio auf **Status prüfen**. Ein laufender Server allein stellt noch keine Verbindung her.
+
+**Status prüfen** und `skyuse companion status --decision` lesen den Verbindungsstatus, ohne Modelle zu starten. `ready` ist eine aktuelle Meldung des Modellmanagers. `configured` bezeichnet einen manuell eingerichteten, noch ungeprüften Dienst. `missing` bedeutet, dass SkyUse keine Verbindung vorliegt. Bei einem Ausfall wechselt SkyUse den Anbieter nur auf deine Anweisung.
 
 | Verbindung | Einrichtung | Geeignet für |
 |---|---|---|
