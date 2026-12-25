@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # Standard hosted images for Apple silicon and Intel.
+        os: [macos-15, macos-26-intel, windows-latest, ubuntu-latest]
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,5 +31,5 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install SkyUse and Freefall, check MCP and learning, build Swift on macOS
+      - name: Build installer, install SkyUse and Freefall, check MCP and learning, build Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py

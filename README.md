@@ -2,13 +2,15 @@
 
 **Control desktop apps from SkyUse Studio, Codex, Claude Code or Hermes.** Choose a window, describe your goal and optionally name the text that confirms success. SkyUse can click, type, drag, switch windows and check what changed. Press **Esc** to stop SkyUse window control.
 
-[**Download 4.0.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.zip) · [Setup & permissions](docs/getting-started.md) · [Deutsch](README.de.md) · [Two-minute demo](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/skyuse-demo.mp4)
+[**Download setup**](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.pyz) · [Source ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.zip) · [Setup & permissions](docs/getting-started.md) · [Deutsch](README.de.md) · [Two-minute demo](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/skyuse-demo.mp4)
 
 [![SkyUse Studio with a selected window crop, dry run and optional completion label](docs/media/skyuse-studio.png)](docs/studio.md)
 
 ## Install
 
-Extract the ZIP. Use Python 3.13 with Tk. Check [platform requirements](docs/getting-started.md#platforms) first. On Windows run
+Use Python 3.13 with Tk. Check [platform requirements](docs/getting-started.md#platforms) and [verify the download](docs/distribution.md). Run `py -3.13 SkyUse-4.0.0.pyz` on Windows or `python3.13 SkyUse-4.0.0.pyz` on macOS and Linux. Choose Studio and any clients you want.
+
+Prefer the terminal? Extract the ZIP. On Windows run
 
 ```powershell
 .\setup.cmd install --with-freefall --shortcut --client codex

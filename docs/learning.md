@@ -22,6 +22,17 @@ skyuse learn open 0123456789abcdef --apply
 
 The first `open` previews the selection. Only `--apply` requests a launch. SkyUse checks the current registration and name again. `launched: true` means the request was submitted. Check the resulting window before sending input.
 
+## Address a visible window by nickname
+
+After assigning the example nickname above, check the window and choose an appropriate crop. Replace the sample coordinates with window pixels for your application.
+
+```sh
+skyuse windows --app-id 0123456789abcdef
+skyuse pilot --app "my editor" --region 24 48 600 320 --text 'Click "Continue".'
+```
+
+This example is a dry run. Pilot accepts an exact indexed name, nickname or `--app-id` only when there is one matching visible window. It does not open a program or pick the first of several documents. Choose a specific `--window` when needed. After selection the task stays on that window.
+
 **MCP** uses `skydive_apps` with exactly one of `query` or `id`. A query returns matching names and IDs to the caller. An ID previews the selection unless you also set `apply` to `true`. Scanning, assigning nicknames and clearing the index stay in Studio and the local CLI.
 
 To open a second requested application during a task, include the current `session` with `id` and `apply=true`. The session rechecks the goal and stop status after the system lookup. A different controller cannot launch while the session owns input. A rejected or expired session never triggers a separate launch.
@@ -30,7 +41,13 @@ Look up `skydive_windows(app_id=…)` using the same application ID. This return
 
 An explicit `skydive_windows` search first tries visible windows. If none match, the enabled index can resolve an exact nickname to a running app or suggest up to three installed matches. The lookup never launches an app on its own. The read-only Wayland adapter skips this MCP integration.
 
+On Windows, indexed matches check the [owner of the window](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid) before and after a limited process query. For a registered executable, the [full image path](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew) must match. A packaged app needs the exact [application user model ID](https://learn.microsoft.com/en-us/windows/win32/api/appmodel/nf-appmodel-getapplicationusermodelid). A host process that does not expose the expected identity will be skipped. Paths, package IDs and window titles stay out of these results. On macOS and X11 a process name is a hint. Check the selected window and crop before enabling input.
+
 ![Studio learning mode with synthetic entries](media/skyuse-learning.png)
+
+### When Windows keeps another window in front
+
+Start an explicit `--activate` request from an active window. SkyUse can [pass an existing foreground permission to its worker](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-allowsetforegroundwindow). Windows can still refuse the switch. On `focus_denied`, bring the intended window forward, check what actually happened and continue from that state. Never replay a batch after a partial run.
 
 ## What qualifies for launch
 

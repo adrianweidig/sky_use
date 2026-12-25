@@ -225,7 +225,20 @@ def command(home, action, args):
     if action == "pilot":
         python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
         mode = [] if cfg else ["--core-only"]
-        return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_pilot.py", *mode, *args])
+        cmd = [python, *FLAGS, home / "scripts" / "skyuse_pilot.py", *mode, *args]
+        if os.name == "nt" and "--activate" in args:
+            from skydive_pipeline.session_end import allow_focus, read_owner
+            import shutil
+            # The GUI may launch us via a venv redirector. Pass Windows'
+            # existing foreground right strictly to the actual pilot worker.
+            cmd.insert(len(FLAGS)+2,"--report-owner")
+            with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+                with child.stdin:
+                    allow_focus(child,read_owner(child))
+                    child.stdin.write(b"1")
+                shutil.copyfileobj(child.stdout, sys.stdout.buffer)
+                return child.wait()
+        return subprocess.call(cmd)
     if not cfg:
         raise RuntimeError("Enable Freefall with 'skyuse companion install' or 'setup install --with-freefall'.")
     python = python_path(home, cfg)

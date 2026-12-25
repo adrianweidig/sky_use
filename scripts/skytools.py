@@ -227,6 +227,13 @@ _FOCUS_ERRORS=frozenset((
 
 def explain(result):
     error=result.get("error")
+    if "error" in result and not isinstance(error,str):
+        return result
+    if error and error.startswith("Fenster nicht sicher aktivierbar."):
+        result.pop("focus_step",None)
+        result.update(code="focus_denied",input_state="background",check_effect_before_retry=True,
+                      next="Windows hat den Fokuswechsel abgelehnt. Ziel sichtbar in den Vordergrund holen und die Wirkung prüfen. Keine Eingabe wiederholen.")
+        return result
     if error in _HANDOFF_ERRORS or error in _FOCUS_ERRORS or error=="Textfeld hat Fokus. Steuertaste zurückgehalten.":
         # A partial plan is not safe to replay. Preserve completed steps, but
         # do not suggest reactivation when the user has taken control.

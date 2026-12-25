@@ -1,0 +1,241 @@
+"""GUI tests are opt-in under an isolated Xvfb. No test invokes a real installer or app."""
+import io
+import os
+from pathlib import Path
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import setup_studio as setup
+
+
+def layout(base, windows=False):
+    home = base/"SkyUse"
+    python = home/"pipeline-venv"/("Scripts/python.exe" if windows else "bin/python")
+    return SimpleNamespace(ROOT=home,BASE=base,PYTHON=python,WIN=windows,MARKER=home/"install.json",
+                           VERSION="4.0.0",client_path=Mock(return_value="client"))
+
+
+def create_fixture(config):
+    for name in (config.MARKER,config.PYTHON,config.ROOT/"scripts/skyuse_studio.py"):
+        name.parent.mkdir(parents=True,exist_ok=True)
+        name.touch()
+    if config.WIN:
+        config.PYTHON.with_name("pythonw.exe").touch()
+
+
+def drain(events):
+    result = []
+    while not events.empty():
+        result.append(events.get())
+    return result
+
+
+class SetupTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.config = layout(Path(tmp.name)/"User (local)")
+        self.events = queue.SimpleQueue()
+        self.spawn = self.enterContext(patch.object(setup.subprocess,"Popen"))
+        self.enterContext(patch.object(setup.subprocess,"CREATE_NO_WINDOW",0x08000000,create=True))
+
+    def test_isolated_interpreter_and_explicit_client_flags(self):
+        cfg = layout(self.config.BASE,True)
+        values = {k:True for k in ("freefall","shortcut","speech","codex","hermes","claude","--other")}
+        with patch.object(sys,"executable",str(cfg.BASE/"pythonw.exe")):
+            cmd = setup.command(cfg,values,(3,13),True)
+        self.assertEqual(cmd,[str(cfg.BASE/"python.exe"),"-I","-B","-X","utf8",
+                             str(setup.SOURCE/"bootstrap.py"),"install","--with-freefall","--local-stt",
+                             "--shortcut","--client","codex","--client","claude","--client","hermes"])
+        self.assertNotIn("--local-stt",setup.command(cfg,values,(3,14),True))
+        self.assertNotIn("--local-stt",setup.command(cfg,values,(3,11),True))
+        self.assertNotIn("--local-stt",setup.command(cfg,{"speech":True},(3,12),True))
+        self.assertIn("--local-stt",setup.command(cfg,values,(3,12),True))
+        for flag in ("--with-freefall","--local-stt"):
+            self.assertNotIn(flag,setup.command(cfg,values,(3,13),False))
+
+    def test_managed_installation_prevents_even_preflight(self):
+        cfg = layout(self.config.BASE,True)
+        marker = cfg.BASE/"SkydiveLocal"/"install.json"
+        marker.parent.mkdir(parents=True)
+        marker.write_text("managed","utf-8")
+        setup.install(cfg,{"codex":True},self.events)
+        self.assertEqual(drain(self.events),[("error","managed")])
+        self.assertEqual(marker.read_text("utf-8"),"managed")
+        self.assertFalse(cfg.ROOT.exists())
+        self.spawn.assert_not_called()
+        cfg.client_path.assert_not_called()
+        with patch.object(Path,"lstat",side_effect=PermissionError()):
+            self.assertTrue(setup.managed(cfg))
+
+    def test_official_parser_accepts_only_the_selected_install_actions(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("fixture_bootstrap",setup.SOURCE/"bootstrap.py")
+        boot = importlib.util.module_from_spec(spec)
+        with patch.dict(os.environ,{k:str(self.config.BASE) for k in ("LOCALAPPDATA","XDG_DATA_HOME","HOME")}):
+            spec.loader.exec_module(boot)
+        selected = dict(freefall=True,shortcut=True,speech=True,codex=True,hermes=True)
+        argv = setup.command(boot,selected,(3,13),True)
+        with (patch.object(sys,"argv",argv[5:]),patch.object(boot,"install") as core,
+              patch.object(boot.companion,"recorded",return_value={}),
+              patch.object(boot.companion,"install") as companion,
+              patch.object(boot,"run") as run,patch.object(boot,"connect") as connect):
+            boot.main()
+        core.assert_called_once_with()
+        companion.assert_called_once_with(boot.ROOT,local_stt=True)
+        self.assertEqual(run.call_args.args[0][-2:],["shortcut","install"])
+        self.assertEqual([call.args for call in connect.call_args_list],[("codex",),("hermes",)])
+        self.spawn.assert_not_called()
+
+    def test_client_preflight_only_for_selected_clients(self):
+        self.config.client_path.return_value = None
+        setup.install(self.config,{"codex":False,"claude":True},self.events)
+        self.config.client_path.assert_called_once_with("claude")
+        self.spawn.assert_not_called()
+        self.assertEqual(drain(self.events),[("error","client.claude")])
+
+    def fake_bootstrap(self, text, code):
+        worker = self.spawn.return_value.__enter__.return_value
+        worker.stdout = io.StringIO(text)
+        worker.wait.return_value = code
+
+    def test_progress_and_real_install_path_required_for_success(self):
+        cfg = layout(self.config.BASE,True)
+        self.fake_bootstrap("Collecting package\nSkyUse 4 · 10 Dateien aktualisiert · PRIVATE\n"
+                            "SkyUse + Freefall 1 · 9 tools\n{\"installed\": true}\n",0)
+        create_fixture(cfg)
+        setup.install(cfg,{"freefall":True,"shortcut":True,"hermes":True},self.events)
+        self.assertEqual(drain(self.events),[("stage","packages"),("stage","freefall"),
+                                             ("stage","shortcut"),("stage","clients"),("done","")])
+        args,kw = self.spawn.call_args
+        self.assertIsInstance(args[0],list)
+        self.assertFalse(kw.get("shell"))
+        self.assertEqual(kw["creationflags"],subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(kw["stdin"],subprocess.DEVNULL)
+        self.assertEqual(kw["cwd"],setup.SOURCE)
+        self.assertEqual(self.spawn.call_count,1)
+        self.fake_bootstrap("",0)
+        setup.install(self.config,{},self.events)
+        self.assertEqual(drain(self.events),[("error","setup")])
+
+    def test_raw_diagnostics_cannot_reach_the_ui(self):
+        for diagnostic,code in (("ConnectionError","network"),("permission denied","permissions"),
+                                ("Cargo fehlt","rust"),("No space left on device","space"),
+                                ("Lokale Änderung geschützt","local"),("unclassified","setup")):
+            self.fake_bootstrap(f"token=PRIVATE {diagnostic}\nPRIVATE\n",1)
+            setup.install(self.config,{},self.events)
+            self.assertEqual(drain(self.events),[("error",code)])
+        self.spawn.side_effect = OSError("PRIVATE")
+        setup.install(self.config,{},self.events)
+        self.assertEqual(drain(self.events),[("error","setup")])
+
+    def test_launch_uses_installed_studio_and_detaches(self):
+        for windows in (True,False):
+            cfg = layout(self.config.BASE/str(windows),windows)
+            create_fixture(cfg)
+            setup.launch(cfg)
+            args,kw = self.spawn.call_args
+            interpreter = cfg.PYTHON.with_name("pythonw.exe") if windows else cfg.PYTHON
+            self.assertEqual(args[0],[str(interpreter),"-I","-B","-X","utf8",str(cfg.ROOT/"scripts/skyuse_studio.py")])
+            self.assertEqual(kw["cwd"],cfg.ROOT)
+            self.assertTrue(kw["close_fds"])
+            self.assertEqual(kw["start_new_session"],not windows)
+            self.assertFalse(kw.get("shell"))
+            for key in ("stdin","stdout","stderr"):
+                self.assertEqual(kw[key],subprocess.DEVNULL)
+            with patch.object(setup,"SOURCE",cfg.BASE):
+                with self.assertRaises(OSError):
+                    setup.launch(cfg)
+
+
+@unittest.skipUnless(sys.platform=="linux" and os.environ.get("SKYUSE_STUDIO_TEST_DISPLAY")=="1",
+                     "Use a dedicated Linux Xvfb display")
+class SetupUiTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.config = layout(Path(tmp.name),True)
+        self.spawn = self.enterContext(patch.object(setup.subprocess,"Popen"))
+        self.root = setup.tk.Tk()
+        self.addCleanup(self.root.destroy)
+        self.errors = []
+        self.root.report_callback_exception = lambda *exc:self.errors.append(exc)
+
+    def test_defaults_localization_and_speech_dependency(self):
+        with patch.dict(os.environ,{"LC_ALL":"de_DE.UTF-8"}):
+            self.assertEqual(setup.language(),1)
+        with patch.dict(os.environ,{"LC_ALL":"en_US.UTF-8"}):
+            self.assertEqual(setup.language(),0)
+        with patch.object(sys,"version_info",(3,13)):
+            app=setup.Setup(self.root,self.config,1)
+        self.root.update()
+        self.assertEqual({key:var.get() for key,var in app.choices.items()},dict(
+            shortcut=True,freefall=True,speech=False,codex=False,claude=False,hermes=False))
+        app.choices["speech"].set(True)
+        app.choices["freefall"].set(False)
+        self.assertFalse(app.choices["speech"].get())
+        self.assertFalse(app.speech_button.enabled)
+        app.render(0)
+        self.root.update()
+        self.assertEqual(app.action.text,"Install")
+        self.assertFalse(self.errors)
+        self.spawn.assert_not_called()
+        self.config.client_path.assert_not_called()
+
+    def test_32_bit_disables_freefall(self):
+        with patch.object(sys,"maxsize",2**31-1):
+            app=setup.Setup(self.root,self.config,0)
+        self.assertFalse(app.choices["freefall"].get())
+        self.assertFalse(app.speech_button.enabled)
+        self.spawn.assert_not_called()
+
+    def test_no_second_install_or_launch_on_managed_machine(self):
+        marker = self.config.BASE/"SkydiveLocal/install.json"
+        marker.parent.mkdir()
+        marker.touch()
+        app = setup.Setup(self.root,self.config,1)
+        self.assertEqual(app.state,"managed")
+        app.begin()
+        app.open()
+        self.spawn.assert_not_called()
+
+    def test_one_worker_and_explicit_open_only(self):
+        started,release = threading.Event(),threading.Event()
+        def fake_install(config,selected,events):
+            started.set()
+            events.put(("stage","freefall"))
+            release.wait(2)
+            events.put(("done",""))
+        app = setup.Setup(self.root,self.config,1)
+        with patch.object(setup,"install",side_effect=fake_install) as install:
+            app.begin()
+            app.begin()
+            self.assertTrue(started.wait(1))
+            self.assertEqual(app.state,"busy")
+            app.render(0)
+            self.root.update()
+            release.set()
+            end = time.monotonic()+2
+            while app.state=="busy" and time.monotonic()<end:
+                self.root.update()
+                time.sleep(.01)
+            self.assertEqual(app.state,"done")
+            install.assert_called_once()
+        self.assertFalse(self.errors)
+        self.spawn.assert_not_called()
+        with patch.object(setup,"launch") as launch,patch.object(self.root,"destroy") as close:
+            app.open()
+            launch.assert_called_once_with(self.config)
+            close.assert_called_once()
+
+
+if __name__=="__main__":
+    unittest.main()

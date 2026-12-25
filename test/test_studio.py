@@ -196,6 +196,7 @@ class AppWindowTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.enterContext(patch.object(learning,"path",return_value=Path(tmp.name)/"apps.json"))
+        self.window_match = self.enterContext(patch.object(learning.app_inventory,"matches_window",return_value=True))
         self.tool = Mock()
         self.enterContext(patch.dict(sys.modules,{"skytools":self.tool}))
         self.exe = dict(name="Test Editor", kind="windows_exe", target=r"C:\Example\Editor.exe",aliases=["Editor"])
@@ -232,6 +233,18 @@ class AppWindowTests(unittest.TestCase):
         self.assertEqual(self.request("--app-id",key)["reason"],"index_changed")
         self.assertEqual(self.request("--app-id",item)["reason"],"no_binding")
         self.tool.invoke.assert_not_called()
+
+    def test_windows_package_needs_the_registered_identity_and_never_uses_titles(self):
+        package = "Example.Package_123456789abcd!App"
+        key = self.index(dict(name="Example",kind="windows_aumid",target=package,aliases=[]))
+        self.tool.invoke.return_value = {"windows":[dict(WINDOW,app="Host.exe",title=package)]}
+        self.window_match.return_value = False
+        self.assertEqual(self.request("--app-id",key)["reason"],"not_visible")
+        self.window_match.assert_called_once_with(WINDOW["window"],"windows_aumid",package)
+        self.window_match.return_value = True
+        result = self.request("--app-id",key)
+        self.assertEqual(result["windows"],[dict(WINDOW,app="Host.exe")])
+        self.assertNotIn(package,json.dumps(result))
 
     def test_registered_mac_and_x11_names(self):
         for kind in ("linux_desktop","mac_bundle"):

@@ -42,6 +42,8 @@ skyuse pilot --window 123.456 --region 40 80 690 400 --text "scroll down" --acti
 skyuse pilot --window 123.456 --region 40 80 690 400 --text "scroll down" --activate --live --success-label "Page 2 of 4"
 ```
 
+If you use [learning mode](learning.md#address-a-visible-window-by-nickname), replace `--window 123.456` with `--app "my editor"` or `--app-id` and an exact ID. Pilot requires one matching visible window.
+
 Pilot uses the Freefall task loop and SkyUse's input guards. It restricts the planner to the selected crop. It forwards distinct native frames over an in-process connection at up to eight periodic updates per second by default. Choose `--fps 1` through `--fps 30` to change this. New checks immediately before input are separate. A model may sample fewer frames per turn. Repeated reads of one native frame do not count as new evidence.
 
 The planner can move, click, double-click, right-click, drag, scroll vertically, type a single line and press supported keys. Unavailable commands stop the window run. For full Freefall commands, Guide overlays, Live audio, app-specific Background or task lists, use the [compatible client](freefall-coverage.md). For an authorized multi-window workflow use the original `skydive_*` tools. The input lease prevents two engines acting at once.

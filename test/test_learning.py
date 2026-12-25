@@ -33,6 +33,7 @@ class TestLearning(unittest.TestCase):
         for attr, obj, name, result in [
             ("inventory", learn.app_inventory, "inventory", (self.rows, [])),
             ("valid", learn.app_inventory, "valid_target", True),
+            ("identity", learn.app_inventory, "matches_window", True),
             ("launch", learn, "_launch", None),
             ("reserve", learn.ownership, "reserve", None),
         ]:
@@ -190,6 +191,35 @@ class TestLearning(unittest.TestCase):
         for bad in ({"app_id":key,"titles":True},{"app_id":key,"query":"a"},{"app_id":"a.exe"}):
             with self.assertRaises(ValueError):
                 skytools.invoke("skydive_windows", bad, local=local)
+        self.launch.assert_not_called()
+
+    def test_pilot_targets_exact_nickname_and_one_visible_window_only(self):
+        import skyuse_pilot as pilot
+        args = ["--region","8","8","90","90","--text","scroll down"]
+        row = dict(window="71.44",app="A.exe",bounds=[0,0,320,240])
+        desktop = Mock()
+        def choose(option, value):
+            return pilot.select_window(pilot.arguments([option,value,*args]),desktop)
+        with self.assertRaisesRegex(pilot.Halt,"learning_not_enabled"):
+            choose("--app","Schreiben")
+        learn.scan()
+        key = learn.find("tables")["matches"][0]["id"]
+        learn.remember(key,"Schreiben")
+        for name in ("Schrei","Schrieben","Table"):
+            with self.assertRaisesRegex(pilot.Halt,"select_an_exact_learned_app"):
+                choose("--app",name)
+        desktop.invoke.assert_not_called()
+        for value in ([],[row,row]):
+            desktop.invoke.return_value = dict(windows=value,matched_by="local_app_index")
+            with self.assertRaisesRegex(pilot.Halt,"select_one_app_window_by_id"):
+                choose("--app","Schreiben")
+        desktop.invoke.return_value = dict(windows=[row],matched_by="local_app_index")
+        self.assertEqual(choose("--app","Schreiben"),row)
+        self.assertEqual(choose("--app-id",key),row)
+        self.assertTrue(all(c.args==("skydive_windows",) and c.kwargs=={"app_id":key}
+                            for c in desktop.invoke.call_args_list))
+        desktop.invoke.return_value = dict(windows=[row])
+        self.assertEqual(choose("--window",row["window"]),row)
         self.launch.assert_not_called()
 
     def test_live_launch_routes_only_to_owner_and_does_not_retry(self):

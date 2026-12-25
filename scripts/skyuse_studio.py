@@ -34,6 +34,7 @@ SOURCES = ((spec.TEXT, "Text", "text"), (spec.MIC, "Mikrofon", "mic"), (spec.WAV
 MODES = ((spec.DRY, "Trockenlauf"), (spec.LIVE, "Live"))
 NATIVE_MODES = ((spec.DRY, "Trockenlauf"), (spec.GUIDE, "Anleiten"), (spec.BACKGROUND, "Hintergrund"))
 REASONS = {
+    "focus_denied": "Windows hat den Fokuswechsel abgelehnt. Prüfe das Zielfenster, bevor du fortfährst.",
     "target_not_in_foreground": "Aktiviere das Ziel über „Fenster beim Start in den Vordergrund holen“.",
     "external_model_requires_allow_hosted": "Externe Anbieter sind für den Ausschnitt unter „Verbindung“ gesperrt.",
     "provide_a_planner_for_this_task": "Wähle unter „Verbindung“ einen Planer oder setze einen Direktbefehl als Beispiel ein.",

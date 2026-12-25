@@ -465,7 +465,10 @@ def arguments(argv=None):
     p = argparse.ArgumentParser(prog="skyuse pilot",
         description="Use a continuous crop of one SkyUse window. Dry-run unless --live is set.")
     p.add_argument("--core-only", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("--window", required=True, help="Foreground ID from skyuse windows.")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--window", help="Window ID from skyuse windows.")
+    target.add_argument("--app", help="Exact learned name or nickname with a single visible window. Never launches.")
+    target.add_argument("--app-id", help="Exact learn find ID with a single visible window. Never launches.")
     p.add_argument("--region", type=int, nargs=4, required=True, metavar=("X", "Y", "WIDTH", "HEIGHT"))
     p.add_argument("--text", required=True, help='Local example: Click "Name". Wait for "Ready". Type "Ada". '
                    'Also supports German commands, Freefall instant commands or a goal with --provider.')
@@ -479,12 +482,40 @@ def arguments(argv=None):
     opts = p.parse_args(argv)
     if not 1 <= opts.fps <= 30 or not opts.text.strip() or len(opts.text) > 1024:
         p.error("Choose 1–30 fps and a non-empty task up to 1024 characters.")
-    if not re.fullmatch(r"[1-9]\d{0,19}\.[1-9]\d{0,19}", opts.window):
+    if opts.window is not None and not re.fullmatch(r"[1-9]\d{0,19}\.[1-9]\d{0,19}", opts.window):
         p.error("Choose a window from skyuse windows.")
+    if opts.app_id is not None and not re.fullmatch(r"[a-f0-9]{16}", opts.app_id):
+        p.error("Use an exact application ID from skyuse learn find.")
     if opts.success_label is not None and (not opts.success_label.isprintable()
             or not 1 <= len(opts.success_label.strip()) <= 120 or len(opts.success_label) > 120):
         p.error("Use a single visible line of 1 to 120 characters.")
     return opts
+
+
+def select_window(opts, desktop):
+    """Resolve once before opening a stream. Never retarget an active job by nickname."""
+    if opts.window:
+        rows = desktop.invoke("skydive_windows")["windows"]
+        target = next((w for w in rows if w["window"] == opts.window), None)
+    else:
+        item = opts.app_id
+        if opts.app is not None:
+            from skydive_pipeline import learning
+            found = learning.find(opts.app, limit=1)
+            if not found["enabled"]:
+                raise Halt("learning_not_enabled")
+            if not found["unique"] or not found["matches"] or found["matches"][0]["score"] != 100:
+                raise Halt("select_an_exact_learned_app")
+            item = found["matches"][0]["id"]
+        result = desktop.invoke("skydive_windows", app_id=item)
+        rows = result.get("windows", [])
+        if len(rows) != 1 or result.get("matched_by") != "local_app_index" or result.get("error"):
+            raise Halt("select_one_app_window_by_id")
+        target = rows[0]
+        opts.window = target["window"]
+    if not target or not target["app"]:
+        raise Halt("select_a_visible_window")
+    return target
 
 
 def main(argv=None):
@@ -499,10 +530,7 @@ def main(argv=None):
         cfg = config(opts)
         from skyuse import Desktop
         with Desktop() as d:
-            rows = d.invoke("skydive_windows")["windows"]
-            target = next((w for w in rows if w["window"] == opts.window), None)
-            if not target or not target["app"]:
-                raise Halt("select_a_visible_window")
+            target = select_window(opts, d)
             validate_region(opts.region, target["bounds"][2:])
             portal = Portal(d, opts)
             result = asyncio.run(portal.run(cfg, target["app"]))
@@ -511,7 +539,8 @@ def main(argv=None):
     except Halt as e:
         result = dict(outcome="stopped", reason=str(e))
     except Exception as e:
-        result = dict(outcome="stopped", reason="check_setup_and_window", error_type=type(e).__name__)
+        reason = "focus_denied" if str(e).startswith("Fenster nicht sicher aktivierbar.") else "check_setup_and_window"
+        result = dict(outcome="stopped", reason=reason, error_type=type(e).__name__)
     if portal and hasattr(portal, "started") and "applied" not in result:
         result = {**portal.receipt("stopped", result["reason"]), **result}
     print(json.dumps(result, ensure_ascii=False))
@@ -519,4 +548,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--report-owner"]:
+        import os
+        sys.argv.pop(1)
+        print("skyuse-owner",os.getpid(),flush=True)
+        if sys.stdin.buffer.read(1) != b"1":
+            raise SystemExit(1)
     raise SystemExit(main())

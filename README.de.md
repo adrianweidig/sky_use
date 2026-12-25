@@ -4,7 +4,7 @@
 
 **Sichtbare Apps in SkyUse Studio, Codex, Claude Code und Hermes bedienen** · Windows, Linux und macOS · Version 4.0.0
 
-Für die eigenständige App entpacke das ZIP und führe unter Windows `.\setup.cmd install --with-freefall --shortcut` aus. Unter macOS oder Linux nutze `sh setup.sh install --with-freefall --shortcut`. Python 3.13 mit Tk und die [Systemvoraussetzungen](docs/getting-started.md#platforms) werden benötigt. Wer nur den bisherigen Desktop-Agenten nutzt, kann `--with-freefall` weglassen.
+Mit dem [grafischen Installer](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.pyz) wählst du Studio, die Freefall-Erweiterung und deine Clients aus. Prüfe die [Datei](docs/distribution.md) und die [Systemvoraussetzungen](docs/getting-started.md#platforms). Nutze Python 3.13 mit Tk. Starte die Datei unter Windows mit `py -3.13 SkyUse-4.0.0.pyz`, unter macOS oder Linux mit `python3.13 SkyUse-4.0.0.pyz`.
 
 Öffne **SkyUse Studio** und wähle **Lernmodus**. Beim ersten Scan liest SkyUse die lokalen Programmregistrierungen. Eigene Spitznamen helfen beim nächsten Start. Der Index enthält keine Dokumente, Bildschirmbilder oder Browserchronik. Du kannst ihn vollständig löschen. [Lernmodus](docs/learning.md) · [Fenstersteuerung und Modelle](docs/studio.md)
 

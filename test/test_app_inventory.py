@@ -22,6 +22,52 @@ AUMID = "Fixture.Editor_123456789abcd!App"
 EXE = r"C:\Example Suite\Fixture.exe"
 
 
+class ProcessBindingTests(unittest.TestCase):
+    def test_require_the_same_owner_before_and_after_the_query(self):
+        state = dict(pid=21,closed=0)
+
+        def owner(hwnd, out):
+            self.assertEqual(hwnd,77)
+            out._obj.value = state["pid"]
+            return 1
+
+        def acquire(access,inherit,pid):
+            self.assertEqual((access,inherit,pid),(0x1000,False,21))
+            return 99
+
+        def close(proc):
+            self.assertEqual(proc,99)
+            state["closed"] += 1
+
+        def image(proc,flags,dest,size):
+            dest.value = EXE
+            return True
+
+        def appid(proc,size,dest):
+            dest.value = AUMID
+            if state.get("changed"):
+                state["pid"] = 22
+            return 0
+
+        with patch.object(apps,"_process_api",return_value=(owner,acquire,close,image,appid)):
+            self.assertTrue(apps.matches_window("77.21","windows_exe",EXE.lower()))
+            self.assertFalse(apps.matches_window("77.21","windows_exe",r"D:\Other\Fixture.exe"))
+            self.assertTrue(apps.matches_window("77.21","windows_aumid",AUMID))
+            self.assertFalse(apps.matches_window("77.21","windows_aumid",AUMID+"2"))
+            state["changed"] = True
+            self.assertFalse(apps.matches_window("77.21","windows_aumid",AUMID))
+            self.assertFalse(apps.matches_window("77.21","windows_aumid",AUMID))
+            self.assertEqual(state["closed"],5)
+
+    def test_missing_process_api_or_invalid_id_has_no_fallback(self):
+        with patch.object(apps,"_process_api",return_value=None) as api:
+            for value in (None, "0.12", "99.0", "77.4294967296", "18446744073709551616.77", "77.12-"):
+                self.assertFalse(apps.matches_window(value,"windows_exe",EXE))
+            api.assert_not_called()
+            self.assertFalse(apps.matches_window("77.12","windows_aumid",AUMID))
+            api.assert_called_once()
+
+
 def shortcut(path=EXE, flags=0x9B, *, unicode=True, remote=False):
     """Minimal local LinkInfo with an ID list and empty path suffix."""
     header = bytearray(76)

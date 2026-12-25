@@ -10,7 +10,7 @@ Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwe
 - Der gewünschte Client und seine Kommandozeile müssen bereits eingerichtet sein. Es genügt ein Client. Andere MCP-Clients können den erzeugten JSON-Block übernehmen.
 - Bei der ersten Einrichtung werden die Pakete aus `requirements-core.txt` per pip in eine eigene Python-Umgebung installiert. Die Bildaufnahme und die schnelle Bildanalyse sind vorkompiliert. Für SkyUse brauchst du weder ein bestimmtes GPU-Modell noch Docker. Dein Modellserver kann eigene Anforderungen haben.
 
-## Aktualisierung auf 3.5
+## Aktualisierung auf 4.0
 
 Lade das [Paket der Version 4.0.0](https://github.com/adrianweidig/sky_use/releases/tag/v4.0.0) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die Installer für die bestehende ASUS-Integration und für die portable Version haben getrennte Installationspfade. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 

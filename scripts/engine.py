@@ -94,7 +94,8 @@ def windows(query="", titles=False):
         pid = W.DWORD()
         U.GetWindowThreadProcessId(hwnd, C.byref(pid))
         title = C.create_unicode_buffer(256)
-        U.GetWindowTextW(hwnd, title, len(title))
+        if titles or query:
+            U.GetWindowTextW(hwnd, title, len(title))
         path = C.create_unicode_buffer(1024)
         handle = K.OpenProcess(0x1000, False, pid.value)
         if handle:

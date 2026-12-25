@@ -9,26 +9,18 @@ import sys
 def _for_app(app_id, invoke):
     from skydive_pipeline import learning
     try:
-        allowed, shared = learning.window_binding(app_id)
+        matches, reason = learning.window_binding(app_id)
     except (OSError, ValueError, KeyError):
         return {"windows": [], "reason": "index_changed"}
-    if not allowed:
-        return {"windows": [], "reason": "no_binding"}
-    # Do not infer identity from a document title, a learned nickname, or
-    # an executable basename shared by different installations.
-    if allowed == shared:
-        return {"windows": [], "reason": "ambiguous"}
+    if not matches:
+        return {"windows": [], "reason": reason}
     data = invoke("skydive_windows", {"query": "", "titles": False})
     if data.get("error"):
         return {"windows": [], "error": "Die sichtbaren Fenster konnten nicht ermittelt werden."}
     found = []
-    ambiguous = False
     for win in data.get("windows", []):
         name = win.get("app")
-        if not isinstance(name, str) or name.casefold() not in allowed:
-            continue
-        if name.casefold() in shared:
-            ambiguous = True
+        if not isinstance(name, str) or not name or not matches(win):
             continue
         bounds = win.get("bounds")
         if (not isinstance(bounds, (list, tuple)) or len(bounds)!=4
@@ -40,7 +32,7 @@ def _for_app(app_id, invoke):
         found.append(dict(window=win["window"],app=name,bounds=list(bounds),**flags))
     if found:
         return {"windows": found, "matched_by": "local_app_index"}
-    return {"windows": [], "reason": "ambiguous" if ambiguous else "not_visible"}
+    return {"windows": [], "reason": "not_visible"}
 
 
 def main(argv=None):

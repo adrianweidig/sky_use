@@ -1,6 +1,10 @@
 # Start with SkyUse
 
-[Download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.zip) and extract the whole folder. Install Python 3.11 or later and the CLI for each client you want to connect. The first run downloads Python dependencies into a dedicated environment. Use the same installer for updates. Preserve your original setup method if you already use the managed Windows integration.
+Use Python 3.13 with Tk and check the [platform requirements](#platforms). Install the CLI for each client you want to connect. The first run downloads Python dependencies into dedicated environments. Use the same installer for updates. Preserve your original setup method if you already use the managed Windows integration.
+
+[Download and verify the single-file installer](distribution.md). Use `py -3.13 SkyUse-4.0.0.pyz` on Windows or `python3.13 SkyUse-4.0.0.pyz` on macOS and Linux. Select the components, then start installation. Capture, microphone access and learning scans stay off during setup.
+
+For the commands below, [download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.0.0/SkyUse-4.0.0.zip) and extract the whole folder. The CLI works on Python 3.11 or later subject to package availability.
 
 ## Studio and the optional companion
 

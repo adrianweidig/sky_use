@@ -127,9 +127,12 @@ def main():
                                   stdout=None if stream else subprocess.PIPE, text=True,
                                   encoding="utf-8", timeout=timeout, check=True).stdout
 
-        # Use the selected interpreter even when Windows has multiple py.exe versions.
-        run([sys.executable, *FLAGS, ROOT / "bootstrap.py", "install", "--with-freefall"],
-            timeout=900, stream=True)
+        # Build from the checked-out revision. The installer removes its staging
+        # folder before any test below, so runtime dependencies cannot point there.
+        archive = work / "SkyUse Setup.pyz"
+        run([sys.executable, *FLAGS, ROOT / "distribution/build_setup.py", archive], stream=True)
+        run([sys.executable, *FLAGS, archive, "--verify"], stream=True)
+        run([sys.executable, *FLAGS, archive, "install", "--with-freefall"], timeout=900, stream=True)
         assert python.is_file() and launcher.is_file()
         status = json.loads(run([launcher, "companion", "status"]))
         assert status["enabled"] and set(status["tools"]) == FREEFALL

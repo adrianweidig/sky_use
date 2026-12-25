@@ -15,7 +15,7 @@ import time
 from engine import K, dll, ensure, native, request, status, windows, U
 import engine
 from continuous import NativeEncoder
-from skydive_pipeline import ownership
+from skydive_pipeline import ownership, session_end
 
 MAX = 60000
 MAX_PREVIEW = 2*1024*1024
@@ -58,11 +58,12 @@ def response_limit(req):
 
 def client(token, req):
     data=pack(req)
+    session_end.focus_request(token,req)
     capacity=response_limit(req)
     buf=C.create_string_buffer(capacity)
     n=W.DWORD()
     if not K.CallNamedPipeW(pipe_name(token),data,len(data),buf,capacity,C.byref(n),750):
-        raise ValueError(f"Sitzung beendet, belegt oder nicht erreichbar ({C.get_last_error()}). Keine automatische Wiederholung.")
+        return session_end.unavailable(token,req.get("op"),C.get_last_error())
     return json.loads(buf.raw[:n.value])
 
 
@@ -80,6 +81,7 @@ class Session:
         self.done=threading.Event()
         self.stopped=threading.Event()
         self.monitor=None
+        self.end_reason=None
         self.until=time.monotonic()+120
         self.busy=False
         self.idle=600
@@ -90,7 +92,15 @@ class Session:
             stop=K.WaitForSingleObject(self.event,8)==0
             timeout=self.idle>0 and not self.busy and time.monotonic()>self.until
             hud=engine.indicator
-            if dll.sky_watch(stop or timeout or (hud is not None and not hud.hwnd)):
+            indicator_lost=hud is not None and not hud.hwnd
+            if dll.sky_watch(stop or timeout or indicator_lost):
+                if not self.done.is_set():
+                    if stop:self.end_reason=session_end.End.MANUAL
+                    elif timeout:self.end_reason=session_end.End.IDLE
+                    elif indicator_lost:self.end_reason=session_end.End.INDICATOR
+                    else:
+                        try:native("stats")
+                        except RuntimeError as exc:self.end_reason=session_end.classify(str(exc))
                 self.stopped.set()
                 if engine.live:engine.live.signal()
                 if hud:hud.stop()
@@ -269,17 +279,21 @@ def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,s
     token=secrets.token_hex(12)
     worker=Path(__file__).resolve().parents[1]/"pipeline-venv"/"Scripts"/"python.exe"
     if not worker.is_file():worker=Path(sys.executable)
-    cmd=[str(worker),"-I","-B",str(Path(__file__).resolve()),"serve",window,token,"--idle",str(idle_seconds)]
+    cmd=[str(worker),"-I","-B",str(Path(__file__).resolve()),"serve",window,token,"--idle",str(idle_seconds),"--report-owner"]
     if activate:cmd.append("--activate")
     if native_only:cmd.append("--native")
     process=subprocess.Popen(cmd,cwd=Path(__file__).resolve().parent,stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
     with process.stdin:
+        owner=session_end.read_owner(process)
+        if activate:session_end.allow_focus(process,owner)
         process.stdin.write(context)
     response=process.stdout.readline(MAX+1)
     process.stdout.close()
     ensure(response,"Start der Sitzung fehlgeschlagen.")
-    return json.loads(response)
+    result=json.loads(response)
+    if result.get("session")==token:session_end.remember(token,process,owner)
+    return result
 
 
 def main():
@@ -299,6 +313,7 @@ def main():
     for action in ("start","inspect","run","serve","observe"):
         p=sub.add_parser(action)
         p.add_argument("target")
+        if action=="serve":p.add_argument("--report-owner",action="store_true",help=argparse.SUPPRESS)
         if action in ("start","run","serve"):p.add_argument("--activate",action="store_true")
         if action in ("start","serve"):
             p.add_argument("--native",action="store_true")
@@ -383,6 +398,7 @@ def main():
     s=Session()
     try:
         if a.op=="serve":
+            if a.report_owner:print("skyuse-owner",os.getpid(),flush=True)
             context=json.loads(sys.stdin.buffer.read(MAX+1))
         else:
             context={"goal":a.goal,"success_label":a.success_label}
@@ -393,7 +409,13 @@ def main():
                       latency_target_ms=context.get("latency_target_ms"),assessments=context.get("assessments"),
                       simulation_rules=context.get("simulation_rules"),task_permissions=context.get("task_permissions"))
         if a.op=="serve":
-            s.serve(a.token,stream)
+            try:
+                s.serve(a.token,stream)
+            except RuntimeError as exc:
+                reason=session_end.classify(str(exc))
+                if reason is None:raise
+                s.end_reason=reason
+            if s.end_reason is not None:raise SystemExit(int(s.end_reason))
             return
         return request(req)
     finally:

@@ -268,17 +268,30 @@ def _process_names(row):
 
 
 def window_binding(item):
-    """Return possible process names and names shared with other registrations."""
+    """Return a local predicate and, if unavailable, a reason suitable for Studio."""
     data, _, row = _get(item)
     if not _launchable(row):
-        return set(), set()
+        return None, "no_binding"
+    kind, target = row["kind"], row["target"]
+    if kind == "windows_aumid":
+        def exact_package(win):
+            return app_inventory.matches_window(win.get("window"), kind, target)
+        return exact_package, None
     allowed = _process_names(row)
-    shared = set()
-    if allowed:
-        for key, other in data["items"].items():
-            if key != item:
-                shared.update(allowed & _process_names(other))
-    return allowed, shared
+    if not allowed:
+        return None, "no_binding"
+    for key, other in data["items"].items():
+        if key != item:
+            allowed.difference_update(_process_names(other))
+    if not allowed:
+        return None, "ambiguous"
+
+    def matches(win):
+        name = win.get("app")
+        if not isinstance(name, str) or name.casefold() not in allowed:
+            return False
+        return kind != "windows_exe" or app_inventory.matches_window(win.get("window"), kind, target)
+    return matches, None
 
 
 def window_hint(result, query, lookup, *, titles=False):
@@ -291,10 +304,9 @@ def window_hint(result, query, lookup, *, titles=False):
             return result
         top = found["matches"][0]
         if found["unique"] and top["score"] == 100:
-            names, shared = window_binding(top["id"])
-            allowed = names - shared
-            if allowed:
-                rows = [w for w in lookup(titles=titles) if w.get("app", "").casefold() in allowed]
+            matches, _ = window_binding(top["id"])
+            if matches:
+                rows = [w for w in lookup(titles=titles) if matches(w)]
                 if rows:
                     return dict(windows=rows, matched_by="local_app_index")
         return dict(result, installed_matches=found["matches"], unique=found["unique"],

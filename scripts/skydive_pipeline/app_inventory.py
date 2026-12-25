@@ -252,6 +252,72 @@ def _package_api():
         return None
 
 
+@lru_cache(maxsize=1)
+def _process_api():
+    """Resolve local desktop identity APIs without loading anything from an app directory."""
+    try:
+        kernel = ctypes.WinDLL("kernel32.dll", winmode=0x800)
+        user = ctypes.WinDLL("user32.dll", winmode=0x800)
+        handle, uint = ctypes.c_void_p, ctypes.c_uint32
+        out, buf = ctypes.POINTER(uint), ctypes.POINTER(ctypes.c_wchar)
+
+        def bind(fn, result, *args):
+            fn.restype = result
+            fn.argtypes = args
+            return fn
+
+        return (bind(user.GetWindowThreadProcessId, uint, handle, out),
+                bind(kernel.OpenProcess, handle, uint, ctypes.c_int32, uint),
+                bind(kernel.CloseHandle, ctypes.c_int32, handle),
+                bind(kernel.QueryFullProcessImageNameW, ctypes.c_int32, handle, uint, buf, out),
+                bind(kernel.GetApplicationUserModelId, ctypes.c_int32, handle, out, buf))
+    except (AttributeError, OSError):
+        return None
+
+
+def matches_window(token: str, kind: str, target: str) -> bool:
+    """Match one Windows registration. Never return the process path or package ID."""
+    if not isinstance(token, str) or not re.fullmatch(r"[1-9]\d{0,19}\.[1-9]\d{0,9}", token, re.ASCII):
+        return False
+    hwnd, pid = map(int, token.split("."))
+    if hwnd >= 1 << (ctypes.sizeof(ctypes.c_void_p) * 8) or pid > 0xffffffff:
+        return False
+    if kind == "windows_exe":
+        if not PureWindowsPath(target).is_absolute() or not re.match(r"^[A-Za-z]:\\", target):
+            return False
+    elif kind != "windows_aumid" or not _AUMID.fullmatch(target):
+        return False
+    api = _process_api()
+    if not api:
+        return False
+    owner, acquire, close, image_name, model_id = api
+
+    def same_owner():
+        actual = ctypes.c_uint32()
+        return bool(owner(hwnd, ctypes.byref(actual))) and actual.value == pid
+
+    proc = None
+    try:
+        if not same_owner():
+            return False
+        proc = acquire(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not proc:
+            return False
+        if kind == "windows_exe":
+            size = ctypes.c_uint32(32768)
+            path = ctypes.create_unicode_buffer(size.value)
+            return (bool(image_name(proc, 0, path, ctypes.byref(size))) and
+                    PureWindowsPath(path.value) == PureWindowsPath(target) and same_owner())
+        size = ctypes.c_uint32(256)
+        app_id = ctypes.create_unicode_buffer(size.value)
+        return model_id(proc, ctypes.byref(size), app_id) == 0 and app_id.value == target and same_owner()
+    except (ValueError, OSError, OverflowError):
+        return False
+    finally:
+        if proc:
+            close(proc)
+
+
 def _package_name(target: str) -> str | None:
     """Return a current user's AppsFolder name, '' for rejected, None for missing APIs."""
     if not isinstance(target, str) or not _AUMID.fullmatch(target):
