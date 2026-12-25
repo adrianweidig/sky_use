@@ -54,7 +54,7 @@ The worker uses a temporary folder, downloads the named stable ZIP with the GitH
 
 If the updater printed `installed` before the shell returned 9009, run `skyuse update --status --json` in a fresh command. Check the installed version and the last result before retrying. This happened when switching between a checkout using LF and a release using CRLF. Windows resumed reading the running batch file at its previous byte offset.
 
-Starting with 4.1.2, the [managed installer](../Install.ps1) keeps the running launcher and its exact recorded hash when only the line endings differ. It checks ownership first. Files with local edits and unrecognized conflicting files remain untouched. The [Windows test](../test/test_managed_launchers.py) checks both directions, including a nonzero exit from the child process.
+Starting with 4.1.2, the [managed installer](../distribution/managed_files.ps1) keeps the running launcher and its exact recorded hash when only the line endings differ. It checks ownership first. Files with local edits and unrecognized conflicting files remain untouched. The [Windows test](../test/test_managed_launchers.py) checks both directions, including a nonzero exit from the child process.
 
 ## Preparing an official release
 
