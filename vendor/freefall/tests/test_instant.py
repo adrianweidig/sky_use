@@ -708,6 +708,10 @@ def test_open_refusals_stay_instant_and_never_call_planner(
         ("open the browser", 'open "browser"', ["is named “browser”"]),
         # A long name still ends with the whole hint (the error is cut at 300 characters).
         ("open " + "A" * 60, 'open "' + "A" * 60 + '"', ["so the model plans it"]),
+        (
+            "open /tmp/Example.app", 'open "/tmp/Example.app"',
+            ["app path unavailable", "use the app name", "/System/Applications", "~/Applications"],
+        ),
         # A link or a folder path that did not open keeps the plain message.
         ("open example.com", 'open "https://example.com"', ["no app or folder by that name"]),
         ("open ~/Projects", 'open "~/Projects"', ["no app or folder by that name"]),

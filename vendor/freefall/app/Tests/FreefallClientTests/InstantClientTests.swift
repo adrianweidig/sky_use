@@ -135,6 +135,54 @@ import Testing
         #expect(opens.calls.isEmpty)
     }
 
+    /// #2051. Exercise the quoted command, path resolver and executor together.
+    /// The directory listing, workspace, process lookup and event poster are fixtures.
+    @Test func standardAppPathsDistinguishLookupFromWorkspaceFailure() throws {
+        let entries = [
+            "/Applications": ["Fixture Tool.app"],
+            "/System/Applications": ["TextEdit.app"],
+            "/System/Applications/Utilities": ["Fixture Utility.app"],
+        ]
+        let opens = Opens()
+        let poster = RecordingPoster()
+        func run(_ path: String, workspaceError: String? = nil) throws -> ExecOutcome {
+            let e = Executor(mode: .background, poster: poster)
+            e.injected = InjectedInput()
+            e.resolveOpen = { name in
+                OpenTarget.resolve(name, home: "/Homes/me", isFolder: { _ in false },
+                                   list: { entries[$0] ?? [] })
+            }
+            e.runningPID = { _ in nil }
+            e.performOpen = { target, activate in
+                opens.calls.append((target, activate))
+                return workspaceError
+            }
+            let parsed: Command? = CommandParser.parse("open \"\(path)\"")?.command
+            let command: Command = try #require(parsed)
+            return e.execute(command, mapping: nil)
+        }
+
+        let app = "/System/Applications/TextEdit.app"
+        for path in [app, "/Applications/Fixture Tool.app", "/System/Applications/Utilities/Fixture Utility.app"] {
+            let before = opens.calls.count
+            let out = try run(path)
+            #expect(out.ok && out.via == "workspace" && out.observed["open"] == "app")
+            #expect(opens.calls.count == before + 1 && opens.calls.last?.0 == .app(path: path))
+            #expect(opens.calls.last?.1 == false)
+        }
+        let before = opens.calls.count
+        for path in ["/System/Applications/Missing.app", "/tmp/TextEdit.app", app + "/Contents/MacOS"] {
+            let missing = try run(path)
+            #expect(!missing.ok && missing.error == "open_not_found" && missing.via == "none")
+            #expect(opens.calls.count == before)
+        }
+        for error in ["open_failed", "open_timeout"] {
+            let failed = try run(app, workspaceError: error)
+            #expect(!failed.ok && failed.error == error && failed.via == "none")
+        }
+        #expect(opens.calls.count == before + 2 && poster.log.isEmpty)
+    }
+
     @Test func openFollowsTheMode() {
         let opens = Opens()
         // Dry-run resolves and reports, opens nothing.

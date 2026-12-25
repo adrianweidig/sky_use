@@ -2359,6 +2359,11 @@ class Session(QueuedSession):
         name = intent.text
         if intent.kind != "open" or not name or "://" in name or name.lower().startswith("mailto:"):
             return None
+        if name.startswith(("/", "~/")) and name.rstrip("/").lower().endswith(".app"):
+            return (
+                "app path unavailable. On macOS, use the app name or a unique .app directly in "
+                "/Applications, /System/Applications, their Utilities folders or ~/Applications"
+            )
         if "/" in name or name.startswith("~"):
             return None
         return (

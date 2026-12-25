@@ -585,8 +585,9 @@ OPEN_KINDS = frozenset({"app", "folder", "url", "draft"})
 RECOVERY_HINTS = {
     "no_target_app": 'no app is receiving input yet. Write open "App name" for the app you need, or click '
     "inside one of its windows first; system-wide shortcuts such as Spotlight do not work here.",
-    "open_not_found": "no app or folder has that name on this computer. Use the exact app name, or do the job "
-    "in an app that is already open.",
+    "open_not_found": "app or folder unavailable. Use the exact app name or an app that is already open. "
+    "On macOS, an explicit .app must be directly in /Applications, /System/Applications, "
+    "their Utilities folders or ~/Applications.",
     "off_target_app": "this session is limited to one app, so another app or a folder cannot be opened. Do the "
     "task inside the shared app, or tell the user with say what you need them to share.",
     "element_disabled": "that element is disabled right now. Look at the screenshot for what must happen first.",

@@ -11,12 +11,18 @@ struct HistoryView: View {
     @ViewState var selection: String?
     @ViewState var query = ""
 
+    static let dryRunNotice = "Dry run. No input was sent to apps."
+
     /// Unknown state/mode values can be server text. A task without steps
     /// contributes only a fixed label and its elapsed time (#2091).
-    static func copyText(_ task: TaskRecord) -> String {
+    static func copyText(_ task: TaskRecord, dryRunLabel: String? = nil) -> String {
         guard task.steps.isEmpty else {
-            return task.steps.map { "\($0.persisted.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }
-                .joined(separator: "\n")
+            let entries = task.steps.map { step -> String in
+                let safe = step.historyStep(dryRun: task.isDryRun).persisted
+                return "\(safe.line)\t\(String(format: "%.2f s", safe.totalMs / 1000))"
+            }
+            let heading = task.isDryRun ? [dryRunLabel ?? dryRunNotice] : []
+            return (heading + entries).joined(separator: "\n")
         }
         let state = ["active", "queued", "stopped", "done"].contains(task.state) ? "Task " + task.state : "Task"
         let mode = ["drive", "dry-run", "guide", "background"].contains(task.mode) ? task.mode + " mode" : "mode unknown"
@@ -100,6 +106,10 @@ struct HistoryView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.title).font(T.title).foregroundStyle(P.ink)
                     Text(meta(t, waited: waited)).font(T.caption).foregroundStyle(P.ink2)
+                    if t.isDryRun {
+                        Text(state.uiLabel(Self.dryRunNotice)).font(T.body).foregroundStyle(P.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if !t.notes.isEmpty {
                     Text(t.notes.joined(separator: " ")).font(T.body).foregroundStyle(P.ink2)
@@ -127,7 +137,7 @@ struct HistoryView: View {
                 legend
                 VStack(spacing: 0) {
                     ForEach(Array(t.steps.enumerated()), id: \.1.id) { i, s in
-                        actionRow(i + 1, s, scale: scale)
+                        actionRow(i + 1, s.historyStep(dryRun: t.isDryRun), scale: scale)
                         if i < t.steps.count - 1 { Divider().overlay(P.hairline) }
                     }
                 }
@@ -143,7 +153,7 @@ struct HistoryView: View {
                         // A typing request saved as its length: nothing to replay.
                         .disabled(t.titleIsRedacted)
                     Button(state.uiLabel(t.steps.isEmpty ? "Copy summary" : "Copy log")) {
-                        let log = Self.copyText(t)
+                        let log = Self.copyText(t, dryRunLabel: state.uiLabel(Self.dryRunNotice))
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(log, forType: .string)
                     }.buttonStyle(SecondaryButton())

@@ -44,6 +44,7 @@ struct TaskRecord: Identifiable, Codable, Equatable {
     var routine: RoutinePlan?
     var duration: Double { (ended ?? Date()).timeIntervalSince(started) }
     var landed: Bool { state == "done" }
+    var isDryRun: Bool { mode == InputMode.dryRun.rawValue }
 }
 
 /// A request waiting for the brain. A string literal is a typed request.
@@ -2142,7 +2143,7 @@ final class AppState: ObservableObject {
         let text = Step.words(for: c.line, dryRun: dryRun, ok: out.ok, error: out.error)
         var s = Step(id: c.cmd_id, line: c.line, text: text, status: out.ok ? .done : .failed, ok: out.ok, via: out.via)
         if let w = confirmStarted.removeValue(forKey: c.cmd_id) { s.waitedMs = Date().timeIntervalSince(w) * 1000 }
-        TaskBook.record(s, session: brainSession, in: &tasks)
+        TaskBook.record(s.historyStep(dryRun: dryRun), session: brainSession, in: &tasks)
     }
 
     func clock(_ c: ClockReport) {
@@ -2167,6 +2168,22 @@ extension Step {
     /// The text this step typed, nil for any other step or one already saved
     /// as its length.
     var typedText: String? { typedValue?.text }
+
+    /// The model may claim a real click in any language. Keep only the
+    /// command name for dry-run completions, including older History rows.
+    func historyStep(dryRun: Bool) -> Step {
+        guard (dryRun || via == "dry-run"), ok, status == .done else { return self }
+        var result = self
+        if case .done? = CommandParser.parse(line)?.command {
+            result.line = "done"
+            result.text = "Dry run finished"
+        } else if !Self.isPersisted(line: line, text: text) {
+            result.text = Self.words(for: line, dryRun: true)
+        } else if text.hasPrefix("Typed ") {
+            result.text = "Would type " + text.dropFirst(6)
+        }
+        return result
+    }
 
     var persisted: Step {
         guard let (prefix, value) = typedValue else { return self }
@@ -2370,7 +2387,7 @@ extension TaskRecord {
         }
         var r = self
         r.routine = nil
-        r.steps = steps.map(\.persisted)
+        r.steps = steps.map { $0.historyStep(dryRun: isDryRun).persisted }
         r.notes = notes.map { Self.scrub($0, values: scrubbed) }
         if let value = Self.typedRequest(title), scrubbed.contains(value) {
             r.title = "\(title.split(separator: " ", maxSplits: 1)[0]) \(Self.length(value))"

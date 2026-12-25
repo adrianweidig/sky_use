@@ -46,6 +46,36 @@ import Testing
     #expect(HistoryView.copyText(task).hasPrefix("type [typed 6 chars]\t"))
 }
 
+@MainActor @Test func dryRunHistoryAndCopiesCannotClaimARealClick() {
+    let claim = "J’ai cliqué sur l’onglet"
+    let click = Step(id: "1", line: "click 20 30", text: "Clicked", status: .done, via: "dry-run")
+    let typing = Step(id: "2", line: "type \"sample\"", text: "Typed", status: .done, via: "dry-run")
+    let finish = Step(id: "3", line: "done \"\(claim)\"", text: claim, status: .done, via: "noop")
+    var task = TaskRecord(id: "r", title: "Test", state: "done", started: Date(), mode: "dry-run",
+                          steps: [click, typing, finish])
+    let saved = task.persisted
+    #expect(saved.steps.map(\.text) == ["Would click", "Would type 6 chars", "Dry run finished"])
+    #expect(saved.steps.last?.line == "done")
+    #expect(saved.persisted == saved)
+    let log = HistoryView.copyText(task, dryRunLabel: "Probelauf")
+    #expect(log.hasPrefix("Probelauf\nclick 20 30\t"))
+    #expect(!log.contains(claim) && !log.contains("sample"))
+    #expect(log == HistoryView.copyText(saved, dryRunLabel: "Probelauf"))
+    task.mode = "drive"
+    task.steps = [finish]
+    #expect(task.persisted.steps == [finish])
+    #expect(HistoryView.copyText(task).contains(claim))
+}
+
+@Test func appPathFailuresKeepDistinctReasonsWithoutEchoingThePath() {
+    let path = "/System/Applications/TextEdit.app"
+    for (code, reason) in [("open_not_found", "app unavailable"), ("open_failed", "app could not open"),
+                           ("open_timeout", "app did not respond")] {
+        let label = Step.words(for: "open \"\(path)\"", ok: false, error: "\(code): \(path)")
+        #expect(label == "Open failed (\(reason))")
+    }
+}
+
 @Test func attemptedStepsDescribeTheOutcomeWithoutLeakingErrors() {
     #expect(Step.words(for: "click 12 20", dryRun: true) == "Would click")
     #expect(Step.words(for: "type \"abc\"", dryRun: true) == "Would type")
