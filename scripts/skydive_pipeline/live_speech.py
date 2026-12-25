@@ -164,11 +164,34 @@ class Speech:
         await asyncio.sleep(.12)
         return ok
 
+    async def _prepare_cue(self, *, personal=False):
+        """Only cache the fixed acknowledgement. Do not retain spoken requests or results."""
+        if self.voice.mode == "off" or self.reply is not None:
+            return
+        from .neural_catalog import alias
+        synthetic = bool(alias(self.voice.name))
+        if not (synthetic or personal):
+            return
+        from skyuse_pilot import Halt
+        from .local_speech_output import prepare_reply
+
+        lang = self.live.opts.lang
+        if synthetic:
+            self.progress("warming")
+        self.live.check()
+        reply = await prepare_reply(self.voice.acknowledgment(lang), self.voice, lang)
+        self.live.check()
+        if synthetic and reply is None:
+            raise Halt("speech_unavailable")
+        self.reply = reply
+        if synthetic:
+            self.progress("opening")
+
     async def _wake(self):
         """No STT, foreground query or command text before an acoustic match."""
         from skyuse_pilot import Halt
         from . import standby_output, wake_audio
-        from .local_speech_output import listen_with_reply, prepare_reply, ready_reply
+        from .local_speech_output import listen_with_reply, ready_reply
 
         live, opts = self.live, self.live.opts
         answer = self.voice.acknowledgment(opts.lang)
@@ -178,18 +201,8 @@ class Speech:
                 detector = wake_audio.load(self.voice.word)
             except (OSError, ValueError, ImportError):
                 raise Halt("wake_profile_unavailable") from None
-            reply = None
-            if self.voice.mode != "off":
-                from .neural_catalog import alias
-                synthetic = bool(alias(self.voice.name))
-                if synthetic:
-                    self.progress("warming")
-                reply = await prepare_reply(answer, self.voice, opts.lang)
-                if reply is None and synthetic:
-                    raise Halt("speech_unavailable")
-                if synthetic:
-                    self.progress("opening")
-            self.detector, self.reply = detector, reply
+            await self._prepare_cue(personal=True)
+            self.detector = detector
         live.check()
         try:
             async with ready_reply(self.reply) as pending:
@@ -245,6 +258,9 @@ class Speech:
         self.armed = False
         if getattr(opts, "personal_wake", False) is True:
             await self._wake()
+        else:
+            # Normal listening can prepare the greeting while the recognizer loads.
+            await self._prepare_cue()
         for _ in range(1 if self.armed else 2):
             try:
                 self.progress("opening")
@@ -282,7 +298,9 @@ class Speech:
                 return None
             if kind == "wake" and not self.armed:
                 self.notice = ""
-                await self.say(self.voice.acknowledgment(opts.lang))
+                ok = await self.say(self.voice.acknowledgment(opts.lang), prepared=self.reply)
+                if self.reply is not None and not ok:
+                    raise Halt("speech_unavailable")
                 self.armed = True
                 self.progress("awake")
                 continue

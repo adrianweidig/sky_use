@@ -1104,19 +1104,27 @@
       "feature": "Speak replies on desktop",
       "criterion": "Replies are spoken when a system speech backend exists.",
       "status": "tested",
-      "note": "Opt-in native replies use local SAPI or eSpeak. Silent doubles verify stop, queue cancellation and process isolation. Opt-in local speech handles say events on a separate worker with a stop path. Tests use synthetic audio controls.",
+      "note": "Native replies use SAPI or eSpeak when requested. Studio can also synthesize local AI replies. A Windows ARM64 check generated 310 greetings and 403 status messages in memory. Output and cancellation tests use synthetic signals. These checks do not rate pronunciation or measure acoustic delay.",
       "files": [
         "docs/voice-issues.md",
         "docs/windows-issues.md",
         "vendor/freefall/clients/core/src/speech.rs",
         "vendor/freefall/clients/windows/src/win/speech.rs",
         "vendor/freefall/clients/linux/src/speech.rs",
-        "vendor/freefall/clients/core/src/runner.rs"
+        "vendor/freefall/clients/core/src/runner.rs",
+        "docs/voices.md",
+        "docs/data/voice-check.json",
+        "scripts/skydive_pipeline/local_speech_output.py",
+        "scripts/skydive_pipeline/neural_speech.py",
+        "tools/voice_check.py"
       ],
       "tests": [
         "vendor/freefall/clients/core/src/speech.rs",
         "vendor/freefall/clients/linux/src/speech.rs",
-        "test/test_freefall_aliases.py"
+        "test/test_freefall_aliases.py",
+        "test/test_neural_voice.py",
+        "test/test_local_speech_output.py",
+        "test/test_studio_voice.py"
       ]
     },
     {

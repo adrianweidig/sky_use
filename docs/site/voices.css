@@ -1,0 +1,100 @@
+@font-face {
+  font-family: Manrope; src: url("manrope.ttf") format("truetype");
+  font-style: normal; font-weight: 200 800; font-display: swap;
+}
+:root {
+  color-scheme: dark; --bg: #090c16; --panel: #151b2a; --text: #f7f8ff; --soft: #bac6db;
+  --line: #2a3247; --pink: #ff93c4; --mint: #78ebcf;
+  font: 520 16px/1.5 Manrope, system-ui, sans-serif;
+  background: var(--bg); color: var(--text);
+}
+* { box-sizing: border-box }
+body,h1,p,section { margin: 0 }
+body {
+  min-height: 100vh;
+  background: radial-gradient(ellipse 52% 450px at 88% 165px,#41263b4d,transparent),
+              radial-gradient(ellipse 50% 450px at 20% 380px,#1525544d,transparent);
+}
+button,select,a { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation }
+button,select { padding: 0; border: 0; background: transparent }
+button:disabled { cursor: auto; opacity: .6 }
+a { text-decoration: none }
+button:focus-visible,select:focus-visible,a:focus-visible { outline: 3px solid var(--mint); outline-offset: 4px }
+a:hover { color: var(--pink) }
+svg { flex-shrink: 0; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round }
+header,footer,main { width: min(1056px,calc(100% - 76px)); margin-inline: auto }
+header,footer,header div,#home,.locale,.control,#sequence,.circle,.player { display: flex; align-items: center }
+header,footer { justify-content: space-between; gap: 18px; color: var(--soft); font-weight: 650 }
+header { min-height: 82px; border-bottom: 1px solid var(--line); font-size: 14px }
+#home { gap: 10px; font-size: 24px; font-weight: 800; color: var(--text); letter-spacing: -.05em }
+header div { gap: 26px }
+.locale { gap: 6px }
+select { padding-block: 9px; font-weight: 700 }
+option { color: var(--text); background: var(--panel) }
+.intro { padding: 38px 0 24px }
+h1 { font-size: clamp(36px,5vw,58px); line-height: 1.12; font-weight: 780; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere }
+.intro p { margin-top: 10px; font-size: 18px; color: var(--soft); line-height: 1.55 }
+.control { gap: 28px; justify-content: space-between; padding: 18px 22px; background: #101522; border: 1px solid var(--line); border-radius: 20px }
+.control label { display: grid; flex-shrink: 0; gap: 2px; min-width: 174px; font-size: 13px; font-weight: 650; color: var(--soft) }
+#locale { font-size: 18px; color: var(--text); width: 100%; padding: 2px 0; background-color: #101522 }
+.quote { flex: 1; text-align: center; padding-inline: 8px; line-height: 1.3; font-size: clamp(22px,2.4vw,27px); color: var(--mint); letter-spacing: -.02em; text-wrap: balance }
+#sequence { justify-content: center; flex-shrink: 0; padding: 13px 20px; gap: 10px; font-size: 15px; border-radius: 14px; color: #271325; background: var(--pink); font-weight: 780 }
+#sequence svg { width: 18px; stroke-width: 2.2 }
+#sequence:not(:disabled):hover { background: #ffafd5 }
+.players { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 16px; margin-top: 20px }
+.player { --color: #a4baff; --tint: #1d2a4d; gap: 15px; text-align: left; width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 17px; background: #131925; padding: 15px 20px }
+.player:nth-child(4n+2),.player:nth-child(4n+3) { --color: #f4a8d7; --tint: #3b2340 }
+.player:nth-child(-n+2) { border-radius: 19px; min-height: 104px; background: linear-gradient(115deg,var(--tint),#171e2e); padding-block: 21px }
+.player:hover,.player.on { border-color: var(--color) }
+.circle { justify-content: center; width: 42px; height: 42px; background: var(--tint); border-radius: 50%; color: var(--color); flex: none }
+.circle svg { width: 19px; height: 19px; stroke: none; fill: currentColor }
+.player:nth-child(-n+2) .circle,.on .circle { color: #11182a; background: var(--color) }
+.player:nth-child(-n+2) .circle { width: 50px; height: 50px }
+.player:hover .circle { background: var(--text); color: var(--bg) }
+.person { min-width: 84px; display: grid; gap: 1px }
+.person b { font-size: 19px; font-weight: 750; line-height: 1.25; letter-spacing: -.018em }
+.player:nth-child(-n+2) .person b { font-size: 24px }
+.person small,time { font-size: 13px; color: var(--soft); font-weight: 600; font-variant-numeric: tabular-nums }
+.trace { width: 100%; min-width: 0; margin-inline: 10px; height: 40px; stroke: var(--color); stroke-width: 2.65; flex: 1; opacity: .74 }
+.on .trace { opacity: 1 }
+.trace .done { stroke: white }
+time { white-space: nowrap; text-align: right }
+.notice { font-size: 14px; color: var(--soft); margin: 24px 0; line-height: 1.6 }
+footer { border-top: 1px solid var(--line); padding-block: 20px 34px; font-size: 14px; flex-wrap: wrap }
+footer a:first-child,#retry { color: var(--pink); font-weight: 750 }
+#failure { margin-block: 20px; color: #ffccac }
+@media (max-width: 900px) {
+  header,footer,main { width: calc(100% - 42px) }
+  .player { padding: 14px; gap: 11px }
+  .trace { margin: 0 }
+  .control { gap: 16px; padding: 16px }
+  .control label { min-width: 148px }
+  #sequence { padding: 13px 15px }
+}
+@media (max-width: 680px) {
+  header { min-height: 66px }
+  #home { font-size: 21px }
+  #guide { display: none }
+  h1 { font-size: clamp(32px,8.6vw,43px) }
+  .intro { padding: 26px 0 20px }
+  .intro p { font-size: 15px }
+  .control { display: grid; grid-template-columns: 1fr auto; gap: 16px 10px }
+  .control label { min-width: 0; font-size: 12px }
+  #locale { font-size: 16px }
+  .quote { grid-column: span 2; grid-row: 2; text-align: left; padding: 12px 0 0; border-top: 1px solid var(--line) }
+  #sequence { font-size: 13px; gap: 8px; padding: 12px }
+  .players { grid-template-columns: minmax(0,1fr); gap: 9px; margin-top: 14px }
+  .player:nth-child(-n+2),.player { padding: 12px 14px; min-height: 70px }
+  .player:nth-child(-n+2) .circle { width: 42px; height: 42px }
+  .player:nth-child(-n+2) .person b { font-size: 20px }
+}
+@media (max-width: 395px) {
+  header,footer,main { width: calc(100% - 26px) }
+  #sequence svg { display: none }
+  #sequence { white-space: normal; max-width: 115px; line-height: 1.3 }
+  .control { padding: 14px }
+  .player:nth-child(-n+2),.player { padding-inline: 10px; gap: 8px }
+  .player time { font-size: 12px }
+  .person { min-width: 63px }
+  .person small { font-size: 11.5px }
+}

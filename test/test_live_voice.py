@@ -89,6 +89,58 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
         for private in ("Öffne Outlook", "Jarvis", "Ja, Sir."):
             self.assertNotIn(private, str(self.events))
 
+    async def test_neural_cue_is_prepared_once_before_standard_listening(self):
+        self.speech.voice = replace(JARVIS, name="Supertonic 3 M5")
+        cue = object()
+
+        async def prepare(text, voice, lang):
+            self.assertFalse(self.speech.session._active)
+            self.log.append("prepare")
+            return cue
+
+        async def play(handle):
+            self.assertIs(handle, cue)
+            self.assertFalse(self.speech.session._active)
+            self.log.append("cached")
+            return True
+
+        with patch.object(output, "prepare_reply", side_effect=prepare) as ready, \
+                patch.object(output, "play_reply", side_effect=play) as played:
+            self.assertIsNone(await self.hear("Janis"))
+            self.assertEqual(self.log, ["prepare", "listen"])
+            self.assertEqual(await self.hear("Jarvis", "Kalender"), "Kalender")
+            self.speech.clear(end=False)
+            self.assertEqual(await self.hear("Jarvis", "Uhr"), "Uhr")
+            self.assertEqual(await self.hear("Jarvis, zeig den Text"), "zeig den Text")
+            ready.assert_awaited_once_with("Ja, Sir.", self.speech.voice, "de")
+            self.assertEqual(played.await_count, 2)
+            self.spoken.assert_not_awaited()
+            self.assertTrue(any(e.get("mic_stage") == "warming" for e in self.events))
+            self.speech.clear()
+            self.assertIsNone(self.speech.reply)
+
+    async def test_failed_neural_cue_cannot_leave_a_second_utterance_armed(self):
+        self.speech.voice = replace(JARVIS, name="Supertonic 3 M5")
+        with patch.object(output, "prepare_reply", return_value=None) as ready, \
+                patch.object(output, "play_reply", return_value=False) as played:
+            with self.assertRaisesRegex(Halt, "^speech_unavailable$"):
+                await self.hear("Jarvis")
+            self.transcribe.assert_not_awaited()
+            ready.return_value = object()
+            with self.assertRaisesRegex(Halt, "^speech_unavailable$"):
+                await self.hear("Jarvis", "Uhr")
+            self.assertFalse(self.speech.armed)
+            self.assertEqual(self.transcribe.await_count, 1)
+            self.assertEqual(played.await_count, 1)
+            self.spoken.assert_not_awaited()
+
+    async def test_silent_preset_skips_all_synthesis(self):
+        self.speech.voice = replace(JARVIS, name="Supertonic 3 M5", mode="off")
+        with patch.object(output, "prepare_reply") as ready:
+            self.assertEqual(await self.hear("Jarvis", "Kalender"), "Kalender")
+            ready.assert_not_awaited()
+            self.spoken.assert_not_awaited()
+
     async def test_inline_command_needs_no_acknowledgement_or_second_utterance(self):
         self.assertEqual(await self.hear("JARVIS, öffne Outlook."), "öffne Outlook.")
         self.transcribe.assert_awaited_once()

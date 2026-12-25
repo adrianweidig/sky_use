@@ -48,6 +48,7 @@ LABELS = {
     "platforms.md": "Windows, macOS and Linux",
     "performance.md": "Choose a level of parallelism",
     "video.md": "Record a SkyUse session",
+    "voices.html": "Hear 10 AI voices in 31 languages",
     "media/index.html": "Wave 10 in Chrome (German video)",
 }
 EXTRAS = {

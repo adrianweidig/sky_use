@@ -26,7 +26,7 @@ Du brauchst **Python 3.13 mit Tk**. Prüfe vorab die [Systemvoraussetzungen](doc
 
 | Was du vorhast | Passende Anleitung |
 | --- | --- |
-| Eine Schaltfläche finden oder einen Auftrag diktieren | [Live](docs/studio.de.md#live-begleitung) · [Lauschmodus](docs/live.de.md#lauschmodus) · [Wort einlernen](docs/live.de.md#schnellstart) · [KI-Stimmen](docs/voices.de.md) |
+| Eine Schaltfläche finden oder einen Auftrag diktieren | [Live](docs/studio.de.md#live-begleitung) · [Lauschmodus](docs/live.de.md#lauschmodus) · [Wort einlernen](docs/live.de.md#schnellstart) · [10 Stimmen anhören](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [Einrichten](docs/voices.de.md) |
 | Zusatzfunktionen kennenlernen | [Freefall](docs/freefall-coverage.md) · [Prüfprotokoll](https://adrianweidig.github.io/sky_use/freefall.html?lang=de) |
 | Einen Auftrag freigeben oder parallel beobachten | [Berechtigungen](docs/control.md#aufträge-selbstständig-ausführen) · [Sitzungen](docs/sessions.md) · [Statusanzeige](docs/companion.md) |
 | Programme finden und Einstellungen merken | [Lernmodus](docs/learning.md) · [Lokaler Speicher](docs/memory.de.md) |

@@ -9,6 +9,7 @@
 - [SkyUse Studio · Desktop control](https://adrianweidig.github.io/sky_use/)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
+- [Hear 10 AI voices in 31 languages](https://adrianweidig.github.io/sky_use/voices.html)
 
 ## Install and update
 

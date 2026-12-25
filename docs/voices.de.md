@@ -1,6 +1,6 @@
 # Eine Stimme für SkyUse auswählen
 
-[English](voices.md) · [Live und Lauschmodus](live.de.md#aktivierungswort-und-antwort-einstellen)
+[**10 Stimmen in 31 Sprachen anhören**](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [English](voices.md) · [Live und Lauschmodus](live.de.md#aktivierungswort-und-antwort-einstellen)
 
 SkyUse verwendet standardmäßig eine **Systemstimme**. Für einen natürlicheren Klang kannst du die zehn KI-Stimmen von **Supertonic 3** ausprobieren. Die Auswahl ändert nur die Sprachausgabe. Deine Spracherkennung und dein Aktivierungswort bleiben gleich.
 
@@ -12,7 +12,7 @@ SkyUse verwendet standardmäßig eine **Systemstimme**. Für einen natürlichere
 4. Wähle unter **Installierte Stimme** eine Systemstimme oder ein Profil wie **Mira · KI-generierte Stimme**. Stelle **Sprechtempo** und **Lautstärke** ein. **Vorhören** spielt deine Antwort ab. Das Mikrofon bleibt aus.
 5. Vergleiche mehrere Stimmen mit demselben Satz. Mit **Speichern** übernimmst du die Auswahl für beide Modi. Wenn du zurückwechseln möchtest, wähle eine Systemstimme und speichere erneut.
 
-Im Lauschmodus erzeugt SkyUse die KI-Antwort nur beim [Schnellstart](live.de.md#schnellstart) mit eingelerntem Wort vorab, sodass der Start länger dauern kann und die Antwort dann für jede Aktivierung bereitliegt.
+Der Lauschmodus bereitet deine KI-Antwort beim Einschalten einmal vor, auch ohne [Schnellstart](live.de.md#schnellstart). Warte, bis das Mikrofon bereit ist. Die Antwort bleibt für diese Sitzung im Arbeitsspeicher.
 
 ## Profile und Voraussetzungen für Supertonic 3
 
@@ -65,8 +65,18 @@ skyuse voice --preview --voice-name "Supertonic 3 F5" --voice-language de --ackn
 
 Mit `python tools/voice_check.py --full` in der Python-Umgebung der Erweiterung lässt sich die Sprachausgabe aus dem Repository prüfen. Der Test erzeugt jede Begrüßung mit allen Stimmen und die festen Statusmeldungen mit Noah. Er prüft die Audiosignale im Arbeitsspeicher. Aussprache und Übersetzungsqualität musst du beim Anhören beurteilen.
 
+Im [Hörvergleich](voices.html) hörst du KI-generierte Standardbegrüßungen. Die Wellenformen zeigen die Spitzenpegel der komprimierten MP3-Dateien. Mit FFmpeg und dem Stimmenpaket kannst du sie über `python tools/voice_gallery.py neue-proben` in einem neuen Ordner selbst erzeugen.
+
+## Prüfung der Sprachausgabe
+
+Die [713 Messwerte](data/voice-check.json) stammen aus dem [Quellstand 4.3.0](https://github.com/adrianweidig/sky_use/commit/a64982f43e80549063260fa53fcaa17267a535de) unter Windows auf ARM64. In jedem der 310 Fälle für eine Begrüßung und 403 Fälle für eine weitere Rückmeldung entstand ein hörbares Signal im Speicher. Die Erzeugung der ersten Begrüßung dauerte 2,80 Sekunden. Bei den übrigen 309 Begrüßungen lag der Median mit geladenem Modell bei **404 ms**.
+
+Der Test lief auf der CPU mit vier Threads und sechs Verfeinerungsschritten. Er prüfte Dauer, Spitzenpegel und Format jeder Kombination einmal. Alle Signale entstanden aus festen Texten in Mono bei 44,1 kHz. Das Mikrofon blieb aus. Eine muttersprachliche Prüfung aller Texte und Stimmen steht aus.
+
 ## Wann die Stimme antwortet
 
 Auf einem Windows-Rechner mit ARM64-Prozessor dauerte die erste Erzeugung einer Antwort einschließlich Modellstart 2,14 Sekunden. Über die zehn KI-Profile lag der Median für „Ja, Sir.“ bei 306 ms Rechenzeit und 666 ms Sprechdauer. SkyUse erzeugte pro Profil vier deutsche Sätze mit dem voreingestellten Tempo. Nach dem ersten Satz war das Modell bereits geladen.
+
+Mit Noah und Parakeet V3 ohne eingelerntes Wort verlagerte sich die Wartezeit auf den Start. Bis zur ersten Eingabe vergingen 4,98 statt 0,01 Sekunden. Nach dem Aktivierungswort war der Ton beim ersten Mal nach 0,93 statt 4,00 Sekunden eingeplant, beim zweiten Mal nach 0,90 statt 1,45 Sekunden. Beide Versionen liefen je einmal unter Windows auf ARM64 mit künstlicher Sprache und simulierter Ausgabe. Mikrofon und Lautsprecher waren an der Messung unbeteiligt.
 
 In einem einzelnen Test mit Mira und einem künstlich gesprochenen Aktivierungswort dauerte die Vorbereitung mit Ausgabegerät 2,53 Sekunden. Danach war der erste Ton 155 ms nach Wortende eingeplant. Der echte Ausgang erhielt nur Stille. Wie schnell du die Antwort tatsächlich hörst, hängt auch von deiner Stimme und deinem Audiogerät ab. [Technische Details](voices.md#what-the-delay-means)

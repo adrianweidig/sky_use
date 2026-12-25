@@ -1,6 +1,6 @@
 # Choose a voice for SkyUse
 
-[Deutsch](voices.de.md) · [Live and Listening mode](live.md#voice-and-microphone)
+[**Listen to 10 voices in 31 languages**](https://adrianweidig.github.io/sky_use/voices.html?lang=en) · [Deutsch](voices.de.md) · [Live and Listening mode](live.md#voice-and-microphone)
 
 SkyUse uses a **system voice** by default. For a more natural sound, you can try the ten AI-generated voices in **Supertonic 3**. Changing the voice affects what you hear. Speech recognition and your wake phrase stay the same.
 
@@ -12,7 +12,7 @@ SkyUse uses a **system voice** by default. For a more natural sound, you can try
 4. Under **Installed voice**, choose a system voice or a preset such as **Mira · AI-generated voice**. Adjust **Speaking speed** and **Volume**. Select **Preview** to hear your reply without opening the microphone.
 5. Compare a few voices with the same sentence. Choose **Save** to use your selection in both modes. To switch back, choose a system voice and save again.
 
-In Listening mode, SkyUse prepares the AI reply in advance only for [Quick wake](live.md#quick-wake) with a trained phrase, so startup may take longer but each activation can reuse the same audio.
+Listening mode prepares the AI greeting once when you start a session, with or without [Quick wake](live.md#quick-wake). Wait until the microphone is ready. The greeting stays in memory for that session.
 
 ## Supertonic 3 profiles and requirements
 
@@ -65,10 +65,20 @@ skyuse voice --preview --voice-name "Supertonic 3 F5" --voice-language en --ackn
 
 To check synthesis locally, run `python tools/voice_check.py --full` in the companion environment from a source checkout. It generates every greeting with each voice, then each standard status phrase with Noah. It checks the signal in memory without playing, recording or saving audio. A valid waveform cannot establish pronunciation or translation quality.
 
+The [voice gallery](voices.html) uses short AI-generated examples from the standard greetings. Its waveforms show peaks from the compressed MP3s. To reproduce them locally, run `python tools/voice_gallery.py new-samples` with FFmpeg and the installed voice pack. The target directory must be new.
+
+## Signal checks
+
+The [713 results](data/voice-check.json) cover 310 greetings and 403 additional responses in SkyUse [4.3.0 source](https://github.com/adrianweidig/sky_use/commit/a64982f43e80549063260fa53fcaa17267a535de) on Windows ARM64. Each combination ran once. All produced non-silent mono audio at 44.1 kHz. The median synthesis time across 309 greetings with the worker already loaded was **404 ms**. The first greeting took 2.80 s.
+
+The check used CPU inference with four threads and six refinement steps. Signal checks covered duration, peak level and format. The samples come from built-in phrases. No microphone was used. Language support describes synthesis, not native-speaker review or automatic translation.
+
 ## What the delay means
 
 The [local renderer](../scripts/skydive_pipeline/neural_speech.py) adds the selected language to the text and runs a duration predictor, a text encoder, six latent refinement steps and a vocoder. The result is 44.1 kHz mono PCM. A listening session can reuse its short greeting. A new spoken result still needs synthesis.
 
 On one Windows ARM64 machine, a development build rendered four German phrases with each of the ten AI profiles and a Windows system voice. At the default speed, the median across the ten AI profiles for “Ja, Sir.” was 306 ms to generate a 666 ms reply. The first request took 2.14 s including model loading. These are single runs per phrase and profile, with a shared warm worker after the first request. The numbers describe timing, not naturalness.
+
+In a two-turn German replay with Noah, Parakeet V3 and no enrollment, preparing the greeting once moved the wait to startup. The first request for input came after 4.98 s instead of 0.01 s. The scheduled reply followed the end of the wake word by 0.93 and 0.90 s, down from 4.00 and 1.45 s. Each version ran once on Windows ARM64 with synthetic input and simulated playback. These timings exclude the physical devices.
 
 In one [Quick wake replay](live.md#quick-wake), F5 took 2.53 s to prepare with the output device. After that, the first signal was scheduled 155 ms after the end of the synthetic wake phrase. The driver received silence. This does not measure sound at the speaker or recognition of a real person.
