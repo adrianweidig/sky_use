@@ -448,7 +448,10 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text check before "
                 "every click. Both paths delivered 14/14 inputs. In a third test, `skyuse benchmark --decision` "
                 "scored 8/12 by exact matching and 12/12 with local Nemotron on fixed bilingual text cases. "
-                "Matching first achieved 12/12 with eight model calls. Compare paths within each experiment. "
+                "Matching first achieved 12/12 with eight model calls. On SkyUse 4.6.1, the medians on these "
+                  "same text cases were 0.00525 ms for exact matching, 89.73 ms for the model on every case "
+                  "and 70.11 ms for matching first. These times exclude desktop access. "
+                  "Compare paths within each experiment. "
                 "The decision guide below links timings, raw data and offline checks.", "",
                 "A separate text study rotated three labels for eight tasks in seven languages. Exact matching "
                 "scored 105/168. Model and hybrid both scored 167/168, with the same incorrect Spanish pointer "

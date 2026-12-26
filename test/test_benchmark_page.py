@@ -24,7 +24,9 @@ class Published(unittest.TestCase):
             body = (page.OUT / name).read_text(encoding="utf-8")
             self.assertEqual(body, page.page(lang, data))
             self.assertEqual(body.count("<circle "), 52)
-            self.assertEqual(body.count('scope="row"'), 52)
+            self.assertEqual(body.count('scope="row"'), 55)
+            self.assertEqual(body.count('class="choices"'), 1)
+            self.assertIn(page.number(70.1137, lang, 2) + "</td>", body)
             self.assertEqual(body.count("<table>"), 3)
             self.assertIn(page.number(1083.46, lang, 2) + "</td>", body)
             self.assertIn(page.number(154.297, lang, 3) + "</td>", body)
@@ -66,10 +68,11 @@ class Browser(unittest.TestCase):
                         tab.keyboard.press("Enter")
                         self.assertTrue(tab.locator("#" + key).is_visible())
                         if scripts:
+                            self.assertEqual(tab.locator(".choice").is_visible(), key == "advice")
                             self.assertTrue(tab.url.endswith("#" + key))
                             self.assertTrue(tab.locator("header [hreflang]").get_attribute("href").endswith("#" + key))
                             select = tab.locator("select:visible")
-                            rows = tab.locator("article:visible tbody tr")
+                            rows = tab.locator("article:visible .board tbody tr")
                             gaps = lambda: rows.evaluate_all("rows => rows.map(row => Number(row.dataset.gap))")
                             base = gaps()
                             for mode, expected in [("gap", sorted(base, reverse=True)), ("small", sorted(base)), ("order", base)]:

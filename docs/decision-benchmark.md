@@ -27,6 +27,24 @@ From a checkout, run `python -I -B tools/readme_chart.py` to recompute the range
 
 ## Choosing labels
 
+### SkyUse 4.6.1 on Windows 11 ARM64
+
+After the automatic update, we repeated the same twelve text cases with a running NVIDIA Nemotron 3.5 Decision 8B NVFP4 service. The goal “How can I make the letters bigger?” illustrates the tradeoff. An exact match found nothing. Both routes with model advice chose “Increase font size”.
+
+| Path | Correct | Missed labels | Correct declines | Model calls | Median per case |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Compare the label only | 8/12 | 4 | 4 | 0 | 0.00525 ms |
+| Ask the model every time | 12/12 | 0 | 4 | 12 | 89.73 ms |
+| Compare first and ask on a miss | 12/12 | 0 | 4 | 8 | 70.11 ms |
+
+Four literal matches avoided four model calls. The timed interval includes matching, the local request when needed and the confidence checks. These are selection times. No window was captured and no input was sent.
+
+We retained the first model response of 149.47 ms. Each of the six possible method orders occurred twice. Both model routes made their own requests so eight prompts occurred twice. Previous requests and load can affect the medians. These twelve cases repeat a fixed fixture. They do not establish accuracy on unseen goals. For a larger test with an observed error, see [seven languages](#seven-languages).
+
+[36 individual decisions](../benchmarks/results/windows-semantic-4.6.1.json) · [Interactive comparison](https://adrianweidig.github.io/sky_use/benchmarks/#advice) · [Offline scorer](../benchmarks/check_semantic.py)
+
+### Original SkyUse 4.4.0 study
+
 With an existing NVIDIA Nemotron 3.5 Decision 8B NVFP4 service, `skyuse benchmark --decision` ran twelve German and English text cases in three ways. Each case had three labels and an option to decline. Four goals matched a label after case and space normalization, four were paraphrases, two had no target and two were ambiguous.
 
 | Route | Correct out of 12 | Right label | Correctly declined | Missed | Wrong action | Model calls | Median per case |
@@ -65,6 +83,7 @@ Run from the root of the matching checkout with Python 3.13. No desktop or model
 python -I -B paper/paired_checks.py --release 4.4.0
 python -I -B benchmarks/check_advice.py
 python -I -B -S benchmarks/check_semantic.py
+python -I -B -S benchmarks/check_semantic.py --release 4.6.1
 python -I -B -S paper/v44/transfer.py
 python -I -B -S paper/v45/selection.py
 python -I -B -S paper/v45/regression.py

@@ -172,6 +172,29 @@ footer p { max-width:58ch }
   .brand { gap:6px; font-size:18px }
   .brand img { width:29px; height:29px }
 }
+.choice {
+  grid-column:1/-1; display:grid; grid-template-columns:1fr 1.15fr; align-items:start;
+  gap:20px clamp(25px,4vw,60px); padding-top:24px; border-top:1px solid var(--line);
+  color:var(--body); font-size:15px;
+}
+.choice h3 { margin:6px 0; font-size:21px; color:var(--text); text-wrap:balance }
+.choice .sources { margin-top:5px }
+.choices { margin:0 0 11px; font-size:14px; table-layout:auto }
+.choices th,.choices td { padding:7px; height:auto; width:auto; font-size:inherit }
+.choices th { font:680 14px/1.35 Manrope,system-ui,sans-serif; white-space:normal }
+.choices th:first-child { padding-left:0; width:auto }
+.choices thead th { font-size:13px }
+.choices tbody tr:last-child>* { color:var(--mint) }
+.choices+p { color:var(--muted); font-size:13px }
+@media (max-width:950px) {
+  .choice { grid-template-columns:minmax(0,1fr); gap:8px }
+}
+@media (max-width:460px) {
+  .choices td,.choices th,.choices thead th { font-size:12px; padding:7px 3px }
+  .choices th:first-child { max-width:9ch }
+  .choices td:last-child,.choices th:last-child { padding-right:0 }
+  .choices th { overflow-wrap:normal; hyphens:auto }
+}
 @media print {
   :root { color-scheme:light; --bg:white; --text:black; --body:#2c3041; --muted:#434d58; --pink:#891643; --blue:#00438c; --mint:#09473a; --surface:white }
   nav,.head label { display:none }

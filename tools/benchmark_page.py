@@ -15,7 +15,7 @@ from statistics import median
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from benchmark_data import series  # noqa: E402
+from benchmark_data import choices, series  # noqa: E402
 
 OUT = ROOT / "docs" / "benchmarks"
 URL = "https://adrianweidig.github.io/sky_use/benchmarks/"
@@ -118,6 +118,55 @@ def dataset(key, labels, lang):
                               "contentUrl": SOURCE + path} for path in RAW[key]]}
 
 
+def choice_table(lang):
+    """Text selection has different units of work and is outside the click pairs."""
+    scores = choices()
+
+    def tr(en, de):
+        return de if lang == "de" else en
+
+    methods = {"exact": tr("Exact match", "Wortvergleich"),
+               "model": tr("Always ask", "Immer fragen"),
+               "hybrid": tr("Match, then ask", "Erst vergleichen")}
+    rows = []
+    for key, name in methods.items():
+        values = scores[key]
+        ms = number(values["median_ms"], lang, 5 if key == "exact" else 2)
+        rows.append(f'<tr><th scope="row">{name}</th><td>{values["correct"]}/{values["trials"]}</td>'
+                    f'<td>{values["model_calls"]}</td><td>{ms}</td></tr>')
+    intro = tr("An exact match misses “How can I make the letters bigger?” when the label says “Increase font size”. "
+               "In a separate test, asking Nemotron only when needed solved all 12 text cases with eight calls.",
+               "„Ich möchte die Liste von A bis Z sehen.“ passt sinngemäß zu „Aufsteigend sortieren“. "
+               "Im separaten Texttest löste SkyUse alle zwölf Fälle mit acht Anfragen an Nemotron, "
+               "wenn es zuerst die Beschriftung prüfte.")
+    scope = tr("Each route correctly declined four requests. The median covers text selection only. "
+               "Repeated prompts and a warm model can affect timing.",
+               "Alle Verfahren lehnten vier Anfragen zu Recht ab. Die Zeit umfasst nur die Textauswahl. "
+               "Wiederholte Fragen und vorherige Modellanfragen können sie beeinflussen.")
+    return f"""
+  <section class="choice" aria-labelledby="text-heading">
+    <div><p class="cap">SkyUse 4.6.1 · {tr('Text only', 'Nur Text')}</p>
+      <h3 id="text-heading">{tr('When is the model worth asking?', 'Wann lohnt sich die Modellanfrage?')}</h3>
+      <p>{intro}</p>
+      <div class="sources">
+        <a href="{GIT}/blob/main/docs/decision-benchmark.md#choosing-labels">{tr('Check this run', 'Nachrechnen')} ↗</a>
+        <a href="{GIT}/blob/main/benchmarks/results/windows-semantic-4.6.1.json">{tr('36 decisions', '36 Entscheidungen')} ↗</a>
+      </div>
+    </div>
+    <div>
+      <table class="choices">
+        <caption class="sr">{tr('Local label selection with and without Nemotron, median time in milliseconds',
+                               'Lokale Auswahl mit und ohne Nemotron, Median in Millisekunden')}</caption>
+        <thead><tr><th scope="col">{tr('Route', 'Weg')}</th>
+          <th scope="col">{tr('Correct', 'Richtig')}</th><th scope="col">{tr('Calls', 'Anfragen')}</th>
+          <th scope="col">Median (ms)</th></tr></thead>
+        <tbody>{''.join(rows)}</tbody>
+      </table>
+      <p>{scope}</p>
+    </div>
+  </section>"""
+
+
 def panel(lang, key, values):
     def tr(en, de):
         return de if lang == "de" else en
@@ -201,7 +250,7 @@ def panel(lang, key, values):
     <h3>{tr('How to read this test', 'So liest du den Vergleich')}</h3>
     <p>{caveat}</p>
     <div class="sources"><a href="{GIT}/blob/main/docs/{METHOD[key]}">{tr('Method', 'Methode')} ↗</a>{raw}</div>
-  </aside>
+  </aside>{choice_table(lang) if key == 'advice' else ''}
 </article>"""
 
 

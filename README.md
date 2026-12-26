@@ -80,6 +80,7 @@ In [Live](docs/live.md), select a window and try `Show "Save"`, `Scroll down` or
 | Question | Result |
 |---|---|
 | [Add a model to every click?](https://adrianweidig.github.io/sky_use/benchmarks/#advice) | In a separate 14-pair run, **204.8 ms** direct and **402.9 ms** with Nemotron advice. Both delivered every click. |
+| [What if the wording differs?](docs/decision-benchmark.md#choosing-labels) | SkyUse 4.6.1 scored **8/12** by literal matching. Asking Nemotron on a miss scored **12/12 with 8 calls**. Median text selection took **70.1 ms** vs **89.7 ms** when asking every time. |
 | [When does a model help?](paper/v44/README.md) | Across 8 text tasks, 7 languages and 3 label orders, exact matching scored **105/168**. Nemotron scored **167/168**. Matching first saved **25% of calls** with the same error. |
 | [Ask eight questions at once?](docs/benchmark-issues.md#eight-text-decisions) | **834 → 600 ms** until all eight answers arrived. The first serial answer was faster. 20 paired rounds. |
 | [Can SkyUse suggest a label without clicking?](paper/v45/README.md) | Across 72 English and German cases, exact matching scored **48/72**. SkyUse 4.5 suggestions scored **72/72** with **54 calls**. |

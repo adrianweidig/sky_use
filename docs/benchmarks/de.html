@@ -118,6 +118,26 @@
     <p>Der Unterschied umfasst die zusätzliche Beobachtung und die Modellantwort, einschließlich des ersten Aufrufs. Bei einer eindeutigen Beschriftung ist die direkte Auswahl schneller. Für Umschreibungen kann der Modellrat hilfreich sein.</p>
     <div class="sources"><a href="https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#with-and-without-advice">Methode ↗</a><a href="https://raw.githubusercontent.com/adrianweidig/sky_use/v4.6.1/benchmarks/results/windows-advice-4.4.json">Rohdaten · JSON ↗</a></div>
   </aside>
+  <section class="choice" aria-labelledby="text-heading">
+    <div><p class="cap">SkyUse 4.6.1 · Nur Text</p>
+      <h3 id="text-heading">Wann lohnt sich die Modellanfrage?</h3>
+      <p>„Ich möchte die Liste von A bis Z sehen.“ passt sinngemäß zu „Aufsteigend sortieren“. Im separaten Texttest löste SkyUse alle zwölf Fälle mit acht Anfragen an Nemotron, wenn es zuerst die Beschriftung prüfte.</p>
+      <div class="sources">
+        <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#choosing-labels">Nachrechnen ↗</a>
+        <a href="https://github.com/adrianweidig/sky_use/blob/main/benchmarks/results/windows-semantic-4.6.1.json">36 Entscheidungen ↗</a>
+      </div>
+    </div>
+    <div>
+      <table class="choices">
+        <caption class="sr">Lokale Auswahl mit und ohne Nemotron, Median in Millisekunden</caption>
+        <thead><tr><th scope="col">Weg</th>
+          <th scope="col">Richtig</th><th scope="col">Anfragen</th>
+          <th scope="col">Median (ms)</th></tr></thead>
+        <tbody><tr><th scope="row">Wortvergleich</th><td>8/12</td><td>0</td><td>0,00525</td></tr><tr><th scope="row">Immer fragen</th><td>12/12</td><td>12</td><td>89,73</td></tr><tr><th scope="row">Erst vergleichen</th><td>12/12</td><td>8</td><td>70,11</td></tr></tbody>
+      </table>
+      <p>Alle Verfahren lehnten vier Anfragen zu Recht ab. Die Zeit umfasst nur die Textauswahl. Wiederholte Fragen und vorherige Modellanfragen können sie beeinflussen.</p>
+    </div>
+  </section>
 </article>
 <article id="speech" aria-labelledby="speech-heading">
   <div class="summary">

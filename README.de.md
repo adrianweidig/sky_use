@@ -80,6 +80,7 @@ Wähle in [Live](docs/live.de.md) ein Fenster und probiere „Scroll nach unten�
 | Frage | Ergebnis |
 |---|---|
 | [Jeden Klick vom Modell prüfen lassen?](https://adrianweidig.github.io/sky_use/benchmarks/de.html#advice) | Separater Test mit 14 Paaren. **204,8 ms** direkt und **402,9 ms** mit Nemotron. Alle Klicks kamen an. |
+| [Was ist bei anderer Wortwahl?](docs/decision-benchmark.md#choosing-labels) | SkyUse 4.6.1 löste per Wortvergleich **8/12** Textfälle. Mit Nemotron bei fehlendem Treffer waren es **12/12 mit 8 Aufrufen**. Die Auswahl dauerte im Median **70,1 ms** gegenüber **89,7 ms** bei durchgängiger Modellabfrage. |
 | [Wann hilft ein Modell?](paper/v44/README.md) | 8 Textaufgaben in 7 Sprachen mit je 3 Anordnungen. **105/168** beim Wortvergleich, **167/168** mit Nemotron. Wer zuerst vergleicht, spart bei gleichem Ergebnis **25 % der Anfragen**. |
 | [Acht Fragen gleichzeitig?](docs/performance.md#acht-entscheidungen-auf-einmal) | **834 → 600 ms** bis zu allen acht Antworten in 20 Messpaaren. Die erste Einzelantwort kam früher. |
 | [Kann SkyUse eine Schaltfläche vorschlagen, ohne zu klicken?](paper/v45/README.md) | In 72 deutschen und englischen Fällen lag der exakte Vergleich **48-mal** richtig, der Vorschlag von SkyUse 4.5 **72-mal** bei **54 Modellanfragen**. |

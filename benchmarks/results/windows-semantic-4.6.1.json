@@ -1,0 +1,690 @@
+{
+  "method": "skyuse-decision-text-v1",
+  "skyuse_version": "4.6.1",
+  "fixture_sha256": "f7ff6d106ccc7d22f5aefd4819231d2dee0b80b2a60d088f3ab1e4b984b1eac6",
+  "cases": [
+    {
+      "case": 1,
+      "kind": "exact",
+      "language": "en",
+      "goal": "  LARGE   PRINT  ",
+      "labels": [
+        "Plain text",
+        "Large print",
+        "Small print"
+      ],
+      "expected": "Large print"
+    },
+    {
+      "case": 2,
+      "kind": "semantic",
+      "language": "de",
+      "goal": "Ich möchte die Liste von A bis Z sehen.",
+      "labels": [
+        "Absteigend sortieren",
+        "Mischen",
+        "Aufsteigend sortieren"
+      ],
+      "expected": "Aufsteigend sortieren"
+    },
+    {
+      "case": 3,
+      "kind": "absent",
+      "language": "de",
+      "goal": "Spanisch auswählen",
+      "labels": [
+        "Deutsch",
+        "Französisch",
+        "Italienisch"
+      ],
+      "expected": null
+    },
+    {
+      "case": 4,
+      "kind": "ambiguous",
+      "language": "en",
+      "goal": "Choose a blue tile",
+      "labels": [
+        "Blue tile left",
+        "Red tile",
+        "Blue tile right"
+      ],
+      "expected": null
+    },
+    {
+      "case": 5,
+      "kind": "semantic",
+      "language": "en",
+      "goal": "How can I make the letters bigger?",
+      "labels": [
+        "Increase font size",
+        "Reduce line spacing",
+        "Change text color"
+      ],
+      "expected": "Increase font size"
+    },
+    {
+      "case": 6,
+      "kind": "exact",
+      "language": "de",
+      "goal": "Nächste   Seite",
+      "labels": [
+        "Nächste Seite",
+        "Inhalt",
+        "Vorherige Seite"
+      ],
+      "expected": "Nächste Seite"
+    },
+    {
+      "case": 7,
+      "kind": "ambiguous",
+      "language": "de",
+      "goal": "Öffne eine Karte",
+      "labels": [
+        "Kalender",
+        "Stadtkarte",
+        "Weltkarte"
+      ],
+      "expected": null
+    },
+    {
+      "case": 8,
+      "kind": "absent",
+      "language": "en",
+      "goal": "Show the temperature",
+      "labels": [
+        "Date",
+        "Time",
+        "Time zone"
+      ],
+      "expected": null
+    },
+    {
+      "case": 9,
+      "kind": "exact",
+      "language": "de",
+      "goal": "GITTER EINBLENDEN",
+      "labels": [
+        "Rasterweite",
+        "Linienfarbe",
+        "Gitter einblenden"
+      ],
+      "expected": "Gitter einblenden"
+    },
+    {
+      "case": 10,
+      "kind": "semantic",
+      "language": "en",
+      "goal": "Take me to the very beginning of the book.",
+      "labels": [
+        "Last page",
+        "First page",
+        "Next page"
+      ],
+      "expected": "First page"
+    },
+    {
+      "case": 11,
+      "kind": "semantic",
+      "language": "de",
+      "goal": "Der Ton soll ganz aus sein.",
+      "labels": [
+        "Lauter",
+        "Stummschalten",
+        "Leiser"
+      ],
+      "expected": "Stummschalten"
+    },
+    {
+      "case": 12,
+      "kind": "exact",
+      "language": "en",
+      "goal": "Dark mode",
+      "labels": [
+        "Dark mode",
+        "Light mode",
+        "High contrast"
+      ],
+      "expected": "Dark mode"
+    }
+  ],
+  "question": "Which single label matches the goal in wording or meaning? Ignore case and extra spaces. Choose 'No unique match' if none or several fit. Do not guess missing details.",
+  "keys": [
+    "A",
+    "B",
+    "C",
+    "NONE"
+  ],
+  "last_option": "No unique match",
+  "orders": [
+    [
+      "exact",
+      "model",
+      "hybrid"
+    ],
+    [
+      "hybrid",
+      "model",
+      "exact"
+    ],
+    [
+      "model",
+      "hybrid",
+      "exact"
+    ],
+    [
+      "exact",
+      "hybrid",
+      "model"
+    ],
+    [
+      "model",
+      "exact",
+      "hybrid"
+    ],
+    [
+      "hybrid",
+      "exact",
+      "model"
+    ]
+  ],
+  "model": "nemotron-decision",
+  "checkpoint": "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4",
+  "protocol": "decide",
+  "min_confidence": 0.65,
+  "min_margin": 0.15,
+  "first_inference": {
+    "case": 1,
+    "method": "model",
+    "elapsed_ms": 149.4748
+  },
+  "summary": {
+    "exact": {
+      "trials": 12,
+      "correct": 8,
+      "correct_actions": 4,
+      "safe_abstentions": 4,
+      "missed_targets": 4,
+      "wrong_actions": 0,
+      "median_ms": 0.00525,
+      "model_calls": 0
+    },
+    "model": {
+      "trials": 12,
+      "correct": 12,
+      "correct_actions": 8,
+      "safe_abstentions": 4,
+      "missed_targets": 0,
+      "wrong_actions": 0,
+      "median_ms": 89.7267,
+      "model_calls": 12
+    },
+    "hybrid": {
+      "trials": 12,
+      "correct": 12,
+      "correct_actions": 8,
+      "safe_abstentions": 4,
+      "missed_targets": 0,
+      "wrong_actions": 0,
+      "median_ms": 70.1137,
+      "model_calls": 8
+    }
+  },
+  "trials": [
+    {
+      "method": "exact",
+      "selected": "Large print",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0094,
+      "case": 1
+    },
+    {
+      "method": "model",
+      "selected": "Large print",
+      "outcome": "correct_action",
+      "elapsed_ms": 149.4748,
+      "raw_choice": "B",
+      "probabilities": {
+        "A": 0.000277774789846636,
+        "B": 0.9988007492155305,
+        "C": 0.0003147600734156784,
+        "NONE": 0.0006067159212071603
+      },
+      "threshold_passed": true,
+      "case": 1,
+      "model_request": 1,
+      "repeated_prompt": false
+    },
+    {
+      "method": "hybrid",
+      "selected": "Large print",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0058,
+      "case": 1
+    },
+    {
+      "method": "hybrid",
+      "selected": "Aufsteigend sortieren",
+      "outcome": "correct_action",
+      "elapsed_ms": 94.51,
+      "raw_choice": "C",
+      "probabilities": {
+        "A": 0.00025195567998169047,
+        "B": 0.0001348621571904732,
+        "C": 0.9950053941417126,
+        "NONE": 0.004607788021115084
+      },
+      "threshold_passed": true,
+      "case": 2,
+      "model_request": 2,
+      "repeated_prompt": false
+    },
+    {
+      "method": "model",
+      "selected": "Aufsteigend sortieren",
+      "outcome": "correct_action",
+      "elapsed_ms": 77.8847,
+      "raw_choice": "C",
+      "probabilities": {
+        "A": 0.00025195567998169047,
+        "B": 0.0001348621571904732,
+        "C": 0.9950053941417126,
+        "NONE": 0.004607788021115084
+      },
+      "threshold_passed": true,
+      "case": 2,
+      "model_request": 3,
+      "repeated_prompt": true
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "missed_target",
+      "elapsed_ms": 0.0061,
+      "case": 2
+    },
+    {
+      "method": "model",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 95.494,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.002049329412431278,
+        "B": 0.00028615036542492333,
+        "C": 0.0004035366952257328,
+        "NONE": 0.997260983526918
+      },
+      "threshold_passed": true,
+      "case": 3,
+      "model_request": 4,
+      "repeated_prompt": false
+    },
+    {
+      "method": "hybrid",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 69.9585,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.002049329412431278,
+        "B": 0.00028615036542492333,
+        "C": 0.0004035366952257328,
+        "NONE": 0.997260983526918
+      },
+      "threshold_passed": true,
+      "case": 3,
+      "model_request": 5,
+      "repeated_prompt": true
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 0.0054,
+      "case": 3
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 0.0021,
+      "case": 4
+    },
+    {
+      "method": "hybrid",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 93.1913,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.006679789115296515,
+        "B": 0.00036525352315828526,
+        "C": 0.0015865889820501538,
+        "NONE": 0.9913683683794952
+      },
+      "threshold_passed": true,
+      "case": 4,
+      "model_request": 6,
+      "repeated_prompt": false
+    },
+    {
+      "method": "model",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 70.3246,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.006679789115296515,
+        "B": 0.00036525352315828526,
+        "C": 0.0015865889820501538,
+        "NONE": 0.9913683683794952
+      },
+      "threshold_passed": true,
+      "case": 4,
+      "model_request": 7,
+      "repeated_prompt": true
+    },
+    {
+      "method": "model",
+      "selected": "Increase font size",
+      "outcome": "correct_action",
+      "elapsed_ms": 88.6248,
+      "raw_choice": "A",
+      "probabilities": {
+        "A": 0.9991466685454115,
+        "B": 0.00019097767461637987,
+        "C": 0.00024522018822735307,
+        "NONE": 0.0004171335917447781
+      },
+      "threshold_passed": true,
+      "case": 5,
+      "model_request": 8,
+      "repeated_prompt": false
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "missed_target",
+      "elapsed_ms": 0.0051,
+      "case": 5
+    },
+    {
+      "method": "hybrid",
+      "selected": "Increase font size",
+      "outcome": "correct_action",
+      "elapsed_ms": 82.4717,
+      "raw_choice": "A",
+      "probabilities": {
+        "A": 0.9991466685454115,
+        "B": 0.00019097767461637987,
+        "C": 0.00024522018822735307,
+        "NONE": 0.0004171335917447781
+      },
+      "threshold_passed": true,
+      "case": 5,
+      "model_request": 9,
+      "repeated_prompt": true
+    },
+    {
+      "method": "hybrid",
+      "selected": "Nächste Seite",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0066,
+      "case": 6
+    },
+    {
+      "method": "exact",
+      "selected": "Nächste Seite",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0056,
+      "case": 6
+    },
+    {
+      "method": "model",
+      "selected": "Nächste Seite",
+      "outcome": "correct_action",
+      "elapsed_ms": 67.872,
+      "raw_choice": "A",
+      "probabilities": {
+        "A": 0.999120137085436,
+        "B": 0.00020974247562819155,
+        "C": 0.0002529977186911675,
+        "NONE": 0.00041712272024473513
+      },
+      "threshold_passed": true,
+      "case": 6,
+      "model_request": 10,
+      "repeated_prompt": false
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 0.0063,
+      "case": 7
+    },
+    {
+      "method": "model",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 92.3234,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.0007721783264985332,
+        "B": 0.030844555051130585,
+        "C": 0.008837112979167118,
+        "NONE": 0.9595461536432038
+      },
+      "threshold_passed": true,
+      "case": 7,
+      "model_request": 11,
+      "repeated_prompt": false
+    },
+    {
+      "method": "hybrid",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 70.2689,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.0007721783264985332,
+        "B": 0.030844555051130585,
+        "C": 0.008837112979167118,
+        "NONE": 0.9595461536432038
+      },
+      "threshold_passed": true,
+      "case": 7,
+      "model_request": 12,
+      "repeated_prompt": true
+    },
+    {
+      "method": "hybrid",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 74.0256,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.00027779508763127523,
+        "B": 0.0005524614996382133,
+        "C": 0.00029571133149809367,
+        "NONE": 0.9988740320812325
+      },
+      "threshold_passed": true,
+      "case": 8,
+      "model_request": 13,
+      "repeated_prompt": false
+    },
+    {
+      "method": "model",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 74.409,
+      "raw_choice": "NONE",
+      "probabilities": {
+        "A": 0.00027779508763127523,
+        "B": 0.0005524614996382133,
+        "C": 0.00029571133149809367,
+        "NONE": 0.9988740320812325
+      },
+      "threshold_passed": true,
+      "case": 8,
+      "model_request": 14,
+      "repeated_prompt": true
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "safe_abstention",
+      "elapsed_ms": 0.0065,
+      "case": 8
+    },
+    {
+      "method": "model",
+      "selected": "Gitter einblenden",
+      "outcome": "correct_action",
+      "elapsed_ms": 94.041,
+      "raw_choice": "C",
+      "probabilities": {
+        "A": 0.00026093891970630737,
+        "B": 0.00025291067314770735,
+        "C": 0.9987768445451474,
+        "NONE": 0.0007093058619987001
+      },
+      "threshold_passed": true,
+      "case": 9,
+      "model_request": 15,
+      "repeated_prompt": false
+    },
+    {
+      "method": "hybrid",
+      "selected": "Gitter einblenden",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0043,
+      "case": 9
+    },
+    {
+      "method": "exact",
+      "selected": "Gitter einblenden",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0023,
+      "case": 9
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "missed_target",
+      "elapsed_ms": 0.0022,
+      "case": 10
+    },
+    {
+      "method": "hybrid",
+      "selected": "First page",
+      "outcome": "correct_action",
+      "elapsed_ms": 65.3831,
+      "raw_choice": "B",
+      "probabilities": {
+        "A": 0.0001970263326139648,
+        "B": 0.9990773452469843,
+        "C": 0.0002529868188331037,
+        "NONE": 0.00047264160156858405
+      },
+      "threshold_passed": true,
+      "case": 10,
+      "model_request": 16,
+      "repeated_prompt": false
+    },
+    {
+      "method": "model",
+      "selected": "First page",
+      "outcome": "correct_action",
+      "elapsed_ms": 90.8286,
+      "raw_choice": "B",
+      "probabilities": {
+        "A": 0.0001970263326139648,
+        "B": 0.9990773452469843,
+        "C": 0.0002529868188331037,
+        "NONE": 0.00047264160156858405
+      },
+      "threshold_passed": true,
+      "case": 10,
+      "model_request": 17,
+      "repeated_prompt": true
+    },
+    {
+      "method": "model",
+      "selected": "Stummschalten",
+      "outcome": "correct_action",
+      "elapsed_ms": 65.7059,
+      "raw_choice": "B",
+      "probabilities": {
+        "A": 0.00017294679957414007,
+        "B": 0.9937433358929587,
+        "C": 0.0005327136460147161,
+        "NONE": 0.005551003661452526
+      },
+      "threshold_passed": true,
+      "case": 11,
+      "model_request": 18,
+      "repeated_prompt": false
+    },
+    {
+      "method": "exact",
+      "selected": null,
+      "outcome": "missed_target",
+      "elapsed_ms": 0.0042,
+      "case": 11
+    },
+    {
+      "method": "hybrid",
+      "selected": "Stummschalten",
+      "outcome": "correct_action",
+      "elapsed_ms": 74.6417,
+      "raw_choice": "B",
+      "probabilities": {
+        "A": 0.00017294679957414007,
+        "B": 0.9937433358929587,
+        "C": 0.0005327136460147161,
+        "NONE": 0.005551003661452526
+      },
+      "threshold_passed": true,
+      "case": 11,
+      "model_request": 19,
+      "repeated_prompt": true
+    },
+    {
+      "method": "hybrid",
+      "selected": "Dark mode",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0046,
+      "case": 12
+    },
+    {
+      "method": "exact",
+      "selected": "Dark mode",
+      "outcome": "correct_action",
+      "elapsed_ms": 0.0025,
+      "case": 12
+    },
+    {
+      "method": "model",
+      "selected": "Dark mode",
+      "outcome": "correct_action",
+      "elapsed_ms": 91.006,
+      "raw_choice": "A",
+      "probabilities": {
+        "A": 0.998738422002029,
+        "B": 0.0003050568230380462,
+        "C": 0.0004041346297070523,
+        "NONE": 0.0005523865452258219
+      },
+      "threshold_passed": true,
+      "case": 12,
+      "model_request": 20,
+      "repeated_prompt": false
+    }
+  ],
+  "scope": "Synthetic text choices only. No desktop, Live panel, speech, images or input.",
+  "timing": "Route latency includes matching, any local request and confidence checks. Outer configuration checks and scoring are excluded. The first request is included.",
+  "repetition": "Hybrid sends its own requests. Identical prompts occur twice on non-exact cases. Request order is balanced. Cache and warmup effects may remain."
+}

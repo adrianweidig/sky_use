@@ -7,12 +7,19 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "benchmarks/results"
+_old_paths = sys.path[:]
 sys.path[:0] = [str(ROOT / "paper"), str(ROOT / "benchmarks")]
 try:
     import paired_checks
     import check_advice
+    import check_semantic
 finally:
-    del sys.path[:2]
+    sys.path[:] = _old_paths
+
+
+def choices():
+    """Separate text-only test. Includes correct abstentions in the outcome."""
+    return check_semantic.results(release="4.6.1")["summary"]
 
 
 def _click():

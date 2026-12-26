@@ -49,6 +49,29 @@ class SemanticTests(unittest.TestCase):
             self.assertAlmostEqual(row["total_ms"], elapsed, places=6)
         self.assertEqual(result["outcomes_by_class"]["semantic"]["exact"], {"missed_target": 4})
 
+    def test_published_retest_uses_fixed_cases_and_rechecks_totals(self):
+        out = StringIO()
+        with redirect_stdout(out):
+            check.main(["--release", "4.6.1"])
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["dataset"], "archive")
+        self.assertEqual(result["skyuse_version"], "4.6.1")
+        self.assertEqual(result["fixture_sha256"], self.run_data["fixture_sha256"])
+        self.assertEqual((result["trials"], result["model_calls"], result["repeated_calls"]), (36, 20, 8))
+        self.assertEqual(result["first_inference"]["elapsed_ms"], 149.4748)
+        for method, hits, calls, latency in (("exact", 8, 0, .00525),
+                                              ("model", 12, 12, 89.7267),
+                                              ("hybrid", 12, 8, 70.1137)):
+            totals = result["summary"][method]
+            self.assertEqual((totals["correct"], totals["model_calls"], totals["median_ms"]),
+                             (hits, calls, latency))
+            self.assertEqual(totals["safe_abstentions"], 4)
+        with patch.object(check, "archives", return_value={"4.6.1": (check.ARCHIVE, check.ARCHIVE_SHA256)}):
+            with self.assertRaisesRegex(ValueError, "Wrong release"):
+                check.results(release="4.6.1")
+        with self.assertRaises(ValueError):
+            check.results(local=check.ARCHIVE, release="4.6.1")
+
     def test_own_run_with_misses_wrong_actions_and_tied_scores(self):
         data = self.run_data
         data.update(model="custom-local", checkpoint=None, protocol="systemone")

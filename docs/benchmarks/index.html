@@ -118,6 +118,26 @@
     <p>The gap includes the extra observation and the model response, including the first call. For a unique label, the direct path is faster. Model advice can help when a request describes a result in different words.</p>
     <div class="sources"><a href="https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#with-and-without-advice">Method ↗</a><a href="https://raw.githubusercontent.com/adrianweidig/sky_use/v4.6.1/benchmarks/results/windows-advice-4.4.json">Raw JSON ↗</a></div>
   </aside>
+  <section class="choice" aria-labelledby="text-heading">
+    <div><p class="cap">SkyUse 4.6.1 · Text only</p>
+      <h3 id="text-heading">When is the model worth asking?</h3>
+      <p>An exact match misses “How can I make the letters bigger?” when the label says “Increase font size”. In a separate test, asking Nemotron only when needed solved all 12 text cases with eight calls.</p>
+      <div class="sources">
+        <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#choosing-labels">Check this run ↗</a>
+        <a href="https://github.com/adrianweidig/sky_use/blob/main/benchmarks/results/windows-semantic-4.6.1.json">36 decisions ↗</a>
+      </div>
+    </div>
+    <div>
+      <table class="choices">
+        <caption class="sr">Local label selection with and without Nemotron, median time in milliseconds</caption>
+        <thead><tr><th scope="col">Route</th>
+          <th scope="col">Correct</th><th scope="col">Calls</th>
+          <th scope="col">Median (ms)</th></tr></thead>
+        <tbody><tr><th scope="row">Exact match</th><td>8/12</td><td>0</td><td>0.00525</td></tr><tr><th scope="row">Always ask</th><td>12/12</td><td>12</td><td>89.73</td></tr><tr><th scope="row">Match, then ask</th><td>12/12</td><td>8</td><td>70.11</td></tr></tbody>
+      </table>
+      <p>Each route correctly declined four requests. The median covers text selection only. Repeated prompts and a warm model can affect timing.</p>
+    </div>
+  </section>
 </article>
 <article id="speech" aria-labelledby="speech-heading">
   <div class="summary">

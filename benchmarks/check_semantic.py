@@ -1,6 +1,7 @@
 """Recheck the three text-choice routes offline and print JSON. No model or desktop access.
 
-The default verifies the archived report, including its canonical JSON hash.
+By default check the original 4.4.0 study. Use --release 4.6.1 to check the
+repeat on the same cases. Both archives have a canonical JSON checksum.
 Use --local PATH for a new SkyUse decision benchmark JSON with the same cases.
 Local results can contain errors or abstentions and have no independent provenance.
 """
@@ -19,6 +20,16 @@ from skydive_pipeline import decision_benchmark as bench
 
 ARCHIVE = HERE / "results/windows-semantic-4.4.json"
 ARCHIVE_SHA256 = "553119eb04b43ec8f36318bebadfda8932f5db9d8c9454e9efab10492417165d"
+
+
+def archives():
+    return {
+        "4.4.0": (ARCHIVE, ARCHIVE_SHA256),
+        "4.6.1": (HERE / "results/windows-semantic-4.6.1.json",
+                  "320895f8b977ba2b99108d53cde43652fe4e90fbdf45e60e3b7f742ffbcf027f"),
+    }
+
+
 FIXTURE = dict(cases=[dict(case=i, **c._asdict()) for i, c in enumerate(bench.CASES, 1)],
                question=bench.QUESTION, keys=bench.KEYS, last_option=bench.NONE, orders=bench.ORDERS)
 ROW = {"case", "method", "elapsed_ms", "outcome", "selected"}
@@ -134,24 +145,34 @@ def summarize(run):
                 first_inference=first, summary=totals, outcomes_by_class=breakdown)
 
 
-def results(local=None):
-    path = ARCHIVE if local is None else Path(local)
+def results(local=None, *, release=None):
+    require(local is None or release is None, "Select a local file or a published release")
+    if local is None:
+        release = "4.4.0" if release is None else release
+        published = archives()
+        require(release in published, "Unknown published release")
+        path, expected = published[release]
+    else:
+        path = Path(local)
     require(path.is_file() and path.stat().st_size <= 262144, "Expected a small decision benchmark JSON file")
     run = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
     checksum = fingerprint(run)
     if local is None:
-        require(checksum == ARCHIVE_SHA256, "Archived decision report checksum mismatch")
+        require(checksum == expected, "Archived decision report checksum mismatch")
+        require(run["skyuse_version"] == release, "Wrong release in decision report")
     return dict(dataset="archive" if local is None else "local_unverified",
                 report_sha256=checksum, **summarize(run))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--local", type=Path, metavar="PATH",
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--release", choices=archives(), help="Select an archived report (default 4.4.0).")
+    source.add_argument("--local", type=Path, metavar="PATH",
                         help="Validate a report saved from skyuse benchmark --decision --json.")
     args = parser.parse_args(argv)
     try:
-        result = results(args.local)
+        result = results(args.local, release=args.release)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
         parser.error("Cannot read a valid UTF-8 benchmark report.")
     except ValueError as exc:
