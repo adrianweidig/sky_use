@@ -88,11 +88,14 @@ def client(plugin):
     config = Path(os.environ["CODEX_HOME"])
     config.mkdir(mode=0o700)
     (config / "config.toml").write_text(section(plugin) + "\n", encoding="utf-8")
-    print(sp.check_output([CODEX, "--version"], text=True, timeout=5).strip())
+    version = sp.check_output([CODEX, "--version"], text=True, timeout=5).strip()
+    print(version)
     with sp.Popen([CODEX, "app-server", "--stdio"], stdin=sp.PIPE, stdout=sp.PIPE,
                   stderr=sp.DEVNULL, encoding="utf-8") as process:
         try:
-            yield Client(process)
+            c = Client(process)
+            c.version = version
+            yield c
         finally:
             process.stdin.close()
             try:
@@ -102,29 +105,34 @@ def client(plugin):
 
 
 @contextmanager
-def note():
+def test_window(title, events, *args):
     from Xlib import X, display
+    from Xlib.error import BadWindow
 
-    events = Path("note-events")
+    env = os.environ.copy()
+    env.pop("CODEX_HOME", None)
     with events.open("x", encoding="utf-8") as log, sp.Popen(
-            [sys.executable, "-I", "-B", ROOT / "test/directory_note_linux.py", "+907+202", "--events"],
-            stdin=sp.DEVNULL, stderr=log) as win:
+            [sys.executable, "-I", "-B", *args], env=env, stdin=sp.DEVNULL, stderr=log) as win:
         try:
             d = display.Display()
             try:
                 root = d.screen().root
                 until = time.monotonic() + 6
                 while time.monotonic() < until:
-                    require(win.poll() is None, "Practice note unavailable.")
+                    require(win.poll() is None, "Practice window unavailable.")
                     focus = root.get_full_property(d.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
                     if focus and focus.value[0]:
                         current = d.create_resource_object("window", focus.value[0])
-                        pid = current.get_full_property(d.intern_atom("_NET_WM_PID"), X.AnyPropertyType)
-                        if pid and pid.value[0] == win.pid and current.get_wm_name() == "SkyUse Practice Note":
-                            break
+                        try:
+                            pid = current.get_full_property(d.intern_atom("_NET_WM_PID"), X.AnyPropertyType)
+                            if pid and pid.value[0] == win.pid and current.get_wm_name() == title:
+                                break
+                        except BadWindow:
+                            # Openbox may still publish the previous window for one tick.
+                            pass
                     time.sleep(.06)
                 else:
-                    raise RuntimeError("Practice note did not acquire focus on the test display.")
+                    raise RuntimeError("Practice window did not acquire focus on the test display.")
             finally:
                 d.close()
             time.sleep(.45)
@@ -132,6 +140,32 @@ def note():
         finally:
             win.terminate()
             win.wait(timeout=4)
+
+
+def note():
+    return test_window("SkyUse Practice Note", Path("note-events"),
+                       ROOT / "test/directory_note_linux.py", "+907+202", "--events")
+
+
+def find_window(c, title):
+    data = c.call("windows", query=title, titles=False)
+    require(set(data) == {"windows", "truncated", "system_picker"} and data["truncated"] is False
+            and data["system_picker"] is False and isinstance(data["windows"], list)
+            and len(data["windows"]) == 1, "Expected one X11 window.")
+    window = data["windows"][0]
+    require(isinstance(window, dict) and set(window) == {"window", "app", "foreground", "width", "height"}
+            and isinstance(window["app"], str) and title not in window["app"]
+            and isinstance(window["window"], str) and re.fullmatch("[a-f0-9]{24}", window["window"])
+            and window["foreground"] is True
+            and all(type(window[k]) is int and window[k] > 0 for k in ("width", "height")),
+            "Unexpected window metadata.")
+    return window["window"]
+
+
+def check_status(c, version):
+    status = c.call("status")
+    require(status == dict(version=version, connection="local", access=["observe", "control"]),
+            "Different Core release or access modes.")
 
 
 def practice(c, version, plans, log):
@@ -161,18 +195,7 @@ def practice(c, version, plans, log):
         c.calls.clear()
 
     def find():
-        data = c.call("windows", query="SkyUse Practice Note", titles=False)
-        require(set(data) == {"windows", "truncated", "system_picker"} and data["truncated"] is False
-                and data["system_picker"] is False and isinstance(data["windows"], list)
-                and len(data["windows"]) == 1, "Expected one X11 window.")
-        window = data["windows"][0]
-        require(isinstance(window, dict) and set(window) == {"window", "app", "foreground", "width", "height"}
-                and isinstance(window["app"], str) and "SkyUse Practice Note" not in window["app"]
-                and isinstance(window["window"], str) and re.fullmatch("[a-f0-9]{24}", window["window"])
-                and window["foreground"] is True
-                and all(type(window[k]) is int and window[k] > 0 for k in ("width", "height")),
-                "Unexpected window metadata.")
-        return window["window"]
+        return find_window(c, "SkyUse Practice Note")
 
     def inspect(label, region):
         scan = c.call("inspect", session=token, ocr=True, region=region, match=label)
@@ -184,9 +207,7 @@ def practice(c, version, plans, log):
                 "Unexpected field text.")
         return row
 
-    status = c.call("status")
-    require(status == dict(version=version, connection="local", access=["observe", "control"]),
-            "Different Core release or access modes.")
+    check_status(c, version)
     check(0)
     find()
     check(1)
@@ -222,14 +243,18 @@ def practice(c, version, plans, log):
         check(i)
 
 
-def main(archive):
+def check_isolation():
     if not (sys.platform == "linux" and os.getuid() != 0 and Path("/.dockerenv").is_file()
             and sorted(os.listdir("/sys/class/net")) == ["lo"] and not Path("/dev/snd").exists()
             and os.environ.get("SKYUSE_ISOLATED_XVFB") == "1" and os.environ.get("XDG_SESSION_TYPE") == "x11"
             and not any(os.environ.get(k) for k in ("WAYLAND_DISPLAY", "OPENAI_API_KEY", "CODEX_HOME"))
             and Path(os.environ["XAUTHORITY"]).resolve().is_relative_to("/tmp")
             and Path.home().resolve().is_relative_to("/tmp") and CODEX.is_file()):
-        raise SystemExit("Use the disposable offline test container with --codex-review.")
+        raise SystemExit("Use the disposable offline test container with --codex-review or --receipts.")
+
+
+def main(archive, *, receipts=None):
+    check_isolation()
     sys.path[:0] = [str(ROOT / "distribution"), str(ROOT / "tools")]
     from build_codex import build
 
@@ -248,8 +273,15 @@ def main(archive):
         require(len(tests["positive"]) == 5 and len(tests["negative"]) == 3 and
                 [p["prompt"] for p in plans] == [t["prompt"] for t in tests["positive"]+tests["negative"]],
                 "Review prompts have changed.")
-        with client(plugin) as c, note() as log:
-            practice(c, manifest["version"], plans, log)
+        with client(plugin) as c:
+            if receipts is not None:
+                report = receipts(c, manifest["version"])
+            else:
+                with note() as log:
+                    practice(c, manifest["version"], plans, log)
+        if receipts is not None:
+            print(json.dumps(report, separators=(",", ":")), flush=True)
+            return
         print("Five live cases passed. The other three recorded plans requested zero calls.")
 
 

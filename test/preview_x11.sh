@@ -8,7 +8,7 @@ test "$(id -u)" != 0
 test "$(ls -1 /sys/class/net)" = lo
 test ! -e /tmp/.X11-unix
 test ! -d /dev/snd
-if [[ "$#" == 3 && "$3" == "--codex-review" ]]; then
+if [[ "$#" == 3 && ( "$3" == "--codex-review" || "$3" == "--receipts" ) ]]; then
     test -x /release/codex
 else
     test "$#" = 2
@@ -38,6 +38,8 @@ for i in {1..100}; do
 done
 if [[ "$3" == "--codex-review" ]]; then
     timeout --kill-after=5s 90s python3 -I -B "$1/test/preview_review.py" "$2"
+elif [[ "$3" == "--receipts" ]]; then
+    timeout --kill-after=5s 180s python3 -I -B "$1/test/preview_receipts.py" "$2"
 else
     timeout --kill-after=5s 75s python3 -I -B "$1/test/preview_evidence.py" --observe "$2"
 fi

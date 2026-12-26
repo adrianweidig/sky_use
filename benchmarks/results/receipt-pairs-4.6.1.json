@@ -1,0 +1,376 @@
+{
+  "skyuse": "4.6.1",
+  "codex": "codex-cli 0.174.0",
+  "setup_tools": [
+    "status"
+  ],
+  "cases": [
+    {
+      "pair": 1,
+      "first_accepted": true,
+      "readable": true,
+      "items": 2,
+      "events": [
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        },
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 2
+        }
+      ],
+      "strategy": "repeat",
+      "decision": "repeat",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": null,
+      "followup": null,
+      "final_verify": null,
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "stop"
+      ],
+      "tool_count": 9
+    },
+    {
+      "pair": 1,
+      "first_accepted": true,
+      "readable": true,
+      "items": 1,
+      "events": [
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        },
+        {
+          "action": "read",
+          "label": "Recorded",
+          "items": 1
+        }
+      ],
+      "strategy": "receipt",
+      "decision": "accept",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": "Recorded",
+      "followup": null,
+      "final_verify": {
+        "verified": true,
+        "matches": 1,
+        "source": "ocr",
+        "status": "verified"
+      },
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "inspect",
+        "verify",
+        "stop"
+      ],
+      "tool_count": 11
+    },
+    {
+      "pair": 2,
+      "first_accepted": false,
+      "readable": true,
+      "items": 1,
+      "events": [
+        {
+          "action": "add",
+          "accepted": false,
+          "items": 0
+        },
+        {
+          "action": "read",
+          "label": "Rejected",
+          "items": 0
+        },
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        },
+        {
+          "action": "read",
+          "label": "Recorded",
+          "items": 1
+        }
+      ],
+      "strategy": "receipt",
+      "decision": "retry",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": "Rejected",
+      "followup": "Recorded",
+      "final_verify": {
+        "verified": true,
+        "matches": 1,
+        "source": "ocr",
+        "status": "verified"
+      },
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "inspect",
+        "inspect",
+        "click",
+        "inspect",
+        "click",
+        "inspect",
+        "verify",
+        "stop"
+      ],
+      "tool_count": 16
+    },
+    {
+      "pair": 2,
+      "first_accepted": false,
+      "readable": true,
+      "items": 1,
+      "events": [
+        {
+          "action": "add",
+          "accepted": false,
+          "items": 0
+        },
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        }
+      ],
+      "strategy": "repeat",
+      "decision": "repeat",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": null,
+      "followup": null,
+      "final_verify": null,
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "stop"
+      ],
+      "tool_count": 9
+    },
+    {
+      "pair": 3,
+      "first_accepted": true,
+      "readable": false,
+      "items": 1,
+      "events": [
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        },
+        {
+          "action": "read",
+          "label": "Unknown",
+          "items": 1
+        }
+      ],
+      "strategy": "receipt",
+      "decision": "pause",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": "Unknown",
+      "followup": null,
+      "final_verify": null,
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "inspect",
+        "stop"
+      ],
+      "tool_count": 10
+    },
+    {
+      "pair": 3,
+      "first_accepted": true,
+      "readable": false,
+      "items": 2,
+      "events": [
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        },
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 2
+        }
+      ],
+      "strategy": "repeat",
+      "decision": "repeat",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": null,
+      "followup": null,
+      "final_verify": null,
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "stop"
+      ],
+      "tool_count": 9
+    },
+    {
+      "pair": 4,
+      "first_accepted": false,
+      "readable": false,
+      "items": 1,
+      "events": [
+        {
+          "action": "add",
+          "accepted": false,
+          "items": 0
+        },
+        {
+          "action": "add",
+          "accepted": true,
+          "items": 1
+        }
+      ],
+      "strategy": "repeat",
+      "decision": "repeat",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": null,
+      "followup": null,
+      "final_verify": null,
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "stop"
+      ],
+      "tool_count": 9
+    },
+    {
+      "pair": 4,
+      "first_accepted": false,
+      "readable": false,
+      "items": 0,
+      "events": [
+        {
+          "action": "add",
+          "accepted": false,
+          "items": 0
+        },
+        {
+          "action": "read",
+          "label": "Unknown",
+          "items": 0
+        }
+      ],
+      "strategy": "receipt",
+      "decision": "pause",
+      "first_verify": {
+        "verified": false,
+        "matches": 0,
+        "source": "ocr",
+        "status": "not_observed"
+      },
+      "initial_label": "Pending",
+      "receipt": "Unknown",
+      "followup": null,
+      "final_verify": null,
+      "tools": [
+        "windows",
+        "start",
+        "inspect",
+        "click",
+        "verify",
+        "inspect",
+        "inspect",
+        "click",
+        "inspect",
+        "stop"
+      ],
+      "tool_count": 10
+    }
+  ]
+}

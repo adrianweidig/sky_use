@@ -111,6 +111,27 @@ The [test driver](../test/preview_review.py) checks that the ZIP matches the sou
 
 These are local tool calls. The test uses no account, inference request or paid API. The final three cases only check the recorded plans. They cannot establish how another model would answer the same prompts.
 
+## When is a retry safe?
+
+An app shows **Pending** after you click **Add item**. Did the change stick? In this [eight-run experiment](../test/preview_receipts.py) two outcomes look exactly the same to the agent. A second click can either recover a missing item or create a duplicate.
+
+Two scripted policies used the same SkyUse 4.6.1 tools through Codex CLI 0.174.0 on an isolated Linux ARM64 desktop. Each run used a fresh GTK window. All eight first checks read `Pending` and returned `not_observed` for the expected label. A separate event log counted actual changes. The driver read it only after the session stopped and the window closed.
+
+| First click in the fixture | Visible receipt after Check log | Items after one blind retry | Receipt policy | Actual items |
+|---|---|---:|---|---:|
+| Accepted | Recorded | 2 | Verify and stop | 1 |
+| Rejected | Rejected | 1 | Retry once and verify | 1 |
+| Accepted | Unknown | 2 | Pause | 1 |
+| Rejected | Unknown | 1 | Pause | 0 |
+
+**The trade-off matters.** Blind retries duplicated two of four items. The second policy confirmed two outcomes, created no duplicates and left two unresolved. One of those pauses left the requested change undone. A pause counts as unresolved even if the hidden log later shows one item.
+
+The fixture makes rejection final and accepts a second click. An empty list or a delayed response in a real app may mean something else. These are four constructed pairs with a known receipt location, no model inference and no estimate of real-world error rates. The open question is how to find a trustworthy, read-only check in an unfamiliar app.
+
+[Raw tool sequences and app events](../benchmarks/results/receipt-pairs-4.6.1.json) · [Test window and both policies](../test/preview_receipts.py)
+
+To replay this release, use the same isolated command above and replace `--codex-review` with `--receipts`. Use the version of the repository containing this experiment alongside the 4.6.1 archives. The driver checks the local package bytes, Core version and access mode before the first test click.
+
 ## What the recording establishes
 
 The recording shows a real local Codex CLI 0.174.0 app-server session, a private test catalog and SkyUse Core 4.5.0 on Linux ARM64 with X11, Xvfb and a GTK 3 window. The environment had networking disabled. The same test ran again with the packaged preview. The fixture reported 10 characters, a content match and a saved state. Window discovery left the note untouched. A separate read of “Draft” left it unchanged. The text operation left it unsaved until the click.
