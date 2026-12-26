@@ -1,0 +1,34 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 4.4.0 working tree\enspace / \enspace Paired replication\enspace / \enspace Preprint draft}
+\chapterpage{E\quad PAIRED REPLICATION}{Repeating the Windows panel comparison}
+
+On 26 December 2026 we repeated the experiment in Section~02 on the same Windows 11 ARM64 host (build 28000, Python 3.13.17). We paired the SkyUse 4.4.0 working tree (SK) with the Codex Windows Computer Use adapter (CU), \code{@oai/sky} version 26.1218.51550. Both clients operated the same instance of \code{test/desktop\_panel.py}.
+
+\topic{Matching the observations}
+The order remained CU-I, SK-I, SK-II, CU-II. Each block comprised six button clicks in a prescribed order, a seventh click to focus the edit field and one fixed text entry. The application recorded all 32 expected events in order, including four exact text matches, with no extra events.
+
+CU located the panel with \code{list\_windows} and used the latest UI Automation index for each individual action. It read the tree again after each action, with screenshots disabled. The SK harness, \code{test/desktop\_sk.py}, addressed buttons by unique UI Automation name and followed each single-step MCP request with a separate inspection. Node.js \code{performance.now()} and Python \code{time.perf\_counter()} timed the respective calls, including transport. We excluded setup, gaps between calls and checks of the panel log.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{Computer Use} & \multicolumn{3}{c}{SkyUse 4.4.0}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Operation & Pairs & Action & Read & Cycle & Action & Read & Cycle\\
+\midrule
+Clicks, block I  & 7 & 191.4 & 110.2 & 297.7 & 67.8 & 78.3 & 136.3\\
+Clicks, block II & 7 & 167.3 & 102.8 & 271.4 & 82.8 & 74.9 & 156.5\\
+All clicks & 14 & 174.9 & 103.5 & \textbf{288.6} & 71.7 & 77.6 & \textbf{153.0}\\
+Text entries & 2 & 175.4 & 177.8 & 353.2 & 29.0 & 103.7 & 132.7\\
+\bottomrule
+\end{tabular*}}
+\capline{Table E1}{Medians in ms from \code{data/desktop-4.4.json}. Each cycle sums an action and its following read before aggregation. The two component medians need not sum to the cycle median.}
+
+SK completed the cycle sooner at 14 of 14 matched click positions. The median paired difference was 134.5\,ms. The ratio of cycle medians was 1.89 (CU/SK), equivalent to a 47.0\% lower SK median relative to CU.
+
+\topic{Limits of the comparison}
+Only SK setup was timed. Window lookup took 176.8\,ms, session activation 1,825.7\,ms and initial inspection 50.8\,ms. The data cannot establish which client reached the first completed action sooner from startup.
+
+The separate 24 December study recorded click-cycle medians of 271.5\,ms for CU and 127.8\,ms for SK 3.2.0. We did not pool the studies. We introduced no deliberate load in the replication. Background load and cache state remained uncontrolled. The paired positions share one host and two fixed sequences, limiting inference about version effects and other applications.
+\clearpage
+\endgroup

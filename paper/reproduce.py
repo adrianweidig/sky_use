@@ -14,7 +14,8 @@ import sys
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 BENCHMARKS = ROOT.parent / "benchmarks"
-sys.path.insert(0,str(BENCHMARKS))
+sys.path[:0] = [str(ROOT), str(BENCHMARKS)]
+import paired_checks
 from receipts import summarize
 
 SUPPLEMENT = ("windows-desktop","windows-feedback","x11-feedback",
@@ -45,16 +46,12 @@ def wilson(x, n):
 
 def desk_pairs():
     run = read("desktop")
-    stimuli = [["Nord","Sued","West","Mitte","Lila","Ost","Eingabe","Text A"],
-               ["Lila","West","Ost","Nord","Mitte","Sued","Eingabe","Text B"]]
-    record = [r["event"] for r in run["receipts"]]
-    check(record == sum((stimuli[int(k[-1])-1] for k in run["order"]),[]),"application receipts")
+    check(run["sk"]["version"] == "3.2.0", "historical desktop version")
+    paired_checks.measurements(run)
     table = {}
     raw = {}
     for tool in ("cu","sk"):
         rows = run[tool]["rows"]
-        check([r["event"] for r in rows] == sum(stimuli,[]), "stimulus order")
-        check(all(r.get("readback",r.get("accepted")) for r in rows), "receipt flags")
         for r in rows:
             r["sum_ms"] = r["action_ms"] + r["state_ms"]
         table[tool]={}
@@ -758,7 +755,10 @@ def main():
         check(len(times)==entry["matched_crossings"],"transition count")
     for mode in ("shared","compact"):
         out[mode]=read(mode)["series"]
-    generated={"summary.json":json.dumps(out,indent=2)+"\n","measurements.tex":tables(out),"figures.tex":figures(out)}
+    # Keep the new study independent of the historical tables and figures.
+    out["desktop44"] = paired_checks.report(read("desktop-4.4"), "4.4.0")
+    generated={"summary.json":json.dumps(out,indent=2,default=paired_checks.as_number,allow_nan=False)+"\n",
+               "measurements.tex":tables(out),"figures.tex":figures(out)}
     # Git on Windows can translate line endings. Hash the logical UTF-8 data.
     generated["data.sha256"]="".join(hashlib.sha256(p.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
                                  +"  data/"+p.name+"\n" for p in sorted(DATA.glob("*.json")))
@@ -770,10 +770,11 @@ def main():
         path=ROOT/name
         if args.check:
             check(path.read_text(encoding="utf-8")==value,name+" differs from archived inputs")
-        else:
+        elif not path.exists() or path.read_text(encoding="utf-8") != value:
             path.write_text(value,encoding="utf-8",newline="\n")
     print("All receipts, paired scenarios and table inputs checked.")
     print("Desktop cycle",out["desktop"]["paired"]["click_cycle"])
+    print("Desktop 4.4 cycle", json.dumps(out["desktop44"]["pooled"], default=paired_checks.as_number))
     print("Paired change",out["prompts"]["change"])
 
 

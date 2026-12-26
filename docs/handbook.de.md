@@ -236,6 +236,17 @@ Die Zielreferenzen wurden eigenständig entwickelt. Es wurde kein Quellcode aus 
 
 ## SkyUse und Computer Use im direkten Vergleich
 
+**26. Dezember 2026 · SkyUse 4.4.0 und Codex Computer Use**. Beim Klick mit anschließender Abfrage des Fensters war SkyUse auf einem Windows-PC mit ARM64 in allen 14 Messpaaren schneller. Die Software der Testanwendung hat alle 32 Eingaben quittiert. Vier davon waren Texteingaben und zählen nicht zum Klickvergleich. Einrichtung und Denkzeit des Agenten lagen außerhalb der Messung.
+
+| Messreihe | Jeweils 14 Klicks | Median | Vergleichspfad | Median |
+|---|---|---:|---|---:|
+| [Beide Werkzeuge](../paper/data/desktop-4.4.json) | SkyUse 4.4.0 | 153,0 ms | Codex Computer Use | 288,6 ms |
+| [Eigene zweite Sitzung](../benchmarks/results/windows-advice-4.4.json) | SkyUse direkt | 204,8 ms | SkyUse mit lokaler Nemotron-Prüfung | 402,9 ms |
+
+**47,0 % kürzere Mediandauer** gilt für die erste Zeile. Vergleiche nur Werte derselben Zeile. Der zweite Test hat zusätzliche Textinformationen und eine neue Beobachtung angefordert. Das Modell hat bei allen sieben fehlenden Zielen vom Klick abgeraten. Diese Kontrollen waren auf Lesen beschränkt. Im [separaten Texttest](decision-benchmark.md#choosing-labels) löste der direkte Abgleich 8 von 12 Fällen. Mit Modellhilfe bei fehlender Übereinstimmung gelangen 12 von 12 mit acht Anfragen.
+
+### Frühere Messung mit SkyUse 3.2.0
+
 **Ein Klick mit anschließender Prüfung dauerte auf dem Testrechner im Median 127,8 ms mit SkyUse und 271,5 ms mit Computer Use.** Beide Werkzeuge lösten alle 16 vorgesehenen Eingaben im Windows-Testfenster korrekt aus. Das entspricht für den geprüften Klickzyklus rund 53 % weniger Aufrufzeit. Die Messung beginnt nach der Entscheidung des Agenten und endet mit der Rückgabe der Folgeabfrage. Wie lange ein vollständiger Auftrag vom ersten Satz bis zum sichtbaren Ergebnis dauert, bleibt offen.
 
 [Whitepaper als PDF](../paper/main.pdf) · [Versuchsaufbau und Reproduktion](../paper/README.md) · [Messdaten](../paper/data/) · [Berechnete Ergebnisse](../paper/summary.json) · [LaTeX-Quelle](../paper/main.tex)

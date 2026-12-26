@@ -1,6 +1,6 @@
 # Benchmark methods and evidence
 
-These are reproducible checks for [Freefall benchmark reports](https://github.com/walidboulanouar/freefall/issues) in SkyUse. The synthetic controls expose scoring errors. They cannot establish a hardware reaction time, the speed of a real model or a performance advantage over another product.
+These are reproducible checks for [Freefall benchmark reports](https://github.com/walidboulanouar/freefall/issues) in SkyUse. The offline fixtures expose scoring errors. A separate [local model trial](#eight-text-decisions) measures response times for synthetic text. Neither measures hardware reaction time or compares products.
 
 ## Run offline
 
@@ -50,7 +50,28 @@ skyuse measure choices --suite targets --questions 8 --rounds 20 --seed 41 --spl
 
 There are 160 questions per schedule. A grouped request may map to one native batch or several concurrent calls. Alternate the first schedule every round, compare the input hash and keep cold starts separate from warmed runs. Use `--split development` for iteration and reserve the disjoint holdout labels for evaluation. Both sets are public, so treat this as a regression probe. Keep a separate unseen, independently annotated set before making generalization claims.
 
-Each round starts a clock before dispatch. The serial schedule records when each answer becomes available. A grouped reply releases all its answers together. Compare `group_median_ms` and `group_p95_ms` across complete rounds. The per-answer statistics describe readiness within the group. A p95 needs at least 20 samples of its own kind. Check accuracy, unsafe selections on negative examples and correct answers within `--budget-ms` before latency. A binding change invalidates the run. No local model was benchmarked in this check.
+Each round starts a clock before dispatch. The serial schedule records when each answer becomes available. A grouped reply releases all its answers together. Compare `group_median_ms` and `group_p95_ms` across complete rounds. The per-answer statistics describe readiness within the group. A p95 needs at least 20 samples of its own kind. Check accuracy, unsafe selections on negative examples and correct answers within `--budget-ms` before latency. A binding change invalidates the run.
+
+## Eight text decisions
+
+**One answer or all eight?** In all 20 paired rounds, the first answer was available sooner in the serial schedule. Running eight requests in parallel finished the full set sooner in every round. The median time for the set fell by 28.1%.
+
+| What the caller could use | One at a time | Eight in parallel |
+| --- | ---: | ---: |
+| First answer, median | 105.9 ms | 599.6 ms |
+| Complete set, median | 833.7 ms | 599.6 ms |
+| Complete set, 95th percentile | 881.9 ms | 771.4 ms |
+| Complete sets within 1 second | 19/20 | 19/20 |
+| Correct answers within 1 second | 154/160 | 152/160 |
+| Correct answers overall | 160/160 | 160/160 |
+
+Each synthetic scene listed enabled and disabled buttons. Across 160 questions per schedule, 80 had one eligible match, 40 had none and 40 had multiple matches. Both schedules correctly declined to pick a button in all 80 ambiguous or absent cases. This is a public regression task. It does not establish how well a model will handle unseen screens.
+
+**Reading the timestamps.** The client returned a parallel set together. The first serial answer was available separately. In the [recorded trials](../benchmarks/results/windows-decisions-8.json), use case 1 for the first answer and case 8 for completion. The field `median_ms` pools all 160 elapsed times from the start of their round. Only the first round exceeded the budget. The one-second cutoff was applied after collection. It did not cancel requests.
+
+**Setup.** [SkyUse 4.3.0](https://github.com/adrianweidig/sky_use/tree/v4.3.0) on Windows ARM64 with an NVIDIA RTX Spark N1X. The existing model manager selected one local NVIDIA Nemotron 3.5 Decision 8B NVFP4 service. The `decide` adapter allowed eight requests in flight. The paired inputs and order came from the command above with seed 41. The minimum winning probability was 0.65 and the minimum lead was 0.15. The order alternated between rounds. Model startup, image processing, tool selection and desktop input are outside these times.
+
+For a decision that gates the next action, request that decision first. Group independent questions when the full set matters. A later action that depends on an earlier result needs a fresh observation.
 
 ## Reproduction on a separate machine
 

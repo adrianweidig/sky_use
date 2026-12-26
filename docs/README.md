@@ -2,11 +2,11 @@
 
 > Choose a window, describe your task and check the visible result in Studio or with an MCP client.
 
-[Start here](getting-started.md) · [Connect an MCP client](mcp-clients.md) · [Check for updates](updates.md) · [Agent guide and raw Markdown links](llms.txt)
+[Start here](getting-started.md) · [Install Core](core.md) · [Connect an MCP client](mcp-clients.md) · [Review source and evidence](review.md) · [Check for updates](updates.md) · [Agent guide and raw Markdown links](llms.txt) · [Full agent context](llms-full.txt)
 
 ## Pages
 
-- [SkyUse Studio · Desktop control](https://adrianweidig.github.io/sky_use/)
+- [Official SkyUse website](https://adrianweidig.github.io/sky_use/)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
 - [Hear 10 AI voices in 31 languages](https://adrianweidig.github.io/sky_use/voices.html)
@@ -14,6 +14,7 @@
 ## Install and update
 
 - [Start with SkyUse](getting-started.md)
+- [SkyUse Core](core.md)
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
 - [Windows · SkyUse Studio launcher](windows-setup.md)
@@ -23,6 +24,7 @@
 
 - [SkyUse Studio](studio.md)
 - [SkyUse Studio (Italiano)](studio.it.md)
+- [SkyUse and OpenAI Skydive](skydive.md)
 - [Test and measure visual control (German)](control.md)
 - [Learn local application names](learning.md)
 - [Sharing a desktop with SkyUse](sessions.md)
@@ -51,11 +53,14 @@
 
 ## Privacy and safety
 
+- [Review SkyUse 4.4.0](review.md)
 - [SkyUse security and privacy review](security-review.md)
 - [Who receives a native session?](client-privacy-issues.md)
 
 ## Measurements and costs
 
+- [Measure the local SkyUse MCP server](self-benchmark.md)
+- [When should SkyUse ask a decision model?](decision-benchmark.md)
 - [What does one hour of SkyUse cost?](costs.md)
 - [SkyUse Live in 32 seconds](live-evidence.md)
 - [SkyUse 4.0 validation notes](validation-v4.md)
@@ -63,6 +68,7 @@
 
 ## Platform and issue notes
 
+- [Check single-window sharing on Wayland](wayland.md)
 - [Windows input and evidence in the native client](windows-issues.md)
 - [macOS source review](mac-issues.md)
 - [Linux client coverage](linux-issues.md)
@@ -95,14 +101,20 @@
 
 - [Project overview](../README.md)
 - [Project overview in German](../README.de.md)
+- [Installation instructions for agents](../llms-install.md)
+- [Report a security issue privately](../SECURITY.md)
 - [Research paper and data](../paper/README.md)
+- [Windows 4.4.0 click measurements and application receipts](../paper/data/desktop-4.4.json)
+- [Verify the paired Windows measurements offline](../paper/paired_checks.py)
 - [Parallel request experiments](../paper/v41/README.md)
 - [Local speech recognizers and pinned model checks](../paper/v42/README.md)
 - [Quick wake detection, replay methods and false activations](../paper/v42/keyword-spotting.md)
 - [Three wake detectors on recorded words and German speech](../paper/v42/spoken-keywords.md)
 - [Contributor guide](../CONTRIBUTING.md)
+- [SkyUse license (PolyForm Noncommercial 1.0.0)](../LICENSE)
+- [Commercial licensing and direct contact](../COMMERCIAL.md)
 - [Third-party notices](../LICENSES.md)
 
 ## Maintain this index
 
-Run `python tools/check_docs.py --write` from the repository root after changing pages or titles. It rebuilds this index, [llms.txt](llms.txt) and the [sitemap](sitemap.xml). Use `--check` to verify the generated files and local links offline.
+Run `python tools/check_docs.py --write` from the repository root after changing pages or titles. It rebuilds this index, [llms.txt](llms.txt), [llms-full.txt](llms-full.txt), their copies at the repository root and the [sitemap](sitemap.xml). Use `--check` to verify the generated files and local links offline.

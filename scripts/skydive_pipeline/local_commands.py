@@ -1,5 +1,6 @@
 """Fully specified, local-only commands for a single authorized window crop."""
 import re
+import sys
 
 # No unconstrained prose, URL execution, substitution or splitting of quoted values.
 # An incomplete sequence is refused as a whole before starting a desktop session.
@@ -25,10 +26,66 @@ _KEY = {"strg": "ctrl", "steuerung": "ctrl", "umschalt": "shift", "eingabe": "en
         "su": "up", "giù": "down", "sinistra": "left", "destra": "right",
         "回车": "enter", "空格": "space", "向上": "up", "向下": "down", "向左": "left", "向右": "right"}
 
+_NEXT_TAB = {"next tab", "nächster tab", "siguiente pestaña", "pestaña siguiente", "onglet suivant",
+             "scheda successiva", "próxima aba", "下一个标签页"}
+_PREVIOUS_TAB = {"previous tab", "vorheriger tab", "pestaña anterior", "onglet précédent",
+                 "scheda precedente", "aba anterior", "上一个标签页"}
+_SCROLL = (
+    r"scroll (?:(?P<up>up)|down)(?: (?P<size>a little|a bit|[0-9]{1,2} steps?))?",
+    r"scroll (?P<size>[0-9]{1,2} steps?) (?:(?P<up>up)|down)",
+    r"scrolle? (?:(?P<size>ein stück|ein wenig|etwas|[0-9]{1,2} schritte?) )?(?:(?P<up>nach oben|hoch)|nach unten|runter)",
+    r"desplázate (?:(?P<size>un poco|[0-9]{1,2} pasos?) )?(?:hacia )?(?:(?P<up>arriba)|abajo)",
+    r"fais défiler (?:(?P<size>un peu|[0-9]{1,2} crans?) )?vers le (?:(?P<up>haut)|bas)",
+    r"scorri (?:(?P<size>un po['’]|[0-9]{1,2} pass[oi]) )?(?:(?P<up>verso l['’]alto|in alto|su)|verso il basso|in basso|giù)",
+    r"role (?:(?P<size>um pouco|[0-9]{1,2} passos?) )?para (?:(?P<up>cima)|baixo)",
+    r"向(?:(?P<up>上)|下)滚动(?P<size>一点|[0-9]{1,2}步)?",
+)
+
+
+def tab_keys():
+    # On macOS portable "ctrl" is Command. Never send the app switcher.
+    control = "control" if sys.platform == "darwin" else "ctrl"
+    return control + "+tab", control + "+shift+tab"
+
+
+def _phrase(text):
+    return re.sub(r"[ \t]+", " ", re.sub(r"[.!。！]$", "", text.strip()).casefold())
+
+
+def scroll_ticks(text):
+    """Only one explicit vertical scroll. Positive detents move up."""
+    value = _phrase(text)
+    for pattern in _SCROLL:
+        match = re.fullmatch(pattern, value)
+        if match:
+            size = match["size"]
+            count = re.match(r"[0-9]+", size or "")
+            if count and count[0].startswith("0"):
+                return None
+            ticks = int(count[0]) if count else (1 if size else 3)
+            if ticks <= 12:
+                return ticks if match["up"] else -ticks
+    return None
+
 
 def parse(text, region):
     """Match only explicit commands. An unmatched first line belongs to Freefall."""
     value, steps, pos = text.strip(), [], 0
+    phrase = _phrase(value)
+    if phrase in _NEXT_TAB or phrase in _PREVIOUS_TAB:
+        forward, backward = tab_keys()
+        return [dict(action="key", key=forward if phrase in _NEXT_TAB else backward)]
+    ticks = scroll_ticks(value)
+    if ticks is not None:
+        # A preflight before whole-window selection has no dimensions yet.
+        # Portal binds the real point to a fresh native preview before use.
+        step = dict(action="wheel", ticks=ticks)
+        if region:
+            x, y, w, h = region
+            step["point"] = [x + w // 2, y + h // 2]
+        return [step]
+    if re.match(r"(?:(?:scrolle?|desplázate|fais défiler|scorri|role)\b|向[上下]滚动)", phrase):
+        raise ValueError("invalid_local_sequence")
     while pos < len(value):
         item = _COMMAND.match(value, pos)
         if item is None:

@@ -1,0 +1,69 @@
+name: Publish verified MCP metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published SkyUse version without the leading v"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-publish-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'adrianweidig/sky_use' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write
+    steps:
+      - name: Check release, provenance and package binding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$VERSION"
+          repo="$GITHUB_REPOSITORY"
+          gh release view "$tag" -R "$repo" --json isDraft,isPrerelease,tagName |
+            jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft or .isPrerelease | not)'
+          source="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          bundle="SkyUse-$VERSION.mcpb"
+          gh release download "$tag" -R "$repo" -p "$bundle" -p server.json
+          for asset in "$bundle" server.json; do
+            gh attestation verify "$asset" --repo "$repo" --source-digest "$source" \
+              --source-ref refs/heads/main --deny-self-hosted-runners \
+              --signer-workflow "$repo/.github/workflows/compatibility.yml"
+          done
+          jq -e --arg version "$VERSION" --arg digest "$(sha256sum "$bundle" | cut -d' ' -f1)" \
+            --arg url "https://github.com/$repo/releases/download/$tag/$bundle" '
+            .name == "io.github.adrianweidig/skyuse" and .title == "SkyUse" and
+            .version == $version and .repository.url == "https://github.com/adrianweidig/sky_use" and
+            .websiteUrl == "https://adrianweidig.github.io/sky_use/" and
+            (has("remotes") | not) and
+            .packages == [{registryType:"mcpb", identifier:$url, fileSha256:$digest, transport:{type:"stdio"}}]
+          ' server.json
+      - name: Verify the publisher binary
+        env:
+          PUBLISHER_SHA256: f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o publisher.tgz \
+            https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42/mcp-publisher_linux_amd64.tar.gz
+          echo "$PUBLISHER_SHA256  publisher.tgz" | sha256sum --check --
+          tar xzf publisher.tgz mcp-publisher
+      - name: Submit only the server metadata under the registry terms
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

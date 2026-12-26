@@ -28,11 +28,12 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="4.3.1"
+VERSION="4.4.0"
 FLAGS=["-I","-B","-X","utf8"]
-CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin")
+CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin","cline-cli")
 sys.path.insert(0,str(SOURCE/"scripts"))
 import skyuse_companion as companion
+from skyuse_profiles import CORE_MODULES, core_file, core_only
 
 
 def run(argv,**opts):
@@ -74,7 +75,8 @@ def write(path,data,managed=None):
 
 
 def server():
-    return {"command":str(PYTHON),"args":[*FLAGS,str(SCRIPT)]}
+    from skydive_pipeline.mcp_profiles import launcher
+    return launcher(PYTHON,SCRIPT)
 
 
 def native_build():
@@ -93,7 +95,7 @@ def native_build():
         return "scripts/"+name,path.read_bytes()
 
 
-def payload():
+def payload(*, core=False):
     if WIN and sysconfig.get_platform().casefold() not in ("win-amd64","win-arm64","win32"):
         raise RuntimeError("Windows benötigt Python für x86, x64 oder ARM64.")
     if not WIN and sys.platform not in ("linux","darwin"):
@@ -106,17 +108,22 @@ def payload():
     for pattern in ("scripts/*.py","scripts/skydive_pipeline/*.py","scripts/x64/*.dll","scripts/x86/*.dll",
                     "plugins/skyuse/**/*",".agents/plugins/marketplace.json",
                     ".claude-plugin/marketplace.json","scripts/stream-31.dll","scripts/features.dll",
-                    "requirements-core.txt","LICENSES.md","docs/*.md","docs/media/skyuse-poster.jpg","docs/media/skyuse-*.png",
+                    "requirements-core.txt","requirements-studio.txt","LICENSE","COMMERCIAL.md","LICENSES.md","docs/*.md","docs/media/skyuse-poster.jpg","docs/media/skyuse-*.png",
                     "README.md","README.de.md","bootstrap.py","setup.cmd","setup.sh"):
         for path in SOURCE.glob(pattern):
             if (not path.is_file() or "__pycache__" in path.parts or path.suffix==".pyc"):continue
             if not path.resolve().is_relative_to(SOURCE):raise RuntimeError("Datei außerhalb des Pakets.")
             relative=path.relative_to(SOURCE).as_posix()
+            if core and not core_file(relative):continue
             if not WIN and path.suffix in (".cmd",".dll"):continue
             files[relative]=path.read_bytes()
     # Portable installs never start containers or require the original machine's model cache.
     files["scripts/config.yaml"]=b"decision_mode: model\n"
-    files.update(companion.files(SOURCE))
+    if core:
+        if not CORE_MODULES <= files.keys():
+            raise RuntimeError("The SkyUse Core archive is incomplete.")
+    else:
+        files.update(companion.files(SOURCE))
     if not WIN:
         name,library=native_build()
         files[name]=library
@@ -137,10 +144,10 @@ def payload():
         files[f"plugins/skyuse/{name}.mcp.json"]=dump(cfg)
     if not WIN:
         files["plugins/skyuse/mcp.json"]=dump({"mcpServers":{"skyuse":{"type":"stdio",**server()}}})
-        files["freefall"]=b'#!/bin/sh\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$base/pipeline-venv/bin/python" -I -B "$base/scripts/skyuse_companion.py" freefall "$@"\n'
+        if not core:files["freefall"]=b'#!/bin/sh\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$base/pipeline-venv/bin/python" -I -B "$base/scripts/skyuse_companion.py" freefall "$@"\n'
         files["skyuse"]=b'#!/bin/sh\nbase=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$base/pipeline-venv/bin/python" -I -B "$base/bootstrap.py" "$@"\n'
         return files
-    files["freefall.cmd"]=(b'@echo off\r\n"%~dp0pipeline-venv\\Scripts\\python.exe" -I -B -X utf8 '
+    if not core:files["freefall.cmd"]=(b'@echo off\r\n"%~dp0pipeline-venv\\Scripts\\python.exe" -I -B -X utf8 '
                              b'"%~dp0scripts\\skyuse_companion.py" freefall %*\r\nexit /b %errorlevel%\r\n')
     files["skyuse.cmd"]=(b'@echo off\r\n"%~dp0pipeline-venv\\Scripts\\python.exe" -I -B -X utf8 '
                            b'"%~dp0bootstrap.py" %*\r\nexit /b %errorlevel%\r\n')
@@ -180,18 +187,22 @@ def deploy(folder,files,marker):
     return len(todo)
 
 
-def install():
+def install(*, core=False):
     if WIN and (ROOT/"managed-install.json").exists():
         raise RuntimeError("Die lokale SkyUse-Laufzeit wird bereits verwaltet. Bitte SkyUse update oder Install.ps1 verwenden.")
-    files=payload()
+    if core and ((ROOT/"scripts/skyuse_studio.py").exists() or companion.manifest(ROOT).exists()):
+        raise RuntimeError("This profile already has Studio or a companion. Use the full SkyUse installer to update it.")
+    files=payload(core=core)
     if not PYTHON.is_file():
         extra=["--system-site-packages"] if sys.platform=="linux" else []
         run([sys.executable,*FLAGS,"-m","venv",*extra,VENV])
-    if not MARKER.is_file() or (ROOT/"requirements-core.txt").read_bytes()!=files["requirements-core.txt"] or subprocess.call(
-        [str(PYTHON),*FLAGS,"-c","import pydantic_settings,PIL,yaml,pydantic"])!=0:
+    deps=["requirements-core.txt"] + ([] if core else ["requirements-studio.txt"])
+    imports="import pydantic_settings,PIL,yaml,pydantic" + ("" if core else ",h11,segno")
+    if (not MARKER.is_file() or any(not (ROOT/name).is_file() or (ROOT/name).read_bytes()!=files[name] for name in deps)
+            or subprocess.call([str(PYTHON),*FLAGS,"-c",imports])!=0):
         run([PYTHON,*FLAGS,"-m","pip","install","--disable-pip-version-check","--no-input",
              "--prefer-binary" if sys.platform=="linux" else "--only-binary=:all:",
-             "-r",SOURCE/"requirements-core.txt"])
+             *(value for name in deps for value in ("-r",SOURCE/name))])
     updated=deploy(ROOT,files,MARKER)
     print(f"SkyUse {VERSION} · {updated} Dateien aktualisiert · {ROOT}",flush=True)
     print("MCP für weitere Clients",ROOT/"mcp.json",flush=True)
@@ -285,6 +296,14 @@ def connect_hermes(binary,client):
 
 
 def connect(client):
+    if client=="cline-cli":
+        from skydive_pipeline.mcp_profiles import connect_cline
+        base=Path(os.environ.get("CLINE_DIR") or Path.home()/".cline")
+        data=Path(os.environ.get("CLINE_DATA_DIR") or base/"data")
+        target=Path(os.environ.get("CLINE_MCP_SETTINGS_PATH") or data/"settings"/"cline_mcp_settings.json")
+        created=connect_cline(server(),target)
+        print("SkyUse added to Cline CLI." if created else "SkyUse is already configured for Cline CLI.")
+        return
     hermes=client in ("hermes","hermes-mcp","hermes-plugin")
     binary=client_path("hermes" if hermes else client)
     if not binary:
@@ -323,11 +342,16 @@ def main():
             raise RuntimeError("Run setup install first. Add --with-freefall for the optional companion.")
         interpreter=target/"pipeline-venv"/companion.PY
         raise SystemExit(subprocess.call([interpreter,*FLAGS,script,*sys.argv[1:]]))
+    if sys.argv[1:2]==["config"]:
+        from skydive_pipeline.mcp_profiles import cli
+        return cli(server(),sys.argv[2:])
     parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse desktop tools.",
-        epilog="After installation: status, capabilities, studio, shortcut, learn, memory, windows, pilot, live, listen, dictate, voice, freefall <command>, references, native, local-mcp, app, companion status. Run freefall --help for the compatible CLI.")
+        epilog="After installation: status, capabilities, config --client vscode, benchmark, studio, shortcut, learn, memory, windows, pilot, live, listen, dictate, voice, freefall <command>, references, native, local-mcp, app, companion status. Run freefall --help for the compatible CLI.")
     parser.add_argument("--version",action="version",version="SkyUse "+VERSION)
     parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
     parser.add_argument("--client",choices=CLIENTS,action="append",default=[])
+    parser.add_argument("--profile",choices=("core","studio","voice"),
+                        help="Core installs only MCP and its local tools. Studio adds the GUI. Voice adds local speech.")
     parser.add_argument("--with-freefall",action="store_true",help="Include the isolated Freefall CLI and nine extra MCP tools.")
     parser.add_argument("--shortcut",action="store_true",help="Add a per-user SkyUse Studio launcher.")
     parser.add_argument("--register-launcher", action="store_true",
@@ -340,6 +364,17 @@ def main():
         args=parser.parse_args()
         extras=[]
     action=args.action
+    if args.profile and action!="install":
+        parser.error("--profile requires install")
+    core=args.profile=="core" or (not args.profile and core_only(SOURCE))
+    if core and (args.with_freefall or args.local_stt or args.shortcut):
+        parser.error("Use a full Studio or Voice installer for these options.")
+    if action=="install" and not core and core_only(SOURCE):
+        parser.error("Download the full SkyUse installer to add Studio or Voice.")
+    if args.profile=="voice":
+        if sys.version_info[:2] not in ((3,12),(3,13)) or (WIN and sys.maxsize<2**32):
+            parser.error("The Voice profile needs 64-bit Python 3.12 or 3.13.")
+        args.local_stt=True
     if args.register_launcher and (not WIN or not args.shortcut):
         parser.error("--register-launcher requires Windows and --shortcut")
     if (args.with_freefall or args.local_stt or args.shortcut) and action not in (None,"setup","install"):
@@ -347,8 +382,8 @@ def main():
     if action in (None,"setup","install"):
         if SOURCE==ROOT and action is not None:
             raise RuntimeError("Für Updates das Setup im entpackten Paket verwenden.")
-        if SOURCE!=ROOT:install()
-        current=companion.recorded(ROOT)
+        if SOURCE!=ROOT:install(core=core)
+        current={} if core else companion.recorded(ROOT)
         if args.with_freefall or args.local_stt or current.get("enabled"):
             companion.install(ROOT,local_stt=args.local_stt or current.get("local_stt",False))
         if args.shortcut:
@@ -375,7 +410,8 @@ def main():
             except (OSError,ValueError,RuntimeError,KeyError) as exc:failures.append(str(exc))
         if failures:raise RuntimeError("\n".join(failures))
     elif action=="config":
-        print(dump({"mcpServers":{"skyuse":server()}}).decode(),end="")
+        from skydive_pipeline.mcp_profiles import cli
+        cli(server(),["--client",*args.client] if args.client else [])
     elif action=="mcp":
         run([PYTHON,*FLAGS,SCRIPT])
     elif action in ("model","check"):

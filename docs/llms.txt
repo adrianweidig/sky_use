@@ -1,6 +1,14 @@
 # SkyUse
 
-> SkyUse follows a desktop window locally, performs authorized mouse and keyboard actions and checks visible results. Use Studio on its own or connect an MCP client. Direct commands need no model. Wayland supports observation only.
+> SkyUse is a desktop automation app and Model Context Protocol (MCP) server. It follows a window locally, performs authorized mouse and keyboard actions and checks visible results. Use Studio on its own or connect Codex, Claude Code, Cline, VS Code or Hermes. Direct commands need no model. Wayland supports observation only.
+
+The project describes SkyUse as “The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux”. The published tests cover specific tasks and establish no overall ranking.
+
+[Repository](https://github.com/adrianweidig/sky_use) · [Latest release](https://github.com/adrianweidig/sky_use/releases/latest) · [Full agent context](https://adrianweidig.github.io/sky_use/llms-full.txt)
+
+SkyUse uses the PolyForm Noncommercial 1.0.0 license. Commercial use requires a separate paid agreement. [Contact the author directly](https://github.com/adrianweidig).
+
+## Working with an MCP client
 
 Check the connection with `skyuse_status` in a fresh client session. For a desktop task, find the intended window with `skyuse_windows`. An app in the system tray may have no visible window. Wayland uses the desktop portal.
 
@@ -10,13 +18,25 @@ Pass the returned `session` to subsequent calls. Use `skyuse_inspect` for labels
 
 Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the visible result. For a `success_label`, call `skyuse_observe` with `verify_goal=true`. Inspect uncertain outcomes before retrying. After Esc or manual takeover, wait for a new instruction. End only your own session with `skyuse_stop`.
 
+## Windows click measurements
+
+On one Windows 11 ARM64 host, SkyUse MCP 4.4.0 completed 14/14 paired clicks and follow-up reads faster than Codex Windows Computer Use (`@oai/sky` 26.1218.51550). The medians were 153.0 ms and 288.6 ms respectively, a 47.0% reduction and a Codex/SkyUse ratio of 1.89. The app confirmed 32/32 events including four text entries excluded from the timing comparison. Neither Anthropic Computer Use nor OpenAI Skydive participated. `skyuse benchmark` separately times local MCP startup and tool discovery without desktop access.
+
+A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text check before every click. Both paths delivered 14/14 inputs. In a third test, `skyuse benchmark --decision` scored 8/12 by exact matching and 12/12 with local Nemotron on fixed bilingual text cases. Matching first achieved 12/12 with eight model calls. Compare paths within each experiment. The decision guide below links timings, raw data and offline checks.
+
 ## Start here
 
 - [Install SkyUse, connect Codex, Claude Code or Hermes and scope task permissions](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/getting-started.md)
+- [Installation instructions for agents](https://raw.githubusercontent.com/adrianweidig/sky_use/main/llms-install.md)
+- [Install SkyUse Core without Studio, Tk, audio or a model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/core.md)
+- [Trace desktop permissions, Esc, data transfers and benchmark evidence in the source](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/review.md)
+- [Compare SkyUse with OpenAI Skydive and check the scope of the comparison](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive.md)
 - [Configure another MCP host over local stdio](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mcp-clients.md)
 - [Choose observe or control access and handle a busy session](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/sessions.md)
+- [Check single-window sharing through the read-only Wayland portal](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/wayland.md)
 - [Request an authorized image crop or export labels without an image](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/vision-marks.md)
 - [Try the Studio tutorial and use direct commands without a model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/studio.md)
+- [Review model providers, local connections and hosted requests](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/provider-issues.md)
 - [Use the installer, tutorial and listening mode in Italian](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/studio.it.md)
 - [Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live.md)
 - [Preview system voices or opt in to ten on-device AI voices and verify the download](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/voices.md)
@@ -26,11 +46,16 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 - [Compare personal enrollment with pretrained keyword detectors on human voices](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/spoken-keywords.md)
 - [Compare local speech recognizers and reproduce the speech baseline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/README.md)
 - [Review privacy controls, dependency risks and their limits](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/security-review.md)
+- [Measure local MCP startup and tools/list round trips without desktop access](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/self-benchmark.md)
+- [Compare runs with and without an optional decision model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/decision-benchmark.md)
+- [Windows 4.4.0 click measurements and application receipts](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/data/desktop-4.4.json)
+- [Verify the paired Windows measurements offline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/paired_checks.py)
 - [Reproduce the 32-second recording on an isolated Linux test desktop](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live-evidence.md)
+- [Read the benchmark methods and distinguish the first answer from the complete set](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/benchmark-issues.md)
 
 ## Pages
 
-- [SkyUse Studio · Desktop control](https://adrianweidig.github.io/sky_use/)
+- [Official SkyUse website](https://adrianweidig.github.io/sky_use/)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
 - [Hear 10 AI voices in 31 languages](https://adrianweidig.github.io/sky_use/voices.html)
@@ -53,7 +78,6 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 ## Connect clients and models
 
 - [Let one MCP host use one private app](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/local-mcp.md)
-- [Provider support and limits](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/provider-issues.md)
 - [Planner accounts and API access](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/account-issues.md)
 - [Local decision models in SkyUse](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/decision-issues.md)
 
@@ -71,7 +95,6 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 
 - [What does one hour of SkyUse cost?](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/costs.md)
 - [SkyUse 4.0 validation notes](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/validation-v4.md)
-- [Benchmark methods and evidence](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/benchmark-issues.md)
 
 ## Platform and issue notes
 
@@ -107,7 +130,10 @@ Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the v
 
 - [Project overview](https://raw.githubusercontent.com/adrianweidig/sky_use/main/README.md)
 - [Project overview in German](https://raw.githubusercontent.com/adrianweidig/sky_use/main/README.de.md)
+- [Report a security issue privately](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md)
 - [Research paper and data](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/README.md)
 - [Parallel request experiments](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v41/README.md)
 - [Contributor guide](https://raw.githubusercontent.com/adrianweidig/sky_use/main/CONTRIBUTING.md)
+- [SkyUse license (PolyForm Noncommercial 1.0.0)](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSE)
+- [Commercial licensing and direct contact](https://raw.githubusercontent.com/adrianweidig/sky_use/main/COMMERCIAL.md)
 - [Third-party notices](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSES.md)

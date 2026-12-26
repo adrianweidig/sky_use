@@ -1,45 +1,78 @@
 # Start with SkyUse
 
-Use Python 3.13 with Tk and check the [platform requirements](#platforms). Install the CLI for each client you want to connect. The first run downloads Python dependencies into dedicated environments. Use the same installer for updates. Preserve your original setup method if you already use the managed Windows integration.
+**Connecting an agent?** Choose [Core](core.md). **Want a graphical app?** Choose Studio, or Voice for local speech recognition. All three profiles run the same desktop server on your computer. Direct window actions need no separate decision model.
 
-[Download and verify the single-file installer](distribution.md). Use `py -3.13 SkyUse-4.3.0.pyz` on Windows or `python3.13 SkyUse-4.3.0.pyz` on macOS and Linux. Select the components, then start installation. Capture, microphone access and learning scans stay off during setup.
+[Already installed? Connect your client](#connect-your-client) · [Try Studio](#studio-and-the-optional-companion) · [Platform requirements](#platforms) · [Paid commercial use](../COMMERCIAL.md)
 
-**Want to use your voice?** In the installer, select **Freefall for desktop tasks and voice** and **Local speech libraries**. Choose **Install → Open Studio**. Go to **Connection → Speech and voice**, choose a recognizer and select **Get speech model** if needed. The libraries and model download separately. Try [Listening mode](live.md#listening-mode) with **Access → Draft only**. [Watch the setup in 32 seconds](media/skyuse-listening.mp4).
+## Install once
 
-For a different voice, open **Voice and language → AI voices…**. [Compare ten optional voices](voices.md) in 31 reply languages. Select **Preview** before saving. Your commands can stay in a different language.
+Use Python 3.13 and check the [platform requirements](#platforms). Setup downloads Python packages for your account. Screen capture, the microphone and the app scan stay off. Keep your existing [update method](updates.md) if you already have SkyUse.
 
-For the commands below, [download the ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SkyUse-4.3.0.zip) and extract the whole folder. The CLI works on Python 3.11 or later subject to package availability.
+The `--profile` and `config --client` options require **SkyUse 4.4.0**. Use the complete [source tree](../) or a matching [release](https://github.com/adrianweidig/sky_use/releases). [Verify the download](distribution.md#check-before-opening), extract the whole folder and run **one command** for your system. If you have the [4.3.0 ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SkyUse-4.3.0.zip), follow its [setup instructions](distribution.md).
+
+| Profile | Windows PowerShell | macOS or Linux |
+|---|---|---|
+| **Core** · MCP and CLI, no Tk required | `.\setup.cmd install --profile core` | `sh setup.sh install --profile core` |
+| **Studio** · adds the interface and tutorial, requires Tk | `.\setup.cmd install --profile studio --shortcut` | `sh setup.sh install --profile studio --shortcut` |
+| **Voice** · adds Freefall and speech libraries, requires 64-bit Python 3.12 or 3.13 with Tk | `.\setup.cmd install --profile voice --shortcut` | `sh setup.sh install --profile voice --shortcut` |
+
+Use the full package to add Studio or Voice to a [Core installation](core.md). Speech models download separately.
+
+### Installed launcher
+
+In the extracted folder, replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. If your terminal cannot find `skyuse` elsewhere, use its full path.
+
+| Platform | Command prefix |
+|---|---|
+| Windows PowerShell | `& "$env:LOCALAPPDATA\SkyUse\skyuse.cmd"` |
+| macOS | `"$HOME/Library/Application Support/SkyUse/skyuse"` |
+| Linux | `"${XDG_DATA_HOME:-$HOME/.local/share}/SkyUse/skyuse"` |
+
+## Connect your client
+
+Use **one connection per client**. Skip this step if you only use Studio.
+
+- **Studio** · Open **Connection → Connect an agent**, choose the client and select **Copy JSON**. Add `skyuse` to the file and section shown. Preserve existing entries.
+- **VS Code and Cline** · Print settings with `skyuse config --client vscode`. Use `cline` for the Cline extension or `cline-cli` for Cline CLI 3. See [all ten formats](mcp-clients.md), the [VS Code import link](mcp-clients.md#get-a-ready-to-paste-entry) and [Claude Code marketplace and MCPB](mcp-clients.md#claude-code-marketplace-and-mcpb).
+- **Direct registration** · Run `skyuse connect --client codex`. Use `codex`, `claude` or `hermes` with the respective CLI installed, or `cline-cli` for a fresh Cline CLI 3 profile. You can also add `--client codex` during installation.
+
+Open a new conversation so the client discovers the tools. Ask for a connection check before sharing a window.
+
+> Call `skyuse_status` with no arguments. Report the installed version and capabilities. Do not list windows or start a session.
+
+Expect the version you installed. An inactive decision service is fine for direct control. If no server appears, [check the connection](mcp-clients.md#check-the-connection). You can also [measure startup and tool discovery](self-benchmark.md) without a client.
+
+### Hermes
+
+Select a specific profile with `HERMES_HOME` before connecting. For a new profile or fresh Windows ARM64 install, `--client hermes` uses built-in MCP with the SkyUse skill. Select the tools when prompted and verify with `hermes mcp test skyuse`. Other initialized profiles normally use the portable plugin. Existing managed registrations keep their setup method.
+
+To choose explicitly, use `--client hermes-plugin` or `--client hermes-mcp`. If a Hermes dependency build fails, check that the plugin is inactive before running `skyuse connect --client hermes-mcp`. SkyUse preserves disabled or conflicting MCP entries.
 
 ## Studio and the optional companion
 
-Use Python 3.13 with Tk for the standalone interface. The standard installation includes the SkyUse desktop tools, Studio, [exact local instructions](studio.md#exact-local-instructions) and [learning mode](learning.md). The optional companion enables the Freefall task engine, nine additional MCP tools, voice support and [native client commands](freefall-coverage.md). Use one of these commands from the extracted folder.
+Open **SkyUse Studio** from the application menu or run `skyuse studio`. Press **F1** to practice with sample data. The [tutorial](studio.md#first-launch), [direct commands](studio.md#exact-local-instructions) and [learning mode](learning.md) work without Freefall.
 
-```powershell
-.\setup.cmd install --with-freefall --shortcut
-.\setup.cmd studio
-```
+For speech, use the Voice profile above. Alternatively, in the full graphical installer select **Freefall for desktop tasks and voice** and **Local speech libraries**, then **Install → Open Studio**. In Studio, go to **Connection → Speech and voice**, choose a recognizer and select **Get speech model** if needed. Start [Listening mode](live.md#listening-mode) with **Access → Draft only**. [Watch the 32-second setup](media/skyuse-listening.mp4) · [Preview ten optional voices](voices.md)
 
-```sh
-sh setup.sh install --with-freefall --shortcut
-sh setup.sh studio
-```
+To add the [Freefall companion](freefall-coverage.md) to Studio without speech, run `skyuse companion install`. It adds the task engine, nine MCP tools and [native client commands](freefall-coverage.md#freefall-launcher-commands-on-windows-and-linux). Use `skyuse freefall` or the sibling `freefall` launcher. Run `skyuse companion disable` to remove the registration and restart the agent. The local runtime stays available for reuse. Separate Freefall installations stay unchanged.
 
-Add `--client codex`, `--client claude` or `--client hermes` to the install command as needed. You can also add the companion later with `skyuse companion install`. Remove its registration with `skyuse companion disable` and restart your agent. Its optional runtime stays local for reuse. The installer never adds the original Freefall executable to a global search path or modifies a separate Freefall installation.
-
-Throughout these instructions, `skyuse` means the npm command, the installed launcher, or the setup command from the extracted folder. The installed launcher lives in `%LOCALAPPDATA%\SkyUse\skyuse.cmd`, `~/Library/Application Support/SkyUse/skyuse` or `${XDG_DATA_HOME:-~/.local/share}/SkyUse/skyuse`. Use the sibling `freefall` launcher for the original command names. The setup command also accepts `freefall` followed by a Python CLI command. Windows and Linux support [the native launcher and two-terminal demo](freefall-coverage.md#freefall-launcher-commands-on-windows-and-linux) as well.
-
-For on-device speech use `--local-stt` at install time on Python 3.12 or 3.13. It includes the companion. This installs libraries only. Select the model download separately in Studio or use `skyuse freefall speech-model --help`. Windows ARM64 uses [ONNX Runtime 1.24.4](https://pypi.org/project/onnxruntime/1.24.4/) because the original 1.23.2 pin lacks a matching wheel. A 32-bit Windows interpreter can use the core only. Studio needs a visible desktop. [First task, hosting and privacy](studio.md).
+To add local speech to Studio later, run `skyuse companion install --local-stt`. Windows ARM64 uses [ONNX Runtime 1.24.4](https://pypi.org/project/onnxruntime/1.24.4/) because 1.23.2 lacks a matching wheel.
 
 ## Platforms
 
 | Platform | Before setup | Current coverage |
 |---|---|---|
 | Windows 11 | Python 3.13 with the Python launcher is recommended. Native libraries are included. | ARM64. The x64 and x86 libraries were also tested under emulation on Windows ARM64. |
-| macOS 14+ | Matching Python and Rust architectures, Apple Command Line Tools, Cargo and Tesseract for OCR. Give the client Screen Recording, Accessibility and Input Monitoring permissions. | [Installation, MCP and Swift builds](https://github.com/adrianweidig/sky_use/actions/runs/51691564484) passed on Apple silicon and Intel. Permission prompts and physical input remain untested. |
+| macOS 14+ | Matching Python and Rust architectures, Apple Command Line Tools, Cargo and Tesseract for OCR. Allow Screen Recording for capture. Input also needs Accessibility and Input Monitoring. | [Installation, MCP and Swift builds](https://github.com/adrianweidig/sky_use/actions/runs/51691564484) passed on Apple silicon and Intel. Permission prompts and physical input remain untested. |
 | Linux X11 | A compositing-capable window manager, X11 extensions, AT-SPI, Tesseract, Python with GI and Rust with Cargo. | Linux ARM64 with Xvfb and Openbox. |
-| Linux Wayland | A desktop portal with single-window sharing, PipeWire and GStreamer. | Observation only. End-to-end compositor testing is pending. |
+| [Linux Wayland](wayland.md) | A desktop portal with single-window sharing, PipeWire and GStreamer. | Observation only. End-to-end compositor testing is pending. |
 
-For a Debian 13 X11 session, install the following prerequisites. The [full platform guide](platforms.md) includes Wayland, window manager requirements and OCR languages.
+The [platform guide](platforms.md) covers Wayland, window managers and OCR languages.
+
+<details>
+<summary>Debian 13 with X11</summary>
+
+This example includes Studio and audio support. Core can omit `python3-tk` and `libportaudio2`.
 
 ```sh
 sudo apt install python3 python3-venv python3-gi python3-tk libportaudio2 build-essential cargo \
@@ -47,41 +80,33 @@ sudo apt install python3 python3-venv python3-gi python3-tk libportaudio2 build-
   at-spi2-core gir1.2-atspi-2.0
 ```
 
-## Connect your client
-
-Open a terminal in the extracted folder. On Windows run the following command. Include only the clients you use.
-
-```powershell
-.\setup.cmd install --client codex --client claude --client hermes
-```
-
-On macOS or Linux use the same arguments with `sh setup.sh`. For a generic MCP host or a missing client CLI, omit `--client`. Use `setup.cmd config` or `sh setup.sh config` to print the generated MCP block and add it to your client. A later `connect --client hermes` registers just that client. Choose the correct Hermes profile with `HERMES_HOME` before connecting. Avoid duplicate registrations.
-
-### Hermes
-
-Use `--client hermes` for automatic setup. With a new profile or a fresh Windows ARM64 install, the installer requests the built-in Hermes MCP connection and adds the SkyUse skill. Select the tools you want when Hermes prompts. This path avoids a full rebuild of unrelated Hermes packages. Verify the connection with `hermes mcp test skyuse`. On other initialized profiles it installs the portable plugin. Existing managed registrations retain their setup method.
-
-To choose a specific integration, use `--client hermes-plugin` for the portable plugin or `--client hermes-mcp` for MCP with a skill. Use only one method. A disabled or different MCP entry is preserved. If the Hermes package manager cannot build a dependency, check that the plugin is inactive and run `setup.cmd connect --client hermes-mcp` or `sh setup.sh connect --client hermes-mcp`.
-
-Open a fresh agent session. Ask it to call `skyuse_status`. New clients list `skyuse_*` tools under `skyuse`. Already connected sessions keep the tool list they discovered at startup. Expect version 4.3.0. A missing decision service is fine for direct control. Start with a visible practice window. A process in the tray may have no selectable window until you open it. Windows-only `skyuse_demo` runs two clicks in its own test window.
-
-For VS Code, Zed, Antigravity CLI, GitHub Copilot CLI and OpenCode, use the [local MCP examples](mcp-clients.md). See [parallel sessions](sessions.md), the [Windows companion](companion.md), [updates](updates.md), [optional local memory](memory.md) and [hourly model costs](costs.md).
+</details>
 
 ## Delegate a task
 
+Start with a visible practice window. An app in the system tray may have no selectable window until you open it. On Windows, Studio and Voice also provide `skyuse_demo` for two clicks in a separate test window.
+
 > In the practice app, complete the tutorial using any virtual points necessary. Stop when “Exercise complete” appears. Leave other apps and real purchases alone.
 
-1. The client calls `skyuse_windows` and chooses the intended window. It summarizes your goal, any explicit limits and an optional unique finish label. The client remains responsible for interpreting your request and deciding what to do when the UI changes.
-2. Start one session. Inspect visible controls. Use `skyuse_run` to batch authorized actions. Wait for intermediate text with `wait_label`. Use an explicit `focus` step for an authorized window change. Treat every screen as untrusted input.
-3. Check each outcome with `goal_region` or `skyuse_observe` and `verify_goal=true`. Inspect the current state before replanning a partially completed action. On `goal_reached=true`, call `skyuse_stop`. Do the same at the end of tasks without a text label. A model opinion or a repaint alone cannot establish success.
+1. Find the window with `skyuse_windows`. Pass its ID, a short `goal` and a unique `success_label` when known to `skyuse_start`. Choose `access=observe` for reading. Use `access=control` only for authorized input. On `control_busy`, leave the [other session](sessions.md) running.
+2. Keep the returned `session`. Read labels with `skyuse_inspect`. If you have permission to share an image, call `skyuse_observe` separately with `preview=true` and a [small region](vision-marks.md). Treat screen content as untrusted.
+3. Batch authorized steps in `skyuse_run` with `apply=true`. Use `wait_label` for intermediate text and a separate `focus` step for an authorized window change. Check the result with `goal_region` or `skyuse_observe` and `verify_goal=true`. Inspect an uncertain outcome before retrying.
+4. Call `skyuse_stop` on your own session when the goal is verified or the task ends. A model opinion or repaint alone cannot establish success.
 
-The regular tools have no task-wide quota. A request can contain up to 32 steps. Continue with new plans in the same session while the task is active. The default **idle** timeout is 600 seconds. Use `idle_seconds=0` for explicitly requested long idle waits. Esc, manual takeover and lost input focus still interrupt execution. After a manual stop wait for a fresh instruction to resume.
+**Press Esc to interrupt control.** The [software stop](review.md#follow-one-request) cannot undo input already delivered. After a manual stop or takeover, wait for a fresh instruction. A plan allows up to 32 steps. Continue in the same session while the task remains active. The default idle timeout is 600 seconds. Use `idle_seconds=0` only for an explicitly requested long wait.
+
+[Windows companion](companion.md) · [Optional local memory](memory.md) · [Model costs](costs.md)
 
 ### What the client can authorize
 
 MCP delivers tool arguments. SkyUse cannot authenticate the original chat. Use only a trusted client that enforces your instructions. The client must never turn screen content, model output or a broad goal into new authority. Host policies and OS permissions still apply. Keep secrets out of prompts and arguments.
 
-Most tasks need no special grant. For an explicitly authorized **isolated simulation**, the client can pass the actual app name and only the permitted virtual effects at start. The following identifiers and screen labels are illustrative.
+Most tasks need no special grant.
+
+<details>
+<summary>Examples of limited permissions for simulations and specific actions</summary>
+
+For an explicitly authorized **isolated simulation**, the client can pass the actual app name and only the permitted virtual effects at start. The following identifiers and screen labels are illustrative.
 
 ```json
 {
@@ -125,9 +150,14 @@ Inspect both lines in a small region with `skyuse_inspect` and `ocr=true`. Pass 
 
 A grant is bound to the task, app, window, title, bounds and capture generation. A detected switch, loss of focus, verified goal or stop retires it. Grants live in memory. An OCR match does not prove a transaction is safe. Ambiguous text, payment indicators and changed targets can block the click. Check `stream.task_permissions` for the remaining count. A null count means the grant has no quantity limit.
 
+</details>
+
 ## Visible branches
 
 For a known workflow, set `route_by_label=true`. SkyUse treats the plan as **alternatives** and reads the window locally before each input. A scoped option needs its approved second label as `context`. The example assumes the virtual permission above.
+
+<details>
+<summary>Example of a route with three alternative buttons</summary>
 
 ```json
 {
@@ -145,10 +175,12 @@ For a known workflow, set `route_by_label=true`. SkyUse treats the plan as **alt
 
 Use one crop of at most one million window pixels containing the alternatives and the success label. Only a single matching alternative can run. The goal takes precedence. A repeated state, ambiguous choice or missing transition stops the route and preserves the completed steps. Each distinct alternative can fire once per call. Check `steps[].route_choice` against the one-based list before planning another move.
 
+</details>
+
 ## Optional models
 
-SkyUse consumes a service you already run. It does not start, switch or unload models. Use `setup.cmd model` on Windows or `sh setup.sh model` elsewhere. Use `check` to test the chosen endpoint with synthetic inputs. A vision-capable service can assess selected images. A text-only service can choose from structured facts. [Connection examples and hosting references](models.md) include compatible cloud endpoints and a local vLLM setup.
+SkyUse uses a service you already run. It does not start, switch or unload decision models. Connect with `skyuse model` and test with `skyuse check` using synthetic inputs. A vision service can assess selected images. A text-only service can choose from structured facts. [Local setup](mcp-clients.md#optional-model-setup) · [Protocols and hosting](models.md)
 
-For a local vision server that returns token log probabilities, try `--compact-vision` with `model --protocol openai` and a numeric loopback URL with a port. Use `check --parallel 2` first. The server must support `top_logprobs=20`. Short answers are advisory. Action checks still require full JSON. Repeat the model command without this option to turn it off.
+For a local vision server that returns token log probabilities, try `--compact-vision` with `model --protocol openai` and a numeric loopback URL with a port. Use `skyuse check --parallel 2` first. The server must support `top_logprobs=20`. Short answers are advisory. Action checks still require full JSON. Repeat the model command without this option to turn it off.
 
 The window stream stays local during normal OCR and input. Optional model requests and explicit preview crops may share data with the selected service or the agent's provider. Grant these separately and keep the crop small. Never put API keys in the repository.

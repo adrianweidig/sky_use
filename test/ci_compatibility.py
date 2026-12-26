@@ -130,6 +130,8 @@ def check_headless(python: Path, companion: Path, run):
                "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
                "stdio_handoff", "compact_vision", "model_connection",
                "desktop_actions", "desktop_commands", "desktop_source", "live_desktop", "pilot_whole",
+               "local_navigation", "live_scroll", "mcp_profiles", "mcpb", "studio_agents", "self_benchmark", "core_profile",
+               "decision_benchmark", "paired_checks", "check_advice", "check_semantic",
                "listen_worker", "live_voice", "local_discovery", "local_speech_output",
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
                "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",
@@ -139,7 +141,7 @@ def check_headless(python: Path, companion: Path, run):
     if os.name == "nt":
         targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
     if sys.platform == "linux":
-        targets.append("portal")
+        targets.extend(["portal", "wayland_capabilities"])
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.
     companion_targets = ["microphone_live", "microphone_level", "protected_planner", "protected_provider",
                          "audio_route", "voice_words"]
@@ -218,6 +220,16 @@ def main():
 
         # Build from the checked-out revision. The installer removes its staging
         # folder before any test below, so runtime dependencies cannot point there.
+        minimal = work / "SkyUse Core.pyz"
+        run([sys.executable, *FLAGS, ROOT / "distribution/build_setup.py", "--core", minimal], stream=True)
+        run([sys.executable, *FLAGS, minimal, "--verify"], stream=True)
+        run([sys.executable, *FLAGS, minimal, "install"], timeout=360, stream=True)
+        assert not (home / "scripts/skyuse_studio.py").exists() and not (home / "vendor").exists()
+        overview = json.loads(run([launcher, "capabilities", "--json"]))
+        assert {tool["name"] for tool in overview["tools"]} == CORE - {"skyuse_demo"}
+        stats = json.loads(run([launcher, "benchmark", "--json", "--samples", "20"]))
+        assert stats["tool_count"] == len(overview["tools"]) and stats["median_ms"] > 0
+        # A normal installation upgrades the same clean Core instance in place.
         archive = work / "SkyUse Setup.pyz"
         run([sys.executable, *FLAGS, ROOT / "distribution/build_setup.py", archive], stream=True)
         run([sys.executable, *FLAGS, archive, "--verify"], stream=True)

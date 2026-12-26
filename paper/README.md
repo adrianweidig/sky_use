@@ -1,5 +1,18 @@
 # Freshness and control in a Windows desktop agent
 
+**26 December 2026 · SkyUse 4.4.0** · [Full paper](main.pdf) · [Study inputs and how to repeat the checks](../docs/decision-benchmark.md) · [Review the source](../docs/review.md)
+
+The original study and the new experiments share a host. They remain separate estimates. This is a working paper based on project measurements. Independent replication and external review are outstanding.
+
+| Appendix | Question | Observation | Check from the repository root |
+|---|---|---|---|
+| E | How fast is a click and a new read? | 153.0 ms vs 288.6 ms for Codex Computer Use. 14 Windows pairs. | `python -I -B paper/paired_checks.py --release 4.4.0` |
+| F | When does parallelism help? | Eight answers in 599.6 ms vs 833.7 ms serially, with a higher delay for the first answer. Separate speech checks count word and activation errors. | [Request schedules](../docs/benchmark-issues.md#eight-text-decisions) · [Speech scoring](v42/score_commands.py) |
+| G | What does an extra check cost? | A separate 14-pair experiment took 204.8 ms direct and 402.9 ms with a local text assessment. | `python -I -B benchmarks/check_advice.py` |
+| H | When is a model useful? | A hybrid route scored 12/12 on fixed text cases with eight model calls. Matching alone scored 8/12. | `python -I -B -S benchmarks/check_semantic.py` |
+
+These commands analyze the records offline. The original source files, machine assumptions and limitations are listed in the [reproduction guide](../docs/decision-benchmark.md#check-the-records-offline). The full paper includes exploratory cases where timeouts, occlusion and changing observations make the proposed action unusable.
+
 **SkyUse 4.2** · [How fast is a voice trigger?](v42/wake-words.pdf) · [Personal keyword spotting, timing and false activations](v42/keyword-spotting.md) · [Three detectors on recorded speech](v42/spoken-keywords.md) · [Four local recognizers, file verification and 36 trials](v42/README.md)
 
 **SkyUse 4.1** · [When parallel requests help](v41/concurrency.pdf) · [800 decisions, Live events and reproducible analysis](v41/README.md)

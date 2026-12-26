@@ -52,6 +52,10 @@ class LanguagePackTests(unittest.TestCase):
         self.assertEqual(local_commands.parse(text('Click "Next".'), rect), [
             dict(action="click", region=list(rect), via="ocr", target=text("Next"))])
         self.assertEqual(local_commands.parse(text('Press "Tab"'), rect), [dict(action="key", key="tab")])
+        self.assertEqual(local_commands.parse(text("Scroll down"), rect),
+                         [dict(action="wheel", ticks=-3, point=[400, 300])])
+        for title, key in zip(("Next tab", "Previous tab"), local_commands.tab_keys()):
+            self.assertEqual(local_commands.parse(text(title), rect), [dict(action="key", key=key)])
         self.assertTrue(companion_live._GUIDE.fullmatch(text('Show "Save"')))
         self.assertIn(text('Save'), text('Show "Save"'))
         self.assertIn(text('Page 2 of 4'), text('Sky Notes   ·   Page 2 of 4'))

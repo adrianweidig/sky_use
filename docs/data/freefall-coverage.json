@@ -1149,7 +1149,7 @@
       "feature": "Expand integration setup docs",
       "criterion": "Docs include four additional client configurations and registry entry.",
       "status": "partial",
-      "note": "Five local stdio configurations have matching JSON examples and a path-aware generator. Client applications and HTTP transport were not exercised. No registry entry was published.",
+      "note": "Ten client formats use a common local launcher. Claude Code and VS Code accepted test registrations. Cline CLI 3.0.77 installed Core from the instructions, then discovered eleven tools and called skyuse_status in a fresh session. Registry publication is pending.",
       "files": [
         "docs/mcp-clients.md",
         "bootstrap.py",

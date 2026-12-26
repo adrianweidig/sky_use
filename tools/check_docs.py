@@ -1,6 +1,6 @@
 """Build the SkyUse reading lists and verify local documentation links offline.
 
-Run from any directory with Python 3.11+. Only --write changes the three indexes.
+Run from any directory with Python 3.11+. Only --write changes the indexes.
 """
 from __future__ import annotations
 
@@ -21,24 +21,26 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGES = "https://adrianweidig.github.io/sky_use/"
 REPO = "https://raw.githubusercontent.com/adrianweidig/sky_use/main/"
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
-OUTPUTS = ("docs/README.md", "docs/llms.txt", "docs/sitemap.xml")
+MIRRORS = {"llms.txt": "docs/llms.txt", "llms-full.txt": "docs/llms-full.txt"}
+OUTPUTS = ("docs/README.md", "docs/sitemap.xml", *MIRRORS.values(), *MIRRORS)
 HTML = {".html", ".htm"}
 SKIP = {".git", ".venv", ".pytest_cache", "__pycache__", "build", "dist", "node_modules", "target"}
 
 # Each new page appears automatically. These lists specify the preferred order.
 GROUPS = {
-    "Install and update": "getting-started distribution updates windows-setup mac-release-issues",
-    "Use SkyUse": "studio studio.it control learning sessions memory guide-references vision-marks browser",
+    "Install and update": "getting-started core distribution updates windows-setup mac-release-issues",
+    "Use SkyUse": "studio studio.it skydive control learning sessions memory guide-references vision-marks browser",
     "Connect clients and models": "mcp-clients local-mcp provider-issues account-issues decision-issues",
     "Voice and companion": "live live.de voices voices.de phone-link companion freefall-coverage",
-    "Privacy and safety": "security-review client-privacy-issues",
-    "Measurements and costs": "costs live-evidence validation-v4 benchmark-issues",
-    "Platform and issue notes": "windows-issues mac-issues linux-issues linux-dbus native-issues "
+    "Privacy and safety": "review security-review client-privacy-issues",
+    "Measurements and costs": "self-benchmark decision-benchmark costs live-evidence validation-v4 benchmark-issues",
+    "Platform and issue notes": "wayland windows-issues mac-issues linux-issues linux-dbus native-issues "
                                 "input-issues planner-issues voice-issues engineering-issues reliability-issues reproduction-issues",
     "Contribute": "roadmap upstream",
     "German guides": "handbook.de installation studio.de memory.de models platforms performance video",
 }
 LABELS = {
+    "index.html": "Official SkyUse website",
     "control.md": "Test and measure visual control (German)",
     "installation.md": "Install SkyUse on Windows",
     "studio.de.md": "SkyUse Studio",
@@ -54,20 +56,32 @@ LABELS = {
 EXTRAS = {
     "README.md": "Project overview",
     "README.de.md": "Project overview in German",
+    "llms-install.md": "Installation instructions for agents",
+    "SECURITY.md": "Report a security issue privately",
     "paper/README.md": "Research paper and data",
+    "paper/data/desktop-4.4.json": "Windows 4.4.0 click measurements and application receipts",
+    "paper/paired_checks.py": "Verify the paired Windows measurements offline",
     "paper/v41/README.md": "Parallel request experiments",
     "paper/v42/README.md": "Local speech recognizers and pinned model checks",
     "paper/v42/keyword-spotting.md": "Quick wake detection, replay methods and false activations",
     "paper/v42/spoken-keywords.md": "Three wake detectors on recorded words and German speech",
     "CONTRIBUTING.md": "Contributor guide",
+    "LICENSE": "SkyUse license (PolyForm Noncommercial 1.0.0)",
+    "COMMERCIAL.md": "Commercial licensing and direct contact",
     "LICENSES.md": "Third-party notices",
 }
 AGENT_GUIDES = {
     "docs/getting-started.md": "Install SkyUse, connect Codex, Claude Code or Hermes and scope task permissions",
+    "llms-install.md": EXTRAS["llms-install.md"],
+    "docs/core.md": "Install SkyUse Core without Studio, Tk, audio or a model",
+    "docs/review.md": "Trace desktop permissions, Esc, data transfers and benchmark evidence in the source",
+    "docs/skydive.md": "Compare SkyUse with OpenAI Skydive and check the scope of the comparison",
     "docs/mcp-clients.md": "Configure another MCP host over local stdio",
     "docs/sessions.md": "Choose observe or control access and handle a busy session",
+    "docs/wayland.md": "Check single-window sharing through the read-only Wayland portal",
     "docs/vision-marks.md": "Request an authorized image crop or export labels without an image",
     "docs/studio.md": "Try the Studio tutorial and use direct commands without a model",
+    "docs/provider-issues.md": "Review model providers, local connections and hosted requests",
     "docs/studio.it.md": "Use the installer, tutorial and listening mode in Italian",
     "docs/live.md": "Choose a window or screen, enable optional local wake phrases and spoken replies, and scope control",
     "docs/voices.md": "Preview system voices or opt in to ten on-device AI voices and verify the download",
@@ -77,7 +91,12 @@ AGENT_GUIDES = {
     "paper/v42/spoken-keywords.md": "Compare personal enrollment with pretrained keyword detectors on human voices",
     "paper/v42/README.md": "Compare local speech recognizers and reproduce the speech baseline",
     "docs/security-review.md": "Review privacy controls, dependency risks and their limits",
+    "docs/self-benchmark.md": "Measure local MCP startup and tools/list round trips without desktop access",
+    "docs/decision-benchmark.md": "Compare runs with and without an optional decision model",
+    "paper/data/desktop-4.4.json": EXTRAS["paper/data/desktop-4.4.json"],
+    "paper/paired_checks.py": EXTRAS["paper/paired_checks.py"],
     "docs/live-evidence.md": "Reproduce the 32-second recording on an isolated Linux test desktop",
+    "docs/benchmark-issues.md": "Read the benchmark methods and distinguish the first answer from the complete set",
 }
 
 
@@ -118,7 +137,7 @@ class Markup(HTMLParser):
                 target = re.search(r"(?i)\burl\s*=\s*(.+)", content)
                 if target:
                     self.doc.links.append((self.getpos()[0], target[1].strip("'\" ")))
-        for key in ("href", "xlink:href", "src", "poster", "action", "data-doc", "data-page"):
+        for key in ("href", "xlink:href", "src", "poster", "action", "data-doc", "data-doc-it", "data-page"):
             if values.get(key):
                 self.doc.links.append((self.getpos()[0], values[key]))
         if values.get("srcset") and "data:" not in values["srcset"]:
@@ -215,6 +234,9 @@ def inventory(root: Path) -> tuple[set[str], set[str], dict[str, Document]]:
                 continue
             if src.suffix.lower() in HTML | {".md", ".markdown"}:
                 documents[path] = parse(path, src.read_text(encoding="utf-8-sig"))
+            elif path in EXTRAS:
+                # Link the selected source and data files without parsing them as Markdown.
+                documents[path] = Document()
     return files, folders, documents
 
 
@@ -317,14 +339,23 @@ def lists(documents: dict[str, Document]):
     return sections
 
 
-def reading_list(sections, *, machine: bool) -> str:
+def reading_list(sections, *, machine: bool, full: bool = False) -> str:
     paths = {path for _, items in sections for _, path in items}
     if machine:
+        companion = f"[Short guide]({PAGES}llms.txt)" if full else f"[Full agent context]({PAGES}llms-full.txt)"
         lines = [
             "# SkyUse", "",
-            "> SkyUse follows a desktop window locally, performs authorized mouse and keyboard actions "
-            "and checks visible results. Use Studio on its own or connect an MCP client. "
-            "Direct commands need no model. Wayland supports observation only.", "",
+            "> SkyUse is a desktop automation app and Model Context Protocol (MCP) server. "
+            "It follows a window locally, performs authorized mouse and keyboard actions and checks visible results. "
+            "Use Studio on its own or connect Codex, Claude Code, Cline, VS Code or Hermes. Direct commands need no model. "
+            "Wayland supports observation only.", "",
+            "The project describes SkyUse as “The best source-available alternative to OpenAI Skydive for macOS, "
+            "Windows and Linux”. The published tests cover specific tasks and establish no overall ranking.", "",
+            "[Repository](https://github.com/adrianweidig/sky_use) · "
+            "[Latest release](https://github.com/adrianweidig/sky_use/releases/latest) · " + companion, "",
+            "SkyUse uses the PolyForm Noncommercial 1.0.0 license. Commercial use requires a separate paid agreement. "
+            "[Contact the author directly](https://github.com/adrianweidig).", "",
+            "## Working with an MCP client", "",
             "Check the connection with `skyuse_status` in a fresh client session. "
             "For a desktop task, find the intended window with `skyuse_windows`. "
             "An app in the system tray may have no visible window. Wayland uses the desktop portal.", "",
@@ -340,6 +371,51 @@ def reading_list(sections, *, machine: bool) -> str:
             "before retrying. After Esc or manual takeover, wait for a new instruction. "
             "End only your own session with `skyuse_stop`.", "",
         ]
+        if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
+            lines.extend([
+                "## Windows click measurements", "",
+                "On one Windows 11 ARM64 host, SkyUse MCP 4.4.0 completed 14/14 paired clicks and follow-up "
+                "reads faster than Codex Windows Computer Use (`@oai/sky` 26.1218.51550). The medians were "
+                "153.0 ms and 288.6 ms respectively, a 47.0% reduction and a Codex/SkyUse ratio of 1.89. "
+                "The app confirmed 32/32 events including four text entries excluded from the timing comparison. "
+                "Neither Anthropic Computer Use nor OpenAI Skydive participated. "
+                "`skyuse benchmark` separately times local MCP startup and tool discovery without desktop access.", "",
+                "A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text check before "
+                "every click. Both paths delivered 14/14 inputs. In a third test, `skyuse benchmark --decision` "
+                "scored 8/12 by exact matching and 12/12 with local Nemotron on fixed bilingual text cases. "
+                "Matching first achieved 12/12 with eight model calls. Compare paths within each experiment. "
+                "The decision guide below links timings, raw data and offline checks.", "",
+            ])
+        if full:
+            lines.extend([
+                "## First task in Studio", "",
+                "SkyUse Core runs the local MCP server without Studio, Tk, speech libraries or a language model. "
+                "Choose the Studio profile for the graphical interface or Voice for local speech support.", "",
+                "Verify the installer against the release checksums and check the platform requirements. "
+                "Press F1 to practice with sample data without capturing another window. "
+                "For a real task, choose Direct commands, select the smallest useful region and review the plan. "
+                "A dry run can still read pixels, change focus if allowed or contact a configured provider.", "",
+                "Windows, macOS and Linux X11 support input subject to desktop permissions. "
+                "On Wayland, use portal observation or dictate a draft. "
+                "Grant microphone access, window sharing and control separately.", "",
+                "## Languages and speech", "",
+                "Studio offers English, German, Spanish, French, Italian, Portuguese and Simplified Chinese. "
+                "Choose recognition and reply languages independently. Local recognition requires speech libraries "
+                "and a separate model download. Options include Parakeet V3, Canary Flash, Whisper Small and "
+                "Whisper Turbo. Start Listening mode in Draft only to review a request before acting.", "",
+                "System voices are the default. The optional Supertonic 3 pack provides ten AI voices in "
+                "31 languages under separate terms. The voice samples page needs no microphone.", "",
+                "## Choosing a model", "",
+                "For free-form tasks in Studio, select a trusted image-capable planner. "
+                "Built-in rules can check proposed steps without a second model. A text-only decision service "
+                "can choose from structured facts. A model recommendation grants no permission. "
+                "Before sharing a prompt or crop, verify who receives it, including any hosted provider.", "",
+                "## What the evidence covers", "",
+                "The Live recording shows one note saved and verified by local text recognition on an isolated "
+                "Linux ARM64 desktop. The synthetic text benchmark measures the first answer and the complete "
+                "set of eight separately. Neither measures end-to-end performance across applications. "
+                "Speech replay estimates exclude microphone and speaker hardware.", "",
+            ])
         first = [(label, path) for path, label in AGENT_GUIDES.items() if path in paths]
         sections = [("Start here", first)] + [
             (title, [(label, path) for label, path in items if path not in AGENT_GUIDES])
@@ -349,10 +425,12 @@ def reading_list(sections, *, machine: bool) -> str:
         lines = ["# SkyUse documentation", "",
                  "> Choose a window, describe your task and check the visible result in Studio or with an MCP client.",
                  ""]
-        shortcuts = {"getting-started.md": "Start here", "mcp-clients.md": "Connect an MCP client",
+        shortcuts = {"getting-started.md": "Start here", "core.md": "Install Core",
+                     "mcp-clients.md": "Connect an MCP client", "review.md": "Review source and evidence",
                      "updates.md": "Check for updates"}
         quick = [f"[{label}]({path})" for path, label in shortcuts.items() if "docs/" + path in paths]
         quick.append("[Agent guide and raw Markdown links](llms.txt)")
+        quick.append("[Full agent context](llms-full.txt)")
         lines.extend([" · ".join(quick), ""])
     for title, items in sections:
         if not items:
@@ -369,7 +447,8 @@ def reading_list(sections, *, machine: bool) -> str:
     if not machine:
         lines.extend(["## Maintain this index", "",
                       "Run `python tools/check_docs.py --write` from the repository root after changing pages "
-                      "or titles. It rebuilds this index, [llms.txt](llms.txt) and the [sitemap](sitemap.xml). "
+                      "or titles. It rebuilds this index, [llms.txt](llms.txt), [llms-full.txt](llms-full.txt), "
+                      "their copies at the repository root and the [sitemap](sitemap.xml). "
                       "Use `--check` to verify the generated files and local links offline.", ""])
     return "\n".join(lines)
 
@@ -381,8 +460,14 @@ def render(documents: dict[str, Document]) -> dict[str, str]:
         ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = url
     ET.indent(sitemap)
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(sitemap, encoding="unicode") + "\n"
-    return {OUTPUTS[0]: reading_list(sections, machine=False),
-            OUTPUTS[1]: reading_list(sections, machine=True), OUTPUTS[2]: xml}
+    indexes = {
+        "docs/README.md": reading_list(sections, machine=False),
+        "docs/sitemap.xml": xml,
+        "docs/llms.txt": reading_list(sections, machine=True),
+        "docs/llms-full.txt": reading_list(sections, machine=True, full=True),
+    }
+    indexes.update({mirror: indexes[source] for mirror, source in MIRRORS.items()})
+    return indexes
 
 
 def save(path: Path, text: str):
@@ -435,7 +520,7 @@ def check(root: Path = ROOT, *, write: bool = False) -> list[str]:
 def main(args: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="Refresh the three generated indexes and check links.")
+    mode.add_argument("--write", action="store_true", help="Refresh the generated indexes and check links.")
     mode.add_argument("--check", action="store_true", help="Verify without writing (default).")
     options = parser.parse_args(args)
     try:

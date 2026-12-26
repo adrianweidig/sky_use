@@ -5,15 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090c16">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; object-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'">
-  <meta name="description" content="Control desktop apps in a selected window with SkyUse Studio, Codex, Claude Code or Hermes. Watch recorded tests and get the installer.">
-  <meta property="og:title" content="SkyUse Studio · Desktop control">
-  <meta property="og:description" content="Choose a window, set a goal and check the result. Live local control with keyboard, mouse and visual feedback.">
+  <meta name="description" content="SkyUse is a source-available alternative to OpenAI Skydive for macOS, Windows and Linux. Control a window from an MCP agent or use local voice in Studio.">
+  <link rel="canonical" href="https://adrianweidig.github.io/sky_use/">
+  <link rel="alternate" type="text/plain" title="SkyUse for agents" href="llms.txt">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SkyUse">
+  <meta property="og:title" content="SkyUse · Desktop control for your agent">
+  <meta property="og:description" content="The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux. See the paired Windows benchmark and connect your agent.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SkyUse · Desktop control for your agent">
+  <meta name="twitter:description" content="153.0 ms vs 288.6 ms for a click and a follow-up read. See 14 matched trials against Codex Computer Use on Windows ARM64.">
+  <meta name="twitter:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-live.png">
+  <meta property="og:image:alt" content="A SkyUse Live session on a test window">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": ["SoftwareApplication", "SoftwareSourceCode"],
+    "name": "SkyUse",
+    "url": "https://adrianweidig.github.io/sky_use/",
+    "description": "Control a selected desktop window with an MCP client or SkyUse Studio. Optional local decision models, voice control and SQLite memory.",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": ["macOS", "Windows", "Linux"],
+    "inLanguage": ["en", "de", "fr", "it", "es", "pt", "zh"],
+    "codeRepository": "https://github.com/adrianweidig/sky_use",
+    "programmingLanguage": ["Python", "Rust"],
+    "author": {"@type": "Person", "name": "Adrian Weidig", "url": "https://github.com/adrianweidig"},
+    "license": "https://github.com/adrianweidig/sky_use/blob/main/LICENSE",
+    "acquireLicensePage": "https://github.com/adrianweidig/sky_use/blob/main/COMMERCIAL.md",
+    "downloadUrl": "https://github.com/adrianweidig/sky_use/releases/latest",
+    "image": "https://adrianweidig.github.io/sky_use/media/skyuse-mcp.png",
+    "screenshot": "https://adrianweidig.github.io/sky_use/media/skyuse-live.png",
+    "softwareVersion": "4.3.0"
+  }
+  </script>
   <meta property="og:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-live.png">
   <meta property="og:url" content="https://adrianweidig.github.io/sky_use/">
   <link rel="icon" href="media/skyuse-icon.png">
   <link rel="preload" href="site/manrope.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="site/skyuse.css">
-  <title>SkyUse Studio · Desktop control</title>
+  <title>SkyUse · OpenAI Skydive alternative for macOS, Windows and Linux</title>
   <script defer src="site/languages.js"></script>
   <script defer src="site/page.js"></script>
 </head>
@@ -48,7 +79,9 @@
   <div class="intro">
     <a class="version" href="https://github.com/adrianweidig/sky_use/releases/tag/v4.3.0"><i></i> SkyUse Studio <span>v4.3.0</span> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
     <h1><span data-t="headline">Give your desktop</span> <em data-t="punch">a goal.</em></h1>
-    <p data-t="sub">Choose a window and describe a task. Watch SkyUse find controls, type, click and check the result. Work in Studio or connect Codex, Claude Code or Hermes.</p>
+    <a class="claim" data-t="claim" href="https://github.com/adrianweidig/sky_use/blob/main/docs/skydive.md">The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux</a>
+    <p data-t="sub">Choose a window, give a task and watch the result. Use your voice in Studio or let your coding agent work through a local MCP server.</p>
+    <a class="proof-link" data-t="quickProof" href="#clicks">47% lower median latency than Codex Computer Use in 14 Windows click pairs.</a>
     <div class="cta">
       <a class="primary" href="https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SkyUse-4.3.0.pyz"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#down"/></svg><span data-t="download">Download setup</span></a>
       <a class="with-icon" href="#install"><span data-t="requirements">Setup guide</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
@@ -87,8 +120,56 @@
     <div class="links"><a data-t="verify" href="https://github.com/adrianweidig/sky_use/blob/main/docs/distribution.md">Verify download</a><a data-t="platform" href="https://github.com/adrianweidig/sky_use/blob/main/docs/platforms.md">Platform support</a><a data-t="models" href="https://github.com/adrianweidig/sky_use/blob/main/docs/models.md">Connect a model</a></div>
   </div>
 </section>
+<section class="clients wrap" id="agents" aria-labelledby="agents-title">
+  <div>
+    <h2 id="agents-title" data-t="clientsTitle">Connect your agent</h2>
+    <p data-t="clientsIntro">Install SkyUse first. Add one local connection and review the tools before you use them.</p>
+    <p data-t="agentDetail">For the default install on this computer. Choose your OS above.</p>
+  </div>
+  <div class="agent-grid">
+    <a id="open-vscode" data-t="installVS" href="https://github.com/adrianweidig/sky_use/blob/main/docs/mcp-clients.md">Add to VS Code</a>
+    <a id="open-claude" data-t="installClaude" href="vscode://anthropic.claude-code/install-plugin?plugin=skyuse&amp;marketplace=adrianweidig/sky_use">Claude Code in VS Code</a>
+    <a data-t="otherAgents" href="https://github.com/adrianweidig/sky_use/blob/main/docs/mcp-clients.md">Cline and other agents</a>
+    <a data-t="minimal" href="https://github.com/adrianweidig/sky_use/blob/main/docs/core.md">Core without Studio</a>
+  </div>
+</section>
 <section class="measure" id="evidence"><div class="wrap">
   <b data-t="evidence" class="eyebrow">Evidence</b><h2 data-t="research">What we measured</h2>
+  <article class="timings" id="clicks" aria-labelledby="click-title">
+    <div>
+      <h3 id="click-title" data-t="compareTitle">How fast is a verified click?</h3>
+      <p class="direct-only" data-t="speedScope">Click and follow-up read on one Windows ARM64 PC. SkyUse 4.4.0 was faster in all 14 pairs. Setup and agent thinking time were excluded.</p>
+      <p class="advice-only" data-t="modelScope">A second test added a local model check to the same action on 14 pairs. All clicks landed. The model declined seven missing targets in separate read-only checks.</p>
+      <a class="with-icon" data-t="detailsBench" href="https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md">Methods and raw data</a>
+    </div>
+    <fieldset class="timing-chart">
+      <legend class="sr" data-t="timingMetric">Time to result</legend>
+      <input class="sr" type="radio" name="click-mode" id="compare-desktop" checked>
+      <label for="compare-desktop" data-t="directClicks">SkyUse vs Computer Use</label>
+      <input class="sr" type="radio" name="click-mode" id="compare-advice">
+      <label for="compare-advice" data-t="extraCheck">Optional decision model</label>
+      <div class="durations" aria-live="polite" aria-atomic="true">
+        <div class="timing-row">
+          <span data-t="directPath">SkyUse direct</span>
+          <strong><span class="direct-only">153.0</span><span class="advice-only">204.8</span> ms</strong>
+        </div>
+        <svg viewBox="0 0 500 8" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="direct-only" width="152.9875" height="8"/>
+          <rect class="advice-only" width="204.798" height="8"/>
+        </svg>
+        <div class="timing-row">
+          <span class="direct-only">Codex Computer Use</span><span class="advice-only" data-t="withDecision">SkyUse + Nemotron</span>
+          <strong><span class="direct-only">288.6</span><span class="advice-only">402.9</span> ms</strong>
+        </div>
+        <svg viewBox="0 0 500 8" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="direct-only" width="288.6385" height="8"/>
+          <rect class="advice-only" width="402.8625" height="8"/>
+        </svg>
+        <div class="timing-axis" aria-hidden="true"><span>0</span><span>125</span><span>250</span><span>375</span><span>500</span></div>
+        <div class="timing-unit" data-t="timingUnits">Time in milliseconds</div>
+      </div>
+    </fieldset>
+  </article>
   <div class="numbers">
     <article><h3 data-t="save">Save click</h3><strong>274 <small>ms</small></strong><p data-t="saveDetail">Time from sending a command to the app recording one save.</p></article>
     <article><h3 data-t="confirm">Visible result</h3><strong>317 <small>ms</small></strong><p data-t="confirmDetail">Time to locate the new label and display the pink marker.</p></article>
@@ -96,11 +177,49 @@
   </div>
   <p data-t="limits" class="limit">One recorded run on an isolated Linux ARM64 desktop with a GTK test window. These timings include local command handling and OCR. No model was called.</p>
   <div class="links"><a class="with-icon" data-page="voices.html" href="voices.html"><span data-t="voiceGallery">Hear all voices</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a><a class="with-icon" href="https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md"><span data-t="methods">Method and recording</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a><a class="with-icon" href="https://github.com/adrianweidig/sky_use/raw/main/paper/main.pdf"><span data-t="comparison">Read the comparison</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a><a class="with-icon" href="https://github.com/adrianweidig/sky_use/raw/main/paper/v41/concurrency.pdf"><span data-t="study">4.1 timing study</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a><a class="with-icon" href="https://github.com/adrianweidig/sky_use/raw/main/paper/v42/wake-words.pdf"><span data-t="voiceStudy">4.2 wake word study</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a><a class="with-icon" href="https://github.com/adrianweidig/sky_use/blob/main/paper/README.md"><span data-t="dataset">Data and reproduction</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a></div>
+  <article class="timings" id="decisions" aria-labelledby="timing-title">
+    <div>
+      <h3 id="timing-title" data-t="timingTitle">When do parallel requests help?</h3>
+      <p data-t="timingScope">Median of 20 paired rounds on one Windows ARM64 PC. Both runs scored 160/160 on synthetic text. No screen capture or input.</p>
+      <a class="with-icon" id="timing-source" href="https://github.com/adrianweidig/sky_use/blob/main/docs/benchmark-issues.md#eight-text-decisions">
+        <span data-t="timingData">Method and data</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg>
+      </a>
+    </div>
+    <fieldset class="timing-chart">
+      <legend class="sr" data-t="timingMetric">Time to result</legend>
+      <input class="sr" type="radio" name="completion" id="time-first">
+      <label for="time-first" data-t="timingFirst">First answer</label>
+      <input class="sr" type="radio" name="completion" id="time-all" checked>
+      <label for="time-all" data-t="timingAll">All eight answers</label>
+      <div class="durations" aria-live="polite" aria-atomic="true">
+        <div class="timing-row">
+          <span data-t="timingSerial">One at a time</span>
+          <strong><span class="time-first">106</span><span class="time-all">834</span> ms</strong>
+        </div>
+        <svg viewBox="0 0 1000 8" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="time-first" width="105.9425" height="8"/>
+          <rect class="time-all" width="833.7205" height="8"/>
+        </svg>
+        <div class="timing-row"><span data-t="timingParallel">In parallel</span><strong>600 ms</strong></div>
+        <svg viewBox="0 0 1000 8" preserveAspectRatio="none" aria-hidden="true">
+          <rect width="599.56" height="8"/>
+        </svg>
+        <div class="timing-axis" aria-hidden="true"><span>0</span><span>250</span><span>500</span><span>750</span><span>1000</span></div>
+        <div class="timing-unit" data-t="timingUnits">Time in milliseconds</div>
+      </div>
+    </fieldset>
+  </article>
 </div></section>
 </main>
 <footer class="wrap">
   <div class="about"><a class="brand" href="#top"><img src="media/skyuse-icon.png" width="32" height="32" alt="">SkyUse</a><p data-t="scope">SkyUse is an independent desktop app with an optional Freefall runtime.</p></div>
   <div class="rows">
+    <a data-t="compareLink" href="https://github.com/adrianweidig/sky_use/blob/main/docs/skydive.md">Compare with Skydive</a>
+    <a data-t="sourceReview" href="https://github.com/adrianweidig/sky_use/blob/main/docs/review.md">Review the source</a>
+    <a data-t="license" href="https://github.com/adrianweidig/sky_use/blob/main/LICENSE">Public license</a>
+    <a data-t="paid" href="https://github.com/adrianweidig/sky_use/blob/main/COMMERCIAL.md">Commercial use</a>
+    <a href="llms-full.txt" translate="no" lang="en">llms-full.txt</a>
     <a href="llms.txt" lang="en" translate="no">llms.txt</a>
     <a data-t="allDocs" href="https://github.com/adrianweidig/sky_use/blob/main/docs/README.md">All guides</a><a data-t="updates" href="https://github.com/adrianweidig/sky_use/blob/main/docs/updates.md">Updates</a><a data-t="shared" href="https://github.com/adrianweidig/sky_use/blob/main/docs/sessions.md">Shared desktop</a>
     <a data-t="upstream" data-page="freefall.html" href="freefall.html">Freefall tracker</a><a data-t="safety" href="https://github.com/adrianweidig/sky_use/blob/main/docs/security-review.md">Security review</a><a data-t="credits" href="https://github.com/adrianweidig/sky_use/blob/main/LICENSES.md">Licenses</a>

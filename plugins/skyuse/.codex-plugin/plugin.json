@@ -1,14 +1,14 @@
 {
   "name": "skyuse",
-  "version": "4.3.1",
-  "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+  "version": "4.4.0",
+  "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
   "author": {
     "name": "SkyUse"
   },
   "interface": {
     "displayName": "SkyUse",
-    "shortDescription": "Lokale Fenstersteuerung mit Bildanalyse",
-    "longDescription": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+    "shortDescription": "Control a desktop window",
+    "longDescription": "Connect your agent to a live desktop window, act with permission and check the visible result. Choose the window, set a goal and stop with Esc.",
     "developerName": "SkyUse",
     "category": "Productivity",
     "capabilities": [
@@ -17,5 +17,8 @@
     "defaultPrompt": "Nutze SkyUse für eine Desktop-Aufgabe und prüfe das sichtbare Ergebnis."
   },
   "mcpServers": "./codex.mcp.json",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "homepage": "https://adrianweidig.github.io/sky_use/",
+  "repository": "https://github.com/adrianweidig/sky_use"
 }

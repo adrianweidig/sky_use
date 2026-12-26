@@ -2293,5 +2293,224 @@
       "target_marked": 4,
       "other_marked": 0
     }
+  },
+  "desktop44": {
+    "date": "2026-12-26",
+    "platform": {
+      "os": "Windows 11",
+      "arch": "ARM64",
+      "build": 28000,
+      "python": "3.13.17"
+    },
+    "setup_ms": {
+      "cu": null,
+      "sk": {
+        "lookup": 176.801,
+        "activate_session": 1825.742,
+        "inspect": 50.848
+      }
+    },
+    "cu": "Codex Windows Computer Use @oai/sky 26.1218.51550",
+    "sk": "SkyUse MCP 4.4.0",
+    "operation": "Click call plus following state read",
+    "order": [
+      "CU1",
+      "SK1",
+      "SK2",
+      "CU2"
+    ],
+    "panel_receipts": 32,
+    "excluded_text_pairs": 2,
+    "pooled": {
+      "pairs": 14,
+      "skyuse_faster": 14,
+      "ties": 0,
+      "cu_range_ms": [
+        259.064,
+        382.488
+      ],
+      "sk_range_ms": [
+        121.19,
+        190.862
+      ],
+      "cu_median_ms": 288.6385,
+      "sk_median_ms": 152.9875,
+      "ratio_of_medians_cu_over_sk": 1.88668,
+      "reduction_of_medians_pct": 46.996849,
+      "median_paired_saving_ms": 134.4835,
+      "median_paired_reduction_pct": 48.28049,
+      "median_paired_ratio_cu_over_sk": 1.949764,
+      "smallest_paired_saving_ms": 91.274,
+      "largest_paired_saving_ms": 219.306
+    },
+    "cu_first": {
+      "pairs": 7,
+      "skyuse_faster": 7,
+      "ties": 0,
+      "cu_range_ms": [
+        285.332,
+        355.619
+      ],
+      "sk_range_ms": [
+        121.19,
+        190.862
+      ],
+      "cu_median_ms": 297.735,
+      "sk_median_ms": 136.313,
+      "ratio_of_medians_cu_over_sk": 2.184201,
+      "reduction_of_medians_pct": 54.216669,
+      "median_paired_saving_ms": 162.647,
+      "median_paired_reduction_pct": 53.639213,
+      "median_paired_ratio_cu_over_sk": 2.156995,
+      "smallest_paired_saving_ms": 94.47,
+      "largest_paired_saving_ms": 219.306
+    },
+    "sk_first": {
+      "pairs": 7,
+      "skyuse_faster": 7,
+      "ties": 0,
+      "cu_range_ms": [
+        259.064,
+        382.488
+      ],
+      "sk_range_ms": [
+        129.004,
+        180.146
+      ],
+      "cu_median_ms": 271.42,
+      "sk_median_ms": 156.509,
+      "ratio_of_medians_cu_over_sk": 1.734213,
+      "reduction_of_medians_pct": 42.336969,
+      "median_paired_saving_ms": 113.312,
+      "median_paired_reduction_pct": 41.532398,
+      "median_paired_ratio_cu_over_sk": 1.710349,
+      "smallest_paired_saving_ms": 91.274,
+      "largest_paired_saving_ms": 202.731
+    },
+    "click": {
+      "pairs": 14,
+      "skyuse_faster": 14,
+      "ties": 0,
+      "cu_range_ms": [
+        161.438,
+        201.245
+      ],
+      "sk_range_ms": [
+        53.243,
+        108.64
+      ],
+      "cu_median_ms": 174.8595,
+      "sk_median_ms": 71.714,
+      "ratio_of_medians_cu_over_sk": 2.43829,
+      "reduction_of_medians_pct": 58.987644,
+      "median_paired_saving_ms": 100.2095,
+      "median_paired_reduction_pct": 57.377353,
+      "median_paired_ratio_cu_over_sk": 2.346172,
+      "smallest_paired_saving_ms": 58.66,
+      "largest_paired_saving_ms": 148.002
+    },
+    "read_after_click": {
+      "pairs": 14,
+      "skyuse_faster": 13,
+      "ties": 0,
+      "cu_range_ms": [
+        91.296,
+        215.251
+      ],
+      "sk_range_ms": [
+        63.834,
+        102.903
+      ],
+      "cu_median_ms": 103.466,
+      "sk_median_ms": 77.619,
+      "ratio_of_medians_cu_over_sk": 1.332998,
+      "reduction_of_medians_pct": 24.981153,
+      "median_paired_saving_ms": 32.2265,
+      "median_paired_reduction_pct": 31.460113,
+      "median_paired_ratio_cu_over_sk": 1.45901,
+      "smallest_paired_saving_ms": -9.017,
+      "largest_paired_saving_ms": 118.283
+    },
+    "text": {
+      "pairs": 2,
+      "skyuse_faster": 2,
+      "ties": 0,
+      "cu_range_ms": [
+        131.651,
+        219.178
+      ],
+      "sk_range_ms": [
+        22.474,
+        35.497
+      ],
+      "cu_median_ms": 175.4145,
+      "sk_median_ms": 28.9855,
+      "ratio_of_medians_cu_over_sk": 6.051802,
+      "reduction_of_medians_pct": 83.475995,
+      "median_paired_saving_ms": 146.429,
+      "median_paired_reduction_pct": 83.366798,
+      "median_paired_ratio_cu_over_sk": 6.016237,
+      "smallest_paired_saving_ms": 109.177,
+      "largest_paired_saving_ms": 183.681
+    },
+    "read_after_text": {
+      "pairs": 2,
+      "skyuse_faster": 2,
+      "ties": 0,
+      "cu_range_ms": [
+        124.572,
+        230.99
+      ],
+      "sk_range_ms": [
+        96.75,
+        110.584
+      ],
+      "cu_median_ms": 177.781,
+      "sk_median_ms": 103.667,
+      "ratio_of_medians_cu_over_sk": 1.714924,
+      "reduction_of_medians_pct": 41.688369,
+      "median_paired_saving_ms": 74.114,
+      "median_paired_reduction_pct": 34.671959,
+      "median_paired_ratio_cu_over_sk": 1.756993,
+      "smallest_paired_saving_ms": 13.988,
+      "largest_paired_saving_ms": 134.24
+    },
+    "text_cycle": {
+      "pairs": 2,
+      "skyuse_faster": 2,
+      "ties": 0,
+      "cu_range_ms": [
+        256.223,
+        450.168
+      ],
+      "sk_range_ms": [
+        132.247,
+        133.058
+      ],
+      "cu_median_ms": 353.1955,
+      "sk_median_ms": 132.6525,
+      "ratio_of_medians_cu_over_sk": 2.662562,
+      "reduction_of_medians_pct": 62.442189,
+      "median_paired_saving_ms": 220.543,
+      "median_paired_reduction_pct": 59.3461,
+      "median_paired_ratio_cu_over_sk": 2.664822,
+      "smallest_paired_saving_ms": 123.165,
+      "largest_paired_saving_ms": 317.921
+    },
+    "leave_one_control_out_ranges": {
+      "ratio_of_medians_cu_over_sk": [
+        1.839791,
+        1.969602
+      ],
+      "median_paired_saving_ms": [
+        117.4745,
+        152.5955
+      ],
+      "median_paired_reduction_pct": [
+        42.545074,
+        53.121936
+      ]
+    },
+    "limits": "One host, two dependent blocks. Order, time and load are confounded. Sensitivity ranges are descriptive only. CU setup was not timed."
   }
 }

@@ -130,6 +130,7 @@ class Portal:
         self.live_decider = None
         self.planner = None
         self.last_applied = None
+        self.posted_scroll = None
         self.focus_field = None
         self.whole = False
 
@@ -259,7 +260,7 @@ class Portal:
             raise Halt("target_not_in_foreground")
         return (state["window"], state["generation"], tuple(state["bounds"]))
 
-    def capture(self):
+    def _crop(self):
         self.check()
         with self._window_scope(allow=True):
             data = self.desktop.invoke("skyuse_observe", session=self.token, preview=True,
@@ -268,12 +269,18 @@ class Portal:
             raise Halt("target_changed")
         if self.whole:
             self._whole_consent(data["stream"])
-        if "preview" not in data:
+        if data.get("error") or not isinstance(data.get("preview"), dict):
             raise Halt("no_current_crop")
         view = data["preview"]
         if (view.get("region") != self.options.region or view.get("mimeType") != "image/jpeg"
-                or not re.fullmatch(r"[a-f0-9]{16}", view.get("anchor", ""))):
+                or not all(type(view.get(k)) is int and 1 <= view[k] <= 1024 for k in ("width", "height"))
+                or not isinstance(view.get("anchor"), str) or not re.fullmatch(r"[a-f0-9]{16}", view["anchor"])):
             raise Halt("invalid_crop")
+        return data
+
+    def capture(self):
+        data = self._crop()
+        view = data["preview"]
         jpeg = base64.b64decode(data["_preview_jpeg"], validate=True)
         s = self.session
         native = view.get("frame")
@@ -416,6 +423,30 @@ class Portal:
         self.check()
         live = self.options.live
         verify = live and self.options.success_label
+        self.posted_scroll = None
+        scroll = None
+        if any(step["action"] == "wheel" for step in plan):
+            if len(plan) != 1 or "point" not in plan[0] or plan != local_plan(self.options):
+                raise Halt("invalid_local_sequence")
+            # Use only the native anchor and dimensions. No image goes to a
+            # planner. The adapter verifies the pixels and maps the center
+            # back to the original crop, including scaled whole windows.
+            region = tuple(self.options.region)
+            data = self._crop()
+            if any(data["stream"].get(k) for k in ("read_only", "error", "stopped", "requires_user_resume")):
+                raise Halt("permission_changed")
+            scroll = data["preview"]
+            del data
+            if tuple(scroll["region"]) != region:
+                raise Halt("target_changed")
+            if type(scroll.get("frame")) is not int or scroll["frame"] < 0:
+                raise Halt("invalid_native_frame")
+            self.count += 1
+            ticks = plan[0]["ticks"]
+            plan = [dict(action="wheel", ticks=ticks, via="preview", anchor=scroll["anchor"],
+                         target="scroll up" if ticks > 0 else "scroll down",
+                         point=[scroll["width"] // 2, scroll["height"] // 2])]
+            self.check()
         with self._window_scope(allow=any(step["action"] == "wait_label" for step in plan)):
             self.uncertain = live
             result = self.desktop.invoke("skyuse_run", session=self.token, plan=plan, apply=live,
@@ -423,6 +454,8 @@ class Portal:
         rows = result.get("steps", [])
         if result.get("check_effect_before_retry") is False and not rows:
             self.uncertain = False
+            if scroll and result.get("code") in ("preview_no_target", "preview_changed"):
+                return self.receipt("stopped", result["code"])
         for requested, row in zip(plan,rows):
             if row.get("action") != requested["action"]:
                 raise Halt("action_unconfirmed_check_effect")
@@ -447,10 +480,25 @@ class Portal:
         if result.get("error") or result.get("stopped") or len(rows) != len(plan):
             raise Halt("action_unconfirmed_check_effect")
         self.uncertain = False
+        if scroll and live:
+            self.check()
+            state = result.get("stream") or {}
+            if (self.reference(state) != self.identity or tuple(self.options.region) != region
+                    or any(state.get(k) for k in ("read_only", "error", "stopped", "requires_user_resume"))):
+                raise Halt("target_changed")
         if verify:
             self._verify_input(result)
             if not self.verified and (self.whole or not self.check_label(self.after_input)):
                 return self.receipt("unverified","goal_not_observed")
+        if (scroll and live and rows[0].get("source") == "preview"
+                and type(self.after_input) is int and self.after_input >= scroll["frame"]):
+            # Only a confirmed single scroll can seed a later explicit request.
+            # Keep the actual window-relative point, never a reusable anchor.
+            point = rows[0].get("point")
+            x, y, w, h = self.options.region
+            if (type(point) is list and len(point) == 2 and all(type(i) is int for i in point)
+                    and x <= point[0] < x + w and y <= point[1] < y + h):
+                self.posted_scroll = (*point, ticks)
         return self.receipt("completed")
 
     async def send(self, message):

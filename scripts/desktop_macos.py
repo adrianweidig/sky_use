@@ -20,7 +20,7 @@ CONTROL = {**dict(zip("asdfhgzxcv", (0,1,2,3,4,5,6,7,8,9))),
            **dict(zip("bqweryt", (11,12,13,14,15,16,17))),
            **dict(zip("1234659870", (18,19,20,21,22,23,25,26,28,29))),
            **dict(zip("ouip", (31,32,34,35))), "l":37,"j":38,"k":40,"n":45,"m":46,
-           "space":49,"tab":48,"shift":56,"ctrl":55,"esc":53,"left":123,"right":124,
+           "space":49,"tab":48,"shift":56,"ctrl":55,"control":59,"esc":53,"left":123,"right":124,
            "down":125,"up":126,"home":115,"end":119,"pageup":116,"pagedown":121}
 PERMISSION = ("macOS benötigt Bildschirmaufnahme für den startenden Client. "
               "Unter Datenschutz & Sicherheit freigeben und Client neu öffnen.")
@@ -319,6 +319,7 @@ class Driver:
             self.held.discard(key)
         event = CG.CGEventCreateKeyboardEvent(None,CONTROL[key],down)
         flags = ((CG.kCGEventFlagMaskCommand if "ctrl" in self.held else 0) |
+                 (CG.kCGEventFlagMaskControl if "control" in self.held else 0) |
                  (CG.kCGEventFlagMaskShift if "shift" in self.held else 0))
         CG.CGEventSetFlags(event,flags)
         self.post(event)

@@ -211,6 +211,25 @@ class FocusAndInputTests(MacBridge):
                 self.fail("Manual control")
         self.cg.CGEventPost.assert_not_called()
 
+    def test_tab_navigation_holds_physical_control_and_never_command(self):
+        from skydive_pipeline.local_commands import parse
+        self.cg.kCGEventFlagMaskControl = 16
+        guard = self.guard()
+        guard.feed.closed.wait.return_value = False
+        with patch.object(sys, "platform", "darwin"), guard.arm():
+            for text in ("Next tab", "Previous tab"):
+                step, = parse(text, ())
+                portable_input.validate(step)
+                guard.keyboard(step)
+            for key in ("ctrl+tab", "ctrl+shift+tab", "control+w"):
+                with self.assertRaises(ValueError):
+                    portable_input.validate(dict(action="key", key=key))
+        events = self.posted()
+        self.assertEqual([(e["key"], e["flags"]) for e in events if e["down"]],
+                         [(59, 16), (48, 16), (59, 16), (56, 24), (48, 24)])
+        self.assertFalse(any(e["flags"] & 4 for e in events))
+        self.assertFalse(self.driver.held)
+
     def test_unicode_lengths_are_utf16_units_on_both_down_and_up(self):
         guard = self.guard()
         with guard.arm():

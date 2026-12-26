@@ -94,6 +94,7 @@ class Desktop:
         d = self.io
         return dict(name="SkyUse", version=__version__, backend=d.name, architecture=architecture(),
                     input=d.input and not d.read_only, read_only=d.read_only, ocr=bool(shutil.which("tesseract")),
+                    **({"wayland":d.portal_status()} if d.read_only and hasattr(d,"portal_status") else {}),
                     **({"input_hint":d.input_hint} if not d.input and hasattr(d,"input_hint") else {}),
                     **connection_status(cfg), active=bool(self.token and not self.dll.closed.is_set()),
                     remote=bool(getattr(cfg.decision,"remote",False)),

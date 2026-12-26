@@ -40,6 +40,23 @@ class LiveBarTests(unittest.TestCase):
         self.root.destroy()
         self.assertFalse(self.errors, self.errors)
 
+    def test_examples_are_drafts_and_follow_the_input_permission(self):
+        live = self.live
+        live.apply.set(False)
+        live.example()
+        self.assertEqual(live.text.get(), 'Show "Save"')
+        live.apply.set(True)
+        with patch.object(studio.tk.Menu, "tk_popup"):
+            live.example()
+            self.assertEqual(live._examples.index("end"), 3)
+            live._examples.invoke(1)
+            self.assertEqual(live.text.get(), "Scroll down")
+            self.s.ask.return_value = False
+            live.example()
+            live._examples.invoke(2)
+            self.assertEqual(live.text.get(), "Scroll down")
+        self.runner.assert_not_called()
+
     def finish(self):
         self.job.events.put(("done", 130 if self.job.stopping else 0))
         end = time.monotonic() + 2.0

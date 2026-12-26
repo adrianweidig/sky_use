@@ -16,6 +16,12 @@ The guide uses local text recognition. It needs one complete, unambiguous label.
 
 **Open Studio on the Live page** saves the page name in `SkyUse/studio-startup.json`. It never starts capture or listening. Clear the checkbox to start on the Task page again.
 
+## Scroll and switch tabs
+
+On a supported input desktop, choose a single app window. Use **Example** to insert a command, edit it and send it yourself. In a tabbed app try `Next tab` or `Previous tab`. For scrolling, try `Scroll down`, `Scroll up 3 steps` or `Scroll down a little`. Direct navigation uses local rules and accepts 1–12 wheel steps. The app determines how far each step moves.
+
+After a confirmed scroll in Live, `A little more` requests one extra step within ten seconds. The direction expires after one use. It requires the same foreground window, input grant and region. An observed focus change or another request clears it. Say the direction again after a pause. A focus change and return entirely between samples can be missed. Never rely on the previous direction to control a different window.
+
 ## What SkyUse can see
 
 | Choose view | What is shared |

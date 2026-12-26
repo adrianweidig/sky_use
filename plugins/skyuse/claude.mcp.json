@@ -2,12 +2,9 @@
   "mcpServers": {
     "skyuse": {
       "type": "stdio",
-      "command": "py",
+      "command": "node",
       "args": [
-        "-3",
-        "-I",
-        "-B",
-        "${CLAUDE_PLUGIN_ROOT}/launch.py"
+        "${CLAUDE_PLUGIN_ROOT}/launch.cjs"
       ]
     }
   }

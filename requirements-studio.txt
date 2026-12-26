@@ -1,0 +1,3 @@
+# Only the optional mobile companion and discovery client use these packages.
+segno==1.6.6
+h11==0.16.0

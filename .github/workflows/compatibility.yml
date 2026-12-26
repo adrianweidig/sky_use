@@ -91,6 +91,9 @@ jobs:
           git archive --format=zip --prefix=sky_use/ -o "SkyUse-$version.zip" "$GITHUB_SHA"
           python -I -B -X utf8 distribution/build_setup.py --source "SkyUse-$version.zip" "SkyUse-$version.pyz"
           python -I -B -X utf8 "SkyUse-$version.pyz" --verify
+          python -I -B -X utf8 distribution/build_setup.py --core --source "SkyUse-$version.zip" "SkyUse-Core-$version.pyz"
+          python -I -B -X utf8 "SkyUse-Core-$version.pyz" --verify
+          python -I -B -X utf8 distribution/build_mcpb.py --source "SkyUse-$version.zip" "SkyUse-$version.mcpb" --metadata server.json
           npm pack --ignore-scripts --silent
           test -s "skyuse-$version.tgz"
           pkg="$(mktemp -d)"
@@ -107,8 +110,10 @@ jobs:
             SkyUse-*.zip
             SkyUse-*.pyz
             skyuse-*.tgz
+            SkyUse-*.mcpb
+            server.json
           create-storage-record: false
-      - name: Retain the three attested packages for release
+      - name: Retain the six attested files for release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: skyuse-attested-source
@@ -116,6 +121,8 @@ jobs:
             SkyUse-*.zip
             SkyUse-*.pyz
             skyuse-*.tgz
+            SkyUse-*.mcpb
+            server.json
           compression-level: 0
           if-no-files-found: error
           retention-days: 7

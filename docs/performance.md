@@ -1,5 +1,24 @@
 # Welche Parallelität passt zum Auftrag?
 
+## Acht Entscheidungen auf einmal
+
+Für eine einzelne Entscheidung war die serielle Abfrage schneller. Die erste Antwort stand im Median nach **106 ms** bereit. Brauchte SkyUse alle acht Antworten, half die parallele Abfrage in jeder der 20 Vergleichsrunden. Der Median für alle acht Antworten sank von **834 auf 600 ms**.
+
+| Messgröße | Nacheinander | Acht parallel |
+| --- | ---: | ---: |
+| Erste verfügbare Antwort, Median | 105,9 ms | 599,6 ms |
+| Alle acht Antworten, Median | 833,7 ms | 599,6 ms |
+| Alle acht Antworten, 95. Perzentil | 881,9 ms | 771,4 ms |
+| Vollständige Runden in einer Sekunde | 19 von 20 | 19 von 20 |
+| Richtige Antworten innerhalb einer Sekunde | 154 von 160 | 152 von 160 |
+| Richtige Antworten insgesamt | 160 von 160 | 160 von 160 |
+
+Getestet wurde ein lokaler NVIDIA-Dienst mit Nemotron 3.5 Decision 8B NVFP4 auf einem Windows-ARM64-Rechner. Die parallele Variante lieferte alle Antworten zusammen aus. Nur die erste Runde überschritt bei beiden Verfahren die Sekunde. Je 40 Mal fehlte ein passendes Ziel oder es gab mehrere. In allen 80 Fällen pro Verfahren unterblieb die Auswahl.
+
+Der Test mit SkyUse 4.3.0 verwendete künstliche Textaufgaben. Aufnahme, Bilderkennung und Klicks waren ausgeschlossen. Fasse unabhängige Fragen zusammen, wenn du alle Antworten brauchst. Hängt der nächste Schritt von der Wirkung einer Aktion ab, prüfe zuerst den aktuellen Zustand.
+
+[Versuchsaufbau und Befehl](benchmark-issues.md#decision-model-comparison) · [Einzelwerte](../benchmarks/results/windows-decisions-8.json)
+
 ## Zielpfad mit 25 Alternativen
 
 SkyUse 3.5 löste im isolierten Linux-ARM64-Test unter Xvfb und Openbox mit einem Aufruf 25 aufeinanderfolgende OCR-Klicks in 6,959 Sekunden aus. Die Reihenfolge der sichtbaren Schaltflächen war der Reihenfolge im Plan entgegengesetzt. Die Tk-Anwendung registrierte 25 Treffer und keinen Fehlklick. Erst die Anzeige „Exercise complete“ beendete den Ablauf. Danach war die auftragsgebundene Freigabe inaktiv.

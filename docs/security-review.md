@@ -2,6 +2,18 @@
 
 **25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
 
+## Selected changes in 4.4.0
+
+The [source map](review.md) traces a command from a local client to the selected window. This section documents focused project checks on 26 December 2026. Independent review is welcome.
+
+| Boundary | Check | Limitation |
+|---|---|---|
+| [Core](core.md) | [The profile](../scripts/skyuse_profiles.py) selects files explicitly. Installation and MCP discovery work in a temporary profile without optional audio libraries. | Core can still capture and control windows. Use the same permissions as for Studio. |
+| [Client settings](mcp-clients.md) | [Tests](../test/test_mcp_profiles.py) check local paths, Cline CLI shell quoting, refusal to replace existing settings and exclusion of unrelated fields. A fresh Windows Cline profile with spaces discovered eleven tools after installation. | Review the generated entry. The client can expose tool results to an external provider. File names and paths in the profile are machine-specific. |
+| [Live navigation](live.md#scroll-and-switch-tabs) | [Tests](../test/test_live_scroll.py) cover reuse, focus, region and expiry of the one-step continuation. | A short-lived focus change between samples may escape detection. Each application interprets wheel input itself. |
+| [Decisions](decision-benchmark.md) | The text comparison uses fixed bilingual inputs, checks the local binding around model requests and excludes the desktop. Offline scorers validate [text choices](../benchmarks/check_semantic.py) and [input receipts](../benchmarks/check_advice.py). | A score is advisory. Local records alone cannot prove a particular service answered. |
+| [Wayland](wayland.md) | A capability check never selects a window. An observation session still requires the system portal. | Availability of a remote input interface alone does not establish a safe per-window input path. |
+
 ## Optional speech output in 4.3.0
 
 [AI voices](voices.md) require a separate installation and agreement to the model terms. Checking the voice list, launching Studio and speaking never fetch a model. Setup contacts Hugging Face, which can see the download request and client IP. The [installer](../scripts/skydive_pipeline/neural_pack.py) pins the archive revision, size and digest of each file, checks local paths and strips authentication and cookies at each HTTPS hop. It accepts only the configured Hugging Face domains. Keep unexpected files for inspection.

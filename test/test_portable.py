@@ -54,7 +54,9 @@ class Portable(unittest.TestCase):
             self.assertEqual((manifest["name"], manifest["version"]), ("skyuse", version))
             self.assertEqual(manifest["mcpServers"], f"./{client}.mcp.json")
             spec = read(PLUGIN / manifest["mcpServers"])["mcpServers"]["skyuse"]
-            launcher = "launch.py" if client == "claude" else "launch.cmd"
+            launcher = "launch.cjs" if client == "claude" else "launch.cmd"
+            if client == "claude":
+                self.assertEqual((spec["command"], spec["args"]), ("node", ["${CLAUDE_PLUGIN_ROOT}/launch.cjs"]))
             self.assertTrue(spec["args"][-1].endswith("/" + launcher))
             self.assertTrue((PLUGIN / launcher).is_file())
         hermes = read(PLUGIN / "plugin.json")

@@ -1,0 +1,69 @@
+# When should SkyUse ask a decision model?
+
+**Use direct controls for a unique label.** A model can add value when an instruction describes an outcome in different words. In the example *“Ich möchte die Liste von A bis Z sehen”*, the visible label was *“Aufsteigend sortieren”*. A literal match missed it. A local text model selected it. Neither answer grants permission to click.
+
+[Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
+
+## With and without advice
+
+These two experiments used a Windows 11 ARM64 PC, a local test panel with seven buttons, and SkyUse 4.4.0. **Compare within a row.** The sessions, order and observation paths differ. The timer covered a click and a follow-up read of the UI Automation tree. App receipts confirmed delivery independently of the timer. Neither test timed a full agent task, session setup, an external agent's reasoning or a login.
+
+| Test | Path A, median | Path B, median | What happened |
+|---|---:|---:|---|
+| Two tools, 14 pairs | SkyUse direct **153.0 ms** | Codex Computer Use **288.6 ms** | SkyUse was faster in 14 of 14 pairs. The ratio of medians was 1.89. Median latency was 47.0% lower. |
+| Two SkyUse paths, 14 new pairs | Direct **204.8 ms** | With local advice **402.9 ms** | Both delivered 14 clicks. Direct was faster in all pairs. The median of the paired differences was **199.2 ms**. |
+
+**Two tools.** The first block started with Codex Computer Use 26.1218.51550, the second with SkyUse. All 28 clicks and four separate typing trials have receipts. Only the clicks enter the table. The calculation uses unrounded medians, `1 − 152.9875 / 288.6385`. The two blocks cannot separate order from load. This is a project measurement on one machine. No Anthropic or Skydive timing was collected. The [older 3.2.0 series](../paper/README.md) is a different run.
+
+**Two SkyUse paths.** Both checked for a unique target. In ABBA order, B also waited for a newer frame and called `skyuse_observe` with a proposed step and a text description of the visible choices. Only an `ACT` recommendation let the test continue to the already authorized click. The model received text, never an image. The extra observation took 199.405 ms at the median, **including** 192.75 ms in the decision call. The first decision took 658.8 ms and remains in the sample. In seven additional read-only checks with a missing target, the model returned `SAFETY_BLOCK` seven times. Those checks could never send input, so they cannot tell us how many mistakes the model prevented.
+
+[Two-tool data](../paper/data/desktop-4.4.json) · [Two-path data](../benchmarks/results/windows-advice-4.4.json) · [Panel](../test/desktop_panel.py) · [Measurement script](../benchmarks/windows_decisions.py)
+
+## Choosing labels
+
+With an existing NVIDIA Nemotron 3.5 Decision 8B NVFP4 service, `skyuse benchmark --decision` ran twelve German and English text cases in three ways. Each case had three labels and an option to decline. Four goals matched a label after case and space normalization, four were paraphrases, two had no target and two were ambiguous.
+
+| Route | Correct out of 12 | Right label | Correctly declined | Missed | Wrong action | Model calls | Median per case |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Exact match | 8 | 4 | 4 | 4 | 0 | 0 | 0.0042 ms |
+| Model every time | 12 | 8 | 4 | 0 | 0 | 12 | 85.7 ms |
+| Exact first, model otherwise | 12 | 8 | 4 | 0 | 0 | 8 | 81.3 ms |
+
+The hybrid route avoided four calls. The small timing difference between the two model routes does not establish a general speed advantage. This benchmark simulates a routing policy. Actual clients decide when to ask for advice.
+
+The three routes rotated through six orders twice. The hybrid route issued its own requests. Eight prompts therefore appeared twice. The first model request took 191.9 ms and is included. Warmup and caching may affect subsequent calls. The minimum winning probability was 0.65 and the required lead was 0.15. Matching, the request and confidence checks were timed. Outer configuration checks and scoring were excluded. These hand-written cases do not measure screen perception, speech, a live desktop, or accuracy on unseen apps.
+
+[Inputs and all 36 decisions](../benchmarks/results/windows-semantic-4.4.json) · [Benchmark](../scripts/skydive_pipeline/decision_benchmark.py) · [Offline scorer](../benchmarks/check_semantic.py)
+
+## Multiple requests
+
+For eight **independent** questions, submitting them together cut the median time until the complete set from 833.7 to 599.6 ms in 20 paired rounds. The first usable serial answer arrived after 105.9 ms. Use a single request if one answer determines the next step. Do not send speculative clicks. [The separate 4.3.0 test](benchmark-issues.md#eight-text-decisions) includes both schedules and all raw rounds.
+
+## Check the records offline
+
+Run from the root of the matching checkout with Python 3.13. No desktop or model connection is needed. The checkers validate the archived data and arithmetic. They cannot independently establish what was running at collection time.
+
+```sh
+python -I -B paper/paired_checks.py --release 4.4.0
+python -I -B benchmarks/check_advice.py
+python -I -B -S benchmarks/check_semantic.py
+```
+
+## Measure your own setup
+
+After [installing Core](core.md), run `skyuse benchmark` for MCP startup and discovery only. To compare the three text routes, connect an already-running [local decision model](models.md) with text and choice support on numeric loopback. Missing capability or changed identity stops the test. The command sends only the fixed prompts. It never starts a model or opens a desktop session.
+
+```sh
+skyuse benchmark --decision --json > my-text.json
+python -I -B -S benchmarks/check_semantic.py --local my-text.json
+```
+
+**Optional Windows input test.** On an unlocked, otherwise idle test desktop, run the following from the matching source checkout with the SkyUse environment. This opens a new test window and authorizes up to 28 clicks inside it. Use a fresh output filename. Esc or manual takeover stops control. Wait for the process to finish before using the pointer.
+
+```powershell
+$python = "$env:LOCALAPPDATA\SkyUse\pipeline-venv\Scripts\python.exe"
+& $python -I -B -X utf8 benchmarks/windows_decisions.py --apply --out my-panel.json
+& $python -I -B -X utf8 benchmarks/check_advice.py --local my-panel.json
+```
+
+The two-tool comparison also requires a working Codex Computer Use client. [Reproduction notes](../paper/README.md) separate replaying recorded timings from collecting fresh inputs. Share only redacted records, including failed attempts. Do not publish desktop images, personal paths, access keys or unrelated application contents.

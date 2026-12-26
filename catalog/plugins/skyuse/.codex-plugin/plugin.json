@@ -1,13 +1,13 @@
 {
   "name": "skyuse",
-  "version": "4.3.1",
+  "version": "4.4.0",
   "description": "SkyUse für lokale Windows-Steuerung mit Livebild, Maus, Tastatur und Sitzungsziel.",
   "author": {
     "name": "Lokale ASUS-Integration"
   },
   "interface": {
     "displayName": "SkyUse",
-    "shortDescription": "Windows lokal bedienen und Ergebnisse prüfen",
+    "shortDescription": "Fenster lokal steuern",
     "longDescription": "SkyUse steuert Fenster, Maus und Tastatur auf dem Windows-Desktop. Ein gemeinsames Sitzungsziel verbindet direkte Eingaben, Bildanalyse und lokale Modellentscheidungen. Esc stoppt die Eingaben.",
     "developerName": "Lokale ASUS-Integration",
     "category": "Productivity",

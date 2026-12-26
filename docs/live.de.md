@@ -14,6 +14,12 @@ Live zeigt dir Schaltflächen, nimmt auf Wunsch gesprochene Aufträge entgegen u
 
 Die lokale Texterkennung benötigt kein Modell. Falls die Markierung fehlt, prüfe, ob die Beschriftung im Ausschnitt vollständig und genau einmal sichtbar ist.
 
+## Scrollen und Tabs wechseln
+
+Wähle ein einzelnes Fenster mit Eingabefreigabe. Unter **Beispiel** kannst du einen Befehl einfügen, anpassen und selbst absenden. Für Tabs gibt es `Nächster Tab` und `Vorheriger Tab`. Probiere `Scroll nach unten` oder `Scroll ein Stück nach oben`. SkyUse versteht diese Befehle lokal ohne Modell. Pro Auftrag sind 1 bis 12 Mausradschritte möglich. Wie weit ein Schritt reicht, bestimmt die App.
+
+Nach einem bestätigten Scrollen kannst du innerhalb von zehn Sekunden einmal `Noch ein Stück` oder `Weiter scrollen` sagen. Damit scrollt SkyUse genau einen Schritt in dieselbe Richtung. Das gilt nur für dasselbe aktive Fenster, denselben Ausschnitt und dieselbe Eingabefreigabe. Ein erkannter Fokuswechsel oder ein anderer Auftrag löscht die Richtung. Wechselt der Fokus zwischen zwei Prüfungen kurz weg und wieder zurück, kann das unbemerkt bleiben. Nenne in einem anderen Fenster die Richtung neu.
+
 ## Was SkyUse sehen darf
 
 | Auswahl | Sichtbarer Bereich |

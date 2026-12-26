@@ -3,10 +3,20 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import re
 
-from .studio_commands import validate_region
-
 SCREEN = re.compile(r"(?:monitor|desktop)-[a-f0-9]{16}")
 _current = ContextVar("skyuse_live_whole_preview", default=None)
+
+
+def validate_region(region, size, translate=str):
+    if (len(region) != 4 or any(type(n) is not int for n in region)
+            or len(size) != 2 or any(type(n) is not int or n < 8 for n in size)):
+        raise ValueError(translate("Breite und Höhe müssen in ganzen Pixeln angegeben werden."))
+    x, y, w, h = region
+    if min(x, y) < 0 or min(w, h) < 8 or x + w > size[0] or y + h > size[1]:
+        raise ValueError(translate("Der Ausschnitt muss mindestens 8 × 8 Pixel groß sein und im Fenster liegen."))
+    if w * h > 4_000_000 or (w, h) == tuple(size):
+        raise ValueError(translate("Wähle einen Teil des Fensters mit höchstens vier Millionen Pixeln."))
+    return tuple(region)
 
 
 def region(values, size, *, whole=False):

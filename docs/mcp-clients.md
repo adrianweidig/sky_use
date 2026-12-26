@@ -1,110 +1,74 @@
 # Connect SkyUse to another MCP client
 
-Use the [standard installer](getting-started.md) on the computer with the desktop. Skip client registration if you only need one of the clients below. SkyUse runs locally over standard input and output (stdio). No port, access token or separate model is needed for direct window actions.
+[Install SkyUse](getting-started.md) on the computer with the desktop. **Core is enough.** All three 4.4.0 profiles use the same local [MCP server](../scripts/skytools.py) over standard input and output (stdio). Direct window tools need no server port, API key or separate decision model.
 
 ## Get a ready-to-paste entry
 
-Open **one** of these interpreters in a terminal after installation. These commands start Python in the SkyUse environment.
+1. In Studio, open **Connection → Connect an agent**, choose the client and select **Copy JSON**. Or use the [installed launcher](getting-started.md#installed-launcher) in a terminal. For example, run `skyuse config --client vscode`.
+2. Use the file and section below. In an empty file, paste the complete JSON. Otherwise merge only `skyuse` into the indicated section. Keep existing servers and avoid adding SkyUse twice.
+3. Save, reload the client's MCP settings and [check the connection](#check-the-connection).
 
-| Platform | Command |
-|---|---|
-| Windows PowerShell, including managed ASUS | `& "$env:LOCALAPPDATA\SkyUse\pipeline-venv\Scripts\python.exe" -I -B -X utf8` |
-| macOS | `"$HOME/Library/Application Support/SkyUse/pipeline-venv/bin/python" -I -B -X utf8` |
-| Linux | `"${XDG_DATA_HOME:-$HOME/.local/share}/SkyUse/pipeline-venv/bin/python" -I -B -X utf8` |
+Both routes generate settings without changing the client or granting permission. The output contains local paths. Keep it out of shared repositories. For an unlisted client accepting `mcpServers`, use `skyuse config`.
 
-Set `client` in the first line to the name from the table below. Paste the block at the Python prompt. It prints JSON without editing any settings. Run `exit()` when finished.
-
-```python
-client = "vscode"
-import json, sys
-from pathlib import Path
-home = Path(sys.prefix).parent
-script = home / "scripts" / "skytools.py"
-assert home.name == "SkyUse" and script.is_file(), "Open the installed SkyUse interpreter"
-args = ["-I", "-B", "-X", "utf8", str(script)]
-server = {"command": sys.executable, "args": args}
-tools = ["skyuse_status", "skyuse_windows", "skyuse_start", "skyuse_inspect", "skyuse_observe", "skyuse_run", "skyuse_stop"]
-configs = {
-    "vscode": {"servers": {"skyuse": {"type": "stdio", **server}}},
-    "zed": {"context_servers": {"skyuse": server}},
-    "antigravity": {"mcpServers": {"skyuse": {**server, "enabledTools": tools}}},
-    "copilot": {"mcpServers": {"skyuse": {"type": "local", **server, "tools": tools}}},
-    "opencode": {"mcp": {"servers": {"skyuse": {"type": "local", "command": [sys.executable, *args]}}}},
-}
-print(json.dumps(configs[client], indent=2))
-```
-
-Merge the `skyuse` entry into the matching section of the user configuration. Keep existing servers. Avoid checking machine-specific paths into a shared repository. If SkyUse already appears through automatic discovery, use that entry once.
-
-| `client` | Where to paste | Official configuration |
+| Client | Value after `--client` | Destination |
 |---|---|---|
-| `vscode` | Run **MCP: Open User Configuration** from the Command Palette. Use the editor-managed `mcp.json`. | [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
-| `zed` | Run **zed: open settings file** and use `context_servers`. | [Zed](https://zed.dev/docs/ai/mcp) |
-| `antigravity` | Use `~/.gemini/config/mcp_config.json`. Check the entry in `/mcp`. | [Google Antigravity CLI](https://antigravity.google/docs/mcp/?tab=cli) |
-| `copilot` | Use `~/.copilot/mcp-config.json`. Check it with `copilot mcp get skyuse`. | [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) |
-| `opencode` | Use `~/.config/opencode/opencode.json`. Version 2 groups entries under `mcp.servers` with the entire command in one array. | [OpenCode v2](https://opencode.ai/docs/mcp-servers/) · [Files](https://opencode.ai/docs/config/) |
+| [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | `vscode` | Run **MCP: Open User Configuration** from the Command Palette. Add to `servers` in `mcp.json`. |
+| [Cline extension for VS Code](https://docs.cline.bot/mcp/mcp-overview) | `cline` | **MCP Servers → Configure MCP Servers**. Under `mcpServers`, the entry has `command` and `args` directly. |
+| [Cline CLI 3](../llms-install.md) | `cline-cli` | Active `cline_mcp_settings.json` under `mcpServers`. The entry wraps `command` and `args` in `transport`. |
+| Cursor | `cursor` | `~/.cursor/mcp.json` under `mcpServers`. |
+| Claude Code | `claude` | Project `.mcp.json` under `mcpServers`, or use the [plugin](#claude-code-marketplace-and-mcpb). |
+| Gemini CLI | `gemini` | `~/.gemini/settings.json` under `mcpServers`. |
+| [Zed](https://zed.dev/docs/ai/mcp) | `zed` | Run **zed: open settings file**. Add to `context_servers`. |
+| [Antigravity CLI](https://antigravity.google/docs/mcp/?tab=cli) | `antigravity` | `~/.gemini/config/mcp_config.json` under `mcpServers`. Check with `/mcp`. |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) | `copilot` | `~/.copilot/mcp-config.json` under `mcpServers`. Check with `copilot mcp get skyuse`. |
+| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `opencode` | [`~/.config/opencode/opencode.json`](https://opencode.ai/docs/config/) under `mcp.servers`. Keep the command in one array. |
 
-<details>
-<summary>Manual alternative and example JSON</summary>
+For a **VS Code import link**, run `skyuse config --client vscode --link`. Open the printed `vscode:mcp/install?…` link on this computer and review the command before approving. The link contains the same local paths as the JSON.
 
-For the standard install, `setup.cmd config` or `sh setup.sh config` from the extracted package prints the [installed command and arguments](../bootstrap.py). The following examples use `PYTHON` and `SCRIPT` as placeholders for the absolute interpreter and `skytools.py` paths. Replace both, retaining JSON escaping. Each path is one argument even when it contains spaces.
+For a **fresh Cline CLI 3 profile**, run `skyuse connect --client cline-cli` to create the settings file. The default is `~/.cline/data/settings/cline_mcp_settings.json`. SkyUse leaves an existing file untouched. To add the server there, merge the output of `skyuse config --client cline-cli` manually. For the editor extension, use `skyuse config --client cline`.
 
-**VS Code**
+On Windows, Cline CLI 3.0.77 launches stdio servers through the command shell. Keep the quotes emitted by the `cline-cli` profile when a path contains spaces. The CLI profile rejects paths with variable expansion characters. Do not copy its shell quoting to other clients.
 
-```json
-{"servers":{"skyuse":{"type":"stdio","command":"PYTHON","args":["-I","-B","-X","utf8","SCRIPT"]}}}
-```
+**Installation check, 26 December 2026.** In an empty Windows ARM64 profile with a space in its name, Cline CLI 3.0.77 and local Mistral 5 Nano used the [installation instructions](../llms-install.md) and a verified 4.4.0 Core candidate. The command was reviewed before execution. A fresh session discovered eleven SkyUse tools and returned 4.4.0 from `skyuse_status`. No desktop session was started. This checks Cline CLI. The VS Code extension uses a different profile.
 
-**Zed**
+## Claude Code marketplace and MCPB
 
-```json
-{"context_servers":{"skyuse":{"command":"PYTHON","args":["-I","-B","-X","utf8","SCRIPT"]}}}
-```
+Use one route per client. Install SkyUse first.
 
-**Antigravity CLI**
+- **Claude Code with the installed plugin** · Run `skyuse connect --client claude`. The Claude CLI registers the [local marketplace](../.claude-plugin/marketplace.json) and installs `skyuse@skyuse-local`. The plugin runs the installed Python command directly. Check it with `claude plugin details skyuse@skyuse-local`.
+- **Claude Code with the repository marketplace** · Run `claude plugin marketplace add "PATH_TO_REPOSITORY"` with the absolute path to the checked-out SkyUse folder. Then run `claude plugin install skyuse@skyuse-local`. Both marketplace routes use the same name.
+- **MCP bundle** · If the [release](https://github.com/adrianweidig/sky_use/releases) includes `SkyUse-VERSION.mcpb`, [verify the file](distribution.md#check-before-opening) and import it in a client that accepts local MCP bundles.
 
-```json
-{"mcpServers":{"skyuse":{"command":"PYTHON","args":["-I","-B","-X","utf8","SCRIPT"],"enabledTools":["skyuse_status","skyuse_windows","skyuse_start","skyuse_inspect","skyuse_observe","skyuse_run","skyuse_stop"]}}}
-```
+The [repository plugin](../plugins/skyuse/claude.mcp.json) and [bundle](../distribution/build_mcpb.py) use the same [launcher](../plugins/skyuse/launch.cjs). Use Node.js 18 or later. It starts the existing SkyUse runtime without downloading software or starting a model.
 
-**GitHub Copilot CLI**
-
-```json
-{"mcpServers":{"skyuse":{"type":"local","command":"PYTHON","args":["-I","-B","-X","utf8","SCRIPT"],"tools":["skyuse_status","skyuse_windows","skyuse_start","skyuse_inspect","skyuse_observe","skyuse_run","skyuse_stop"]}}}
-```
-
-**OpenCode v2**
-
-```json
-{"mcp":{"servers":{"skyuse":{"type":"local","command":["PYTHON","-I","-B","-X","utf8","SCRIPT"]}}}}
-```
-
-</details>
+These routes work without a public store or [MCP Registry listing](https://modelcontextprotocol.io/registry/quickstart). SkyUse is [source-available under PolyForm Noncommercial 1.0.0](../LICENSE). Arrange [paid commercial use](../COMMERCIAL.md) separately with [the maintainer](https://github.com/adrianweidig).
 
 ## Check the connection
 
-Restart the client or reload its MCP settings. In a new conversation, ask **“Call `skyuse_status` with no arguments. Report the version and available capabilities. Do not start a session.”** Check that the server is `skyuse`. An inactive decision service is fine for direct control. Use `skyuse update --check` to [check the installation version](updates.md).
+Open a fresh conversation and ask the client to do just this.
 
-The two explicit allowlists include status, window discovery, session start, inspection, observation, input and stop. Other clients can discover additional installed tools. Linux Wayland supports observation only. The [server](../scripts/skytools.py) keeps the same session and input checks across clients. Give the client a specific goal and scope. Review tool permissions and keep preview crops small. A host may transmit tool results to its own model. [Permissions and stopping](getting-started.md#delegate-a-task)
+> Call `skyuse_status` with no arguments. Report the installed version and capabilities. Do not list windows or start a session.
+
+An inactive decision service is fine. If SkyUse is missing, check that the client runs on the desktop computer and that the generated command and script paths still exist. [`skyuse benchmark`](self-benchmark.md) checks local startup and tool discovery independently of the client.
+
+The Antigravity and Copilot profiles expose seven basic tool names. Other profiles let the client discover the installed tools. Review access in the client. A provider may receive tool results, including any [preview crop](vision-marks.md) you authorize. Use `access=observe` for reading. [Wayland](wayland.md) supports observation only. [Permissions and stopping](getting-started.md#delegate-a-task)
 
 ## Optional model setup
 
-**Local decisions.** Start your own image-capable Chat Completions server. From the extracted SkyUse package, replace `MODEL_ID` and the port, then run the following in PowerShell. On macOS or Linux use `sh setup.sh` in place of `.\setup.cmd`.
+**Local decisions.** To connect an existing image-capable Chat Completions server, replace `MODEL_ID` and the port. The first command saves the connection. The second uses synthetic examples. Open a new SkyUse session after changes. [Model protocols and limits](getting-started.md#optional-models)
 
-```powershell
-.\setup.cmd model --protocol openai --url http://127.0.0.1:8000/v1 --name MODEL_ID
-.\setup.cmd check
+```sh
+skyuse model --protocol openai --url http://127.0.0.1:8000/v1 --name MODEL_ID
+skyuse check
 ```
 
-The first command saves your connection. The second uses synthetic examples. Open a new SkyUse session after changing the connection. [Model protocols and limits](getting-started.md#optional-models)
-
-**Gemini planner.** This is a separate, optional [companion](freefall-coverage.md) workflow. Pick an accessible text-output [Gemini model](https://aistudio.google.com/docs/models) with image input. Set [`GEMINI_API_KEY`](https://aistudio.google.com/docs/api-key) in your terminal environment. Keep keys out of MCP configuration and chat. Replace `MODEL_ID` with the model ID alone. The following diagnostic sends a small text request to the selected provider. Charges may apply.
+**Gemini planner.** This separate workflow requires the optional [Freefall companion](getting-started.md#studio-and-the-optional-companion). Choose a [Gemini model](https://aistudio.google.com/docs/models) with image input and text output. Set [`GEMINI_API_KEY`](https://aistudio.google.com/docs/api-key) in the terminal environment. Keep keys out of MCP configuration and chat. Replace `MODEL_ID` with the model ID alone. This diagnostic sends a small text request to the provider. Charges may apply.
 
 ```sh
 skyuse freefall doctor --ping --ping-spec gemini:MODEL_ID
 ```
 
-Read the ping line for that exact ID. If it fails, check model availability, key scope and quota. A text response verifies only text access. For a first visual dry run on macOS or Windows, show only synthetic test content. **The following command sends screen images to the planner** while suppressing real input.
+Read the ping line for that ID. A successful response verifies only text access. For failures, check model availability, key scope and quota. For a visual dry run on macOS or Windows, show only synthetic test content. **The following command sends screen images to the planner** while suppressing real input.
 
 ```sh
 skyuse freefall run --dry-run --provider gemini:MODEL_ID --decider local --text "Describe this test window"
@@ -114,6 +78,6 @@ skyuse freefall run --dry-run --provider gemini:MODEL_ID --decider local --text 
 
 ## Coverage
 
-For [#163](https://github.com/walidboulanouar/freefall/issues/163), the five JSON layouts were checked against SkyUse 4.1.0 using synthetic Windows, macOS and Linux paths. No third-party client version was launched or certified. The [installed stdio test](../test/ci_compatibility.py) covers SkyUse’s side. This guide provides local connections only. A hosted HTTP service and an [MCP Registry listing](https://modelcontextprotocol.io/registry/quickstart) remain outside this setup.
+For [#163](https://github.com/walidboulanouar/freefall/issues/163), the original five layouts were checked against SkyUse 4.1.0. The [4.4.0 profile tests](../test/test_mcp_profiles.py) cover ten JSON formats with synthetic paths for Windows, macOS and Linux. VS Code 1.150.0 and Cline CLI 3.0.77 accepted registration in isolated profiles. Claude Code 2.1.358 was tested with the local plugin. The [stdio handshake](../test/ci_compatibility.py) was checked separately. Registration alone does not demonstrate desktop control through each client.
 
 For [#423](https://github.com/walidboulanouar/freefall/issues/423), the [ping tests](../vendor/freefall/tests/test_doctor_ping.py) and [Gemini fixtures](../vendor/freefall/tests/test_gemini_providers.py) use simulated replies. The report lacks the model ID and error needed to reproduce a specific account failure.

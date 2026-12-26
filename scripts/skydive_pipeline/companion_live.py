@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from skyuse_pilot import Halt, Portal, config as pilot_config
 from .local_commands import _QUOTED, _TYPING
 from .session_end import End, classify
-from . import live_scope, live_control
+from . import live_scope, live_control, live_scroll
 from .live_speech import Speech
 from .live_voice import STOP as _VOICE_STOP
 
@@ -100,6 +100,9 @@ class Inbox:
         self.pending = ("text", initial) if initial else None
         self.active = bool(initial)
         self.notice = None
+        # A dropped request may be hidden by a later status notice. Keep
+        # track of conflicts even before the accepted request starts.
+        self.conflicts = self.at_claim = 0
         self.reason = None
         self.interrupt = None
         self.activation = None
@@ -146,10 +149,13 @@ class Inbox:
                 self.activation = True
             elif op == "ask" and not self.active:
                 self.pending = ("stdio", text)
+                self.at_claim = self.conflicts
                 self.active = True
                 if self.notify:
                     self.notify()
             else:
+                if op != "status":
+                    self.conflicts += 1
                 self.notice = "busy" if op == "ask" else "status" if op == "status" else "invalid"
 
     def take(self):
@@ -161,7 +167,9 @@ class Inbox:
     def claim_voice(self):
         with self.lock:
             if self.active or self.reason:
+                self.conflicts += 1
                 return False
+            self.at_claim = self.conflicts
             self.active = True
             return True
 
@@ -298,9 +306,10 @@ def locate(reply, region, text):
 class _BoundDesktop:
     """Borrow the running desktop from the companion for one Pilot turn."""
 
-    def __init__(self, live, draft=None):
+    def __init__(self, live, draft=None, follow=None):
         self.live = live
         self.draft = draft
+        self.follow = follow
         self.token = live.token
         self.session = getattr(live.desktop, "session", live.desktop)
         self.input_desktop = live.desktop
@@ -333,6 +342,8 @@ class _BoundDesktop:
                 live.hud.hide()
             if self.draft:
                 args["plan"] = self.draft.restrict(live, args["plan"])
+            if self.follow and not self.follow.permits(live, state, args["plan"]):
+                raise Halt("no_scroll_context")
         elif name not in ("skyuse_observe", "skyuse_inspect") or args.get("region") != live.opts.region:
             raise Halt("target_changed")
         if name == "skyuse_observe" and args.get("preview") and getattr(live.opts, "whole_window", False):
@@ -377,6 +388,7 @@ class Live:
         self.last_sample = None
         self.sample_revision = 0
         self.voice_draft = None
+        self.scroll = self.scroll_candidate = None
         self.dirty = True
 
     def event(self, status, **extra):
@@ -426,6 +438,10 @@ class Live:
             self.controller.check_native()
 
     def validate(self, state, *, bind=False):
+        if bind or not live_scroll.active(state):
+            self.scroll = self.scroll_candidate = None
+        elif self.scroll and not self.scroll.current(self):
+            self.scroll = None
         if self.screen:
             if not (state.get("is_screen") and state.get("read_only") and state.get("input") is False):
                 raise Halt("permission_changed")
@@ -576,6 +592,8 @@ class Live:
         try:
             task = await self.speech.hear()
             if not task:
+                if self.speech.notice in ("command_expired", "wake_missing", "echo_ignored"):
+                    self.scroll = None
                 await asyncio.sleep(.035)
                 return None
             from .desktop_commands import parse
@@ -617,12 +635,23 @@ class Live:
 
     async def accept(self, origin, text, draft=None):
         await self.silence()
+        previous, self.scroll, self.scroll_candidate = self.scroll, None, None
         self.requests += 1
         self.origin = origin
         self.typing_requested = origin == "mic" and bool(_SPOKEN_TYPE.fullmatch(text))
         self.label = None
         self.clear_guide()
         self.dirty, self.next_scan = True, 0
+        follow = live_scroll.request(text)
+        if follow is not None:
+            # Never pass an ambiguous continuation to a planner or borrow
+            # full access. A continuation consumes its one chance up front.
+            if (not follow or origin not in ("stdio", "mic") or not self.inbox.active
+                    or draft or not previous or not previous.current(self)):
+                self.inbox.done()
+                self.announce("needs_input", reason="no_scroll_context")
+                return
+            text = previous.command()
         if draft and (origin != "mic" or not draft.current(self, text)):
             self.inbox.done()
             self.announce("needs_input", reason="prepared_target_changed")
@@ -708,7 +737,7 @@ class Live:
             self.typing_requested = True
             opts.literal, opts.provider, opts.studio_local_url = command.body, "", None
         try:
-            config = None if command else self.config or _local_config(opts)
+            config = None if command or follow else self.config or _local_config(opts)
             # A literal or a direct local plan has no Freefall session.
             decision = self._decision() if config is not None and opts.decider == "skyuse" else None
         except Halt as e:
@@ -722,7 +751,10 @@ class Live:
             from .companion_guide import Guide
             self.portal = Guide(_BoundDesktop(self), opts)
         else:
-            self.portal = Portal(_BoundDesktop(target, draft), opts)
+            self.portal = Portal(_BoundDesktop(target, draft, previous if follow else None), opts)
+            if (not follow and not grant and not command and not draft and config is None
+                    and origin in ("text", "stdio", "mic") and self.inbox.active):
+                self.scroll_candidate = live_scroll.Scroll.candidate(self, text)
         self.portal.live_decider = decision
         self.announce("working")
         self.job = asyncio.create_task(self.portal.run(config, target.target["app"]))
@@ -741,9 +773,11 @@ class Live:
         decision = self.portal.live_decider
         try:
             result = job.result()
+            if self.scroll_candidate and self.scroll_candidate.confirmed(self, self.portal, result):
+                self.scroll = self.scroll_candidate
         except Halt as e:
-            if str(e) == "prepared_target_changed" and not self.portal.applied:
-                # The draft is checked before invoking the desktop at all.
+            if str(e) in ("prepared_target_changed", "no_scroll_context") and not self.portal.applied:
+                # Both guards reject before invoking the input backend.
                 self.portal.uncertain = False
                 self.announce("needs_input", reason=str(e))
                 return
@@ -756,6 +790,7 @@ class Live:
             _check_decision(decision)
             raise
         finally:
+            self.scroll_candidate = None
             self.collect()
             live_control.release(self)
             self.inbox.done()
@@ -795,7 +830,8 @@ class Live:
                 self.grounder = None
             if self.job:
                 raise Halt("target_not_in_foreground")
-            if not pending or pending[0] != "stdio" or not self.opts.activate:
+            if (not pending or pending[0] != "stdio" or not self.opts.activate
+                    or live_scroll.request(pending[1]) is not None):
                 if pending:
                     self.origin = pending[0]
                     self.inbox.done()
@@ -816,7 +852,7 @@ class Live:
         if self.mic and self.mic.done():
             finished, self.mic = self.mic, None
             text, stop_after = finished.result() or (None, False)
-            if text and not pending and self.inbox.claim_voice():
+            if text and self.inbox.claim_voice():
                 self.stop_after_typing = stop_after
                 pending = "mic", text, self.voice_draft
             self.voice_draft = None
@@ -911,6 +947,7 @@ class Live:
             reason = self.inbox.reason or "check_setup_and_window"
         finally:
             timer.cancel()
+            self.scroll = self.scroll_candidate = None
             self.inbox.detach()
             if self.grounder:
                 self.grounder.close()

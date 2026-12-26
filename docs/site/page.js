@@ -38,6 +38,9 @@
     select.value = locale;
     document.documentElement.lang = locale === "zh" ? "zh-Hans" : locale;
     translate();
+    const source = el("timing-source");
+    if (source) source.href = docs + (locale === "de"
+      ? "performance.md#acht-entscheidungen-auf-einmal" : "benchmark-issues.md#eight-text-decisions");
     if (persist) {
       const url = new URL(location.href);
       url.searchParams.set("lang", locale);
@@ -123,7 +126,18 @@
     label.dataset.t = key;
     translate();
   }
+  function setAgentLink(system) {
+    const home = system === "win" ? "${env:LOCALAPPDATA}/SkyUse"
+      : system === "mac" ? "${userHome}/Library/Application Support/SkyUse"
+      : "${userHome}/.local/share/SkyUse";
+    const command = home + (system === "win" ? "/pipeline-venv/Scripts/python.exe" : "/pipeline-venv/bin/python");
+    const entry = {name: "skyuse", type: "stdio", command,
+      args: ["-I", "-B", "-X", "utf8", home + "/scripts/skytools.py"]};
+    el("open-vscode").href = "vscode:mcp/install?" + encodeURIComponent(JSON.stringify(entry));
+  }
+  setAgentLink("win");
   function setSystem(system) {
+    setAgentLink(system);
     for (const button of systems) button.setAttribute("aria-pressed", String(button.dataset.os === system));
     command.textContent = (system === "win" ? "py -3.13 " : "python3.13 ") + file;
     clearTimeout(timer);

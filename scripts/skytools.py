@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="4.3.1"
+VERSION="4.4.0"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -196,6 +196,10 @@ if PORTABLE:
         describe("inspect","Im freigegebenen Fenster lokal nach Text suchen. OCR mit optionaler region und match.")
         describe("observe","Lokale Auswertung des ausgewählten Fensters. Für eine Bildvorschau explizit preview=true mit engem Ausschnitt angeben.")
 
+# A core archive deliberately has no Tk demo or optional companion.
+if not (ROOT/"demo.py").is_file():
+    specs.pop("demo", None)
+
 TOOLS=[{"name":"skyuse_"+key,"description":desc,"inputSchema":schema,
         "annotations":{"readOnlyHint":read,"destructiveHint":key in ("run","pipeline","control"),"openWorldHint":key in ("run","pipeline","control","apps"),"idempotentHint":read}}
        for key,(desc,schema,read) in specs.items()]
@@ -204,7 +208,7 @@ TOOLS=[{"name":"skyuse_"+key,"description":desc,"inputSchema":schema,
 # registration at discovery, never import an SDK or touch a screen on startup.
 def companion_tools():
     path=ROOT.parent/"companion"/"current.json"
-    if not path.is_file():return []
+    if not path.is_file() or not (ROOT/"skyuse_freefall_mcp.py").is_file():return []
     try:
         import importlib.util
         spec=importlib.util.spec_from_file_location("_skyuse_companion_contract",ROOT/"skyuse_companion.py")
@@ -517,7 +521,7 @@ def reply(msg):
                         instructions="SkyUse für lokale Fenster. skyuse_windows, dann skyuse_start mit window und goal. Zum Lesen access=observe. Keine fremde Sitzung beenden. Fähigkeiten und Freigaben prüfen. Selbstständig bis zum bestätigten Ziel weiterarbeiten, dann skyuse_stop. Bei Übernahme stoppen.")
         return dict(protocolVersion=version,capabilities={"tools":{"listChanged":False}},
                     serverInfo={"name":"skyuse","title":"SkyUse","version":VERSION},
-                    instructions="SkyUse für Windows-Aufgaben. skyuse_windows, dann skyuse_start mit window und goal aus dem Auftrag. Zum Lesen access=observe. Keine fremde Sitzung beenden. Freigaben aus dem Auftrag übernehmen. Schritte bündeln, Wirkung prüfen und selbstständig bis zum bestätigten Ziel weiterarbeiten. Bei klarem Erfolg stoppen. Bei Hintergrundfenster focus_step beachten. Manuelle Übernahme respektieren. Allgemeine Mausdemo direkt mit skyuse_demo.")
+                    instructions="SkyUse für Windows-Aufgaben. skyuse_windows, dann skyuse_start mit window und goal aus dem Auftrag. Zum Lesen access=observe. Keine fremde Sitzung beenden. Freigaben aus dem Auftrag übernehmen. Schritte bündeln, Wirkung prüfen und selbstständig bis zum bestätigten Ziel weiterarbeiten. Bei klarem Erfolg stoppen. Bei Hintergrundfenster focus_step beachten. Manuelle Übernahme respektieren." + (" Allgemeine Mausdemo direkt mit skyuse_demo." if "demo" in specs else ""))
     if method=="ping":return {}
     if method=="tools/list":return {"tools":TOOLS}
     if method=="tools/call":

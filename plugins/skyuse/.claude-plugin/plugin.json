@@ -1,9 +1,12 @@
 {
   "name": "skyuse",
-  "version": "4.3.1",
-  "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
+  "version": "4.4.0",
+  "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
   "author": {
     "name": "SkyUse"
   },
-  "mcpServers": "./claude.mcp.json"
+  "mcpServers": "./claude.mcp.json",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "homepage": "https://adrianweidig.github.io/sky_use/",
+  "repository": "https://github.com/adrianweidig/sky_use"
 }

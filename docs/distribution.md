@@ -10,6 +10,10 @@ Use the [SkyUse 4.3.0 release](https://github.com/adrianweidig/sky_use/releases/
 | [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SHA256SUMS) | Checksums of the listed release assets, including the dependency report, paper and videos. |
 | [skyuse-sbom.spdx.json](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/skyuse-sbom.spdx.json) | Source dependency inventory. Runtime packages depend on your platform, Python version and selected options. |
 
+## Choose a profile
+
+The [4.4.0 profiles](core.md) share one installer and local MCP server. The smaller Core archive excludes the graphical interface, voice stack and Freefall. The full archive can install Core, Studio or Voice. A [launcher bundle](mcp-clients.md#claude-code-marketplace-and-mcpb) connects an MCP client to an existing installation. Inspect the [launcher](../plugins/skyuse/launch.cjs) before importing the bundle. The registry metadata describes the bundle and its SHA-256 digest.
+
 ## Check before opening
 
 Download the installer and `SHA256SUMS` to the same folder. Compare with the SHA-256 digest displayed on GitHub. All values for that file should agree. These checks detect corruption or a mismatch. The installer has no operating-system publisher code signature. Release 4.1 adds a separate GitHub build attestation.
@@ -58,6 +62,15 @@ The installer validates the embedded file list, unpacks to a temporary directory
 The first setup downloads Python packages. Selecting local speech installs its runtime. [Speech model weights](freefall-coverage.md) require a separate request. Setup leaves the microphone, model services, window capture and [learning scan](learning.md) off. Use the same distribution channel to update an existing installation. A separately managed Windows integration has its own update path.
 
 ## Build from the repository
+
+To reproduce the extra 4.4.0 release files from a matching source ZIP, run these two commands in a clean output directory with the source checkout as the working directory.
+
+```sh
+python -I -B distribution/build_setup.py --core --source SkyUse-4.4.0.zip SkyUse-Core-4.4.0.pyz
+python -I -B distribution/build_mcpb.py --source SkyUse-4.4.0.zip SkyUse-4.4.0.mcpb --metadata server.json
+```
+
+Only the maintainer can submit this project's listing. The [manual publishing workflow](https://github.com/adrianweidig/sky_use/blob/main/.github/workflows/publish-mcp.yml) checks release status, trusted build attestations and the exact package identity before sending `server.json`. The [MCP Registry terms](https://modelcontextprotocol.io/registry/terms-of-service) apply to the submitted metadata. The [source license](../LICENSE) and [commercial agreement](../COMMERCIAL.md) remain separate.
 
 From the repository root run `python distribution/build_setup.py SkyUse-local.pyz`. It reads `git archive HEAD`, which excludes worktree settings and local caches. Use `--source SkyUse-4.3.0.zip` to build from the exported tree. Only selected bootstrap files and the Freefall runtime manifest are included. The [compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) checks the installation with temporary client profiles and synthetic app records.
 

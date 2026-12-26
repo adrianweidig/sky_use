@@ -154,6 +154,45 @@ code { font: 520 16px/1.6 ui-monospace, Consolas, monospace; color: var(--mint);
 }
 .numbers small { font-size: .4em; letter-spacing: -.03em; color: var(--pink) }
 .limit { max-width: 74ch; margin-bottom: 24px; color: var(--muted); font-size: 14px }
+.timings {
+  display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); align-items: center;
+  margin-top: clamp(32px, 4vw, 58px); gap: clamp(30px, 7vw, 104px);
+  border-top: 1px solid #34394e; padding-top: clamp(34px, 4vw, 56px);
+}
+.timings h3 { font-size: clamp(23px, 2.2vw, 34px); line-height: 1.18; letter-spacing: -.035em; text-wrap: balance }
+.timings p { color: var(--body); font-size: 15px; line-height: 1.65; margin: 15px 0 18px; max-width: 58ch }
+.timings .with-icon { display: inline-flex; gap: 8px; color: var(--mint); font-weight: 720; font-size: 14px }
+.timings .with-icon:hover { text-decoration: underline }
+.timing-chart {
+  min-width: 0; border: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 5px; font-size: 14px; font-weight: 670; font-variant-numeric: tabular-nums;
+}
+.timing-chart label {
+  display: grid; place-items: center; padding: 10px 12px; min-height: 44px; cursor: pointer; color: var(--body);
+  text-align: center; line-height: 1.4; background: #0c1020; border-radius: 9px; border: 1px solid var(--line);
+}
+.timing-chart label:hover { color: var(--text); border-color: var(--muted) }
+.timing-chart input:checked + label { background: #39243a; border-color: #9c597f; color: #ffafd6; font-weight: 800 }
+.timing-chart input:focus-visible + label { outline: 3px solid var(--mint); outline-offset: 3px }
+#time-first:checked ~ .durations .time-all, #time-all:checked ~ .durations .time-first { display: none }
+.durations { grid-column: 1 / -1; min-width: 0 }
+.durations svg { width: 100%; height: 8px; border-radius: 5px; background: #313749; fill: var(--pink) }
+.durations svg + .timing-row + svg { fill: var(--mint) }
+.timing-row { display: flex; justify-content: space-between; gap: 14px; margin: 17px 0 6px; align-items: baseline }
+.timing-row strong { font-size: 17px; font-weight: 790; white-space: nowrap }
+.timing-axis { display: grid; grid-template-columns: 1fr 2fr 2fr 2fr 1fr; text-align: center; margin-top: 9px }
+.timing-axis span:first-child { text-align: start }
+.timing-axis span:last-child { text-align: end }
+.timing-axis,.timing-unit { font-size: 12px; color: var(--muted); font-weight: 600 }
+.timing-unit { text-align: center }
+@media (max-width: 800px) {
+  .timings { grid-template-columns: minmax(0,1fr); gap: 20px }
+  .timing-chart label { font-size: 13px; padding-inline: 8px }
+}
+@media (forced-colors: active) {
+  .timing-chart input:checked + label { outline: 2px solid Highlight; text-decoration: underline }
+  .durations svg { border: 1px solid CanvasText; fill: Highlight }
+}
 footer { padding-block: 60px; justify-content: space-between; gap: 40px }
 footer .brand { font-size: 21px }
 .about p { max-width: 36ch; font-size: 14px; margin-top: 16px; color: var(--muted) }
@@ -259,4 +298,27 @@ footer .brand { font-size: 21px }
 @media (prefers-contrast: more) {
   :root { --line: #687692; --muted: #d3dbef; --body: #ecf1ff }
   .switch button[aria-pressed=true] { outline: 1px solid var(--text) }
+}
+
+.intro .claim { display: inline-block; font-size: 15px; line-height: 1.5; font-weight: 690; max-width: 46ch; text-wrap: pretty; color: var(--body) }
+.intro .proof-link { display: block; margin: 15px 0 0; color: var(--mint); font-weight: 700; font-size: 14px; line-height: 1.6; max-width: 49ch }
+.intro .proof-link:hover, .intro .claim:hover { text-decoration: underline; text-underline-offset: .22em }
+.intro .claim + p { margin-top: 12px }
+.clients { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.13fr); gap: clamp(24px,6vw,85px); padding-block: 34px clamp(56px,6vw,92px); border-top: 1px solid var(--line); align-items: center }
+.clients h2 { font-size: clamp(25px,2.4vw,36px); margin-bottom: 12px }
+.clients p { color: var(--body); line-height: 1.55; font-size: 16px; max-width: 55ch }
+.clients p + p { font-size: 13px; margin-top: 7px; color: var(--muted) }
+.agent-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+.agent-grid a { display: flex; padding: 14px 18px; justify-content: space-between; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 12px; color: var(--body); font-weight: 730; font-size: 15px; line-height: 1.45 }
+.agent-grid a::after { content: "↗"; color: var(--pink); font-size: 17px }
+.agent-grid a:hover { background: #281e32; color: var(--text); border-color: var(--pink) }
+#clicks { margin-top: 0; padding-block: 28px 42px; border-top: none; border-bottom: 1px solid var(--line) }
+#clicks:not(:has(#compare-advice:checked)) .advice-only, #clicks:has(#compare-advice:checked) .direct-only { display: none }
+@media (max-width: 960px) {
+  .clients { grid-template-columns: minmax(0,1fr) }
+  .intro .proof-link { margin-inline: auto }
+}
+@media (max-width: 540px) {
+  .agent-grid { grid-template-columns: 1fr; gap: 8px }
+  .intro .claim { font-size: 14px }
 }

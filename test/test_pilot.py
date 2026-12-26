@@ -74,7 +74,11 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
         return await port.run(pilot.config(opts), "Fixture")
 
     async def test_real_brain_offline_dry_run(self):
-        out = await self.run_one(self.options("scroll down"))
+        # This phrase is also available in core. Exercise the original
+        # Freefall instant path independently of the direct parser.
+        with patch.object(pilot, "local_commands", return_value=None):
+            out = await self.run_one(self.options("scroll down"))
+        self.assertEqual(out["route"], "instant")
         self.assertEqual(out["outcome"], "completed", out)
         self.assertEqual(out["applied"], 0)
         self.assertEqual(out["plan"], [dict(action="wheel", point=[120,80], ticks=-3)])
@@ -215,7 +219,8 @@ class PilotTests(unittest.IsolatedAsyncioTestCase):
                             check_effect_before_retry=False)
             return original(name,**args)
         self.d.invoke=reject
-        result=await self.run_one(self.options("scroll down","--live"))
+        with patch.object(pilot, "local_commands", return_value=None):
+            result=await self.run_one(self.options("scroll down","--live"))
         self.assertEqual(result["reason"],"preview_no_target")
         self.assertFalse(result["effect_unknown"] or result["check_effect_before_retry"])
 

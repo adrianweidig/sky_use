@@ -10,7 +10,7 @@ from tkinter import simpledialog
 from . import studio_commands as spec
 from .studio_i18n import language, tr
 from .studio_picker import Picker
-from .studio_theme import BLUE, GREEN, MUTED, PINK, TEXT, WARN, Button
+from .studio_theme import BLUE, CARD, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
 
 
 def request_text(value: str) -> str:
@@ -238,6 +238,8 @@ def feedback(payload):
                                 "Control is busy. Other sessions are still running."),
         "unsupported_request": tr("Nutze einen direkten Befehl oder übernimm den Auftrag in Live.",
                                   "Use a direct command or review the request in Live."),
+        "no_scroll_context": tr("Nenne die Scrollrichtung für das aktive Fenster.",
+                                "Say which way to scroll in the active window."),
         "target_not_in_foreground": tr("Das Fenster hat gewechselt. Prüfe das Ziel vor dem nächsten Befehl.",
                                        "The active window changed. Check the target before the next command."),
         "window_outside_screen": tr("Wähle einen Bildschirm, auf dem das ganze Zielfenster sichtbar ist.",
@@ -367,8 +369,8 @@ class Live:
         card = s.card(176,pad=15)
         row = s.row(card, 31, 7)
         t.label(row, tr("Auftrag und Folgefragen", "Requests and follow-ups"), 16, bold=True).pack(side="left")
-        example = Button(row, t, tr("Beispiel", "Example"), self.example, kind="link", height=30)
-        example.pack(side="right")
+        self.examples = Button(row, t, tr("Beispiel", "Example"), self.example, kind="link", height=30)
+        self.examples.pack(side="right")
         self.bar_toggle = t.check(row, tr("Schwebende Leiste", "Floating bar"), self.compact)
         self.bar_toggle.command = self.toggle_bar
         self.bar_toggle.pack(side="right", padx=d(10))
@@ -596,11 +598,28 @@ class Live:
         self.s.render()
 
     def example(self):
+        show = tr("Zeige „Speichern“", 'Show "Save"')
+        if not self.apply.get():
+            self.insert_example(show)
+            return
+        anchor = self.examples
+        previous = getattr(self, "_examples", None)
+        if previous is not None and previous.winfo_exists():
+            previous.destroy()
+        menu = self._examples = tk.Menu(anchor, tearoff=False, relief="flat", borderwidth=0,
+                                         bg=CARD, fg=TEXT, activebackground=FIELD,
+                                         activeforeground=PINK, font=self.s.t.f(13))
+        for value in (show, tr("Scroll nach unten", "Scroll down"),
+                      tr("Nächster Tab", "Next tab"), tr("Vorheriger Tab", "Previous tab")):
+            menu.add_command(label=value, command=lambda text=value: self.insert_example(text))
+        menu.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
+
+    def insert_example(self, value):
         if self.text.get().strip() and not self.s.ask(
                 tr("Auftrag ersetzen", "Replace request"),
                 tr("Deinen Text durch das Beispiel ersetzen?", "Replace your text with the example?")):
             return
-        self.text.set(tr("Zeige „Speichern“", 'Show "Save"'))
+        self.text.set(value)
         self.entry.focus_set()
 
     def busy(self, busy):

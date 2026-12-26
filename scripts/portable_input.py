@@ -5,6 +5,7 @@ import re
 import threading
 from time import perf_counter as clock
 from risk import category, SYSTEM_APPS
+from skydive_pipeline.local_commands import tab_keys
 
 HANDOFF = "Maus übernommen. Eingabe angehalten."
 INTERRUPTED = "Fokuswechsel. Eingabe angehalten."
@@ -54,7 +55,7 @@ def validate(step, *, permit=None):
         require(isinstance(step.get("window"), str), "Fensterkennung fehlt.")
     if op == "key":
         k = step.get("key", "")
-        require(isinstance(k, str) and (k.lower() in KEYS or HOLD.fullmatch(k.lower())),
+        require(isinstance(k, str) and (k.lower() in KEYS or k.lower() in tab_keys() or HOLD.fullmatch(k.lower())),
                 "Nicht freigegebene Taste.")
     if op == "hold":
         chord(step.get("keys"))

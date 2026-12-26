@@ -186,6 +186,7 @@ class Studio:
         self.subtitle.place(x=0, y=d(44))
         self.state = self.t.label(row, size=12, color=GREEN, bold=True)
         self.state.pack(side="right", anchor="n", pady=d(12))
+        self.agent_button = None
         footer = tk.Frame(body, bg=BASE, height=d(40))
         footer.pack(side="bottom", fill="x")
         footer.pack_propagate(False)
@@ -320,6 +321,7 @@ class Studio:
         if hasattr(self, "action") and self.action.winfo_exists():
             self.action.set_enabled(not busy)
         if self.page == "settings":
+            self.agent_button.set_enabled(not busy)
             self.decision_refresh.set_enabled(not busy)
             self.decision_view()
         if self.page == "task" and self.local_planner and getattr(self,"planner_reset",None):
@@ -369,6 +371,9 @@ class Studio:
             self.editor = None
         for child in self.panel.winfo_children():
             child.destroy()
+        if self.agent_button is not None:
+            self.agent_button.destroy()
+            self.agent_button = None
         for name, button in self.nav.items():
             button.active = name == self.page
             button.draw()
@@ -1067,10 +1072,13 @@ class Studio:
             self.render()
 
     def settings_page(self):
-        from skydive_pipeline import studio_discovery
+        from skydive_pipeline import studio_agents, studio_discovery
         if self.auto_status:
             studio_discovery.start_scan(self)
         t,d = self.t,self.d
+        self.agent_button = Button(self.state.master, t, tr("Agent verbinden", "Connect an agent"),
+                                   lambda: studio_agents.AgentDialog(self), icon="add", height=34)
+        self.agent_button.pack(side="right", anchor="n", padx=d(14), pady=d(4))
         card = self.card(104,pad=15)
         row = self.row(card,37,5)
         t.label(row,tr("Auf diesem Computer", "On this computer"),17,bold=True).pack(side="left")

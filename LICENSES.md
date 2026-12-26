@@ -1,4 +1,10 @@
-# Third-party notices
+# SkyUse licensing and third-party notices
+
+SkyUse's own code is available under [PolyForm Noncommercial 1.0.0](LICENSE). See [commercial licensing](COMMERCIAL.md) for a separate paid agreement with the maintainer.
+
+Required Notice: Copyright 2026 SkyUse contributors (https://github.com/adrianweidig/sky_use)
+
+## Third-party notices
 
 The project website includes [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope), copyright 2018 The Manrope Project Authors, under the [SIL Open Font License 1.1](docs/site/OFL-Manrope.txt). It is served from the repository.
 

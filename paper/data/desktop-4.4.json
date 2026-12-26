@@ -1,0 +1,458 @@
+{
+  "date": "2026-12-26",
+  "order": [
+    "CU1",
+    "SK1",
+    "SK2",
+    "CU2"
+  ],
+  "platform": {
+    "os": "Windows 11",
+    "arch": "ARM64",
+    "build": 28000,
+    "python": "3.13.17"
+  },
+  "cu": {
+    "client": "Codex Windows Computer Use @oai/sky",
+    "version": "26.1218.51550",
+    "setup_ms": null,
+    "rows": [
+      {
+        "event": "Nord",
+        "action_ms": 189.83,
+        "state_ms": 140.151,
+        "block": 1,
+        "position": 1,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Sued",
+        "action_ms": 197.587,
+        "state_ms": 94.358,
+        "block": 1,
+        "position": 2,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "West",
+        "action_ms": 187.582,
+        "state_ms": 110.153,
+        "block": 1,
+        "position": 3,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Mitte",
+        "action_ms": 191.446,
+        "state_ms": 93.886,
+        "block": 1,
+        "position": 4,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Lila",
+        "action_ms": 193.395,
+        "state_ms": 102.602,
+        "block": 1,
+        "position": 5,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Ost",
+        "action_ms": 201.245,
+        "state_ms": 119.512,
+        "block": 1,
+        "position": 6,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Eingabe",
+        "action_ms": 173.221,
+        "state_ms": 182.398,
+        "block": 1,
+        "position": 7,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Text A",
+        "action_ms": 219.178,
+        "state_ms": 230.99,
+        "block": 1,
+        "position": 8,
+        "kind": "type",
+        "readback": true
+      },
+      {
+        "event": "Lila",
+        "action_ms": 161.438,
+        "state_ms": 114.689,
+        "block": 2,
+        "position": 1,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "West",
+        "action_ms": 174.786,
+        "state_ms": 102.812,
+        "block": 2,
+        "position": 2,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Ost",
+        "action_ms": 168.846,
+        "state_ms": 91.296,
+        "block": 2,
+        "position": 3,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Nord",
+        "action_ms": 174.933,
+        "state_ms": 92.752,
+        "block": 2,
+        "position": 4,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Mitte",
+        "action_ms": 167.3,
+        "state_ms": 104.12,
+        "block": 2,
+        "position": 5,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Sued",
+        "action_ms": 165.957,
+        "state_ms": 93.107,
+        "block": 2,
+        "position": 6,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Eingabe",
+        "action_ms": 167.237,
+        "state_ms": 215.251,
+        "block": 2,
+        "position": 7,
+        "kind": "click",
+        "readback": true
+      },
+      {
+        "event": "Text B",
+        "action_ms": 131.651,
+        "state_ms": 124.572,
+        "block": 2,
+        "position": 8,
+        "kind": "type",
+        "readback": true
+      }
+    ]
+  },
+  "sk": {
+    "client": "SkyUse MCP",
+    "version": "4.4.0",
+    "setup_ms": {
+      "lookup": 176.801,
+      "activate_session": 1825.742,
+      "inspect": 50.848
+    },
+    "rows": [
+      {
+        "block": 1,
+        "position": 1,
+        "kind": "click",
+        "event": "Nord",
+        "action_ms": 67.765,
+        "state_ms": 86.532,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 2,
+        "kind": "click",
+        "event": "Sued",
+        "action_ms": 71.514,
+        "state_ms": 63.834,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 3,
+        "kind": "click",
+        "event": "West",
+        "action_ms": 99.048,
+        "state_ms": 78.314,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 4,
+        "kind": "click",
+        "event": "Mitte",
+        "action_ms": 87.959,
+        "state_ms": 102.903,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 5,
+        "kind": "click",
+        "event": "Lila",
+        "action_ms": 56.426,
+        "state_ms": 76.924,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 6,
+        "kind": "click",
+        "event": "Ost",
+        "action_ms": 53.243,
+        "state_ms": 67.947,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 7,
+        "kind": "click",
+        "event": "Eingabe",
+        "action_ms": 55.99,
+        "state_ms": 80.323,
+        "accepted": true
+      },
+      {
+        "block": 1,
+        "position": 8,
+        "kind": "type",
+        "event": "Text A",
+        "action_ms": 35.497,
+        "state_ms": 96.75,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 1,
+        "kind": "click",
+        "event": "Lila",
+        "action_ms": 83.1,
+        "state_ms": 78.451,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 2,
+        "kind": "click",
+        "event": "West",
+        "action_ms": 63.873,
+        "state_ms": 65.131,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 3,
+        "kind": "click",
+        "event": "Ost",
+        "action_ms": 71.914,
+        "state_ms": 74.916,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 4,
+        "kind": "click",
+        "event": "Nord",
+        "action_ms": 84.293,
+        "state_ms": 72.216,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 5,
+        "kind": "click",
+        "event": "Mitte",
+        "action_ms": 108.64,
+        "state_ms": 71.506,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 6,
+        "kind": "click",
+        "event": "Sued",
+        "action_ms": 70.787,
+        "state_ms": 80.891,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 7,
+        "kind": "click",
+        "event": "Eingabe",
+        "action_ms": 82.789,
+        "state_ms": 96.968,
+        "accepted": true
+      },
+      {
+        "block": 2,
+        "position": 8,
+        "kind": "type",
+        "event": "Text B",
+        "action_ms": 22.474,
+        "state_ms": 110.584,
+        "accepted": true
+      }
+    ]
+  },
+  "receipts": [
+    {
+      "event": "Nord",
+      "ms": 33298.867
+    },
+    {
+      "event": "Sued",
+      "ms": 37137.226
+    },
+    {
+      "event": "West",
+      "ms": 41369.174
+    },
+    {
+      "event": "Mitte",
+      "ms": 44937.822
+    },
+    {
+      "event": "Lila",
+      "ms": 48266.597
+    },
+    {
+      "event": "Ost",
+      "ms": 51234.338
+    },
+    {
+      "event": "Eingabe",
+      "ms": 55265.237
+    },
+    {
+      "event": "Text A",
+      "ms": 58494.807
+    },
+    {
+      "event": "Nord",
+      "ms": 70221.467
+    },
+    {
+      "event": "Sued",
+      "ms": 70619.092
+    },
+    {
+      "event": "West",
+      "ms": 71021.051
+    },
+    {
+      "event": "Mitte",
+      "ms": 71423.612
+    },
+    {
+      "event": "Lila",
+      "ms": 71822.118
+    },
+    {
+      "event": "Ost",
+      "ms": 72190.678
+    },
+    {
+      "event": "Eingabe",
+      "ms": 72556.554
+    },
+    {
+      "event": "Text A",
+      "ms": 72928.059
+    },
+    {
+      "event": "Lila",
+      "ms": 73328.067
+    },
+    {
+      "event": "West",
+      "ms": 73697.882
+    },
+    {
+      "event": "Ost",
+      "ms": 74074.794
+    },
+    {
+      "event": "Nord",
+      "ms": 74470.223
+    },
+    {
+      "event": "Mitte",
+      "ms": 74892.322
+    },
+    {
+      "event": "Sued",
+      "ms": 75277.5
+    },
+    {
+      "event": "Eingabe",
+      "ms": 75672.522
+    },
+    {
+      "event": "Text B",
+      "ms": 76043.706
+    },
+    {
+      "event": "Lila",
+      "ms": 83554.192
+    },
+    {
+      "event": "West",
+      "ms": 86488.053
+    },
+    {
+      "event": "Ost",
+      "ms": 89805.574
+    },
+    {
+      "event": "Nord",
+      "ms": 94243.326
+    },
+    {
+      "event": "Mitte",
+      "ms": 97990.866
+    },
+    {
+      "event": "Sued",
+      "ms": 100604.253
+    },
+    {
+      "event": "Eingabe",
+      "ms": 103475.977
+    },
+    {
+      "event": "Text B",
+      "ms": 106461.089
+    }
+  ],
+  "sources": {
+    "test/desktop_panel.py": "d9cd814b3d314670e64c8b89c6beb3e379a5dad32faa7845b98b1f93577c14bd",
+    "test/desktop_sk.py": "6aae67855382e996cf433b4eeb79d32750623d1b03f3a39014a1491b13988fa7",
+    "scripts/skytools.py": "6ad30e34d7413b6679dbf298d51a792d0139a42d9f6ba4973865c0112c3c3ef7",
+    "scripts/engine.py": "77b8369b45b93eeaa01bd6af42b734e40c21b28e1225e4c5734b56a7c63881c6",
+    "scripts/sky.py": "cd7625bf06781895535b66cea3c92a001b9a04c0d59a56e3e545b84045fdb0bc"
+  }
+}

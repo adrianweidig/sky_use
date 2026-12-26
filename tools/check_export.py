@@ -65,7 +65,9 @@ def audit(paths: list[str], root: Path) -> list[str]:
         "vendor/freefall/LICENSE": ["Copyright (c) 2026 Freefall contributors", "MIT License"],
         "vendor/freefall/LICENSE-Dexter": ["Apache License"],
         "docs/site/OFL-Manrope.txt": ["Manrope Project Authors", "SIL OPEN FONT LICENSE"],
-        "LICENSES.md": ["vendor/freefall/LICENSE", "docs/site/OFL-Manrope.txt"],
+        "LICENSE": ["PolyForm Noncommercial License 1.0.0", "Changes and New Works License"],
+        "COMMERCIAL.md": ["https://github.com/adrianweidig", "Required Notice: Copyright"],
+        "LICENSES.md": ["vendor/freefall/LICENSE", "docs/site/OFL-Manrope.txt", "Required Notice: Copyright"],
     }
     for path, phrases in required.items():
         if path not in paths or not (root / path).is_file():

@@ -1,8 +1,13 @@
 # SkyUse
 
-[![Aktuelle Version](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Plattformtests](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
+**[Die beste Alternative zu OpenAI Skydive mit einsehbarem Quellcode für macOS, Windows und Linux](docs/skydive.md)**
 
-**Wähle ein Fenster und gib SkyUse einen Auftrag.** SkyUse verfolgt das Fenster live auf deinem Rechner. Mit deiner Freigabe klickt es auf Schaltflächen, trägt Text ein und prüft, ob das gewünschte Ergebnis sichtbar ist. Nutze Studio eigenständig oder verbinde Codex, Claude Code oder Hermes über MCP. Mit **Esc** stoppst du die Sitzung.
+[![Aktuelle Version](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Plattformtests](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
+[![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+
+Wähle ein Fenster und gib deinem Agenten ein Ziel. SkyUse liest Änderungen live, klickt oder tippt mit deiner Freigabe und prüft das Ergebnis. **Esc** stoppt die Steuerung.
+
+**47 % weniger Zeit im Median als mit Codex Computer Use.** Ein Klick und eine neue Abfrage des Fensters dauerten **153,0 statt 288,6 ms**. SkyUse 4.4.0 war in [allen 14 Paaren](docs/decision-benchmark.md) schneller. Gemessen auf einem Windows-PC mit ARM64, ohne Einrichtung und Denkzeit des Agenten.
 
 [**SkyUse 4.3.0 herunterladen**](https://github.com/adrianweidig/sky_use/releases/download/v4.3.0/SkyUse-4.3.0.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [English](README.md)
 
@@ -10,39 +15,41 @@
 
 [**Live-Test · 32 s**](https://adrianweidig.github.io/sky_use/?lang=de#film) · [Rundgang · 48 s](https://adrianweidig.github.io/sky_use/?lang=de&video=tutorial#film) · [Stimme · 32 s](https://adrianweidig.github.io/sky_use/?lang=de&video=voice#film) · [Spieltest · 1:59](https://adrianweidig.github.io/sky_use/?lang=de&video=game#film)
 
+## Mit deinem Agenten starten
+
+[Core](docs/core.md) läuft ohne Tk, Spracherkennung und Modell. [Verbinde Codex, Claude Code, Cline, VS Code, Hermes oder einen anderen Agenten](docs/mcp-clients.md). Teste zuerst `skyuse_status`. Zum Lesen reicht `access=observe`. [Wayland](docs/wayland.md) unterstützt nur Beobachtung.
+
+```mermaid
+flowchart LR
+  A[MCP-Client] --> B[SkyUse Core]
+  S[Studio mit optionaler Sprache] --> B
+  B --> C[Rechte und Ziel prüfen]
+  C --> D[Freigegebenes Fenster]
+  D -->|Ergebnis prüfen| B
+  B -. optional .-> E[Modellrat oder lokaler Speicher]
+```
+
 ## Dein erstes Ergebnis in Studio
 
-Du brauchst **Python 3.13 mit Tk**. Prüfe vorab die [Systemvoraussetzungen](docs/platforms.md). Unter Wayland kannst du den Desktop nur beobachten. Starte das Setup im Downloadordner.
+Prüfe den [Download](docs/distribution.md#check-before-opening) und die [Systemanforderungen](docs/getting-started.md#platforms). Nutze für Studio Python 3.13 mit Tk.
 
 | Windows | macOS und Linux |
 | --- | --- |
 | `py -3.13 SkyUse-4.3.0.pyz` | `python3.13 SkyUse-4.3.0.pyz` |
 
-1. Wähle **Installieren**. Das Setup lädt die benötigten Pakete herunter. Studio ist enthalten.
-2. Wähle **Studio öffnen**, drücke **F1** und klicke auf **Beispiel einsetzen → Prüfen**.
-3. Jetzt erscheint **Suchtreffer · Sky Notes**. Das [Tutorial](docs/studio.de.md#in-sechs-schritten-üben) verwendet Beispieldaten. Es braucht kein Modell und greift auf keine anderen Fenster zu.
-
-**Dein Agent ist schon verbunden?** Schreibe in einer neuen Sitzung „Rufe `skyuse_status` auf und nenne mir die installierte Version.“ Zum reinen Beobachten dient `access=observe`. Teile [Bildausschnitte](docs/vision-marks.md) nur mit vertrauenswürdigen Clients und Anbietern.
-
-| Was du vorhast | Passende Anleitung |
-| --- | --- |
-| Eine Schaltfläche finden oder einen Auftrag diktieren | [Live](docs/studio.de.md#live-begleitung) · [Lauschmodus](docs/live.de.md#lauschmodus) · [Wort einlernen](docs/live.de.md#schnellstart) · [10 Stimmen anhören](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [Einrichten](docs/voices.de.md) |
-| Zusatzfunktionen kennenlernen | [Freefall](docs/freefall-coverage.md) · [Prüfprotokoll](https://adrianweidig.github.io/sky_use/freefall.html?lang=de) |
-| Einen Auftrag freigeben oder parallel beobachten | [Berechtigungen](docs/control.md#aufträge-selbstständig-ausführen) · [Sitzungen](docs/sessions.md) · [Statusanzeige](docs/companion.md) |
-| Programme finden und Einstellungen merken | [Lernmodus](docs/learning.md) · [Lokaler Speicher](docs/memory.de.md) |
-| Einen Agenten oder ein Modell verbinden | [MCP-Clients](docs/mcp-clients.md) · [Modelle](docs/models.md) · [Kosten](docs/costs.md) |
+Wähle **Installieren → Studio öffnen**, dann **F1 → Beispiel einfügen → Prüfen**. Der Rundgang nutzt Beispieldaten. In [Live](docs/live.md) kannst du scrollen und Tabs wechseln. [Aktivierungswort](docs/live.md#quick-wake) · [10 Stimmen](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [Geteilte Sitzungen](docs/sessions.md) · [Lernmodus](docs/learning.md) · [SQLite und Hindsight](docs/memory.de.md)
 
 ## Was die Tests zeigen
 
-Im [Live-Test](docs/live-evidence.md) speichert SkyUse eine Notiz in einem Testfenster auf einem isolierten Linux-ARM64-Desktop. Die lokale Texterkennung findet danach die Meldung **Saved**. [Ereignisdaten](paper/v41/live-trial.json) · [Den Versuch ohne Modell wiederholen](docs/live-evidence.md#reproduce-the-recording)
+| Frage | Ergebnis |
+|---|---|
+| [Jeden Klick vom Modell prüfen lassen?](docs/decision-benchmark.md#with-and-without-advice) | Separater Test mit 14 Paaren. **204,8 ms** direkt und **402,9 ms** mit Nemotron. Alle Klicks kamen an. |
+| [Welche Beschriftung passt zum Ziel?](docs/decision-benchmark.md#choosing-labels) | **8/12** richtige Ergebnisse mit Wortvergleich, **12/12** mit Nemotron. Erst vergleichen und dann fragen brauchte nur acht Modellaufrufe für 12/12. Künstliche Textaufgaben. |
+| [Acht Fragen gleichzeitig?](docs/performance.md#acht-entscheidungen-auf-einmal) | **834 → 600 ms** bis zu allen acht Antworten in 20 Messpaaren. Die erste Einzelantwort kam früher. |
 
-| Versuch | Ergebnis und Grenzen |
-| --- | --- |
-| [Klick und Folgeabfrage unter Windows](paper/data/desktop.json) | Im Median **127,8 ms** mit SkyUse **3.2** und **271,5 ms** mit Computer Use. Die 14 Messpaare auf einem Rechner schließen die Denkzeit des Agenten aus. [Direktvergleich](docs/handbook.de.md#skyuse-und-computer-use-im-direkten-vergleich) |
-| [Parallelität und Reaktionszeit in 4.1](paper/v41/concurrency.pdf) | Von fünf Varianten auf einem ARM64-Rechner hatten Einzelanfragen die kürzeste Antwortzeit im Median (**144 ms**). Bei acht parallelen Anfragen lieferte das lokale Textmodell **16,42 Antworten/s**. [Daten und Auswertung](paper/v41/README.md) |
-| [Aktivierungswort · PDF](paper/v42/wake-words.pdf) | **178 ms** bis zum geschätzten Antwortbeginn im Median, mit synthetischen Stimmen und ohne Audiogeräte. Zwei Zifferntests mit menschlichen Stimmen ergaben 167–218 Treffer bei je 260 Proben und 3–6 Fehlaktivierungen bei je 2.340 anderen Ziffern. [Sprachmodelle](paper/v42/README.md) |
+[Selbst messen](docs/self-benchmark.md) · [Whitepaper](paper/main.pdf) · [Messdaten](paper/README.md) · [Quellcode](docs/review.md) · [Skydive-Vergleich](docs/skydive.md) · [Agentenleitfaden](llms-full.txt)
 
-Die Zeiten beziehen sich auf einzelne Arbeitsschritte. [Whitepaper](paper/main.pdf) · [Forschungsdaten](paper/README.md) · [Testergebnisse](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
+Der eigene SkyUse-Code steht unter [PolyForm Noncommercial 1.0.0](LICENSE). Eine [kostenpflichtige kommerzielle Lizenz](COMMERCIAL.md) vereinbarst du direkt mit dem Autor.
 
 SkyUse ist ein eigenständiges Projekt und enthält ausgewählte Teile von [Freefall](https://github.com/walidboulanouar/freefall) unter der [MIT-Lizenz](vendor/freefall/LICENSE).
 

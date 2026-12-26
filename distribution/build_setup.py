@@ -11,12 +11,14 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "distribution"))
 from setup_main import INDEX, safe, unpack
+sys.path.insert(0, str(ROOT / "scripts"))
+from skyuse_profiles import CORE_FILES, core_file
 
 
 EXACT = {
-    "bootstrap.py", "setup_studio.py", "setup.cmd", "setup.sh", "requirements-core.txt",
+    "bootstrap.py", "setup_studio.py", "setup.cmd", "setup.sh", "requirements-core.txt", "requirements-studio.txt",
     ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json",
-    "LICENSES.md", "README.md", "README.de.md", "native/Cargo.toml", "native/Cargo.lock",
+    "LICENSE", "COMMERCIAL.md", "LICENSES.md", "README.md", "README.de.md", "native/Cargo.toml", "native/Cargo.lock",
     "scripts/stream-31.dll", "scripts/features.dll",
     "docs/media/skyuse-studio.png", "docs/media/skyuse-learning.png", "docs/media/skyuse-poster.jpg",
     "docs/media/skyuse-icon.png", "docs/media/skyuse-workflow.svg", "docs/media/skyuse-listening.png",
@@ -32,14 +34,14 @@ def include(name):
     if name in EXACT:
         return True
     if name.startswith("plugins/skyuse/"):
-        return path.suffix in {".json", ".cmd", ".py", ".md"}
+        return path.suffix in {".json", ".cmd", ".py", ".md", ".cjs"}
     return ((parent in ("scripts", "scripts/skydive_pipeline") and path.suffix == ".py")
             or (parent in ("scripts/x64", "scripts/x86") and path.name in ("features.dll", "stream-31.dll"))
             or (parent == "native/src" and path.suffix == ".rs")
             or (parent == "docs" and path.suffix == ".md"))
 
 
-def assemble(source, output):
+def assemble(source, output, *, core=False):
     with zipfile.ZipFile(source) as src:
         roots = [n[:-len("bootstrap.py")] for n in src.namelist()
                  if n in ("bootstrap.py", "sky_use/bootstrap.py")]
@@ -48,10 +50,13 @@ def assemble(source, output):
         base, = roots
         paths = {n[len(base):]: n for n in src.namelist() if n.startswith(base) and not n.endswith("/")}
         version = json.loads(src.read(paths["package.json"]))["version"]
-        payload = {name: src.read(original) for name, original in paths.items() if include(name)}
-        if not EXACT <= payload.keys():
-            raise ValueError(f"Missing files: {sorted(EXACT - payload.keys())}")
-        for path, digest in json.loads(payload["vendor/freefall/skyuse-runtime.json"])["files"].items():
+        selector = core_file if core else include
+        payload = {name: src.read(original) for name, original in paths.items() if selector(name)}
+        required = (CORE_FILES | {name for name in EXACT if core_file(name)}) if core else EXACT
+        if not required <= payload.keys():
+            raise ValueError(f"Missing files: {sorted(required - payload.keys())}")
+        vendor = {} if core else json.loads(payload["vendor/freefall/skyuse-runtime.json"])["files"]
+        for path, digest in vendor.items():
             name = "vendor/freefall/" + path
             payload[name] = src.read(paths[name])
             if hashlib.sha256(payload[name]).hexdigest() != digest:
@@ -59,7 +64,7 @@ def assemble(source, output):
         payload["__main__.py"] = src.read(paths["distribution/setup_main.py"])
     if not all(safe(n) for n in payload):
         raise ValueError("Non-portable filename in installer.")
-    manifest = dict(version=version, files={n: hashlib.sha256(b).hexdigest() for n, b in payload.items()})
+    manifest = dict(version=version, profile="core" if core else "studio", files={n: hashlib.sha256(b).hexdigest() for n, b in payload.items()})
     payload[INDEX] = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
     # Fixed timestamps, simple permissions and a stable entry order.
     result = BytesIO()
@@ -79,11 +84,12 @@ def assemble(source, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source",type=Path,help="Official SkyUse ZIP. Default is git archive HEAD.")
+    parser.add_argument("--core", action="store_true", help="Build just the local MCP runtime and CLI.")
     parser.add_argument("output",type=Path)
     args = parser.parse_args()
     source = args.source or BytesIO(subprocess.check_output(
         ["git","archive","--format=zip","HEAD"], cwd=ROOT))
-    assemble(source,args.output)
+    assemble(source,args.output,core=args.core)
 
 
 if __name__ == "__main__":

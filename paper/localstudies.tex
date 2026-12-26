@@ -1,0 +1,31 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse\enspace / \enspace Local component studies\enspace / \enspace Preprint draft}
+\chapterpage{F\quad LOCAL COMPONENT STUDIES}{Decision timing and speech errors}
+
+When eight decisions share a deadline, the first and last answers can favor different schedules. On Windows ARM64, SkyUse 4.3.0 used a local NVIDIA Nemotron 3.5 Decision 8B NVFP4 service. In 20 paired rounds we presented the same eight text questions per pair, alternating which schedule ran first. Serial requests released each answer immediately. Eight concurrent requests released their answers together.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Availability from round start & Serial & Concurrent\\
+\midrule
+First answer, median (ms) & 105.9 & 599.6\\
+All eight answers, median (ms) & 833.7 & 599.6\\
+All eight answers, 95th percentile (ms) & 881.9 & 771.4\\
+Complete rounds within 1\,s & 19/20 & 19/20\\
+Correct answers within 1\,s & 154/160 & 152/160\\
+\bottomrule
+\end{tabular*}}
+\capline{Table F1}{\code{windows-decisions-8.json}, public \code{targets-v1} holdout, seed 41. The clock excludes model startup, image processing and desktop input. We applied the one-second cutoff after collection.}
+
+In every round serial delivery produced the first answer sooner and concurrent delivery finished the set sooner. Only the first round exceeded one second. Six serial answers and all eight concurrent answers arrived late. Each schedule eventually scored 160/160, including 80 correct abstentions when a target was absent or ambiguous. These synthetic button descriptions cannot establish an error rate on unseen screens.
+
+\topic{Recognizing a name and a command}
+In the \code{paper/v42} replays, nine acoustic profiles enrolled and tested with the same synthetic voices matched 90/90 positive probes and triggered on 0/324 negative probes. The negative phrases repeated across profiles. On recordings by other speakers, each of the three synthetic \emph{Jarvis} profiles missed all 384 instances of that name.
+
+Separately, three synthetic German voices each read 12 commands to Parakeet V3. All 36 received the task label. Only 23/36 (63.9\%) matched the reference word sequence after case folding and tokenization. Summing insertions, deletions and substitutions within commands gave 17 edits over 468 reference words (3.63\%). All three separate stop trials were recognized. Scoring ended before execution.
+
+\topic{Checking synthesized output}
+SkyUse 4.3.0 generated 310 greetings across 31 languages and ten voice presets, plus 403 status phrases with one preset. All 713 passed the 44.1\,kHz signal checks in \code{docs/data/voice-check.json}. The first greeting took 2.80\,s to synthesize. The remaining 309 had a median of 403.6\,ms. These measurements exclude playback and provide no listener assessment of pronunciation or intelligibility.
+\clearpage
+\endgroup

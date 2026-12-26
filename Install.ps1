@@ -46,7 +46,7 @@ foreach($name in 'vendor\freefall\skyuse-runtime.json','freefall.cmd','skyuse.cm
 foreach($name in 'scripts\stream-31.dll','scripts\features.dll','scripts\sky.py','scripts\engine.py','scripts\indicator.py','scripts\continuous.py','scripts\encoder.py','scripts\skytools.py','scripts\demo.py','skydivelocal.cmd'){
     $files[(Join-Path $root $name)]=$name
 }
-foreach($name in 'scripts\config.yaml','scripts\pipeline_entry.py','scripts\risk.py','scripts\skyuse.py','scripts\setup_model.py','requirements-pipeline.txt','LICENSES.md'){
+foreach($name in 'scripts\config.yaml','scripts\pipeline_entry.py','scripts\risk.py','scripts\skyuse.py','scripts\setup_model.py','requirements-pipeline.txt','LICENSE','COMMERCIAL.md','LICENSES.md'){
     $files[(Join-Path $root $name)]=$name
 }
 foreach($item in Get-ChildItem -LiteralPath "$PSScriptRoot\scripts\skydive_pipeline" -Filter '*.py' -File){

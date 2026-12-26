@@ -16,7 +16,7 @@ class TestArchive(unittest.TestCase):
     def archive(self, extra=None, bad_hash=False):
         data = BytesIO()
         with ZipFile(data, "w") as archive:
-            items = ["__main__.py", "setup_studio.py", "bootstrap.py", "vendor/freefall/LICENSE",
+            items = ["__main__.py", "setup_studio.py", "bootstrap.py", "LICENSE", "COMMERCIAL.md", "LICENSES.md", "vendor/freefall/LICENSE",
                      "vendor/freefall/skyuse-runtime.json", "scripts/skyuse_companion.py"]
             for name in items:
                 archive.writestr(name,b"data")
@@ -31,7 +31,7 @@ class TestArchive(unittest.TestCase):
     def test_exact_files_and_version(self):
         with tempfile.TemporaryDirectory() as tmp, self.archive() as package:
             folder = Path(tmp)
-            self.assertEqual(installer.unpack(package,folder),("4.0.0",6))
+            self.assertEqual(installer.unpack(package,folder),("4.0.0",9))
             self.assertEqual((folder/"bootstrap.py").read_bytes(),b"data")
             self.assertFalse((folder/"__main__.py").exists())
             with self.assertRaises(FileExistsError):

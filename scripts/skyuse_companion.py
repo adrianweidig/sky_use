@@ -16,7 +16,7 @@ import tomllib
 FLAGS = ["-I", "-B", "-X", "utf8"]
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 FREEFALL = ("run", "serve", "doctor", "local-model", "notes", "references", "routines", "models", "replay", "bench", "speech-model", "update")
-ACTIONS = ("status", "capabilities", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
+ACTIONS = ("status", "capabilities", "benchmark", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
 TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -198,6 +198,16 @@ def setup(home, args):
     opts = p.parse_args(args)
     if opts.decision and opts.operation != "status":
         p.error("--decision requires status")
+    from skyuse_profiles import core_only
+    if core_only(home):
+        if opts.operation != "status":
+            p.error("Install the Studio profile to use the optional companion.")
+        info = dict(enabled=False, profile="core", tools=[], local_stt=False,
+                    capture_started=False, model_started=False)
+        if opts.decision:
+            info["decision"] = decision_status()
+        print(json.dumps(info))
+        return 0
     if opts.operation == "install":
         previous = recorded(home)
         install(home, local_stt=opts.local_stt or previous.get("local_stt", False))
@@ -256,13 +266,30 @@ def _freefall_route(args):
 
 def command(home, action, args):
     """CLI passthrough with a stable location for native products and the brain."""
+    from skyuse_profiles import CORE_ACTIONS, core_only
+    core = core_only(home)
     if action in ("--version", "--help", "-h"):
         from skydive_pipeline import __version__
         print(f"SkyUse {__version__}")
-        if action != "--version":
-            print("Commands: status, capabilities, studio, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, app, freefall.")
+        if action != "--version" and core:
+            print("SkyUse Core: " + ", ".join(sorted(CORE_ACTIONS)))
+        elif action != "--version":
+            print("Commands: status, capabilities, benchmark, studio, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, config, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, app, freefall.")
             print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
         return 0
+    if core and action not in CORE_ACTIONS:
+        raise ValueError("This command needs SkyUse Studio. Install the Studio or Voice profile to add it.")
+    if action == "benchmark":
+        if "--decision" in args:
+            from skydive_pipeline.decision_benchmark import cli
+            options = list(args)
+            options.remove("--decision")
+            return cli(options)
+        from skydive_pipeline.self_benchmark import cli
+        return cli(home, args)
+    if action == "config":
+        from skydive_pipeline.mcp_profiles import cli, launcher
+        return cli(launcher(home / 'pipeline-venv' / PY, home / 'scripts' / 'skytools.py'), args)
     if action in ("status", "capabilities"):
         parser = argparse.ArgumentParser(prog=f"skyuse {action}", allow_abbrev=False)
         parser.add_argument("--json", action="store_true", help="Output JSON (default).")
@@ -304,7 +331,7 @@ def command(home, action, args):
         python = python_path(home, cfg) if cfg else home / "pipeline-venv" / PY
         return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_measure.py", *args])
     if action in ("windows", "studio"):
-        # Both also work in a core-only installation.
+        # The Studio profile also works without the optional companion.
         python = home / "pipeline-venv" / PY
         return subprocess.call([python, *FLAGS, home / "scripts" / f"skyuse_{action}.py", *args])
     if action == "freefall":

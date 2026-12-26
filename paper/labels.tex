@@ -1,0 +1,32 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 4.4.0\enspace / \enspace Label selection\enspace / \enspace Preprint draft}
+\chapterpage{H\quad TEXT SELECTION}{When does a local model help?}
+
+A click can be fast and still miss the user's intent. We isolated the earlier decision of which label, if any, to select. For example, a German instruction requested a list from A to Z. The matching label described sorting in ascending order. Other items offered two plausible choices or no matching choice.
+
+\topic{A controlled choice}
+We fixed twelve English and German cases before the run. Four goals matched a label after case and whitespace normalization. Four described the intended result in different words. Two goals had no matching label and two were ambiguous. We treated declining to choose as correct in the latter four cases. Each method received the same three candidate labels per case. The model could also choose a fourth option to decline.
+
+The exact method accepted a unique normalized match. The model method asked a local NVIDIA Nemotron 3.5 Decision 8B NVFP4 service on every case. The hybrid method tried exact matching first and requested a decision on a miss. Both model paths required a winning probability of at least 0.65 and a lead of at least 0.15. A low-confidence result counted as an abstention.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+Method & Correct & Selected & Declined & Missed & Calls & Median (ms)\\
+\midrule
+Exact & 8/12 & 4 & 4 & 4 & 0 & 0.0042\\
+Model & 12/12 & 8 & 4 & 0 & 12 & 85.7\\
+Exact then model & 12/12 & 8 & 4 & 0 & 8 & 81.3\\
+\bottomrule
+\end{tabular*}}
+\capline{Table H1}{Selected and declined count correct outcomes. No method chose an incorrect label. Times cover the selection path, including any local request and confidence checks. They exclude setup, configuration checks outside the timed interval, scoring, screen capture and desktop actions.}
+
+\topic{Order, costs and limits}
+Each of the six method orders occurred twice. Both model paths sent their own requests on eight shared prompts. Each went first four times on these prompts. The first call took 191.9\,ms and remains in the sample. Prompt reuse and warmup can affect the comparison. The median for a mixed path is sensitive to how many goals use exact wording.
+
+The hybrid method saved four requests while retaining the four paraphrase matches. This small, constructed set is a check on routing behavior. It cannot establish a speed advantage across applications, estimate an error rate in the field or show that the model understands a screen. The panel test in Appendix~G began with an already known target and answers a different question.
+
+\topic{Reproduction}
+Run \code{skyuse benchmark --decision --json} with a local text service. The archive includes prompts, scores and individual timings. From the \code{benchmarks} folder, use \code{check\_semantic.py} to verify the fingerprint of \path{results/windows-semantic-4.4.json} and reconstruct all 36 selections.
+\clearpage
+\endgroup

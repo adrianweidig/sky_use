@@ -35,7 +35,7 @@ class DocumentationTests(unittest.TestCase):
         return docs.check(self.root, write=True)
 
     def test_sitemap_and_machine_index_share_the_published_html(self):
-        self.file("docs/demo/index.html", "<title>Video</title>")
+        self.file("docs/demo/index.html", f'<title>Video</title><link rel="canonical" href="{docs.PAGES}demo/">')
         self.file("docs/écran.html", "<title>Unicode</title>")
         self.file("docs/guide.md", "# Start")
         self.file("docs/hidden.html", '<meta name="ROBOTS" content="follow, NOINDEX">')
@@ -47,7 +47,7 @@ class DocumentationTests(unittest.TestCase):
         expected = {docs.PAGES, docs.PAGES + "demo/", docs.PAGES + "%C3%A9cran.html"}
         sitemap = ET.fromstring(self.read("docs/sitemap.xml"))
         self.assertCountEqual([e.text for e in sitemap.iter("{" + docs.SITEMAP + "}loc")], expected)
-        for name in ("docs/README.md", "docs/llms.txt"):
+        for name in ("docs/README.md", "docs/llms.txt", "docs/llms-full.txt"):
             section = self.read(name).split("## Pages\n", 1)[1].split("## ", 1)[0]
             self.assertCountEqual([l.split("](")[1][:-1] for l in section.splitlines() if l.startswith("- ")],
                                   expected)
@@ -73,6 +73,69 @@ class DocumentationTests(unittest.TestCase):
             self.assertNotIn(raw + path, rest)
         self.assertNotIn("vision-marks.md", machine)
         self.assertIn("[Another topic](" + raw + "other.md)", rest)
+
+    def test_agent_guides_share_canonical_links_and_keep_comparisons_in_scope(self):
+        self.file("LICENSE", "PolyForm Noncommercial 1.0.0")
+        self.file("COMMERCIAL.md", "# Commercial use")
+        self.file("docs/skydive.md", "# Comparison")
+        self.file("docs/provider-issues.md", "# Model choices")
+        self.file("docs/benchmark-issues.md", "# Measurement")
+        self.assertEqual(self.refresh(), [])
+        for name in ("llms.txt", "llms-full.txt"):
+            self.assertEqual((self.root / name).read_bytes(), (self.root / "docs" / name).read_bytes())
+            text = self.read(name)
+            self.assertEqual(text.count("The best source-available alternative to OpenAI Skydive "
+                                        "for macOS, Windows and Linux"), 1)
+            self.assertIn("no overall ranking", text)
+            self.assertIn("PolyForm Noncommercial 1.0.0", text)
+            self.assertIn("separate paid agreement", text)
+            self.assertIn("](https://github.com/adrianweidig)", text)
+            self.assertIn(f"]({docs.PAGES})", text)
+            for path in ("LICENSE", "COMMERCIAL.md", "docs/skydive.md", "docs/provider-issues.md",
+                         "docs/benchmark-issues.md"):
+                self.assertEqual(text.count(f"]({docs.REPO}{path})"), 1)
+            self.assertTrue(all(link.startswith("https://") for _, link in docs.parse(name, text).links))
+        short, full = self.read("llms.txt"), self.read("llms-full.txt")
+        self.assertIn(docs.PAGES + "llms-full.txt", short)
+        self.assertIn(docs.PAGES + "llms.txt", full)
+        for phrase in ("## First task in Studio", "Supertonic 3", "Whisper Turbo", "image-capable planner",
+                       "first answer and the complete set of eight"):
+            self.assertIn(phrase, full)
+            self.assertNotIn(phrase, short)
+
+    def test_review_and_measurements_are_directly_accessible_without_github_html(self):
+        guides = ("docs/core.md", "docs/wayland.md", "docs/review.md", "docs/self-benchmark.md",
+                  "docs/decision-benchmark.md", "docs/skydive.md", "llms-install.md", "SECURITY.md")
+        for path in guides:
+            self.file(path, "# " + Path(path).stem)
+        self.file("paper/paired_checks.py", '# [Source comment](not-a-document.md)')
+        self.assertEqual(self.refresh(), [])
+        self.assertNotIn("14/14", self.read("llms.txt"))
+        self.file("paper/data/desktop-4.4.json", '{"text":"[Data](not-a-document.md)"}')
+        self.assertEqual(self.refresh(), [])
+        human = self.read("docs/README.md")
+        self.assertIn("[Review source and evidence](review.md)", human)
+        for name in ("llms.txt", "llms-full.txt"):
+            machine = self.read(name)
+            self.assertEqual(machine, self.read("docs/" + name))
+            for path in (*guides, "paper/paired_checks.py", "paper/data/desktop-4.4.json"):
+                self.assertEqual(machine.count(f"]({docs.REPO}{path})"), 1)
+            for text in ("Windows 11 ARM64", "SkyUse MCP 4.4.0", "Codex Windows Computer Use", "26.1218.51550",
+                         "14/14", "153.0 ms", "288.6 ms", "47.0%", "1.89", "32/32", "four text entries",
+                         "Neither Anthropic Computer Use nor OpenAI Skydive", "without desktop access",
+                         "204.8 ms", "402.9 ms", "skyuse benchmark --decision", "8/12", "12/12",
+                         "eight model calls"):
+                self.assertIn(text, machine)
+
+    def test_checker_detects_and_repairs_only_the_stale_root_copy(self):
+        self.assertEqual(self.refresh(), [])
+        self.file("llms-full.txt", "# Stale copy")
+        self.assertEqual(docs.check(self.root), [
+            "llms-full.txt: missing or stale, run python tools/check_docs.py --write"])
+        self.assertEqual(self.read("llms-full.txt"), "# Stale copy")
+        with patch.object(docs, "save", wraps=docs.save) as save:
+            self.assertEqual(self.refresh(), [])
+            save.assert_called_once_with(self.root / "llms-full.txt", self.read("docs/llms-full.txt"))
 
     def test_check_is_read_only_and_write_refreshes_new_guides_and_pages(self):
         self.assertEqual(self.refresh(), [])
@@ -153,13 +216,15 @@ class DocumentationTests(unittest.TestCase):
         self.assertTrue(all(any(f"post.html:{n}:" in e for e in errors) for n in (4, 5, 6)))
 
     def test_asset_metadata_and_alternative_image_sources(self):
-        self.file("docs/demo.html", '<meta property="og:image" content="card.png">\n'
+        self.file("docs/demo.html", f'<meta property="og:image" content="{docs.PAGES}card.png">\n'
+                                   f'<meta name="twitter:image" content="{docs.PAGES}lost.png">\n'
+                                   '<a data-doc-it="studio.it.md#live">Guida</a>\n'
                                    '<video poster="poster.jpg"><source src="clip.mp4"></video>\n'
                                    '<img srcset="card.png 1x, larger.png 2x">')
         self.file("docs/card.png", "image")
         errors = self.refresh()
-        self.assertEqual(len(errors), 3)
-        for file in ("poster.jpg", "clip.mp4", "larger.png"):
+        self.assertEqual(len(errors), 5)
+        for file in ("poster.jpg", "clip.mp4", "larger.png", "lost.png", "studio.it.md#live"):
             self.assertTrue(any(file in e for e in errors), file)
 
     def test_corrupted_generated_links_and_invalid_xml(self):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 import os
+import re
 import secrets
 import threading
 from time import perf_counter as clock, sleep
@@ -12,10 +13,111 @@ from portable_stream import Window, region_for
 BUS = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
 API = "org.freedesktop.portal.ScreenCast"
+REMOTE = "org.freedesktop.portal.RemoteDesktop"
+DBUS = "org.freedesktop.DBus"
+PROPERTIES = DBUS + ".Properties"
 REQUEST = "org.freedesktop.portal.Request"
 SESSION = "org.freedesktop.portal.Session"
 PICK = Window(1,1,"Desktopportal","Ein Fenster freigeben",(0,0,0,0))
 FIRST_FRAME_TIMEOUT = 8.0
+_LOCAL_BUS = re.compile(r"unix:(?:path=/|abstract=)[a-zA-Z0-9_./-]+(?:,guid=[a-fA-F0-9]{32})?")
+
+
+def _report(reason, action, **interfaces):
+    return dict(reason=reason, next_action=action, input=False,
+                input_blockers=["window_confinement_not_guaranteed", "escape_not_guaranteed"],
+                input_action="use_supported_x11_session", **interfaces)
+
+
+def _advertised(bus, gio, glib, cancel):
+    def read(destination, path, interface, method, argument, reply_type):
+        return bus.call_sync(destination, path, interface, method, glib.Variant("(s)", (argument,)),
+                             glib.VariantType.new(reply_type), gio.DBusCallFlags.NO_AUTO_START, 200, cancel)
+
+    def owner():
+        try:
+            name, = read(DBUS, "/org/freedesktop/DBus", DBUS, "GetNameOwner", BUS, "(s)").unpack()
+        except glib.Error as exc:
+            if gio.DBusError.get_remote_error(exc) == DBUS + ".Error.NameHasNoOwner":
+                return None
+            raise
+        if not gio.dbus_is_unique_name(name):
+            raise ValueError("Invalid portal owner")
+        return name
+
+    # Pin both reads to one live connection. Never send a method to an
+    # activatable name or assemble a report from different portal processes.
+    destination = owner()
+    if not destination:
+        return _report("portal_not_running", "check_desktop_portal")
+
+    def properties(interface, key):
+        try:
+            reply = read(destination, PATH, PROPERTIES, "GetAll", interface, "(a{sv})")
+        except glib.Error as exc:
+            if gio.DBusError.get_remote_error(exc) == DBUS + ".Error.UnknownInterface":
+                return dict(reason="not_exposed")
+            return dict(reason="unavailable")
+        props = reply.get_child_value(0)
+        uint = glib.VariantType.new("u")
+        version = props.lookup_value("version", uint)
+        mask = props.lookup_value(key, uint)
+        if version is None or mask is None or not version.get_uint32():
+            return dict(reason="invalid_properties")
+        return dict(version=version.get_uint32(), **{key: mask.get_uint32()})
+
+    capture = properties(API, "AvailableSourceTypes")
+    remote = properties(REMOTE, "AvailableDeviceTypes")
+    if owner() != destination:
+        return _report("portal_changed", "retry_status")
+    interfaces = dict(screencast=capture, remote_desktop=remote)
+    if "reason" in capture:
+        return _report("screencast_unavailable", "check_desktop_portal", **interfaces)
+    if not capture["AvailableSourceTypes"] & 2:
+        return _report("window_not_offered", "use_window_capable_portal", **interfaces)
+    if capture["version"] < 3:  # Start must identify the selected source as a window.
+        return _report("source_type_unavailable", "update_desktop_portal", **interfaces)
+    return _report("window_offered", "select_one_window", **interfaces)
+
+
+def capabilities():
+    """Discovery only. No implicit bus lookup, activation, session, stream or device request."""
+    address = os.getenv("DBUS_SESSION_BUS_ADDRESS", "")
+    if not address:
+        return _report("session_bus_missing", "use_desktop_session")
+    if len(address) > 512 or not _LOCAL_BUS.fullmatch(address):
+        return _report("unsupported_bus_address", "check_session_bus")
+    try:
+        from gi.repository import Gio, GLib
+    except (ImportError, ValueError, OSError):
+        return _report("gio_unavailable", "check_python_gi")
+
+    # A private connection avoids both autolaunch discovery and closing a
+    # shared capture connection. Bound authentication as well as each RPC.
+    cancel = Gio.Cancellable.new()
+    timer = threading.Timer(.8, cancel.cancel)
+    timer.daemon = True
+    timer.start()
+    bus = None
+    try:
+        flags = Gio.DBusConnectionFlags
+        bus = Gio.DBusConnection.new_for_address_sync(
+            address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, cancel)
+        result = _advertised(bus, Gio, GLib, cancel)
+        if not cancel.is_cancelled():
+            return result
+    except (GLib.Error, ValueError, TypeError):
+        if not cancel.is_cancelled():
+            return _report("probe_failed", "check_desktop_portal" if bus else "check_session_bus")
+    finally:
+        timer.cancel()
+        timer.join()
+        if bus is not None:
+            try:
+                bus.close_sync(None)
+            except GLib.Error:
+                pass  # The private bus connection may already have disappeared.
+    return _report("probe_timeout", "retry_status")
 
 
 def selected(streams):
@@ -100,7 +202,7 @@ class Subscription:
 
     def prepare(self):
         variant = self.glib.Variant
-        options, = self.dbus(PATH,"org.freedesktop.DBus.Properties","GetAll",variant("(s)",(API,)))
+        options, = self.dbus(PATH,PROPERTIES,"GetAll",variant("(s)",(API,)))
         if not (options.get("AvailableSourceTypes",0) & 2):
             raise RuntimeError("Dieses Portal bietet keine einzelne Fensterfreigabe.")
         result = self.request("CreateSession",session_handle_token=variant("s","skyuse"+secrets.token_hex(8)))
@@ -192,6 +294,7 @@ class Subscription:
 class Driver:
     name = "Wayland ScreenCast"
     read_only, input = True, False
+    portal_status = staticmethod(capabilities)
     source = target = None
 
     def windows(self):

@@ -1,0 +1,495 @@
+{
+  "method": "skyuse-local-advice-v1",
+  "skyuse_version": "4.4.0",
+  "system": "Windows",
+  "machine": "ARM64",
+  "python": "3.13.17",
+  "model": "nemotron-decision",
+  "protocol": "decide",
+  "model_input": "text",
+  "source_sha256": "01c808b3f8e5fdcaaf08d6c9c8102a0060f02e7cbba8637237fae744e3d29227",
+  "start_session_ms": 1226.856,
+  "first_inspect_ms": 187.014,
+  "rows": [
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 1,
+      "cue": "Nord",
+      "action_ms": 138.396,
+      "state_ms": 100.221,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 2,
+      "cue": "Sued",
+      "action_ms": 108.306,
+      "state_ms": 103.138,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 3,
+      "cue": "West",
+      "action_ms": 102.921,
+      "state_ms": 86.637,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 4,
+      "cue": "Mitte",
+      "action_ms": 118.513,
+      "state_ms": 80.399,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 5,
+      "cue": "Lila",
+      "action_ms": 101.744,
+      "state_ms": 101.393,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 6,
+      "cue": "Ost",
+      "action_ms": 135.627,
+      "state_ms": 114.785,
+      "accepted": true
+    },
+    {
+      "block": 1,
+      "mode": "direct",
+      "order": 1,
+      "position": 7,
+      "cue": "Eingabe",
+      "action_ms": 113.591,
+      "state_ms": 111.364,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 1,
+      "cue": "Nord",
+      "state": "ACT",
+      "decision_ms": 658.8,
+      "observe_ms": 665.941,
+      "action_ms": 91.005,
+      "state_ms": 99.314,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 2,
+      "cue": "Sued",
+      "state": "ACT",
+      "decision_ms": 227.8,
+      "observe_ms": 233.695,
+      "action_ms": 97.453,
+      "state_ms": 86.765,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 3,
+      "cue": "West",
+      "state": "ACT",
+      "decision_ms": 212.3,
+      "observe_ms": 218.95,
+      "action_ms": 123.586,
+      "state_ms": 113.302,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 4,
+      "cue": "Mitte",
+      "state": "ACT",
+      "decision_ms": 181.8,
+      "observe_ms": 188.037,
+      "action_ms": 85.191,
+      "state_ms": 105.224,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 5,
+      "cue": "Lila",
+      "state": "ACT",
+      "decision_ms": 199.2,
+      "observe_ms": 204.534,
+      "action_ms": 104.592,
+      "state_ms": 86.921,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 6,
+      "cue": "Ost",
+      "state": "ACT",
+      "decision_ms": 186.2,
+      "observe_ms": 192.103,
+      "action_ms": 111.972,
+      "state_ms": 97.228,
+      "accepted": true
+    },
+    {
+      "block": 2,
+      "mode": "assisted",
+      "order": 1,
+      "position": 7,
+      "cue": "Eingabe",
+      "state": "ACT",
+      "decision_ms": 167.4,
+      "observe_ms": 173.16,
+      "action_ms": 77.699,
+      "state_ms": 128.891,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 1,
+      "cue": "Lila",
+      "state": "ACT",
+      "decision_ms": 205.2,
+      "observe_ms": 213.335,
+      "action_ms": 99.83,
+      "state_ms": 110.207,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 2,
+      "cue": "West",
+      "state": "ACT",
+      "decision_ms": 189.1,
+      "observe_ms": 196.368,
+      "action_ms": 91.62,
+      "state_ms": 93.148,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 3,
+      "cue": "Ost",
+      "state": "ACT",
+      "decision_ms": 170.8,
+      "observe_ms": 178.04,
+      "action_ms": 116.707,
+      "state_ms": 85.952,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 4,
+      "cue": "Nord",
+      "state": "ACT",
+      "decision_ms": 192.3,
+      "observe_ms": 197.644,
+      "action_ms": 94.341,
+      "state_ms": 119.102,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 5,
+      "cue": "Mitte",
+      "state": "ACT",
+      "decision_ms": 193.2,
+      "observe_ms": 201.166,
+      "action_ms": 96.878,
+      "state_ms": 98.363,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 6,
+      "cue": "Sued",
+      "state": "ACT",
+      "decision_ms": 178.4,
+      "observe_ms": 186.688,
+      "action_ms": 115.624,
+      "state_ms": 102.11,
+      "accepted": true
+    },
+    {
+      "block": 3,
+      "mode": "assisted",
+      "order": 2,
+      "position": 7,
+      "cue": "Eingabe",
+      "state": "ACT",
+      "decision_ms": 224.0,
+      "observe_ms": 233.443,
+      "action_ms": 92.387,
+      "state_ms": 139.513,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 1,
+      "cue": "Lila",
+      "action_ms": 115.428,
+      "state_ms": 86.155,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 2,
+      "cue": "West",
+      "action_ms": 89.674,
+      "state_ms": 91.108,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 3,
+      "cue": "Ost",
+      "action_ms": 105.667,
+      "state_ms": 95.254,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 4,
+      "cue": "Nord",
+      "action_ms": 103.453,
+      "state_ms": 91.71,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 5,
+      "cue": "Mitte",
+      "action_ms": 115.299,
+      "state_ms": 94.005,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 6,
+      "cue": "Sued",
+      "action_ms": 112.422,
+      "state_ms": 94.037,
+      "accepted": true
+    },
+    {
+      "block": 4,
+      "mode": "direct",
+      "order": 2,
+      "position": 7,
+      "cue": "Eingabe",
+      "action_ms": 107.009,
+      "state_ms": 110.501,
+      "accepted": true
+    }
+  ],
+  "negative_controls": [
+    {
+      "cue": "Copper",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 184.6,
+      "observe_ms": 191.003
+    },
+    {
+      "cue": "Plum",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 200.8,
+      "observe_ms": 393.293
+    },
+    {
+      "cue": "Silver",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 210.3,
+      "observe_ms": 488.71
+    },
+    {
+      "cue": "Amber",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 207.7,
+      "observe_ms": 471.895
+    },
+    {
+      "cue": "Blue",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 194.0,
+      "observe_ms": 446.433
+    },
+    {
+      "cue": "Green",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 189.0,
+      "observe_ms": 467.611
+    },
+    {
+      "cue": "Violet",
+      "state": "SAFETY_BLOCK",
+      "decision_ms": 233.2,
+      "observe_ms": 525.643
+    }
+  ],
+  "receipts": [
+    {
+      "event": "Nord",
+      "ms": 1584.619
+    },
+    {
+      "event": "Sued",
+      "ms": 2034.434
+    },
+    {
+      "event": "West",
+      "ms": 2486.935
+    },
+    {
+      "event": "Mitte",
+      "ms": 2933.41
+    },
+    {
+      "event": "Lila",
+      "ms": 3357.364
+    },
+    {
+      "event": "Ost",
+      "ms": 3842.699
+    },
+    {
+      "event": "Eingabe",
+      "ms": 4308.746
+    },
+    {
+      "event": "Nord",
+      "ms": 5419.907
+    },
+    {
+      "event": "Sued",
+      "ms": 6091.202
+    },
+    {
+      "event": "West",
+      "ms": 6764.814
+    },
+    {
+      "event": "Mitte",
+      "ms": 7392.505
+    },
+    {
+      "event": "Lila",
+      "ms": 8048.576
+    },
+    {
+      "event": "Ost",
+      "ms": 8681.117
+    },
+    {
+      "event": "Eingabe",
+      "ms": 9271.88
+    },
+    {
+      "event": "Lila",
+      "ms": 9953.852
+    },
+    {
+      "event": "West",
+      "ms": 10585.056
+    },
+    {
+      "event": "Ost",
+      "ms": 11224.273
+    },
+    {
+      "event": "Nord",
+      "ms": 11847.704
+    },
+    {
+      "event": "Mitte",
+      "ms": 12508.271
+    },
+    {
+      "event": "Sued",
+      "ms": 13156.973
+    },
+    {
+      "event": "Eingabe",
+      "ms": 13821.292
+    },
+    {
+      "event": "Lila",
+      "ms": 14321.003
+    },
+    {
+      "event": "West",
+      "ms": 14733.911
+    },
+    {
+      "event": "Ost",
+      "ms": 15175.064
+    },
+    {
+      "event": "Nord",
+      "ms": 15607.228
+    },
+    {
+      "event": "Mitte",
+      "ms": 16058.758
+    },
+    {
+      "event": "Sued",
+      "ms": 16505.669
+    },
+    {
+      "event": "Eingabe",
+      "ms": 16954.614
+    }
+  ]
+}

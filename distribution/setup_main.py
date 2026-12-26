@@ -30,9 +30,15 @@ def unpack(archive, folder=None):
         raise ValueError("Invalid archive entries.")
     index = json.loads(archive.read(INDEX))
     files = index["files"]
+    profile = index.get("profile", "studio")
+    if profile not in ("core", "studio"):
+        raise ValueError("Unknown SkyUse profile.")
+    parts = ({"scripts/skyuse_profiles.py", "scripts/skytools.py", "scripts/skydive_pipeline/mcp_profiles.py",
+              "requirements-core.txt"} if profile == "core" else
+             {"setup_studio.py", "vendor/freefall/LICENSE", "vendor/freefall/skyuse-runtime.json"})
     if (not isinstance(files, dict) or set(files) | {INDEX} != set(archive.namelist()) or INDEX in files
-            or not {"bootstrap.py", "setup_studio.py", "__main__.py", "vendor/freefall/LICENSE",
-                    "vendor/freefall/skyuse-runtime.json", "scripts/skyuse_companion.py"} <= files.keys()
+            or not {"bootstrap.py", "__main__.py", "LICENSE", "COMMERCIAL.md", "LICENSES.md",
+                    "scripts/skyuse_companion.py", *parts} <= files.keys()
             or not re.fullmatch(r"\d+\.\d+\.\d+", index["version"])):
         raise ValueError("Incomplete SkyUse package.")
     for name, digest in files.items():
@@ -61,6 +67,8 @@ def main(args):
         with tempfile.TemporaryDirectory(prefix="skyuse-setup-") as work:
             folder = Path(work).resolve()
             unpack(package, folder)
+            if not args and not (folder / "setup_studio.py").is_file():
+                args = ["--help"]
             script = "bootstrap.py" if args else "setup_studio.py"
             return subprocess.call([sys.executable, "-I", "-B", "-X", "utf8", str(folder / script), *args],
                                    cwd=folder)

@@ -50,15 +50,8 @@ def model(value, label):
 
 
 def validate_region(region, size):
-    if (len(region) != 4 or any(type(n) is not int for n in region)
-            or len(size) != 2 or any(type(n) is not int or n < 8 for n in size)):
-        raise ValueError(tr("Breite und Höhe müssen in ganzen Pixeln angegeben werden."))
-    x, y, w, h = region
-    if min(x, y) < 0 or min(w, h) < 8 or x + w > size[0] or y + h > size[1]:
-        raise ValueError(tr("Der Ausschnitt muss mindestens 8 × 8 Pixel groß sein und im Fenster liegen."))
-    if w * h > 4_000_000 or (w, h) == tuple(size):
-        raise ValueError(tr("Wähle einen Teil des Fensters mit höchstens vier Millionen Pixeln."))
-    return tuple(region)
+    from .live_scope import validate_region as validate_crop
+    return validate_crop(region, size, tr)
 
 
 def center_region(size):

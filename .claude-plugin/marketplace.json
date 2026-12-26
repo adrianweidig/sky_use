@@ -1,7 +1,7 @@
 {
   "name": "skyuse-local",
   "metadata": {
-    "description": "SkyUse für Windows, macOS und Linux."
+    "description": "SkyUse for macOS, Windows and Linux. Local desktop automation for Claude Code."
   },
   "owner": {
     "name": "SkyUse"
@@ -10,8 +10,8 @@
     {
       "name": "skyuse",
       "source": "./plugins/skyuse",
-      "description": "SkyUse steuert Fenster per Livebild, Maus, Tastatur und eigenen Entscheidungsmodellen. Die verfügbaren Funktionen hängen vom Desktop ab.",
-      "version": "4.3.1"
+      "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
+      "version": "4.4.0"
     }
   ]
 }

@@ -1,0 +1,31 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 4.4.0 working tree\enspace / \enspace Local text advice\enspace / \enspace Preprint draft}
+\chapterpage{G\quad LIVE WINDOWS EXPERIMENT}{What did a decision before each click cost?}
+
+This experiment compared two paths within SkyUse 4.4.0 on Windows ARM64. Both used one MCP session and a native test panel. Computer Use took no part. The harness specified each target in advance and verified that its name occurred exactly once in the accessibility tree.
+
+\topic{One additional observation}
+The direct path (A) timed a UI Automation click and the following inspection. The assisted path (B) first requested a newer frame and a text assessment in one \code{observe} call. The local \code{nemotron-decision} service received the cue, a description of the buttons and the proposed action over the \code{decide} protocol. It received no pixels. Only \code{ACT} let the harness proceed with the original click.
+
+We ran four blocks in ABBA order. Seven targets appeared in one sequence for A then B, and in a second sequence for B then A. We paired positions within each sequence. The service returned \code{ACT} for all 14 present targets. The panel confirmed all 28 clicks in order.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Sequence & Pairs & Direct (A) & Assisted (B) & B/A & Paired $B-A$\\
+\midrule
+I, A then B  & 7 & 211.444 & 401.303 & 1.898 & 192.910\\
+II, B then A & 7 & 201.583 & 404.422 & 2.006 & 200.354\\
+Combined & 14 & 204.798 & 402.8625 & 1.967 & 199.1585\\
+\bottomrule
+\end{tabular*}}
+\capline{Table G1}{Median cycle times in ms, ratio of medians and median within-pair difference. Setup, pauses and receipt checks are excluded. \code{benchmarks/check\_advice.py} recalculates the table from \code{windows-advice-4.4.json}.}
+
+The assisted cycle took longer in every pair. Its additional observation had a median of 199.405\,ms. This interval already includes the decision call (median 192.75\,ms). We retained the first decision, which took 658.8\,ms. Waiting for a newer frame and exchanging the extra request also contribute to the measured cost.
+
+\topic{What the comparison leaves open}
+After the four blocks, seven absent names elicited seven \code{SAFETY\_BLOCK} responses. These probes were read-only by design. Even an \code{ACT} response could never trigger a click, so they cannot measure prevented errors.
+
+The direct median here exceeded the 153.0\,ms SkyUse median in Appendix~E. The sessions differed, background load went unmeasured and the two paths here sampled state differently. Repeated positions on one panel cannot isolate inference cost or establish a change in task accuracy.
+\clearpage
+\endgroup

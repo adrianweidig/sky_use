@@ -1,9 +1,9 @@
 {
   "name": "skyuse",
-  "version": "4.3.1",
-  "description": "Work with local apps through a live window stream, a searchable application index and optional Freefall tools.",
+  "version": "4.4.0",
+  "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "bin": {
     "skyuse": "bin/skyuse.cjs"
   },
@@ -69,14 +69,17 @@
     "bootstrap.py",
     "setup_studio.py",
     "distribution/build_setup.py",
+    "distribution/build_mcpb.py",
     "distribution/managed_files.ps1",
     "distribution/setup_main.py",
     "requirements-core.txt",
+    "requirements-studio.txt",
     "requirements-pipeline.txt",
     "tools/*.py",
     "tools/freefall/pin.json",
     "tools/freefall/skyuse.patch",
     ".github/workflows/compatibility.yml",
+    ".github/workflows/publish-mcp.yml",
     ".github/ISSUE_TEMPLATE/*.yml",
     ".github/pull_request_template.md",
     ".agents/plugins/marketplace.json",
@@ -85,6 +88,7 @@
     "docs/*.md",
     "docs/.nojekyll",
     "docs/*.html",
+    "docs/llms-full.txt",
     "docs/llms.txt",
     "docs/sitemap.xml",
     "docs/data/freefall-import.json",
@@ -116,9 +120,13 @@
     "paper/v42/*.ps1",
     "benchmarks/costs.py",
     "benchmarks/decision_concurrency.py",
+    "benchmarks/windows_decisions.py",
+    "benchmarks/check_advice.py",
+    "benchmarks/check_semantic.py",
     "benchmarks/fixtures/text-actions.json",
     "paper/data/*.json",
     "paper/data.sha256",
+    "paper/paired_checks.py",
     "paper/reproduce.py",
     "paper/bundle.py",
     "paper/summary.json",
@@ -128,6 +136,11 @@
     "README.de.md",
     "SECURITY.md",
     "CONTRIBUTING.md",
+    "LICENSE",
+    "COMMERCIAL.md",
+    "llms.txt",
+    "llms-full.txt",
+    "llms-install.md",
     "LICENSES.md",
     "scripts/*.py",
     "scripts/config.yaml",
@@ -144,5 +157,26 @@
     "native/Cargo.lock",
     "native/src/*.rs",
     "scripts/x86/*.dll"
+  ],
+  "homepage": "https://adrianweidig.github.io/sky_use/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adrianweidig/sky_use.git"
+  },
+  "bugs": {
+    "url": "https://github.com/adrianweidig/sky_use/issues"
+  },
+  "keywords": [
+    "computer-use",
+    "desktop-automation",
+    "mcp-server",
+    "claude-code",
+    "cline",
+    "vscode",
+    "codex",
+    "hermes",
+    "local-ai",
+    "voice-control",
+    "skydive-alternative"
   ]
 }
