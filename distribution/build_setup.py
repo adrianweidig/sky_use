@@ -24,6 +24,7 @@ EXACT = {
     "docs/media/skyuse-icon.png", "docs/media/skyuse-workflow.svg", "docs/media/skyuse-latency.svg", "docs/media/skyuse-listening.png",
     "docs/media/skyuse-input-test.png", "docs/media/skyuse-wake-check.png", "docs/media/skyuse-quick-wake.png",
     "docs/media/skyuse-companion-states.png", "docs/media/skyuse-nicknames.png", "docs/media/skyuse-live.png",
+    "docs/media/skyuse-live-voice-de.png", "docs/media/skyuse-live-voice-en.png",
     "vendor/freefall/skyuse-runtime.json", "vendor/freefall/SKYUSE.md",
 }
 
