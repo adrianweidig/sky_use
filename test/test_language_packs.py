@@ -62,7 +62,7 @@ class LanguagePackTests(unittest.TestCase):
         stop = {"es": "Detener", "fr": "Arrêter", "it": "Ferma", "pt": "Parar", "zh": "停止"}[code]
         self.assertEqual(live_voice.decode_heard(stop, "SkyUse"), ("stop", ""))
         self.assertFalse(live_voice.valid_word(stop))
-        for key in ("Say “Stop” or use the floating bar to turn off the microphone.",
+        for key in ("Stop on the bar or Esc in Studio ends the session.",
                     "Choose one to five words. Stop is reserved for ending the session."):
             self.assertIn(stop.casefold(), text(key).casefold())
 

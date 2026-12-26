@@ -1,4 +1,4 @@
-"""Bind a Studio-approved planner to just one window job. No desktop or companion imports at startup."""
+"""Bind a Studio-approved planner to one worker. No desktop or companion imports at startup."""
 from __future__ import annotations
 
 import json
@@ -23,25 +23,30 @@ def _identity(action, target):
 
 def with_target(plan: Plan, target: Target) -> Plan:
     notice = tr(
-        "Nur dieser Start · {url}\nDer geprüfte Planer ersetzt vorübergehend die bisherige Auswahl. "
-        "Nur lokale Prüfregeln, kein Ausweichdienst. Der Server erhält den Auftrag und Ausschnitte.",
-        "This launch only · {url}\nThe checked planner temporarily replaces the previous selection. "
-        "Local rules only, no fallback. The server receives the task and window regions.",
+        "Lokaler Planer · {url}\nNur lokale Prüfregeln, kein Ausweichdienst. Der Server erhält den Auftrag und Ausschnitte.",
+        "Local planner · {url}\nLocal rules only, no fallback. The server receives the task and window regions.",
     ).format(url=target.url)
-    if "--whole-window" in plan.args or "--screen" in plan.args:
+    if plan.args[:2] == ("freefall", "run") or "--whole-window" in plan.args or "--screen" in plan.args:
         notice = tr(
-            "Nur dieser Start · {url}\nDer geprüfte lokale Dienst erhält den Auftrag und das vollständige "
+            "Lokaler Planer · {url}\nDer geprüfte lokale Dienst erhält den Auftrag und das vollständige "
             "Bild der freigegebenen Fläche. Die Prüfregeln bleiben lokal.",
-            "This launch only · {url}\nThe checked local service receives the task and the complete "
+            "Local planner · {url}\nThe checked local service receives the task and the complete "
             "image of the shared area. Checks stay local.",
         ).format(url=target.url)
-    return Plan((*plan.args, OPTION, target.url), plan.disclosure + "\n\n" + notice, plan.interactive)
+    args = (*plan.args, OPTION, target.url)
+    if args[0] == "freefall":
+        from .studio_freefall import validate
+        validate(args, target)
+    return Plan(args, plan.disclosure + "\n\n" + notice, plan.interactive)
 
 
 def job_environment(args, target: Target):
     """Allow only the host's runtime and desktop connection, never model or proxy credentials."""
-    if not isinstance(target, Target) or not target.model or not args or args[0] not in ("live", "pilot"):
+    if not isinstance(target, Target) or not target.model or not args or args[0] not in ("live", "pilot", "freefall"):
         raise ValueError("Invalid local session.")
+    if args[0] == "freefall":
+        from .studio_freefall import validate
+        validate(args, target)
     for opt, value in (("--provider", target.provider), ("--decider", "local"), (OPTION, target.url)):
         if (args.count(opt) != 1 or args[-1] == opt or args[args.index(opt)+1] != value
                 or any(item.startswith(opt + "=") for item in args)):
@@ -81,6 +86,10 @@ def request_target(options):
     server, _, model = options.provider.partition(":")
     target = Target(server, url, model)
     action = "live" if getattr(options, "studio_live", False) else "pilot"
+    return resolve_marker(action, target)
+
+
+def resolve_marker(action, target):
     marker = os.environ.get(MARKER, "")
     if target == CHAT and marker != _identity(action, target):
         if len(marker) > 512:
@@ -92,7 +101,7 @@ def request_target(options):
         if not isinstance(tail, list) or len(tail) != 2 or tail[0] != "local-wsl":
             raise ValueError("Invalid local session.")
         target = checked(target, tail[1])
-    if not model or marker != _identity(action, target):
+    if not target.model or marker != _identity(action, target):
         raise ValueError("Local session binding changed.")
     return target
 

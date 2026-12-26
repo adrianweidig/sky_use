@@ -83,6 +83,30 @@ class DiscoveryDialogTests(unittest.TestCase):
         self.assertEqual(summary, ui._summary(replace(INFO, decision={"state": "expired"})))
         self.assertNotIn("Decision", summary)
 
+    def test_saved_choice_wins_over_suggestion_and_missing_target_is_never_replaced(self):
+        self.s.saved_planner = SECOND
+        self.s.planner_status = Mock()
+        def finish(result):
+            state = self.s._local_scan = ui._Scan()
+            out = queue.SimpleQueue()
+            out.put((result, None))
+            ui._collect(self.s, state, out)
+        finish(INFO)
+        self.assertEqual(self.d.target, SECOND)
+        self.assertFalse(self.s.planner_missing)
+        finish(replace(INFO, planners=(FIRST,)))
+        self.assertTrue(self.s.planner_missing)
+        self.assertEqual(self.s.saved_planner, SECOND)
+        self.checker.assert_not_called()
+        self.s.verify_protected_local.assert_not_called()
+        finish(INFO)
+        self.assertFalse(self.s.planner_missing)
+        self.assertEqual(self.s.planner_status.call_count, 3)
+        self.s.saved_planner = replace(SECOND, url="http://127.0.0.1:8809/lab/v1")
+        finish(INFO)
+        self.assertFalse(self.s.planner_missing)
+        self.assertEqual(self.s.planner_status.call_count, 3)
+
     def test_one_scan_and_main_thread_delivery_without_inference(self):
         self.assertIsNone(ui.start_scan(self.s))
         self.assertIsNone(ui.start_scan(self.s))

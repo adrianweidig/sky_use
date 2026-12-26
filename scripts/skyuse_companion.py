@@ -335,6 +335,14 @@ def command(home, action, args):
         python = home / "pipeline-venv" / PY
         return subprocess.call([python, *FLAGS, home / "scripts" / f"skyuse_{action}.py", *args])
     if action == "freefall":
+        # A saved Studio planner must never enter Freefall's normal profile
+        # discovery. Only the dedicated worker accepts this private option.
+        if ("SKYUSE_STUDIO_LOCAL_PLAN" in os.environ
+                or any(arg.partition("=")[0] == "--studio-local-url" for arg in args)):
+            cfg = ready(home)
+            if not cfg:
+                raise ValueError("Freefall is required.")
+            return subprocess.call([python_path(home, cfg), *FLAGS, home / "scripts" / "skyuse_bound_run.py", *args])
         action, args = _freefall_route(args)
     cfg = ready(home)
     if action == "planner-check":

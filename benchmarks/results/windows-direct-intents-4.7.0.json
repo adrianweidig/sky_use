@@ -1,0 +1,50 @@
+{
+  "skyuse": "4.7.0",
+  "os": "Windows",
+  "arch": "ARM64",
+  "python": "3.13.17",
+  "stage": "text_to_app_intent_only",
+  "summary": {
+    "rules": {
+      "correct": 24,
+      "commands": 18,
+      "controls": 6,
+      "command_median_ms": 0.0647,
+      "model_calls": 0
+    },
+    "checked": {
+      "correct": 24,
+      "commands": 18,
+      "controls": 6,
+      "command_median_ms": 82.7569,
+      "model_calls": 18
+    }
+  },
+  "model": "NVIDIA Nemotron 3.5 Decision 8B NVFP4",
+  "rows": [
+    {"text":"Öffne BeispielApp .","expected":"open_app","rules":{"result":"open_app","ms":4.134},"checked":{"result":"open_app","ms":159.4554}},
+    {"text":"Bitte starte BeispielApp","expected":"open_app","checked":{"result":"open_app","ms":91.1993},"rules":{"result":"open_app","ms":0.0929}},
+    {"text":"Kannst du bitte BeispielApp öffnen ?","expected":"open_app","rules":{"result":"open_app","ms":0.1518},"checked":{"result":"open_app","ms":96.3063}},
+    {"text":"Wechsle zu BeispielApp.","expected":"switch_window","checked":{"result":"switch_window","ms":87.3646},"rules":{"result":"switch_window","ms":0.1421}},
+    {"text":"Wechsel zum Fenster BeispielApp","expected":"switch_window","rules":{"result":"switch_window","ms":0.0217},"checked":{"result":"switch_window","ms":93.8809}},
+    {"text":"Bitte wechsle zu BeispielApp.","expected":"switch_window","checked":{"result":"switch_window","ms":84.7618},"rules":{"result":"switch_window","ms":0.0819}},
+    {"text":"Open BeispielApp.","expected":"open_app","rules":{"result":"open_app","ms":0.0388},"checked":{"result":"open_app","ms":80.752}},
+    {"text":"Please launch BeispielApp.","expected":"open_app","checked":{"result":"open_app","ms":75.6303},"rules":{"result":"open_app","ms":0.0792}},
+    {"text":"Switch to the BeispielApp window.","expected":"switch_window","rules":{"result":"switch_window","ms":0.0227},"checked":{"result":"switch_window","ms":70.9867}},
+    {"text":"Focus BeispielApp","expected":"switch_window","checked":{"result":"switch_window","ms":75.4484},"rules":{"result":"switch_window","ms":0.072}},
+    {"text":"Apri BeispielApp.","expected":"open_app","rules":{"result":"open_app","ms":0.0405},"checked":{"result":"open_app","ms":64.5917}},
+    {"text":"Passa a BeispielApp","expected":"switch_window","checked":{"result":"switch_window","ms":85.2244},"rules":{"result":"switch_window","ms":0.0653}},
+    {"text":"Könntest du BeispielApp starten?","expected":"open_app","rules":{"result":"open_app","ms":0.0419},"checked":{"result":"open_app","ms":63.5987}},
+    {"text":"Wechsele zum Fenster BeispielApp","expected":"switch_window","checked":{"result":"switch_window","ms":88.2963},"rules":{"result":"switch_window","ms":0.0641}},
+    {"text":"Please open the app BeispielApp","expected":"open_app","rules":{"result":"open_app","ms":0.0452},"checked":{"result":"open_app","ms":78.82}},
+    {"text":"Please focus BeispielApp","expected":"switch_window","checked":{"result":"switch_window","ms":79.7035},"rules":{"result":"switch_window","ms":0.0922}},
+    {"text":"Avvia BeispielApp!","expected":"open_app","rules":{"result":"open_app","ms":0.0426},"checked":{"result":"open_app","ms":77.3689}},
+    {"text":"Passa alla finestra BeispielApp.","expected":"switch_window","checked":{"result":"switch_window","ms":93.0083},"rules":{"result":"switch_window","ms":0.0603}},
+    {"text":"Wie starte ich BeispielApp?","expected":null,"rules":{"result":null,"ms":0.0043},"checked":{"result":null,"ms":0.0025}},
+    {"text":"Öffne BeispielApp nicht.","expected":null,"checked":{"result":null,"ms":0.0471},"rules":{"result":null,"ms":0.0323}},
+    {"text":"Könntest du BeispielApp nicht öffnen?","expected":null,"rules":{"result":null,"ms":0.0029},"checked":{"result":null,"ms":0.0018}},
+    {"text":"Open BeispielApp and click Save","expected":null,"checked":{"result":null,"ms":0.028},"rules":{"result":null,"ms":0.0334}},
+    {"text":"Never launch BeispielApp","expected":null,"rules":{"result":null,"ms":0.0025},"checked":{"result":null,"ms":0.002}},
+    {"text":"Apri BeispielApp e clicca su Salva","expected":null,"checked":{"result":null,"ms":0.0283},"rules":{"result":null,"ms":0.026}}
+  ]
+}

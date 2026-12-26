@@ -32,13 +32,18 @@ class LiveBar(tk.Toplevel):
 
             self._header(t, d)
             self._controls(t, d)
+            if live.mic.get():
+                from .studio_heard import HeardRow
+                self.heard_row = HeardRow(self, self.s, lambda: None)
+                self.heard_row.pack(fill="x", padx=d(12), pady=(0, d(4)))
+                self.heard_row.move_from(live.heard_row)
             self.trace = live.text.trace_add("write", self.refresh)
             self.refresh()
             # A managed window keeps its taskbar entry, title and keyboard navigation.
             # Do not position it over the centre of the selected application.
             width = min(d(618), root.winfo_screenwidth() - d(28))
             x = max(0, (root.winfo_screenwidth() - width) // 2)
-            self.geometry(f"{width}x{d(94)}+{x}+{d(48)}")
+            self.geometry(f"{width}x{d(136 if live.mic.get() else 94)}+{x}+{d(48)}")
             self.deiconify()
             root.withdraw()
             self.entry.icursor(live.entry.index("insert"))
@@ -114,7 +119,9 @@ class LiveBar(tk.Toplevel):
             self.hint.place(x=self.s.d(4), rely=.5, anchor="w")
         # No event payload can upgrade a permission. Show actual listening
         # separately from the permission to resume after a task.
-        if live.mic.get() and live.listening:
+        if live.mic.get() and live.waiting:
+            self.mic.configure(text=tr("Mikrofon", "Microphone"), fg=GREEN if live.listening else MUTED)
+        elif live.mic.get() and live.listening:
             self.mic.configure(text=tr("Mikro an", "Mic on"), fg=GREEN)
         elif live.mic.get():
             self.mic.configure(text=tr("Mikro pausiert", "Mic paused"), fg=MUTED)
@@ -151,6 +158,8 @@ class LiveBar(tk.Toplevel):
     def dismiss(self):
         if self.closed:
             return
+        if self.active() and hasattr(self, "heard_row"):
+            self.live.heard_row.move_from(self.heard_row)
         self.closed = True
         live, root = self.live, self.s.root
         if live.bar is self:

@@ -71,7 +71,9 @@ If `skyuse` is missing from your PATH, use the [full launcher path](docs/getting
 
 Open the [full installer](docs/getting-started.md#install-once) with Python 3.13 and Tk. Choose **Install → Open Studio**, then **F1 → Insert example → Check** to practice with sample data.
 
-In [Live](docs/live.md), select a window and try `Show "Save"`, `Scroll down` or `Next tab`. The optional Voice profile adds a [custom wake phrase](docs/live.md#quick-wake), local speech recognition and [ten voice previews](https://adrianweidig.github.io/sky_use/voices.html). Start in **Draft only** to review spoken instructions before acting.
+In [Live](docs/live.md), choose **With screen** and select a practice window. With input enabled, try `Scroll down` or `Next tab` without a planner. With the optional Voice profile, try **Voice only → Draft only** and check **Last heard** as you dictate. [Set a wake phrase](docs/live.md#quick-wake) · [Hear ten voices](https://adrianweidig.github.io/sky_use/voices.html)
+
+**Does “Open Outlook” need an LLM?** Studio can open a uniquely identified app after you grant access. A local recognizer handles speech. A generative planner is optional. [See the measured cost of a second check](docs/decision-benchmark.md#opening-an-app-by-voice).
 
 ## Is SkyUse faster than Computer Use?
 

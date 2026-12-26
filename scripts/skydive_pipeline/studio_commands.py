@@ -144,7 +144,12 @@ class Task:
     pipewire: bool = False
     whole_window: bool = False
 
-    def plan(self, *, enabled, platform=sys.platform):
+    def plan(self, *, enabled, platform=sys.platform, bound=None):
+        if bound is not None:
+            from .studio_local_endpoint import Target
+            if (not isinstance(bound, Target) or self.engine not in (FREEFALL, PILOT)
+                    or self.provider != bound.provider or self.decider != "local" or self.allow_hosted):
+                raise ValueError("Invalid local session.")
         if type(self.whole_window) is not bool or self.whole_window and self.engine != PILOT:
             raise ValueError(tr("Wähle ein Fenster aus."))
         if not enabled and (self.engine != PILOT or self.provider.strip()):
@@ -269,7 +274,7 @@ class Task:
             notes.append(tr("Das Mikrofon wird aktiviert.") if self.source == MIC else tr("Die WAV-Datei wird verarbeitet."))
             notes.append(tr("Spracherkennung  ·  {}", "Speech recognition  ·  {}").format(stt))
         notes.append(tr("Planung  ·  {0}\nEntscheidung  ·  {1}", "Planner  ·  {0}\nDecision  ·  {1}").format(provider or tr("Direktbefehl", "Direct command"), decider))
-        if (provider not in ("", "fake:demo") or decider not in ("local", "skyuse") or
+        if bound is None and (provider not in ("", "fake:demo") or decider not in ("local", "skyuse") or
                 (voice and not stt.startswith(("whisper-local", "parakeet:", "canary:", "whisper:")))):
             if self.engine == PILOT and not self.allow_hosted:
                 notes.append(tr("Externe Anbieter bleiben gesperrt. Prüfe bei Bedarf die Verbindung."))
@@ -283,4 +288,8 @@ class Task:
                          else tr("Dieser Modus führt keine Maus- oder Tastatureingaben aus."))
         if interactive and platform == "win32":
             notes.append(tr("Weitere Freigaben erfolgen im separaten Terminalfenster."))
-        return Plan(tuple(args), "\n\n".join(notes), interactive)
+        plan = Plan(tuple(args), "\n\n".join(notes), interactive)
+        if bound is not None:
+            from .studio_bound_planner import with_target
+            return with_target(plan, bound)
+        return plan

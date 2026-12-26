@@ -279,6 +279,23 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.desktop.calls)
         self.assertNotIn("Bespoke", json.dumps(end))
 
+    async def test_missing_optional_check_rejects_one_turn_without_closing_direct_live(self):
+        opts = options("--text", "Describe the region", "--decider", "skyuse")
+        opts.core_only = False
+        factory = Mock(side_effect=ValueError("Bespoke binding detail"))
+        def resume(status):
+            if status == "needs_input":
+                self.live.inbox.submit("ask", 'Show "Next"')
+            elif status == "found":
+                self.live.inbox.submit("stop")
+        with patch.dict(sys.modules, skyuse_decision_bridge=SimpleNamespace(SkyUseDecider=factory)), \
+                patch.object(mod, "_local_config", return_value=SimpleNamespace(provider="fake:demo")):
+            end = await self.session(opts, resume)
+        factory.assert_called_once_with()
+        self.assertEqual((end["reason"], end["applied"], end["requests"]), ("user_stop", 0, 2))
+        self.assertTrue(any(e.get("reason") == "app_check_unavailable" for e in self.events))
+        self.assertNotIn("skyuse_run", self.desktop.calls)
+
     async def test_one_decision_across_guide_turns_and_no_rebinding_after_loss(self):
         opts = self.decision()
         self.stub_planner()
@@ -453,6 +470,15 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((end["reason"], end["applied"], end["verified"]), ("voice_stop", 1, False))
         self.assertEqual(self.desktop.applied, [dict(action="type", text="KIỂM TRA")])
         self.assertNotIn("KIỂM", json.dumps(self.events, ensure_ascii=False))
+
+    async def test_planner_required_for_dictation_does_not_end_the_session(self):
+        voice = AsyncMock(side_effect=['SkyUse type "Hello". Wait for "OK". Click "Submit"', "Stopp."])
+        with patch("skyuse_dictate.transcribe", voice):
+            end = await self.session(options("--mic", "--stt", "whisper:small"))
+        self.assertEqual((end["reason"], end["applied"]), ("voice_stop", 0))
+        self.assertEqual(voice.await_count, 2)
+        self.assertTrue(any(e.get("reason") == "provide_a_planner_for_this_task" for e in self.events))
+        self.assertFalse(self.desktop.applied)
 
     async def test_spoken_typing_does_not_grant_input(self):
         voice = AsyncMock(side_effect=['SkyUse, type "Press Enter, then stop".', "Dừng lại!"])

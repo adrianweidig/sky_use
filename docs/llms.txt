@@ -34,6 +34,10 @@ Try the three browser exercises under Pages. The simulation makes no desktop or 
 
 With SkyUse 4.6 or later, a fresh label check can return `verified`, `not_observed` or `uncertain`. Only the first confirms the requested visible result. A missing label does not justify repeating an action.
 
+## Can SkyUse open an app by voice without a planner?
+
+In Studio 4.7, open Live and choose Voice only. Start in Draft only to see Last heard. Full access is a separate session grant. Direct commands can open a uniquely resolved app. A local decision model can optionally veto open or switch. It sees a placeholder for the app. The voice features are separate from the Codex desktop preview. [Compare the text stage](https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#opening-an-app-by-voice)
+
 ## How fast are spoken questions?
 
 In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time from the last audible block to the decoded task from 996 to 883 ms. Both paths recovered 22 of 24 labels with the same parser. Wake detection, microphone hardware and screen lookup were outside this measurement. [Reproduce the comparison](https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md#spoken-questions-after-the-wake-cue)
@@ -174,6 +178,8 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Project overview in German](https://raw.githubusercontent.com/adrianweidig/sky_use/main/README.de.md)
 - [Report a security issue privately](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md)
 - [Research paper and data](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/README.md)
+- [Compare app commands with rules and an optional local model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/benchmarks/direct_intents.py)
+- [All 24 paired app intent checks before the desktop step](https://raw.githubusercontent.com/adrianweidig/sky_use/main/benchmarks/results/windows-direct-intents-4.7.0.json)
 - [Parallel request experiments](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v41/README.md)
 - [Recheck the four label routes offline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v45/selection.py)
 - [Verify the failed Spanish example and the follow-up](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v45/regression.py)

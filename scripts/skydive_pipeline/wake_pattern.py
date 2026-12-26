@@ -8,6 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 RATE = 16000
+QUICK_REPETITIONS = 5
 REPETITIONS = 10
 STEPS = 32
 FRAME = 480  # 30 ms, 50% overlap
@@ -98,25 +99,44 @@ def _distance(templates, probe):
     return previous[-1] / STEPS
 
 
+def _envelope(sample):
+    """Pool adjacent 15 ms frames before aligning a small set of real examples."""
+    import numpy as np
+
+    frames = np.asarray(sample, dtype='f')[:, :10]
+    radius = min(5, len(frames) // 8)
+    window = 2 * radius + 1
+    extended = np.pad(frames, ((radius, radius), (0, 0)), mode="edge")
+    total = np.vstack((np.zeros((1, frames.shape[1]), dtype='f'), extended.cumsum(axis=0)))
+    return _rescale((total[window:] - total[:-window]) / window)
+
+
 class Detector:
     def __init__(self, examples):
         import numpy as np
 
-        if len(examples) != REPETITIONS:
+        quick = len(examples) == QUICK_REPETITIONS
+        if not quick and len(examples) != REPETITIONS:
             raise ValueError("invalid_wake_profile")
+        # A short bank must pass with *every* sample held out. Ten-example
+        # profiles retain their original features, thresholds and outlier rule.
+        minimum = QUICK_REPETITIONS if quick else 8
+        self._prepare = _envelope if quick else _rescale
         self.length = float(np.median([len(e) for e in examples]))
-        self.templates = np.stack([_rescale(e) for e in examples])
+        self.templates = np.stack([self._prepare(e) for e in examples])
+        if quick and len({t.tobytes() for t in self.templates}) != minimum:
+            raise ValueError("inconsistent_wake_samples")
         # Each example has to resemble at least three *other* samples. Discard
         # outliers and reject an inconsistent set rather than widening the gate.
         scores = np.stack([_distance(self.templates, t) for t in self.templates])
         np.fill_diagonal(scores, np.inf)
         neighbours = np.sort(scores, axis=1)[:, :3]
         keep = (neighbours[:, 2] <= .32) & np.asarray([.65 <= len(e)/self.length <= 1.50 for e in examples])
-        if keep.sum() < 8:
+        if keep.sum() < minimum:
             raise ValueError("inconsistent_wake_samples")
         # Two unrelated groups of five can each pass the neighbour check.
         # Require a single connected set before accepting a new wake pattern.
-        while keep.sum() >= 8:
+        while keep.sum() >= minimum:
             connected = np.zeros_like(keep)
             connected[np.flatnonzero(keep)[0]] = True
             while True:
@@ -124,7 +144,7 @@ class Detector:
                 if not more.any():
                     break
                 connected |= more
-            if connected.sum() >= 8:
+            if connected.sum() >= minimum:
                 keep = connected
                 break
             keep &= ~connected
@@ -134,11 +154,13 @@ class Detector:
         # A high minimum masked final consonant changes in very consistent
         # examples. More varied voices keep their own learned distance limit.
         self.threshold = float(np.clip(np.median(neighbours[keep].mean(axis=1)) * 1.50 + .035, .11, .24))
+        if quick and np.any(neighbours.mean(axis=1) > self.threshold):
+            raise ValueError("inconsistent_wake_samples")
 
     def score(self, sample):
         if not sample or not .65 <= len(sample)/self.length <= 1.50:
             return 2.
-        best = sorted(_distance(self.templates, _rescale(sample)))[:3]
+        best = sorted(_distance(self.templates, self._prepare(sample)))[:3]
         return float(sum(best) / 3) if best[-1] <= .32 else 2.
 
     def matches(self, pcm):

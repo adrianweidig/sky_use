@@ -9,7 +9,7 @@ ENV_VARS = ("DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_
             "XDG_RUNTIME_DIR", "XAUTHORITY", "XDG_DATA_HOME")
 SERVER = {"type": "stdio", "command": "node", "args": ["${PLUGIN_ROOT}/server/index.cjs"],
           "cwd": "${PLUGIN_ROOT}"}
-PREVIEW_VERSIONS = ("4.5.0", "4.6.1")
+PREVIEW_VERSIONS = ("4.5.0", "4.6.1", "4.7.0")
 
 
 def regular(path):

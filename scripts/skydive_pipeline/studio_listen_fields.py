@@ -184,8 +184,8 @@ class Profile:
             else:
                 self.s.live.voice = voice
                 self.sync(voice)
-                self.s.note(tr("Spracheinstellungen für Lauschmodus und Live gespeichert.",
-                               "Speech settings saved for listening mode and Live."), GREEN)
+                self.s.note(tr("Sprachprofil für beide Live-Ansichten gespeichert.",
+                               "Voice profile saved for both Live views."), GREEN)
         return "break"
 
     def configure(self):

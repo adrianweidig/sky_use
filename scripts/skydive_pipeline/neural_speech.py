@@ -50,7 +50,6 @@ def _index(root):
     return json.loads(pack.asset(root, "onnx/unicode_indexer.json"))
 
 
-@lru_cache(maxsize=4)
 def _graph(root, key):
     # Cache only the verified graphs, never text, PCM or per-request run options.
     import onnxruntime as ort
@@ -63,6 +62,24 @@ def _graph(root, key):
     # Never pass a path to the runtime. Load the exact bytes that were verified.
     data = pack.asset(root, "onnx/" + key + ".onnx")
     return ort.InferenceSession(data, sess_options=options, providers=["CPUExecutionProvider"])
+
+
+@lru_cache(maxsize=1)
+def _duration(root):
+    return _graph(root, "duration_predictor")
+
+
+@lru_cache(maxsize=1)
+def _decoder(root):
+    # Only after the duration check. Verify the largest graph alongside the
+    # other two. No threads, samples or per-turn options survive in this cache.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="skyuse-voice") as worker:
+        estimator = worker.submit(_graph, root, "vector_estimator")
+        encoder = _graph(root, "text_encoder")
+        vocoder = _graph(root, "vocoder")
+        return encoder, estimator.result(), vocoder
 
 
 def _shape(raw, volume):
@@ -106,9 +123,7 @@ def render(text: str, voice: Voice, ui: str, stop):
     tokens = _ids(_index(folder), text, voice.lang(ui))
     stop.run_options = ort.RunOptions()
 
-    def apply(key, **params):
-        _check(stop)
-        graph = _graph(folder, key)
+    def apply(graph, **params):
         _check(stop)
         return graph.run(None, params, stop.run_options)[0]
 
@@ -119,21 +134,24 @@ def render(text: str, voice: Voice, ui: str, stop):
     common = dict(text_ids=np.asarray([tokens], dtype=np.int64),
                   text_mask=np.ones((1, 1, len(tokens)), dtype=np.float32))
     speed = 1.05 * (1.055 ** voice.rate)
-    seconds = float(apply("duration_predictor", style_dp=style("style_dp"), **common).item()) / speed
+    _check(stop)
+    seconds = float(apply(_duration(folder), style_dp=style("style_dp"), **common).item()) / speed
     if not .08 < seconds <= 25:
         return None
+    _check(stop)
+    encoder, estimator, vocoder = _decoder(folder)
     samples = int(RATE * seconds)
     length = math.ceil(samples / 3072)
     style_ttl = style("style_ttl")
-    encoded = apply("text_encoder", style_ttl=style_ttl, **common)
+    encoded = apply(encoder, style_ttl=style_ttl, **common)
     latent = np.random.default_rng(2145).standard_normal((1, 144, length), dtype=np.float32)
     fixed = dict(text_emb=encoded, style_ttl=style_ttl, text_mask=common["text_mask"],
                  latent_mask=np.ones((1, 1, length), np.float32),
                  total_step=np.asarray([STEPS], dtype=np.float32))
     for step in range(STEPS):
-        latent = apply("vector_estimator", noisy_latent=latent,
+        latent = apply(estimator, noisy_latent=latent,
                        current_step=np.asarray([step], dtype=np.float32), **fixed)
-    waveform = apply("vocoder", latent=latent).reshape(-1)[:samples]
+    waveform = apply(vocoder, latent=latent).reshape(-1)[:samples]
     _check(stop)
     return speech_cache.Reply(_shape(waveform, voice.volume), rate=RATE)
 

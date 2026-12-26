@@ -1,18 +1,20 @@
 # Choose a voice for SkyUse
 
-[**Listen to 10 voices in 31 languages**](https://adrianweidig.github.io/sky_use/voices.html?lang=en) · [Watch Noah and Mira in Studio · German, 27 s](media/skyuse-voices-de.mp4) · [Deutsch](voices.de.md) · [Live and Listening mode](live.md#voice-and-microphone)
+[**Listen to 10 voices in 31 languages**](https://adrianweidig.github.io/sky_use/voices.html?lang=en) · [Watch Noah and Mira in Studio · German, 27 s](media/skyuse-voices-de.mp4) · [Deutsch](voices.de.md) · [Voice settings in Live](live.md#voice-and-microphone)
 
 SkyUse uses a **system voice** by default. For a more natural sound, you can try the ten AI-generated voices in **Supertonic 3**. Changing the voice affects what you hear. Speech recognition and your wake phrase stay the same.
 
 ## Try a voice in Studio
 
-1. Open **Live → Voice and microphone** or **Listening mode → Voice and language**. If you see **Save and set up**, use it to set up local speech support, then reopen the dialog.
+1. Open **Live** and choose **Voice and language** in either **Voice only** or **With screen**. If you see **Save and set up**, use it to set up local speech support, then reopen the dialog.
 2. Enter a short **Reply to the wake phrase**. Choose **Reply only** or **Reply and results** and set the **Reply language**.
 3. To add the optional voices, select **AI voices…** next to **Installed voice**. Read the terms under **OpenRAIL-M ↗**. If you accept them, tick the box labeled “I agree to the OpenRAIL-M license.” and select **Set up**. Setup keeps your current voice selected.
 4. Under **Installed voice**, choose a system voice or a preset such as **Mira · AI-generated voice**. Adjust **Speaking speed** and **Volume**. Select **Preview** to hear your reply without opening the microphone.
-5. Compare a few voices with the same sentence. Choose **Save** to use your selection in both modes. To switch back, choose a system voice and save again.
+5. Compare a few voices with the same sentence. Choose **Save** to use your selection in both Live views. The microphone choice applies only to the session. To switch back, choose a system voice and save again.
 
-Listening mode prepares the AI greeting once when you start a session, with or without [Quick wake](live.md#quick-wake). Wait until the microphone is ready. The greeting stays in memory for that session.
+In **Voice only**, SkyUse prepares the AI greeting once when you start a session, with or without [Quick wake](live.md#quick-wake). Wait until the microphone is ready. The greeting stays in memory for that session.
+
+To try the reply, select **Access → Draft only**, choose **Switch on** and confirm. Say your wake phrase, wait for the reply to finish and dictate a short request. Check **Last heard** for the recognized words. Press **Esc** to stop.
 
 ## Supertonic 3 profiles and requirements
 

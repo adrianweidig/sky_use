@@ -42,6 +42,8 @@ def arguments(argv=None):
     p.add_argument("--lang",choices=tuple(LANGUAGES),default="en")
     p.add_argument("--seconds",type=int,default=0,help="0 until stopped, or a time limit from 1 to 86400 seconds.")
     p.add_argument("--full-access",action="store_true",help="Allow direct spoken actions on Windows only.")
+    p.add_argument("--decider",choices=("local","skyuse"),default="local",
+                   help="Optionally double-check app open and focus commands with the local decision model.")
     p.add_argument("--apply",action="store_true",help="Allow input for this run. Requires --full-access and --activate.")
     p.add_argument("--activate",action="store_true",help="Allow explicit app switches. Requires --full-access and --apply.")
     live_voice.add_arguments(p)
@@ -54,6 +56,8 @@ def arguments(argv=None):
         p.error("permission")
     if opts.full_access and sys.platform != "win32" or opts.report_owner and not opts.full_access:
         p.error("platform")
+    if opts.decider == "skyuse" and not opts.full_access:
+        p.error("permission")
     if (opts.mic_device is None) != (opts.mic_device_key is None) or (
             opts.mic_device is not None and not (0 <= opts.mic_device <= 999999 and valid_device_key(opts.mic_device_key))):
         p.error("device")

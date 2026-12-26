@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "skyuse",
-  "version": "4.6.1",
+  "version": "4.7.0",
   "description": "Read selected labels, act in a chosen desktop window and check the visible result.",
   "author": {
     "name": "SkyUse"
@@ -89,31 +89,31 @@
         "demo_recording_url": "https://adrianweidig.github.io/sky_use/media/skyuse-codex-review.mp4"
       },
       "publication": {
-        "release_notes": "The Codex preview now shares the SkyUse Core release version. On Windows, if a local read-only label search in an explicitly selected region hits a confirmed UI Automation timeout, SkyUse Core 4.6.1 tries OCR exactly once in that same region. Explicit engine choices stay in effect.",
+        "release_notes": "This preview matches SkyUse 4.7.0. Codex can verify a visible result before retrying an action. Voice commands, local app launch and the optional planner belong to Studio. This plugin exposes only the scoped window tools and never starts the microphone.",
         "translations": {
           "de-DE": {
             "subtitle": "Fenster steuern",
-            "description": "Wähle ein Fenster, lies Beschriftungen und prüfe das sichtbare Ergebnis. Auf deinem Rechner müssen SkyUse Core oder Studio 4.5 und Node.js ab Version 18 installiert sein. Unter Linux mit Wayland kannst du ein Fenster beobachten."
+            "description": "Wähle ein Fenster, lies Beschriftungen und prüfe das sichtbare Ergebnis. Auf deinem Rechner müssen SkyUse Core oder Studio ab 4.5 (4.x) und Node.js ab Version 18 installiert sein. Unter Linux mit Wayland kannst du ein Fenster beobachten."
           },
           "fr-FR": {
             "subtitle": "Contrôler une fenêtre",
-            "description": "Trouvez une fenêtre visible, lisez les libellés sélectionnés et vérifiez un résultat à l’écran. Installez SkyUse Core ou Studio 4.5 et Node.js 18 ou une version ultérieure sur cet ordinateur. Sous Linux avec Wayland, seule l’observation est disponible."
+            "description": "Trouvez une fenêtre visible, lisez les libellés sélectionnés et vérifiez un résultat à l’écran. Installez SkyUse Core ou Studio 4.x à partir de la version 4.5 et Node.js 18 ou une version ultérieure sur cet ordinateur. Sous Linux avec Wayland, seule l’observation est disponible."
           },
           "it-IT": {
             "subtitle": "Controlla una finestra",
-            "description": "Trova una finestra, leggi le etichette e verifica il risultato sullo schermo. Occorrono SkyUse Core o Studio 4.5 e Node.js 18 o versioni successive. Con Wayland su Linux puoi solo osservare una finestra."
+            "description": "Trova una finestra, leggi le etichette e verifica il risultato sullo schermo. Occorrono SkyUse Core o Studio 4.x dalla versione 4.5 e Node.js 18 o versioni successive. Con Wayland su Linux puoi solo osservare una finestra."
           },
           "es-ES": {
             "subtitle": "Controla una ventana",
-            "description": "Busca una ventana, lee las etiquetas y comprueba el resultado en pantalla. Necesitas SkyUse Core o Studio 4.5 y Node.js 18 o posterior en tu equipo. Con Wayland en Linux solo puedes observar."
+            "description": "Busca una ventana, lee las etiquetas y comprueba el resultado en pantalla. Necesitas SkyUse Core o Studio 4.x desde la versión 4.5 y Node.js 18 o posterior en tu equipo. Con Wayland en Linux solo puedes observar."
           },
           "pt-BR": {
             "subtitle": "Controle uma janela",
-            "description": "Encontre uma janela, leia os rótulos e confira o resultado na tela. Instale o SkyUse Core ou Studio 4.5 e o Node.js 18 ou superior neste computador. No Linux com Wayland, só é possível observar."
+            "description": "Encontre uma janela, leia os rótulos e confira o resultado na tela. Instale o SkyUse Core ou Studio 4.x a partir da versão 4.5 e o Node.js 18 ou superior neste computador. No Linux com Wayland, só é possível observar."
           },
           "zh-CN": {
             "subtitle": "控制桌面窗口",
-            "description": "查找可见窗口，读取选定标签，并验证屏幕上的结果。计算机上需安装 SkyUse Core 或 Studio 4.5，并安装 Node.js 18+。Linux Wayland 仅支持观察。"
+            "description": "查找可见窗口，读取选定标签，并验证屏幕上的结果。计算机上需安装 SkyUse Core 或 Studio 4.x（4.5 或更高版本），并安装 Node.js 18+。Linux Wayland 仅支持观察。"
           }
         }
       }

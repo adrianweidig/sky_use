@@ -34,11 +34,11 @@ except ImportError:
 
 PAGES = {
     "task": ("Aufgabe", "Neue Aufgabe", "Beschreibe dein Ziel und lege fest, was SkyUse sehen darf."),
-    "live": ("Live", "Live-Begleitung", "Wähle die Ansicht und steuere SkyUse mit Text oder Stimme."),
-    "listen": ("Lauschmodus", "Lauschmodus", "Wähle, wie du SkyUse ansprichst und was danach passieren soll."),
+    "live": ("Live", "Live", "Wähle die Ansicht und steuere SkyUse mit Text oder Stimme."),
+    "listen": ("Live", "Live", "Wähle, wie du SkyUse ansprichst und was danach passieren soll."),
     "learn": ("Lernmodus", "Lernmodus", "Finde installierte Programme über ein lokales Verzeichnis."),
     "memory": ("Gedächtnis", "Lokales Gedächtnis", "Entscheide, welche Informationen SkyUse auf diesem Gerät behalten darf."),
-    "settings": ("Verbindung", "Verbindung", "Wähle die Dienste für diese Sitzung. Zugangsdaten bleiben außerhalb von Studio."),
+    "settings": ("Verbindung", "Verbindung", "Wähle den Planer und die Spracherkennung. Zugangsdaten bleiben außerhalb von Studio."),
     "tutorial": ("Tutorial", "SkyUse ausprobieren", "Übe mit Beispieldaten. Dein Bildschirm und dein Mikrofon bleiben aus."),
 }
 SOURCES = ((spec.TEXT, "Text", "text"), (spec.MIC, "Mikrofon", "mic"), (spec.WAV, "WAV", "folder"))
@@ -146,15 +146,16 @@ class Studio:
             self.page = "listen"
         elif open_live and spec.supports_pilot(platform):
             self.page = "live"
+        self.live_tab = "live" if self.page == "live" else "listen"
         self.engine = spec.PILOT if spec.supports_pilot(platform) else spec.NATIVE
         self.has_screen = platform in ("win32","darwin")
         self.target, self.size, self.region = {}, (), ()
         self.companion, self.catalog, self.found, self.mac = {}, {}, [], {}
         self.job, self.closing, self.draft, self.editor, self.log = None, False, "", None, ""
         self.server_dialog = None
-        self.local_planner = None
         self.preferred_speech = studio_recognizer.load()
         self.provider, self.decider = tk.StringVar(root), tk.StringVar(root, "local")
+        studio_choices.load_planner(self)
         self.stt = tk.StringVar(root, self.preferred_speech or spec.BUNDLED_STT[0])
         self.audio, self.private, self.query = tk.StringVar(root), tk.StringVar(root), tk.StringVar(root)
         self.success_label = tk.StringVar(root)
@@ -186,6 +187,8 @@ class Studio:
         self.subtitle.place(x=0, y=d(44))
         self.state = self.t.label(row, size=12, color=GREEN, bold=True)
         self.state.pack(side="right", anchor="n", pady=d(12))
+        self.live_modes = tk.Frame(row, bg=FIELD, padx=d(3))
+        self.mode_buttons = {}
         self.agent_button = None
         footer = tk.Frame(body, bg=BASE, height=d(40))
         footer.pack(side="bottom", fill="x")
@@ -236,7 +239,9 @@ class Studio:
         size = next((pt for pt in (14,13) if all(t.f(pt,True).measure(tr(p[0])) <= available
                                                   for p in PAGES.values())),12)
         for key, (title, *_) in PAGES.items():
-            button = Button(side,t,tr(title),lambda name=key: self.go(name), kind="nav", icon="mic" if key=="listen" else key,
+            if key == "listen":
+                continue
+            button = Button(side,t,tr(title),lambda name=key: self.go(self.live_tab if name == "live" else name), kind="nav", icon=key,
                             size=size, height=47, aligned=True)
             button.pack(fill="x", padx=d(14), pady=d(3))
             self.nav[key] = button
@@ -245,7 +250,7 @@ class Studio:
         self.install_state = t.label(info, size=12, bold=True)
         self.install_state.pack(fill="x", pady=(0,d(18)))
         tk.Frame(info, height=1, bg=LINE).pack(fill="x", pady=(0,d(18)))
-        for key, action in ((self.keys+" + 1–7",tr("Wechseln")),(self.keys+" + ↵",tr("Starten")),("Esc",tr("Stoppen"))):
+        for key, action in ((self.keys+" + 2 / 3","Live"),(self.keys+" + ↵",tr("Starten")),("Esc",tr("Stoppen"))):
             row = self.row(info,27)
             t.label(row,key,12,MUTED).pack(side="left")
             t.label(row,action,12,DIM).pack(side="right")
@@ -297,6 +302,10 @@ class Studio:
     def enabled(self):
         return self.companion.get("enabled") is True
 
+    @property
+    def local_planner(self):
+        return self.preview_planner or self.saved_planner
+
     def idle_note(self):
         if self.page == "listen":
             return tr("Mikrofonwahl und Zugriff gelten nur für diese Sitzung.",
@@ -308,10 +317,10 @@ class Studio:
         self.status.configure(text=shortened(" ".join(str(text).split()),94), fg=color)
 
     def set_busy(self, busy):
-        for btn in (*self.nav.values(), *self.language_buttons):
+        for btn in (*self.nav.values(), *self.language_buttons, *self.mode_buttons.values()):
             btn.set_enabled(not busy)
         label, color = (tr("●   Aktiv"), PINK) if busy else (tr("●   Inaktiv", "●   Idle"), MUTED)
-        self.state.configure(text="" if self.page == "listen" else label, fg=color)
+        self.state.configure(text="" if self.page in ("listen", "live") else label, fg=color)
         if self.editor is not None:
             self.editor.config(state="disabled" if busy else "normal")
         if busy and self.page not in ("task", "live", "listen"):
@@ -324,7 +333,7 @@ class Studio:
             self.agent_button.set_enabled(not busy)
             self.decision_refresh.set_enabled(not busy)
             self.decision_view()
-        if self.page == "task" and self.local_planner and getattr(self,"planner_reset",None):
+        if self.page == "task" and self.local_planner and getattr(self,"planner_reset",None) and self.planner_reset.winfo_exists():
             self.planner_reset.set_enabled(not busy)
         if self.page == "task":
             for button in getattr(self, "connection_buttons", ()):
@@ -340,20 +349,35 @@ class Studio:
     def go(self, page, *, local_planner=None):
         if self.job:
             return "break"
-        if self.local_planner and self.page == page and local_planner is None:
+        if (self.preview_planner or self.page in ("live", "listen")) and self.page == page and local_planner is None:
             return "break"
+        switching = self.page in ("listen", "live") and page in ("listen", "live")
+        if switching:
+            device = self.live.device, self.live.device_key, self.live.device_name
+            if self.page == "listen" and self.listener.profile and self.listener.profile.dirty:
+                # Keep the draft in this view until it is explicitly saved.
+                if not self.ask(tr("Änderungen speichern?", "Save changes?"),
+                                tr("Aktivierungswort und Antwort für beide Live-Ansichten speichern?",
+                                   "Save the wake phrase and reply for both Live views?")):
+                    return "break"
+                self.listener.profile.save()
+                if self.listener.profile.dirty:
+                    return "break"
         self.cancel_search()
         reset_note = self.page in ("listen", "tutorial") or page == "listen" or self.reconnect.winfo_manager()
         if self.page == "live":
             self.live.reset()
         if self.page == "listen" and page != "listen":
             self.listener.reset()
+        if switching:
+            self.live.device, self.live.device_key, self.live.device_name = device
         if self.local_planner and local_planner is None:
             self.mode = spec.DRY
             self.hosted.set(False)
             self.activate.set(False)
-            self.note(tr("Bisherige Verbindung wiederhergestellt.", "Previous connection restored."))
-        self.local_planner = local_planner
+            if self.preview_planner:
+                self.note(tr("Bisherige Verbindung wiederhergestellt.", "Previous connection restored."))
+        self.preview_planner = local_planner
         self.found, self.search_term, self.catalog_offset = [], "", 0
         self.page = page
         if reset_note:
@@ -374,8 +398,21 @@ class Studio:
         if self.agent_button is not None:
             self.agent_button.destroy()
             self.agent_button = None
+        self.live_modes.pack_forget()
+        for button in self.mode_buttons.values():
+            button.destroy()
+        self.mode_buttons.clear()
+        if self.page in ("live", "listen"):
+            self.live_tab = self.page
+            for name, label in (("listen", tr("Nur Stimme", "Voice only")),
+                                ("live", tr("Mit Bildschirm", "With screen"))):
+                button = Button(self.live_modes, self.t, label, lambda name=name: self.go(name),
+                                active=name == self.page, kind="segment", size=13, height=32)
+                button.pack(side="left", pady=self.d(3))
+                self.mode_buttons[name] = button
+            self.live_modes.pack(side="right", anchor="n")
         for name, button in self.nav.items():
-            button.active = name == self.page
+            button.active = name == ("live" if self.page == "listen" else self.page)
             button.draw()
         _, title, subtitle = PAGES[self.page]
         self.title.configure(text=tr(title))
@@ -394,7 +431,7 @@ class Studio:
         if self.job:
             return
         if attr == "engine" and value != self.engine:
-            self.local_planner = None
+            self.preview_planner = None
             self.mode, self.source = spec.DRY, spec.TEXT
             self.activate.set(False)
         elif attr == "source" and value != self.source:
@@ -527,13 +564,13 @@ class Studio:
             t.label(card,tr("Auch im Trockenlauf entstehen Bilder. Schließe vorher vertrauliche Inhalte."),
                     13,MUTED).pack(fill="x",pady=d(5))
         row = self.row(card,35)
-        if pilot and self.local_planner:
+        if self.engine in (spec.PILOT, spec.FREEFALL) and self.local_planner:
             self.planner_row(row)
         else:
             self.connection_buttons = studio_choices.connection_row(self, row, direct=pilot)
         card = self.card(103,bottom=0,pad=17)
         row = self.row(card,41,7)
-        ready = self.enabled or (pilot and not draft and not self.provider.get().strip())
+        ready = self.enabled or (pilot and not draft and not self.local_planner and not self.provider.get().strip())
         action_name = (tr("Als Entwurf") if draft else tr("Starten")) if ready else tr("Einrichten")
         self.action = Button(row,t,action_name,self.start,kind="primary",
                              icon=("mic" if draft else "start") if ready else "settings",height=41,size=14,width=149)
@@ -616,7 +653,7 @@ class Studio:
         self.live.reset()
         self.live.window, self.live.size, self.live.region = selection or (self.target, self.size, self.region)
         self.live.text.set(text)
-        self.go("live", local_planner=self.local_planner)
+        self.go("live", local_planner=self.preview_planner)
         if grant:
             self.live.permission(self.live.full)
         self.note(tr("Prüfe Ansicht und Zugriffsrechte, bevor du Live startest.",
@@ -643,7 +680,8 @@ class Studio:
                 self.query.set(name)
                 self.go("learn")
                 return
-        if not self.enabled and (self.engine != spec.PILOT or self.source != spec.TEXT or self.provider.get().strip()):
+        if not self.enabled and (self.engine != spec.PILOT or self.source != spec.TEXT or self.provider.get().strip()
+                                 or self.local_planner):
             self.go("settings")
             return
         if (self.source != spec.TEXT and self.stt.get().strip() in spec.BUNDLED_STT
@@ -659,19 +697,17 @@ class Studio:
                     self.mode = spec.DRY
                     self.run(plan.args,tr("Diktat · Esc zum Stoppen"),self.dictated)
                 return
-            target = self.local_planner if self.engine == spec.PILOT else None
+            target = studio_choices.task_planner(self)
             plan = spec.Task(engine=self.engine, mode=self.mode, source=self.source, text=goal,
                              audio=self.audio.get(), provider=target.provider if target else self.provider.get(),
                              decider="local" if target else self.decider.get(),
                              stt=self.stt.get(), window=self.target.get("window",""), app=self.target.get("app",""),
                              size=self.size, region=self.region, activate=self.activate.get(),
-                             whole_window=bool(self.size and tuple(self.region)==(0,0,*self.size)),
+                             whole_window=bool(self.engine==spec.PILOT and self.size and tuple(self.region)==(0,0,*self.size)),
                              success_label=self.success_label.get(),
                              private=self.private.get(), allow_hosted=not target and self.hosted.get(),
-                             pipewire=self.pipewire.get()).plan(enabled=self.enabled,platform=self.platform)
-            if target:
-                from skydive_pipeline.studio_bound_planner import with_target
-                plan = with_target(plan, target)
+                             pipewire=self.pipewire.get()).plan(enabled=self.enabled,platform=self.platform,
+                                                                 bound=target)
         except ValueError as exc:
             self.note(str(exc),WARN)
             return
@@ -1060,16 +1096,37 @@ class Studio:
             studio_discovery.open_dialog(self)
 
     def choose_rules(self, value):
-        if not self.job:
+        if self.job or self.local_planner or value not in ("skyuse", "local"):
+            return
+        if self.provider.get().strip():
             self.decider.set(value)
-            self.render()
+        elif not studio_choices.save_planner(self, self.paused_planner, direct=value):
+            return
+        self.render()
 
     def direct(self):
-        if not self.job:
-            self.provider.set("")
-            self.decider.set("local")
-            self.hosted.set(False)
+        if self.job:
+            return
+        check = "skyuse" if self.decider.get() == "skyuse" else "local"
+        if studio_choices.save_planner(self, self.saved_planner or self.paused_planner, direct=check):
+            if spec.supports_pilot(self.platform):
+                self.engine = spec.PILOT
             self.render()
+
+    def choose_planner(self):
+        if self.job:
+            return
+        if self.paused_planner and not self.provider.get().strip():
+            if self.planner_recheck or self.planner_missing:
+                from skydive_pipeline.studio_local_endpoint import Target
+                if type(self.paused_planner) is Target:
+                    self.local_server()
+                else:
+                    self.auto_setup()
+                return
+            if self.use_planner(self.paused_planner):
+                return
+        self.auto_setup()
 
     def settings_page(self):
         from skydive_pipeline import studio_agents, studio_discovery
@@ -1105,15 +1162,18 @@ class Studio:
         self.server_button.set_enabled(self.enabled)
         row = self.row(card,38,5)
         t.label(row,tr("Aufträge", "Requests"),13,MUTED,width=14).pack(side="left")
+        planned = bool(self.local_planner or self.provider.get().strip() or self.planner_invalid)
         self.direct_button = Button(row,t,tr("Direktbefehle", "Direct commands"),self.direct,
-                                    kind="segment",active=not self.provider.get().strip(),height=35)
+                                    kind="segment",active=not planned,height=35)
         self.direct_button.pack(side="left",padx=(0,d(8)))
-        self.plan_button = Button(row,t,tr("KI auswählen", "Choose AI"),self.auto_setup,
-                                  kind="segment",active=bool(self.provider.get().strip()),height=35)
+        plan = tr("Mit Planer", "Use planner") if self.paused_planner else tr("KI auswählen", "Choose AI")
+        self.plan_button = Button(row,t,plan,self.choose_planner,
+                                  kind="segment",active=planned,height=35)
         self.plan_button.pack(side="left")
         hint = (studio_choices.model_name(self.provider.get().strip()) if self.provider.get().strip()
-                else tr("Ohne Modell", "No model needed"))
-        t.label(row,hint,12,BLUE).pack(side="left",padx=(d(12),0))
+                else tr("Ohne Planer", "No planner"))
+        self.planner_label = t.label(row,hint,12,BLUE)
+        self.planner_label.pack(side="left",padx=(d(12),0))
         row = self.row(card,38,4)
         t.label(row,tr("Prüfung", "Checks"),13,MUTED,width=14).pack(side="left")
         self.rules_button = Button(row,t,studio_choices.check_name("local"),lambda:self.choose_rules("local"),
@@ -1126,9 +1186,20 @@ class Studio:
         self.decision_refresh.pack(side="right")
         self.decision_label = t.label(card,"",12,MUTED)
         self.decision_label.pack(fill="x",pady=(d(2),d(4)))
-        t.label(card,tr("Die Prüfung bewertet vorgeschlagene Schritte bei KI-Aufträgen.",
-                        "Checks evaluate the steps proposed for AI requests."),12,MUTED).pack(fill="x",pady=(d(2),d(6)))
-        if spec.supports_pilot(self.platform):
+        help_text = (tr("Wähle Direktbefehle für die Modellprüfung. Dein Planer bleibt gespeichert.",
+                        "Choose direct commands for model checks. Your planner stays saved.")
+                     if self.local_planner else
+                     tr("Live kann Apps auch ohne Planer öffnen. Die optionale Prüfung unterscheidet Öffnen und Wechseln.",
+                        "Live can open apps without a planner. Optional checks distinguish open from switch."))
+        t.label(card,help_text,12,MUTED,wraplength=d(710)).pack(fill="x",pady=(d(2),d(6)))
+        if self.local_planner or self.planner_invalid:
+            self.planner_detail = t.label(card,"",13,MUTED)
+            self.planner_detail.pack(fill="x")
+            self.planner_status()
+        elif self.paused_planner and not self.provider.get().strip():
+            t.label(card,tr("Planer pausiert", "Planner paused") + "  ·  " +
+                    studio_choices.model_name(self.paused_planner.provider),13,MUTED).pack(fill="x")
+        elif spec.supports_pilot(self.platform):
             t.check(card,tr("Für die nächste Fensteraufgabe externe Dienste erlauben",
                             "Allow external services for the next window task"),self.hosted).pack(anchor="w")
         else:
@@ -1167,10 +1238,17 @@ class Studio:
         from skydive_pipeline.studio_protected import open_dialog
         open_dialog(self, target)
 
-    def use_planner(self, target, page):
-        if (self.job or not self.enabled or self.closing or page not in ("live", "task")
+    def use_planner(self, target, page=None):
+        if (self.job or not self.enabled or self.closing or page not in (None, "live", "task")
                 or not spec.supports_pilot(self.platform)):
-            return
+            return False
+        if page is None:
+            if not target or not studio_choices.save_planner(self, target):
+                return False
+            self.render()
+            self.note(tr("Planer für Fenster, Freefall und Live gespeichert.",
+                         "Planner saved for Window, Freefall and Live."), GREEN)
+            return True
         self.hosted.set(False)
         self.live.reset()
         self.activate.set(False)
@@ -1181,19 +1259,35 @@ class Studio:
         self.note(tr("Nur für den nächsten Start. Danach gilt wieder deine bisherige Verbindung.",
                      "Only for the next launch. Your previous connection will be restored afterwards."))
 
-    def planner_row(self, row):
+    def planner_status(self):
+        if not self.local_planner and not self.planner_invalid:
+            return
+        tag, color = studio_choices.planner_hint(self)
         target = self.local_planner
-        self.planner_reset = Button(row, self.t, tr("Zurücksetzen", "Reset"), self.clear_planner,
+        name = studio_choices.model_name(target.provider) if target else ""
+        if self.page == "settings":
+            self.planner_label.configure(text=tag + ("  ·  " + name if name else ""), fg=color)
+            detail = getattr(self, "planner_detail", None)
+            if detail and detail.winfo_exists():
+                detail.configure(text=studio_choices.planner_error() if color == WARN else target.url, fg=color)
+        elif self.page in ("task", "live") and getattr(self, "planner_label", None) and self.planner_label.winfo_exists():
+            self.planner_label.configure(text=f"{tag}  ·  {name}  ·  {target.url}", fg=color)
+
+    def planner_row(self, row):
+        label = tr("Zurücksetzen", "Reset") if self.preview_planner else tr("Verbindung")
+        command = self.clear_planner if self.preview_planner else lambda: self.go("settings")
+        self.planner_reset = Button(row, self.t, label, command,
                                     height=30, kind="link")
         self.planner_reset.pack(side="right")
-        text = tr("Einmalig", "One time") + "  ·  " + studio_choices.model_name(target.provider)
-        self.t.label(row, text, 13, BLUE).pack(side="left", fill="x", expand=True)
+        self.planner_label = self.t.label(row, "", 13, BLUE)
+        self.planner_label.pack(side="left", fill="x", expand=True)
+        self.planner_status()
         return self.planner_reset
 
     def clear_planner(self):
-        if self.job or not self.local_planner:
+        if self.job or not self.preview_planner:
             return
-        self.local_planner = None
+        self.preview_planner = None
         self.mode = spec.DRY
         self.hosted.set(False)
         self.activate.set(False)
@@ -1211,18 +1305,16 @@ class Studio:
         self.server_dialog = LocalModelDialog(self)
 
     def defaults(self):
-        if not self.job:
-            self.provider.set("")
-            self.decider.set("local")
+        if not self.job and studio_choices.save_planner(self, None):
             studio_choices.select_speech(self, "")
-            self.hosted.set(False)
             self.render()
 
     def decision_view(self):
         info = self.companion.get("decision") or {}
         checking = self.job is not None and self.operation == "companion"
         ready = self.enabled and info.get("state") in ("ready", "configured")
-        self.model_button.set_enabled(ready and not self.job)
+        self.rules_button.set_enabled(not self.job and not self.local_planner)
+        self.model_button.set_enabled(ready and not self.job and not self.local_planner)
         color = GREEN if ready and info["state"] == "ready" else MUTED
         if not ready and self.decider.get() == "skyuse":
             color = WARN
@@ -1300,14 +1392,14 @@ class Studio:
         if self.job or self.closing:
             return
         try:
-            bound = self.local_planner if args[0] in ("pilot", "live") else None
+            bound = studio_choices.launch_planner(self, args)
             opts = {"local_planner":bound} if bound else {}
             self.job = self.runner(args,interactive=interactive,**opts)
         except (ValueError,OSError) as exc:
             self.note(safe_log(str(exc)),WARN)
             return
         self.callback, self.label = callback, label
-        self.operation = args[0]
+        self.operation = "speech-model" if tuple(args[:2]) == ("freefall", "speech-model") else args[0]
         self.parts, self.log = {"out":"","err":""}, ""
         self.set_busy(True)
         message = label+" …"
@@ -1329,15 +1421,13 @@ class Studio:
             if kind == "done":
                 self.done(chunk)
                 return
-            if self.operation == "listen":
-                # The only transcript is an explicit private draft. Keep it
-                # outside logs, the generic command buffer and error reports.
+            if self.operation in ("listen", "live"):
+                # Speech can span several pipe reads. Never put either pipe in
+                # command buffers, diagnostics, logs or error reports.
                 if kind == "out":
-                    self.listener.receive(chunk)
+                    (self.listener if self.operation == "listen" else self.live).receive(chunk)
                 continue
             self.parts[kind] = (self.parts[kind]+chunk)[-1_000_000:]
-            if self.operation == "live" and kind == "out":
-                self.live.receive(chunk)
             if self.operation != "dictate":
                 self.log = safe_log(self.log+chunk)
             if self.job.tty is not None and not self.job.stopping:
@@ -1365,9 +1455,9 @@ class Studio:
     def done(self, code):
         stopped, self.job = self.job.stopping, None
         parts, self.parts = self.parts, {}
-        if self.local_planner and self.operation in ("pilot", "live"):
-            self.local_planner = None
-            if self.operation == "pilot":
+        if self.local_planner and self.operation in ("pilot", "live", "freefall"):
+            self.preview_planner = None
+            if self.operation in ("pilot", "freefall"):
                 self.mode = spec.DRY
                 self.activate.set(False)
                 self.render()
@@ -1385,20 +1475,24 @@ class Studio:
                 data = {}
         payload = data if isinstance(data,dict) else {}
         if self.operation == "live":
+            payload = self.live.result
             self.live.ended(payload)
         elif self.operation == "listen":
             payload = self.listener.result
             self.listener.ended(payload)
             if stopped:
-                self.note(tr("Lauschmodus aus", "Listening mode off"))
+                self.note(tr("Mikrofon aus", "Microphone off"))
             elif code or payload.get("outcome") != "stopped":
                 message = payload.get("reason")
                 if message in ("dictation_model", "dictation_microphone", "dictation_failed", "companion_required"):
                     self.note(tr(REASONS.get(message, REASONS["dictation_model"])),WARN)
                 elif message == "microphone_busy":
                     self.note(tr("Ein anderes SkyUse-Fenster hört bereits zu.", "Another SkyUse window is listening."),WARN)
+                elif message in ("wake_profile_unavailable", "speech_unavailable"):
+                    from skydive_pipeline.studio_live import feedback
+                    self.note(feedback(payload),WARN)
                 else:
-                    self.note(tr("Lauschmodus beendet. Prüfe Gerät und Sitzung.",
+                    self.note(tr("Spracheingabe beendet. Prüfe Gerät und Sitzung.",
                                  "Listening ended. Check your device and session."),WARN)
             else:
                 self.callback(payload)
@@ -1452,6 +1546,10 @@ class Studio:
                              "Local connection changed. Check the server again before starting."), WARN)
                 return
             if self.operation == "live" and message not in REASONS:
+                from skydive_pipeline.studio_live import feedback
+                if message in ("wake_profile_unavailable", "speech_unavailable"):
+                    self.note(feedback(payload),WARN)
+                    return
                 reason = {
                     "microphone_busy": tr("Ein anderes SkyUse-Fenster hört bereits zu.", "Another SkyUse window is listening."),
                     "local_vision_required": tr("Für die Bildanalyse ist ein lokaler Bilddienst erforderlich.",
@@ -1541,8 +1639,8 @@ def main(argv=None):
     listen = list(argv or ()) == ["--listen"]
     if argv and not listen:
         print(tr("skyuse studio  ·  Öffnet die lokale SkyUse-Oberfläche."))
-        print(tr("skyuse studio --listen  ·  Öffnet den Lauschmodus mit ausgeschaltetem Mikrofon.",
-                 "skyuse studio --listen  ·  Open listening mode with the microphone off."))
+        print(tr("skyuse studio --listen  ·  Öffnet Live im Modus „Nur Stimme“. Das Mikrofon bleibt aus.",
+                 "skyuse studio --listen  ·  Open Live in Voice only mode with the microphone off."))
         return 0 if list(argv) in (["--help"],["-h"]) else 2
     if tk is None:
         print(tr("SkyUse Studio benötigt Tk für Python. Installiere Tk bzw. python3-tk."),file=sys.stderr)

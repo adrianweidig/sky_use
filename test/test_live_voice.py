@@ -89,6 +89,19 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
         for private in ("Öffne Outlook", "Jarvis", "Ja, Sir."):
             self.assertNotIn(private, str(self.events))
 
+    async def test_studio_can_show_a_miss_without_arming_or_logging_it(self):
+        private = []
+        self.owner.emit = private.append
+        self.owner.opts.studio_heard = True
+        self.assertIsNone(await self.hear("Not the name"))
+        self.assertEqual(private, [{"event": "heard", "text": "Not the name"}])
+        self.assertNotIn("Not the name", repr(self.events))
+        self.assertFalse(self.speech.armed)
+        self.assertEqual(self.speech.notice, "wake_missing")
+        self.assertIsNone(await self.hear("invalid\nline"))
+        self.assertEqual(len(private), 1)
+        self.spoken.assert_not_awaited()
+
     async def test_neural_cue_is_prepared_once_before_standard_listening(self):
         self.speech.voice = replace(JARVIS, name="Supertonic 3 M5")
         cue = object()
@@ -278,6 +291,14 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
 
 
 class VoiceOptions(unittest.TestCase):
+    def test_merged_repetitions_cannot_be_submitted_as_actions(self):
+        for word in ("Orbit", "Hallo Computer", "SkyUse"):
+            self.assertEqual(voice.decode_heard(f"{word}, {word}! {word}.", word), ("wake", ""))
+            self.assertEqual(voice.decode_heard(f"{word}, {word}, type test.", word), ("ignore", ""))
+            self.assertEqual(voice.decode_heard(f"{word}, {word}, Stopp.", word), ("stop", ""))
+        self.assertEqual(voice.decode_heard("Jarvis, Javis, click.", "Jarvis", alternate="Javis"),
+                         ("ignore", ""))
+
     def test_one_chosen_variant_wakes_on_its_own_and_never_arms_inline_requests(self):
         alt = replace(JARVIS, alternate="Javis")
         self.assertEqual(voice.Voice.from_options(options(alt)), alt)

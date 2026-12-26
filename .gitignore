@@ -39,6 +39,8 @@ voice-words.json
 .voice-words-*
 studio-recognizer.json
 .studio-recognizer-*
+studio-planner.json
+.studio-planner-*
 wake-pattern.json
 .wake-pattern-*
 *.log

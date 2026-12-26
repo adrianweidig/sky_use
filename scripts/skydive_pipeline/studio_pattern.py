@@ -12,7 +12,7 @@ from .studio_i18n import tr
 from .studio_meter import command, diagnosis
 from .studio_picker import center
 from .studio_theme import BASE, BLUE, CARD, GREEN, LINE, MUTED, PINK, TEXT, WARN, Button
-from .wake_pattern import REPETITIONS
+from .wake_pattern import QUICK_REPETITIONS, REPETITIONS
 
 
 def _result(value):
@@ -22,8 +22,8 @@ def _result(value):
         "matched": (GREEN, tr("Erkannt. Der Test löst keinen Auftrag aus.", "Recognized. This test runs no command.")),
         "missed": (WARN, tr("Kein Treffer. Sprich nur das Wort oder lerne es neu ein.",
                            "No match. Say just the phrase or teach it again.")),
-        "incomplete": (WARN, tr("Zeit abgelaufen. Zehn passende Beispiele sind nötig.",
-                               "Time is up. Ten usable examples are needed.")),
+        "incomplete": (WARN, tr("Zeit abgelaufen. Wiederhole das Wort mit kurzen Pausen.",
+                               "Time is up. Repeat the phrase with short pauses.")),
         "storage": (WARN, tr("Klangmuster nicht verfügbar. Prüfe den Zugriff auf den SkyUse-Ordner.",
                             "Sound pattern unavailable. Check access to the SkyUse folder.")),
         "inconsistent": (WARN, tr("Die Beispiele klingen zu unterschiedlich. Versuche es in ruhiger Umgebung.",
@@ -52,10 +52,8 @@ class Pattern:
         body = tk.Frame(top, bg=BASE, padx=d(22), pady=d(19))
         body.pack(fill="both", expand=True)
         t.label(body, title, 21, TEXT, True).pack(fill="x")
-        intro = tr("Sag das Wort zehnmal. Lass nach jedem Beispiel eine kurze Pause. "
-                   "SkyUse prüft später zuerst den Klang und hört erst danach auf deinen Auftrag.",
-                   "Say the phrase ten times. Pause briefly between examples. "
-                   "SkyUse will match the sound first, then listen for your command.")
+        intro = tr("Sag das Wort fünfmal mit kurzen Pausen. Bei großen Unterschieden fragt SkyUse nach fünf weiteren Beispielen.",
+                   "Say the phrase five times with short pauses. If the samples vary, SkyUse asks for five more.")
         t.label(body, intro, 14, MUTED, wraplength=d(484)).pack(fill="x", pady=(d(6),d(14)))
         panel = tk.Frame(body, bg=CARD, padx=d(16), pady=d(14), highlightthickness=1, highlightbackground=LINE)
         panel.pack(fill="x")
@@ -74,10 +72,8 @@ class Pattern:
         self.status = t.label(panel, "", 13, BLUE, wraplength=d(446), height=3, anchor="nw")
         self.status.pack(fill="x")
         self._progress(0)
-        note = tr("Bis zu 90 Sekunden. Nur lokale Klangmerkmale werden gespeichert. "
-                  "Nach zehn passenden Beispielen ersetzen sie das bisherige Muster. Keine Tondatei.",
-                  "Up to 90 seconds. Ten consistent examples replace the previous pattern. "
-                  "Only sound features are saved locally. No audio file.")
+        note = tr("Bis zu 90 Sekunden. Erst nach der Prüfung ersetzt SkyUse das bisherige Muster. Nur Klangmerkmale bleiben lokal gespeichert.",
+                  "Up to 90 seconds. SkyUse replaces your pattern after validation. Only sound features are saved locally.")
         t.label(body, note, 12, MUTED, wraplength=d(484)).pack(fill="x", pady=(d(12),d(8)))
         options = tk.Frame(body, bg=BASE)
         options.pack(fill="x")
@@ -94,7 +90,7 @@ class Pattern:
         self.stop = Button(footer, t, tr("Stopp", "Stop"), self.cancel, icon="stop", kind="danger")
         self.refresh()
         if self.profile.enrolled:
-            self._progress(REPETITIONS)
+            self._saved_progress()
         device = (live.device_name if live.device is not None else tr("Standardmikrofon", "Default microphone"))
         self.status.configure(text=tr("Mikrofon aus · {}", "Microphone off · {}").format(device))
         top.deiconify()
@@ -128,10 +124,19 @@ class Pattern:
             self.remove.pack(side="right")
         self.profile.changed()
 
-    def _progress(self, n):
-        self.count.configure(text=f"{n} / {REPETITIONS}")
+    def _saved_progress(self):
+        try:
+            samples = wake_store.load(self.word)
+        except ValueError:
+            samples = None
+        self._progress(len(samples) if samples else 0)
+
+    def _progress(self, n, *, more=False):
+        total = REPETITIONS if more or n > QUICK_REPETITIONS else QUICK_REPETITIONS
+        self.count.configure(text=f"{n} / {total}")
         for i, block in enumerate(self.steps):
-            block.configure(bg=GREEN if i < n else PINK if i == n and self.job else LINE)
+            step = i * total // REPETITIONS
+            block.configure(bg=GREEN if step < n else PINK if step == n and self.job else LINE)
 
     def forget(self):
         if self.job or self.closed or not messagebox.askyesno(
@@ -157,6 +162,7 @@ class Pattern:
         self.learn = learn
         args = ["voice", "--learn-wake" if learn else "--check-pattern", *self.args[2:]]
         self.counted, self.rest, self.result = -1, "", None
+        self.more = False
         self.cancelled = False
         try:
             self.job = self.s.runner(args, test_word=self.word)
@@ -197,9 +203,15 @@ class Pattern:
             elif key == "count" and n == self.counted + 1:
                 self._progress(n)
                 self.counted = n
-                text = (tr("Sag jetzt nur „{}“.", "Say only “{}” now.").format(self.word) if n < REPETITIONS
+                text = (tr("Sag jetzt nur „{}“.", "Say only “{}” now.").format(self.word)
+                        if n not in (QUICK_REPETITIONS, REPETITIONS)
                         else tr("Prüfe die Beispiele …", "Checking the examples…"))
                 self.status.configure(fg=GREEN, text=text)
+            elif self.learn and key == "more" and n == self.counted == QUICK_REPETITIONS and not self.more:
+                self.more = True
+                self._progress(n, more=True)
+                self.status.configure(fg=BLUE, text=tr("Bitte noch fünfmal mit kurzen Pausen.",
+                                                       "Five more times, with short pauses."))
             elif self.learn and key == "retry" and n == self.counted:
                 self.status.configure(fg=WARN, text=tr("Bitte wiederhole das Wort in normaler Lautstärke.",
                                                        "Please repeat the phrase at a normal volume."))
@@ -224,7 +236,7 @@ class Pattern:
                     outcome = "stopped"
                 elif not self.rest:
                     if chunk == 0:
-                        if self.learn and self.counted == REPETITIONS and self.result == "learned":
+                        if self.learn and self.counted in (QUICK_REPETITIONS, REPETITIONS) and self.result == "learned":
                             outcome = "learned" if wake_store.has(self.word) else "storage"
                         elif not self.learn and self.counted == 0 and self.result in ("matched","missed","quiet"):
                             outcome = self.result
@@ -254,7 +266,10 @@ class Pattern:
             self.close()
             return
         self.refresh()
-        self._progress(REPETITIONS if result in ("learned", "matched") else 0)
+        if result == "matched":
+            self._saved_progress()
+        else:
+            self._progress(self.counted if result == "learned" else 0)
         color, text = _result(result)
         self.status.configure(text=text, fg=color)
         (self.test if self.profile.enrolled else self.begin).focus_set()

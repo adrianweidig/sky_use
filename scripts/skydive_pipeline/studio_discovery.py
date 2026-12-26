@@ -11,7 +11,7 @@ from .local_discovery import Discovery, discover
 from . import studio_choices
 from .studio_commands import BUNDLED_STT
 from .studio_i18n import tr
-from .studio_local_endpoint import SERVERS, Target
+from .studio_local_endpoint import SERVERS, Target, default_url
 from .studio_local_model import LocalModelDialog
 from .studio_theme import BASE, BLUE, FIELD, GREEN, MUTED, WARN, Button
 
@@ -64,6 +64,16 @@ def cancel_scan(studio):
     studio.discovered_local_target = None
 
 
+def _saved_candidate(studio, state):
+    saved = getattr(studio, "saved_planner", None) or getattr(studio, "paused_planner", None)
+    if not saved:
+        return None
+    for candidate in state.candidates():
+        if (candidate.url, candidate.model) == (saved.url, saved.model):
+            return candidate
+    return None
+
+
 def _collect(studio, state, out):
     state.timer = None
     if studio.closing or studio._local_scan is not state:
@@ -76,6 +86,13 @@ def _collect(studio, state, out):
     state.pending = False
     state.result = result
     state.protected = studio.discovered_local_target = extra
+    saved = getattr(studio, "saved_planner", None) or getattr(studio, "paused_planner", None)
+    if saved and result and saved.url in {default_url(server) for server in SERVERS}:
+        # Discovery covers only the preset URLs. Absence of a manually entered
+        # custom URL says nothing about reachability. Never adopt a substitute.
+        studio.planner_missing = (getattr(studio, "planner_recheck", False)
+                                  or _saved_candidate(studio, state) is None)
+        studio.planner_status()
     if isinstance(studio.server_dialog, _Dialog):
         studio.server_dialog.show_scan(state)
     if getattr(studio, "page", None) == "listen" and not studio.job:
@@ -125,7 +142,7 @@ def _choose_speech(studio, state, spec):
 
 
 def _verify(studio, state, target):
-    """Leave all validation, consent and one-launch binding to the existing checkers."""
+    """Leave validation, consent and selection to the existing checkers."""
     if (studio.server_dialog is None or not _current(studio, state) or target not in state.candidates()
             or state.protected != studio.discovered_local_target):
         return
@@ -237,9 +254,11 @@ class _Dialog(tk.Toplevel):
         self.list.delete(*self.list.get_children())
         self.empty.place_forget()
         self.targets = state.candidates()
-        suggestion = state.suggestion()
+        saved = _saved_candidate(self.s, state)
+        suggestion = saved or state.suggestion()
         for index, target in enumerate(self.targets):
             label = tr("Geschützt", "Protected") if target == state.protected else (
+                tr("Gespeichert", "Saved") if target == saved else
                 tr("Vorschlag", "Suggested") if target == suggestion else "")
             server = tr("OpenAI-kompatibel", "OpenAI-compatible") if target.server == "openai-compatible" else (
                 SERVERS[target.server][0])

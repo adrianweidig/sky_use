@@ -18,6 +18,7 @@ class DesktopCommand:
 
 
 _OPEN = r"(?:öffne|oeffne|open|starte?|launch|apri|avvia)"
+_POLITE_OPEN = re.compile(r"((?:kannst|könntest) du (?:bitte )?)(.+) (öffnen|starten) *[?.!]?", re.I)
 _SWITCH = r"(?:wechs(?:le|el|ele) (?:zu(?:m)?|ins)|switch to|focus|passa a(?:lla)?)"
 _APP = r"(?:(?:die |the |l['’])?app|(?:das )?programm|(?:the )?application|(?:l['’])?applicazione) "
 _FOLDER = r"(?:(?:das|den|meinen|my|the|la) +)?(?:unterordner|ordner|verzeichnis|subfolder|folder|directory|(?:sotto)?cartella) +"
@@ -105,11 +106,25 @@ def _open(value: str) -> DesktopCommand | None:
         if folder:
             return None
         name = re.sub("^" + _APP, "", name, flags=re.I)
-    name = _literal(name)
+    name = _literal(re.sub(r",? +(?:bitte|please)$", "", name, flags=re.I))
     if (not re.fullmatch(r"\w[\w +#().’'–-]{0,159}", name) or _NOT_NAME.search(name)
-            or category(name) or _CHAIN.search(name) or _SHELL.search(name)):
+            or category(name) or _CHAIN.search(name) or _SHELL.search(name)
+            or re.search(r"\b(?:nicht|nie|kein\w*|niemals|statt|never|not|instead|don['’]t|non|mai)\b", name, re.I)):
         return None
     return DesktopCommand("switch_window" if switch else "open_app", name)
+
+
+def app_intent(text, command):
+    """Redact the target and any other data before a local choice-only check."""
+    if command.kind not in ("open_app", "switch_window") or parse(text) != command:
+        return None
+    verb = re.match(rf"(?:(?:bitte|please) +)?(?:{_OPEN}|{_SWITCH}) +", text.strip(), re.I)
+    if verb:
+        return verb[0].strip() + " [APP]"
+    polite = _POLITE_OPEN.fullmatch(text.strip())
+    if polite:
+        return polite[1] + "[APP] " + polite[3] + "?"
+    return None
 
 
 _OUTLOOK = re.compile(rf"{_OPEN} +(?:(?:bitte|please) +)?(?:microsoft +)?outlook"
@@ -170,4 +185,11 @@ def parse(text: str) -> DesktopCommand | None:
     if typing:
         body = _literal(typing[1])
         return DesktopCommand("type_text", body=body) if body else None
+    polite = _POLITE_OPEN.fullmatch(text.strip())
+    if polite:
+        target = polite[2]
+        if re.search(r"\b(?:nicht|nie|kein\w*|wie|warum|ob|ohne|statt|vorher|nachher)\b", target, re.I):
+            return None
+        command = _open("Open " + target)
+        return command if command and command.kind == "open_app" else None
     return _draft(value) or _open(value)

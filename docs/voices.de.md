@@ -1,18 +1,20 @@
 # Eine Stimme für SkyUse auswählen
 
-[**10 Stimmen in 31 Sprachen anhören**](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [Video mit Noah und Mira · 27 s](media/skyuse-voices-de.mp4) · [English](voices.md) · [Live und Lauschmodus](live.de.md#aktivierungswort-und-antwort-einstellen)
+[**10 Stimmen in 31 Sprachen anhören**](https://adrianweidig.github.io/sky_use/voices.html?lang=de) · [Video mit Noah und Mira · 27 s](media/skyuse-voices-de.mp4) · [English](voices.md) · [Stimme in Live einstellen](live.de.md#aktivierungswort-und-antwort-einstellen)
 
 SkyUse verwendet standardmäßig eine **Systemstimme**. Für einen natürlicheren Klang kannst du die zehn KI-Stimmen von **Supertonic 3** ausprobieren. Die Auswahl ändert nur die Sprachausgabe. Deine Spracherkennung und dein Aktivierungswort bleiben gleich.
 
 ## Eine Stimme in Studio ausprobieren
 
-1. Öffne **Live → Stimme und Mikrofon** oder **Lauschmodus → Stimme und Sprache**. Falls **Speichern und einrichten** erscheint, richte darüber die lokale Sprachunterstützung ein. Öffne anschließend den Dialog erneut.
+1. Öffne **Live** und wähle in **Nur Stimme** oder **Mit Bildschirm** die Schaltfläche **Stimme und Sprache**. Falls **Speichern und einrichten** erscheint, richte darüber die lokale Sprachunterstützung ein. Öffne anschließend den Dialog erneut.
 2. Gib eine kurze **Antwort auf das Aktivierungswort** ein. Wähle **Nur die Antwort** oder **Antwort und Ergebnisse** und stelle die **Sprache der Antwort** ein.
 3. Für die optionalen Stimmen klicke neben **Installierte Stimme** auf **KI-Stimmen …**. Lies die Bedingungen unter **OpenRAIL-M ↗**. Wenn du einverstanden bist, setze das Häkchen bei „Ich stimme der OpenRAIL-M-Lizenz zu.“ und wähle **Einrichten**. Deine bisherige Stimme bleibt ausgewählt.
 4. Wähle unter **Installierte Stimme** eine Systemstimme oder ein Profil wie **Mira · KI-generierte Stimme**. Stelle **Sprechtempo** und **Lautstärke** ein. **Vorhören** spielt deine Antwort ab. Das Mikrofon bleibt aus.
-5. Vergleiche mehrere Stimmen mit demselben Satz. Mit **Speichern** übernimmst du die Auswahl für beide Modi. Wenn du zurückwechseln möchtest, wähle eine Systemstimme und speichere erneut.
+5. Vergleiche mehrere Stimmen mit demselben Satz. Mit **Speichern** übernimmst du die Auswahl für beide Live-Ansichten. Die Mikrofonwahl gilt nur für die Sitzung. Wenn du zurückwechseln möchtest, wähle eine Systemstimme und speichere erneut.
 
-Der Lauschmodus bereitet deine KI-Antwort beim Einschalten einmal vor, auch ohne [Schnellstart](live.de.md#schnellstart). Warte, bis das Mikrofon bereit ist. Die Antwort bleibt für diese Sitzung im Arbeitsspeicher.
+In **Nur Stimme** bereitet SkyUse deine KI-Antwort beim Einschalten einmal vor, auch ohne [Schnellstart](live.de.md#schnellstart). Warte, bis das Mikrofon bereit ist. Die Antwort bleibt für diese Sitzung im Arbeitsspeicher.
+
+Wähle zum Ausprobieren **Zugriff → Nur Entwurf** und bestätige **Einschalten**. Sage dein Aktivierungswort, warte die Antwort ab und diktiere einen kurzen Auftrag. Unter **Zuletzt gehört** prüfst du den erkannten Wortlaut. Mit **Esc** beendest du die Sitzung.
 
 ## Profile und Voraussetzungen für Supertonic 3
 

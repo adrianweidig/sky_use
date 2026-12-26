@@ -118,6 +118,33 @@ class SkyUseDecider:
             cancelled.set()
             raise
 
+    async def confirms_app(self, redacted, kind):
+        """A veto over an already parsed request. No targets or actions are generated."""
+        from skydive_pipeline.decision import trusted_choice
+        expected = {"open_app": "OPEN", "switch_window": "SWITCH"}.get(kind)
+        if not expected or not redacted or "text" not in connection.capabilities(self.endpoint):
+            return False
+        keys = ("OPEN", "SWITCH", "WAIT")
+        question = ("Classify the request for [APP]. OPEN means open or launch "
+                    "(öffnen, starten, apri, avvia). SWITCH means focus an existing window "
+                    "(switch to, wechsle zu, passa a). Use WAIT for a negation, a question "
+                    "about usage or any other request.")
+        options = ["OPEN: open the named app, starting it if necessary.",
+                   "SWITCH: focus an already open window only.",
+                   "WAIT: do nothing and ask for clarification."]
+
+        def verify():
+            return text_choice.choose(self.endpoint, redacted, question, options,
+                                      keys=keys, guard=self.check_binding)
+
+        async with asyncio.timeout(2):
+            answer = await self._request(verify)
+        self.check_binding()
+        scores = dict(zip(keys, answer["probabilities"], strict=True))
+        pick, _ = trusted_choice({"choice": keys[answer["choice_index"]], "probabilities": scores},
+                                 keys, max(.80, self.settings.min_confidence), max(.15, self.settings.min_margin))
+        return pick == expected
+
     async def decide(self, questions, *, text="", images=(), state=None):
         if not questions:
             return []

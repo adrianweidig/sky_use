@@ -50,7 +50,7 @@ class TutorialListeningTests(unittest.TestCase):
     def test_six_lesson_finish_still_goes_directly_to_a_dry_task(self):
         p = self.lesson
         self.assertEqual(len(ui.lessons()), 6)
-        self.assertEqual(p.listen_button.text, "Practice listening mode")
+        self.assertEqual(p.listen_button.text, "Practice voice control")
         self.assertFalse(p.simulating)
         p.next.invoke()
         self.s.go.assert_called_once_with("task")

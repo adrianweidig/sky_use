@@ -4,6 +4,16 @@
 
 [Explore all 52 pairs](https://adrianweidig.github.io/sky_use/benchmarks/) · [Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Seven languages](#seven-languages) · [Rechecking an answer](#rechecking-an-answer) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
 
+## Opening an app by voice
+
+**Use direct commands for an exact app name.** You can say “Open Notes” after a wake phrase without a generative planner. With local checks enabled, a decision model can veto a parsed request to open an app or switch to a window. The model sees the action and `[APP]`. It cannot choose an app or grant input access.
+
+On Windows ARM64 with SkyUse 4.7.0, both paths matched all 18 commands and rejected six controls. The median for a valid command was **0.065 ms with rules** and **82.76 ms with an additional local NVIDIA Nemotron 3.5 Decision 8B NVFP4 check**. Rules rejected all six controls before any model call. An earlier prompt lost one Italian window switch. We clarified the multilingual prompt and measured the same 12 commands plus six more. This is a regression set with known answers.
+
+Each pair starts at the transcript and ends when the app intent is accepted or refused. Order alternates by row. One service was already running. The timer excludes model setup, wake detection, transcription, app lookup, launch, screen access and input. These numbers do not estimate how long a spoken task takes.
+
+Run `python -I -B -X utf8 benchmarks/direct_intents.py` from the checkout for the rules. With the companion Python environment and an approved local decision endpoint, add `--decision` for the paired run. [Read the 24 pairs](../benchmarks/results/windows-direct-intents-4.7.0.json) · [Inspect the commands](../benchmarks/direct_intents.py) · [Set up voice](live.md#quick-wake)
+
 ## With and without advice
 
 These two experiments used a Windows 11 ARM64 PC, a local test panel with seven buttons, and SkyUse 4.4.0. **Compare within a row.** The sessions, order and observation paths differ. The timer covered a click and a follow-up read of the UI Automation tree. App receipts confirmed delivery independently of the timer. Neither test timed a full agent task, session setup, an external agent's reasoning or a login.

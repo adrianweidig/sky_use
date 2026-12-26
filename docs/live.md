@@ -1,24 +1,24 @@
 # SkyUse Live
 
-Use **Live** to find a button, dictate a request or work across apps. You choose what SkyUse can see and which actions it may take. A small badge shows the current activity. Press **Esc** to stop.
+Open **Live** in SkyUse Studio. Choose **Voice only** to dictate a draft or **With screen** to ask about a window and guide an action. Both views use the same voice settings. Choosing a view leaves the microphone and capture off. Review the permissions before starting. **Esc** stops the session.
 
-[Deutsch](live.de.md) · [Listening mode](#listening-mode) · [Watch a 32-second session](media/skyuse-live.mp4) · [Recording and measurements](live-evidence.md)
+[Deutsch](live.de.md) · [Voice only](#listening-mode) · [Watch a 32-second session](media/skyuse-live.mp4) · [Recording and measurements](live-evidence.md)
 
 ## Try the guide
 
-1. Open a practice window with a visible **Save** button. In [Studio](studio.md), choose **Live → Choose view**.
+1. Open a practice window with a visible **Save** button. In [Studio](studio.md), choose **Live → With screen → Choose view**.
 2. Select the app, draw a rectangle around the button in the diagram and choose **Use region**. The diagram shows dimensions only.
 3. Enter `Show "Save"`. Copy the exact label from your window. Leave **Mouse and keyboard** and **Listen** off.
 4. Choose **Start Live**, review the selected area and permissions, then confirm. Bring the practice window to the front if needed. A pink marker points to the label. You decide whether to click.
 5. Use **Send** for a follow-up. **Stop** or **Esc** ends the session and clears its permissions. Studio sessions last up to ten minutes.
 
-The guide uses local text recognition. It needs one complete, unambiguous label. If the marker disappears, check that the whole label is visible and appears only once in the selection. No model is needed.
+The guide uses local text recognition. It needs one complete, unambiguous label. If the marker disappears, check that the whole label is visible and appears only once in the selection. Under **Connection → Direct commands**, keep **Built-in rules** to work without a planner or decision model.
 
-**Open Studio on the Live page** saves the page name in `SkyUse/studio-startup.json`. It never starts capture or listening. Clear the checkbox to start on the Task page again.
+Use **Ctrl+2** for **With screen** or **Ctrl+3** for **Voice only**. On a Mac use **Command** instead of **Ctrl**. Stop the current session before switching. **Open Studio on the Live page** saves the page name in `SkyUse/studio-startup.json`. It never starts capture or listening. Clear the checkbox to start on the Task page again.
 
 ## Ask about one label
 
-In Live, type a question or use your wake phrase if listening is enabled. Use the exact wording from the app. Live searches the shared area with local OCR and marks one clear match. Even with full access, a question sends no clicks or keystrokes and leaves focus alone.
+In **With screen**, type a question or use your wake phrase if listening is enabled. Use the exact wording from the app. Live searches the shared area with local OCR and marks one clear match. Even with full access, a question sends no clicks or keystrokes and leaves focus alone.
 
 Start a new Live session in Studio with a question and it opens a reader for that window. [Another client can keep control](live-evidence.md#a-reader-beside-a-controller). This reader can answer follow-up questions. To send input, stop it and start Live with the required permission. Asking a question during an existing control session leaves its permissions in place. The CLI uses this reader for an initial question without `--apply` or `--activate`.
 
@@ -63,7 +63,7 @@ A shared screen starts in guidance mode. Controlling an app from a screen requir
 
 Set up local recognition in **Connection → Speech and voice**. Choose **Set up local speech** if needed, select a recognizer and choose **Get speech model** if the model is missing. Both downloads need confirmation. Studio remembers a bundled recognizer you explicitly choose in `studio-recognizer.json`. If its files are missing, install them or choose another. [Compare recognizers](../paper/v42/README.md)
 
-Open **Live → Voice and microphone** or **Listening mode → Voice and language**. Under **Microphone for this session**, choose an input. **Test microphone** shows a notice. Only **Start test** opens the selected input for five seconds. Speak normally and watch the local level meter. Choose **Stop** or press **Esc** to end early.
+In either Live view, choose **Voice and language**. Under **Microphone for this session**, choose an input. **Test microphone** shows a notice. Only **Start test** opens the selected input for five seconds. Speak normally and watch the local level meter. Choose **Stop** or press **Esc** to end early.
 
 Studio flags silence, clipping or a busy device. It saves and sends no audio and runs no commands. A signal confirms that sound reaches the input. The **Input level** check does not transcribe speech. [Example with a simulated signal](media/skyuse-input-test.png) · [Test details](voice-issues.md#microphone-level-check)
 
@@ -73,24 +73,30 @@ SkyUse uses a system voice by default. For [ten optional AI voices](voices.md), 
 
 **Language of your requests** and **Reply language** are independent. Canary accepts an English, German, French or Spanish hint. Parakeet and Whisper detect the language. For system voices on macOS, use the system volume control.
 
-To use speech in Live, choose a view, enable **Listen**, select **Start Live** and confirm. With standard recognition, say the wake phrase and request together or pause for the reply. With [Quick wake](#quick-wake), wait for the cue. By default, you have 12 seconds to start your request after the reply. Use the wake phrase again for each new request. The microphone pauses during final recognition, spoken replies and actions. Press **Esc** to stop. In Quick wake, spoken **“Stop”** works only after activation.
+To speak while sharing a window, select **With screen → Choose view**, enable **Listen**, select **Start Live** and confirm. With standard recognition, say the wake phrase and request together or pause for the reply. With [Quick wake](#quick-wake), wait for the cue. By default, you have 12 seconds to start your request after the reply. Use the wake phrase again for each new request. The microphone pauses during final recognition, spoken replies and actions. Press **Esc** to stop. In Quick wake, spoken **“Stop”** works only after activation.
+
+### Check what SkyUse heard
+
+During a microphone session, **Last heard** shows the latest recognized phrase, even if it did not activate SkyUse. Select the text or scroll sideways to check a long phrase. With Quick wake, a sound match appears as **Sound pattern matched**. The line is separate from the request field. It cannot submit a command.
+
+**Hide** conceals the text until you choose **Show**. **Clear** removes the current text. Neither changes microphone access or deletes a draft. Stopping clears the line. When sharing a monitor or the entire desktop, the text starts hidden because anything you reveal can appear in the shared image.
 
 ## Quick wake
 
-Use **Listening mode → Teach phrase** if you prefer to say a short name, hear a reply and then speak. Choose a distinctive phrase of two or three syllables. To say the name and request in a single sentence, use standard recognition.
+Use **Live → Voice only → Teach phrase** if you prefer to say a short name, hear a reply and then speak. Choose a distinctive phrase of two or three syllables. To say the name and request in a single sentence, use standard recognition.
 
 1. Choose the microphone you intend to use. Enter a wake phrase and reply, then choose **Save** to keep them. A local speech recognizer is still needed for your command.
-2. Select **Teach phrase → Start training**. Say the same phrase ten times within 90 seconds, using your own voice at your usual distance from the microphone. Pause for about half a second after each example. Watch the counter. If the set fails, try again with less background noise.
+2. Select **Teach phrase → Start training**. Say the same phrase five times from your usual microphone distance, with about half a second between examples. If the samples vary, the counter asks for five more. Finish within 90 seconds. If training fails, try again with less background noise.
 3. Choose **Test phrase**. Say the phrase once. Repeat the test with a similar name that should be ignored. Each test waits up to eight seconds and runs no command. [See the training dialog](media/skyuse-quick-wake.png)
 4. Close the dialog, keep **Draft only** and choose **Switch on**. Say the name by itself. Wait until the spoken reply ends or the bar asks for a command. Dictate one request and check the draft. A new request needs a new wake phrase.
 
-A check mark beside **Quick wake** means Listening mode and Live will use the sound pattern for that phrase. Clear **Use in this Studio session** to return to standard recognition. The matching pattern is available again when Studio reopens. **Delete pattern** removes it from this device. Saving a new phrase disables the previous pattern until you return to its original name or teach a new one. Training is separate from saving your voice settings.
+A check mark beside **Quick wake** means both Live views will use the sound pattern for that phrase. Clear **Use in this Studio session** to return to standard recognition. The matching pattern is available again when Studio reopens. **Delete pattern** removes it from this device. Saving a new phrase disables the previous pattern until you return to its original name or teach a new one. Training is separate from saving your voice settings.
 
 Try **Voice and language → Preview** to hear how punctuation affects pauses. A [shorter reply](../paper/v42/keyword-spotting.md#three-names-in-three-voices) lets you begin the command sooner. SkyUse starts loading the recognizer while you speak. In a [German command replay](../paper/v42/README.md#after-the-greeting) a ready model returned text a median 1.06 seconds after speech ended. Check names and numbers in the draft.
 
 On Windows, Quick wake can take a moment to start. When voice replies are on, SkyUse keeps a compatible shared output ready with silence while it waits. This can use more power. Wait for the listening indicator before speaking. Turn spoken replies off for a visual cue only.
 
-During standby, **Stop** on the bar and **Esc** in Studio still work. The microphone listens for the trained sound only. Spoken “Stop” works after activation. In Live, the selected view remains shared. Training grants no permissions. A recording or another voice can also trigger a match.
+During standby, **Stop** on the bar and **Esc** in Studio still work. The microphone listens for the trained sound only. Spoken “Stop” works after activation. In **With screen**, the selected view remains shared. Training grants no permissions. A recording or another voice can also trigger a match.
 
 SkyUse keeps one sensitive local feature file, `wake-pattern.json`, with no recording. The sound check uses no text or vision model. The microphone pauses through playback and briefly afterwards to reduce echoes. The first request can take longer while speech recognition loads. [Timing, false wakes and replay scripts](../paper/v42/keyword-spotting.md) · [Storage and limitations](voice-issues.md#quick-wake)
 
@@ -116,17 +122,17 @@ The extra spelling works on its own. An inline command still needs the original 
 
 ## Custom words
 
-Open **Listening mode → Voice and language → Custom words**. Add one name or term per line and choose **Save**. The next local dictation session restores the capitalization of exact matches. For example, a saved `SkyUse` changes the standalone word `skyuse` to `SkyUse`. SkyUse stores this list on the device. It does not train a model.
+Open **Live → Voice and language → Custom words**. Add one name or term per line and choose **Save**. The next local dictation session restores the capitalization of exact matches. For example, a saved `SkyUse` changes the standalone word `skyuse` to `SkyUse`. SkyUse stores this list on the device. It does not train a model.
 
-To check a draft, choose **Check spelling** on the Task page or stop Listening mode and use the button beside the last draft. Review each proposed change and select **Apply**. Nothing is selected initially. Similar spellings never trigger a direct command. On the Task page, use Undo to reverse an edit. Choose **Clear list → Save** to remove the dictionary.
+To check a draft, choose **Check spelling** on the Task page or stop **Voice only** and use the button beside the last draft. Review each proposed change and select **Apply**. Nothing is selected initially. Similar spellings never trigger a direct command. On the Task page, use Undo to reverse an edit. Choose **Clear list → Save** to remove the dictionary.
 
 You can save up to 64 terms with up to 64 characters each, for a combined limit of 1,024 characters. Review covers up to five unambiguous single-word corrections at a time. [Limits and local storage](voice-issues.md#personal-vocabulary)
 
 ## Listening mode
 
-[Setup video · 32 s](media/skyuse-listening.mp4) · [View the Listening page in Studio](media/skyuse-listening.png) · [Practice in Studio](studio.md#listening-in-the-background)
+[Setup video · 32 s](media/skyuse-listening.mp4) · [Earlier Studio layout](media/skyuse-listening.png) · [Practice in Studio](studio.md#listening-in-the-background)
 
-Open **Listening mode** with **Ctrl+3**, **Command+3** on a Mac or `skyuse studio --listen`. It starts off. If **Set up speech** appears, [set up local recognition](#voice-and-microphone) first. While waiting for the wake phrase, SkyUse processes audio locally without capturing the screen or sending input. No AI planner is involved.
+Open **Live → Voice only** with **Ctrl+3**, **Command+3** on a Mac or `skyuse studio --listen`. The microphone starts off. If **Set up speech** appears, [set up local recognition](#voice-and-microphone) first. While waiting for the wake phrase, SkyUse processes audio locally without capturing the screen or sending input. No AI planner is involved.
 
 ### Set up activation
 
@@ -137,20 +143,20 @@ Open **Listening mode** with **Ctrl+3**, **Command+3** on a Mac or `skyuse studi
 | **Microphone** | Keep **Default microphone** or pick an input for this session. Use **Refresh** after reconnecting a device. |
 | **Spoken feedback** | Choose **Reply and results**, **Reply only** or **Off**. Off disables the reply field and keeps status messages on screen. |
 
-**Save** appears when you change the wake phrase, reply or feedback mode. Saving updates local preferences for both Listening mode and Live in `SkyUse/live-voice.json`. To try changes temporarily, choose **Switch on** without saving. **Voice and language** opens the detailed settings and **Preview**.
+**Save** appears when you change the wake phrase, reply or feedback mode. Saving updates both Live views in `SkyUse/live-voice.json`. To try changes temporarily, choose **Switch on** without saving. If you switch to **With screen** with unsaved edits, Studio asks whether to save them. Declining keeps you in **Voice only**. **Voice and language** opens the shared settings and **Preview**.
 
 ### Start and stop
 
 1. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Choose **Switch on**, check the microphone, duration and permissions, then confirm.
 2. Keep Studio open. The movable bar shows the listening state and **Stop** while you use other apps. It hides your request. Losing the bar stops listening.
-3. Say your wake phrase, then your request. In Quick wake, wait for the reply or the on-screen prompt. Studio shows only the latest draft. Nothing runs.
+3. Say your wake phrase, wait for the reply or the on-screen cue, then say one request. For example, say `SkyUse`, wait for `I'm listening.`, then say `Open Outlook`. In **Draft only**, Studio keeps the request as text. It never launches the app.
 4. Choose **Stop** on the bar or press **Esc** in Studio. Windows also checks Esc while another app has focus. You can close Studio or say **“Stop”** while dictating a command. The microphone choice and all permissions expire when the session ends.
 
-**Review a draft.** After stopping, choose **Review in Live** before leaving the page. Studio asks before replacing existing Live text. It never submits the draft for you. **Discard** clears it. Drafts work on Windows, macOS and Linux, including Wayland. Live review needs Windows, macOS or X11.
+**Review a draft.** After stopping, Studio displays the latest draft. Choose **Review in Live** before leaving **Voice only**. Studio transfers the draft to **With screen** and asks before replacing existing text. Choose a view and review its permissions before starting. **Discard** clears the draft. Drafts work on Windows, macOS and Linux, including Wayland. Reviewing a draft with a screen needs Windows, macOS or X11.
 
 **Direct commands on Windows.** Choose **Access → Full access** before switching on and confirm the grant. Anyone within microphone range can then use the wake phrase to issue supported commands without another prompt. SkyUse can open apps and folders, switch windows, inspect the active window and send mouse or keyboard input. Keep the target in front while speaking. Check uncertain results before trying again.
 
-The [folder and Outlook limits](#full-access-for-one-session) apply. Speech and screen text cannot grant full access. Stop and start a new session to change permissions. For AI planning, use Live.
+The [folder and Outlook limits](#full-access-for-one-session) apply. Speech and screen text cannot grant full access. Stop and start a new session to change permissions. For AI planning, use **With screen**.
 
 If you see no speech signal, check the selected input and its mute switch. A quiet microphone can stay active. SkyUse checks the selected device when it opens. If the device changes or disappears, select it again.
 
@@ -166,18 +172,23 @@ Press **Ctrl+C** to stop. The default `--seconds 0` runs until stopped. The defa
 
 ## Full access for one session
 
-From **Task**, choose **Open in Live** or start your request with “You have full access, open Outlook”. Selecting a monitor or desktop in **Task** also opens this review. A change of page runs nothing. Check the target, view and access settings, then choose **Start Live**. A spoken request cannot expand a running session’s permissions.
+From **Task**, choose **Open in Live** or start your request with “You have full access, open Outlook”. Selecting a monitor or desktop in **Task** also opens **Live → With screen** for review. A change of page runs nothing. Check the target, view and access settings, then choose **Start Live**. A spoken request cannot expand a running session’s permissions.
 
 Choose **Entire window** or a Windows display, then **Full access this session**. If you started with a rectangle, Studio asks before expanding it. Turn off **Check step** first. Full access enables activation and input. **Listen** remains separate.
 
 You can also begin the first typed request with `Full access for this session. Switch to Notes`. Review the expanded scope before confirming **Start Live**. During a running session, a follow-up, speech or visible text cannot add permission. Stop and start again to change it.
 
+Issue each request separately. Opening an app and switching to an existing window need full access. A click or a line of text in a selected window needs **Mouse and keyboard** only.
+
 | Example request | What to expect |
 |---|---|
 | `Switch to Notes` | SkyUse checks for a unique visible window and verifies focus before following it. |
-| `Open Notes` | Opening an app by name needs a unique, launchable entry in the [local app index](learning.md). |
+| `Open Outlook` | On Windows, SkyUse can bring the app forward or launch it through a unique entry in the [local app index](learning.md). It checks the foreground window without clicking a taskbar icon. If only the launch request is confirmed, check the window yourself. |
 | `Open folder Documents/Samples` | The folder must already exist and be accessible to your account. Use a named home folder or an absolute local path. Network shares and paths containing `..` are excluded. Check which folder opened before continuing. |
-| `Type the following text "Open Notes."` | Types the quoted text once in the focused field. This only needs input permission in a selected window. |
+| `Click "Next"` | Clicks the unique matching label in the selected area once. |
+| `Type the following text "Open Outlook."` | Types the quoted sentence once in the focused field. Outlook does not open. |
+
+**Optional check for opening and switching.** In **Connection**, select **Direct commands**. Under **Checks**, select **Local decision model**. For app launches and window switches in **With screen**, the model sees the wording with `[APP]` in place of the app or window name. It can block a request if the intent is unclear. It cannot select another target or add permission. If the check is unavailable, the request stops. Choose **Built-in rules** to work without this service.
 
 With a shared display, the image source stays read-only. For input, SkyUse locates one foreground window inside the shared display and reserves control of that window for the request. If another client controls the desktop, wait. If the result is unclear, check the window before repeating anything.
 
@@ -232,7 +243,9 @@ For a fixed window, add `--success-label "Ready"` to stop on one exact current m
 
 ## Optional local models
 
-The [Companion installation](freefall-coverage.md) enables the planner and local speech. Choose an already running local service for the planner. SkyUse never starts or switches the service. Only use a trusted installation configured to process requests locally. An independently operated server controls its own logs and upstream connections.
+Direct commands and exact label questions need no planner. For visual reasoning, install the [Freefall companion](freefall-coverage.md) and open **Connection → Check server**. Select a running local model. After both checks pass, choose **Save planner**. Studio remembers the service and model for **Window**, **Freefall** and **Live → With screen**. Freefall receives the selection in a separate process. If the saved service is unavailable, check the connection or choose **Direct commands**.
+
+Select **Direct commands** to pause the saved planner or **Use planner** to resume it. Neither restores permissions for a window, microphone or input. Only use a trusted installation configured to process requests locally. SkyUse never starts or switches the service. An independently operated server controls its own logs and upstream connections.
 
 | Option | Role |
 |---|---|
@@ -286,7 +299,7 @@ Events on stdout report `event` set to `live`, the status, mode, microphone stat
 - **Windows** supports window, monitor and desktop views. A display change or a closed indicator can stop screen capture. Windows can deny a focus transfer. Bring the target forward manually if necessary.
 - **Linux X11** needs XComposite, XDamage and SHAPE 1.1. Install Tesseract for OCR and XTest plus working AT-SPI bindings for input. A missing or unreadable keyboard target stops typing. On Debian, check `python3-gi` and `gir1.2-atspi-2.0`.
 - **macOS** uses non-activating AppKit panels. Grant Screen Recording and the input permissions described in [setup](getting-started.md). Physical Mac validation is pending.
-- **Wayland** supports [voice drafts](#listening-mode) and view-only desktop access. Live requires a controllable window and an independent stop signal.
+- **Wayland** supports [voice drafts](#listening-mode) and view-only desktop access. **With screen** requires a controllable window and an independent stop signal.
 
 Moving or resizing the selected window can end the session. A background window pauses guidance and microphone access. Focus loss during an active task stops that task. To switch apps, use a verified request with full access or start a fresh session.
 

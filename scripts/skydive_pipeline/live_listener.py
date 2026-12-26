@@ -36,6 +36,7 @@ class Listener:
         self.opts, self.emit = opts, emit
         self.full_access = bool(opts.full_access and opts.activate and opts.apply)
         self.speech, self.inbox = Speech(self), ListenInbox()
+        self.decider = None
         self.status, self.spoken_window = "listening", None
         self.requests = self.applied = self.actions = 0
         self.started = monotonic()
@@ -124,6 +125,8 @@ class Listener:
             if command is None or command.kind == "type_text":
                 await self.direct(task,command)
             else:
+                if not await Live.app_allowed(self, task, command):
+                    return
                 await Live.allow_focus(self)
                 self.check()
                 result = live_control.execute(self, command)

@@ -365,7 +365,7 @@ class FakeSession:
         self.events = queue.SimpleQueue()
 
     def finish(self, payload, code=0):
-        self.events.put(("out",json.dumps(payload)))
+        self.events.put(("out",json.dumps(payload) + "\n"))
         self.events.put(("done",code))
 
     def stop(self):
@@ -377,6 +377,9 @@ class FakeSession:
                      "GUI tests require an isolated Xvfb display")
 class StudioTests(unittest.TestCase):
     def setUp(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch("skydive_pipeline.studio_local_preference.path",
+                                return_value=Path(home) / "studio-planner.json"))
         self.root = studio.tk.Tk()
         self.addCleanup(self.root.destroy)
         self.calls, self.errors = [], []

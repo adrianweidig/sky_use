@@ -92,7 +92,12 @@ class PatternWindow(unittest.TestCase):
         self.s.ask.assert_not_called()
         self.steps(p, ("out", '{"coun'), ("out", 't":0}\n{"retry":0}\n'))
         self.assertIn("repeat", p.status["text"])
-        self.steps(p, ("out", "".join(json.dumps(dict(count=n))+"\n" for n in range(1,11))))
+        self.steps(p, ("out", "".join(json.dumps(dict(count=n))+"\n" for n in range(1,6))))
+        self.assertEqual(p.count["text"], "5 / 5")
+        self.steps(p, ("out", '{"more":5}\n'))
+        self.assertEqual(p.count["text"], "5 / 10")
+        self.assertIn("Five more", p.status["text"])
+        self.steps(p, ("out", "".join(json.dumps(dict(count=n))+"\n" for n in range(6,11))))
         self.has.return_value = True
         self.steps(p, ("out", '{"result":"learned"}\n'), ("done", 0))
         self.assertTrue(self.fields.uses_pattern(self.voice))
@@ -111,6 +116,15 @@ class PatternWindow(unittest.TestCase):
         self.root.update()
         self.assertIsNone(self.s.listener.pattern)
         self.saved.assert_not_called()
+
+    def test_validated_five_examples_complete_training(self):
+        p = self.open()
+        p.begin.invoke()
+        self.has.return_value = True
+        self.steps(p, ("out", "".join(json.dumps(dict(count=n))+"\n" for n in range(6))),
+                   ("out", '{"result":"learned"}\n'), ("done", 0))
+        self.assertTrue(self.fields.uses_pattern(self.voice))
+        self.assertEqual(p.count["text"], "5 / 5")
 
     def test_escape_and_unmap_interrupt_only_our_job(self):
         p = self.open()

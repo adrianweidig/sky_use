@@ -4,23 +4,25 @@
 
 [Training and controls](live.md#quick-wake) · [Replay results](../paper/v42/keyword-spotting.md) · [Standard recognizers](../paper/v42/README.md)
 
-After explicit enrollment, Listening mode and Live can use a short local sound match. In standby, a failed match keeps the same input open. A match closes it before the selected reply, clears standby data and opens a fresh turn for one command. With spoken feedback off, wait for the command prompt. A requested reply that fails stops the turn. No text decision service sees microphone audio. In Live the selected view and its permissions remain in effect.
+After explicit enrollment, both **Live → Voice only** and **Live → With screen** can use a short local sound match. In standby, a failed match keeps the same input open. A match closes it before the selected reply, clears standby data and opens a fresh turn for one command. With spoken feedback off, wait for the command prompt. A requested reply that fails stops the turn. No text decision service sees microphone audio. In **With screen**, the selected view and its permissions remain in effect.
 
 [Optional AI voices](voices.md) render a short reply locally at 44.1 kHz. On Windows the configured system voice can render it at 22.05 kHz. SkyUse prepares the AI cue once per listening session. Quick wake also prepares a supported system cue. With Quick wake and spoken cues enabled, a matching shared WASAPI endpoint plays silence until a match closes the microphone. Preparing the output can add startup time and consume power. It is released after the reply or when the turn stops. Without a matching route, SkyUse opens the usual output only when needed. Manually picked inputs stay pinned. A permission failure stops the attempt. Other platforms use on-demand playback. A [silent Windows driver probe](../paper/v42/keyword-spotting.md#windows-output-timing) tests callback timing. Acoustic delay remains unmeasured.
 
-Only a local digest of the phrase and ten sequences of sound features are stored in `wake-pattern.json`. The words you enter in voice settings are held separately in `live-voice.json`. The pattern is sensitive, unencrypted and replaceable. It can match recordings and other speakers. Use **Delete pattern** in the Quick wake dialog to remove it. In this mode, **Stop** and **Esc** interrupt standby. The spoken stop command requires activation first.
+Only a local digest of the phrase and five or ten sequences of sound features are stored in `wake-pattern.json`. The words you enter in voice settings are held separately in `live-voice.json`. The pattern is sensitive, unencrypted and replaceable. It can match recordings and other speakers. Use **Delete pattern** in the Quick wake dialog to remove it. In this mode, **Stop** and **Esc** interrupt standby. The spoken stop command requires activation first.
 
 ## Local and upstream support
 
-[SkyUse Live](live.md) works with a shared window or region, plus monitor and desktop views on Windows. [Listening mode](live.md#listening-mode) can wait for a wake phrase in the background without sharing a view. The optional Freefall runtime also supports native realtime event streams. This page separates what the code does from what an upstream request proposed.
+In [SkyUse Live](live.md), **With screen** shares a window or region, plus monitor and desktop views on Windows. [Voice only](live.md#listening-mode) can wait for a wake phrase in the background without sharing a view. The optional Freefall runtime also supports native realtime event streams. This page separates what the code does from what an upstream request proposed.
 
 ## Local wake phrase and drafts
 
-**Studio → Listening mode** starts off. [Set up local recognition](live.md#voice-and-microphone), then use **Wake phrase**, **Spoken reply**, **Microphone** and **Spoken feedback** directly on the page. **Voice and language** opens the same details as **Live → Voice and microphone**. **Save** appears after changes to the phrase, reply or feedback mode. Saving shares these preferences with Live. **Switch on** lets you try them without saving.
+Open **Live → Voice only**. The microphone starts off. [Set up local recognition](live.md#voice-and-microphone), then use **Wake phrase**, **Spoken reply**, **Microphone** and **Spoken feedback** directly on the page. Both Live views use the same **Voice and language** dialog. **Save** appears after changes to the phrase, reply or feedback mode. Saving updates both views. **Switch on** lets you try changes without saving.
 
 Review the microphone and access settings before confirming. They apply only to this session. The microphone pauses for spoken replies and actions. There is no screen capture or input while waiting.
 
-Studio keeps only the latest draft in the listening page and omits the transcript from the floating bar and the Studio log. In a terminal, `skyuse listen --mic` emits each accepted draft on stdout. Treat this output as private. On Windows, explicitly granted full access permits direct commands. The wake phrase cannot grant permissions or identify a speaker. For AI planning, review the request in Live and authorize the selected view.
+**Last heard** shows the latest recognized phrase, including speech that did not activate SkyUse. An acoustic match shows a status instead of a transcript. The line clears on stop. **Voice only** keeps this text off its floating bar and out of the Studio log. **With screen** can show it in the floating bar. It starts hidden for monitor and desktop sharing because revealed text may appear in the shared image.
+
+After stopping **Voice only**, choose **Review in Live** to move the latest draft to **With screen**. Review the view and permissions before starting. In a terminal, `skyuse listen --mic` emits each accepted draft on stdout. Treat this output as private. On Windows, explicitly granted full access permits direct commands. The wake phrase cannot grant permissions or identify a speaker.
 
 The [Studio tests](../test/test_studio_listen.py) use simulated events and a fake runner. The isolated display test checks the visible bar, stop on bar loss and draft handoff. These tests do not measure microphone quality or recognition accuracy.
 
@@ -34,7 +36,7 @@ The tests use text and simulated recognizers. They do not measure word error rat
 
 ## Microphone level check
 
-Choose **Test microphone** under [Voice and microphone](live.md#voice-and-microphone). Studio displays the selected input and waits for **Start test**. The measurement takes up to five seconds once the first packet arrives. A busy session keeps its microphone. Changing the selected device’s identity invalidates the selection. **Stop**, **Esc** or closing the dialog ends the test. The status stays visible until the worker exits.
+Choose **Test microphone** under [Voice and language](live.md#voice-and-microphone). Studio displays the selected input and waits for **Start test**. The measurement takes up to five seconds once the first packet arrives. A busy session keeps its microphone. Changing the selected device’s identity invalidates the selection. **Stop**, **Esc** or closing the dialog ends the test. The status stays visible until the worker exits.
 
 The [local meter](../scripts/skydive_pipeline/microphone_level.py) reads 16 kHz PCM in 10 ms windows. Its display spans −60 to 0 dBFS. A signal needs 90 ms above or at −45 dBFS RMS. Three consecutive samples at or above 32,760 in magnitude flag clipping. Sustained noise can also produce a signal. In level mode only the meter and final state reach Studio. This mode sends no audio to a recognizer and writes none to disk. [Wake phrase testing](#wake-phrase-test) is separate.
 
@@ -64,7 +66,7 @@ We tested a German request on Windows ARM64 with the 4.2 listening worker, a loc
 
 This was one instrumented run. The audio source delivered chunks faster than real time. These intervals exclude the duration of a naturally spoken request and do not estimate microphone latency. A separate draft-only run ignored an unprompted request, accepted two wake-gated requests and stopped with zero inputs. Room noise, physical microphones, acoustic echo and other languages still need hardware trials.
 
-To repeat the behavior manually, use an empty disposable editor on Windows. Set a wake phrase and reply, explicitly select **Full access** in Listening mode, confirm and put the caret in the empty field. Speak the wake phrase, wait for the reply, then say **Schreibe folgenden Text. Hallo, Welt.** Check the exact text once and say **Stopp**. Avoid personal documents. The [worker tests](../test/test_listen_worker.py) also cover a foreground change during recognition, a busy microphone and interruption during input.
+To repeat the behavior manually, use an empty disposable editor on Windows. Set a wake phrase and reply, explicitly select **Full access** in **Live → Voice only**, confirm and put the caret in the empty field. Speak the wake phrase, wait for the reply, then say **Schreibe folgenden Text. Hallo, Welt.** Check the exact text once and use **Stop** on the bar. With Quick wake, activate first to say **Stopp**. Avoid personal documents. The [worker tests](../test/test_listen_worker.py) also cover a foreground change during recognition, a busy microphone and interruption during input.
 
 ## A local Realtime server
 
@@ -145,7 +147,7 @@ Press Esc twice on Windows or X11. On Linux, `skyuse native stop` also stops the
 
 | Request | Available behavior and limits |
 | --- | --- |
-| [#145 Hands-free](https://github.com/walidboulanouar/freefall/issues/145) | Live accepts a wake phrase during a visible, time-limited session. [Listening mode](live.md#listening-mode) can stay on until stopped. Use the bar, Esc in Studio or a standalone stop phrase while listening. There is no adaptive speaker identification or log of ignored speech. |
+| [#145 Hands-free](https://github.com/walidboulanouar/freefall/issues/145) | **With screen** accepts a wake phrase during a visible, time-limited session. [Voice only](live.md#listening-mode) can stay on until stopped. Use the bar or Esc in Studio. With Quick wake, voice stop requires activation first. There is no adaptive speaker identification or log of ignored speech. |
 | [#146 Custom terms](https://github.com/walidboulanouar/freefall/issues/146) | Local dictation also reads `stt_language` and `stt_custom_words` from the trusted user configuration. `FREEFALL_STT_LANGUAGE` and comma-separated `FREEFALL_STT_CUSTOM_WORDS` override those values. Spelling restoration matches exact terms. |
 | [#147 Dictation](https://github.com/walidboulanouar/freefall/issues/147) | `skyuse dictate --voice --stt whisper:small` produces a draft with an installed model. To type into the selected window use Live, grant input and say “SkyUse type …”. There is no system-wide dictation shortcut. |
 | [#148 Voice approvals](https://github.com/walidboulanouar/freefall/issues/148) | A spoken “yes” cannot approve a pending action. Use the visible confirmation. |

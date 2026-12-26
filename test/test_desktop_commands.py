@@ -4,10 +4,32 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from skydive_pipeline.desktop_commands import DesktopCommand, parse
+from skydive_pipeline.desktop_commands import DesktopCommand, app_intent, parse
 
 
 class DesktopCommandTests(unittest.TestCase):
+    def test_politely_requested_app_is_still_one_command_and_never_part_of_a_choice(self):
+        open_app = DesktopCommand("open_app", "TestSentinel")
+        for text, expected in (
+            ("Kannst du bitte TestSentinel öffnen?", "Kannst du bitte [APP] öffnen?"),
+            ("Kannst du bitte TestSentinel öffnen ?", "Kannst du bitte [APP] öffnen?"),
+            ("Könntest du TestSentinel starten?", "Könntest du [APP] starten?"),
+            ("Öffne TestSentinel, bitte.", "Öffne [APP]"),
+            ("Bitte öffne TestSentinel .", "Bitte öffne [APP]"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(parse(text), open_app)
+                self.assertEqual(app_intent(text, open_app), expected)
+                self.assertIsNone(app_intent(text, DesktopCommand("open_app", "Other")))
+        for text in ("Wie starte ich TestSentinel?", "Bitte öffne TestSentinel nicht",
+                     "Kannst du bitte TestSentinel nicht öffnen?", "Kannst du A und B öffnen?",
+                     "Könntest du bitte TestSentinel starten und klicke auf OK?",
+                     "Öffne keine TestSentinel", "Kannst du meine Dokumente öffnen?",
+                     "Öffne TestSentinel nie.", "Öffne auf keinen Fall TestSentinel",
+                     "Open TestSentinel instead", "Apri TestSentinel mai"):
+            self.assertIsNone(parse(text), text)
+            self.assertIsNone(app_intent(text, open_app))
+
     def test_only_direct_named_apps_and_windows(self):
         examples = (
             ("Öffne Outlook.", "open_app", "Outlook"),

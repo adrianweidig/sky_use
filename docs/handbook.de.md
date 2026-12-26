@@ -10,7 +10,7 @@ Mit dem [grafischen Installer](https://github.com/adrianweidig/sky_use/releases/
 
 ![Lernmodus mit fiktiven Beispielprogrammen](media/skyuse-learning.png)
 
-Mit **Fenster wählen** gelangst du vom markierten Eintrag direkt zur Auswahl eines sichtbaren Fensters. Bei eindeutigen Beschriftungen kannst du das Feld für die Planung leer lassen und einen lokalen Auftrag eingeben. Im [Übungsfenster](../benchmarks/pilot_fixture.py) funktioniert beispielsweise `Klicke auf „Begin“. Warte auf „Reference“. Tippe „ALOE“.` Als Erfolgszeile dient `CONFIRMED`. [Messwerte und Anleitung für 4.0](validation-v4.md)
+Mit **Fenster wählen** gelangst du vom markierten Eintrag direkt zur Auswahl eines sichtbaren Fensters. Für eindeutige Beschriftungen wähle **Verbindung → Direktbefehle**. Dafür brauchst du keinen Planer. Im [Übungsfenster](../benchmarks/pilot_fixture.py) funktioniert beispielsweise `Klicke auf „Begin“. Warte auf „Reference“. Tippe „ALOE“.` Als Erfolgszeile dient `CONFIRMED`. [Messwerte und Anleitung für 4.0](validation-v4.md)
 
 [**Version 4.6.1 herunterladen**](https://github.com/adrianweidig/sky_use/releases/tag/v4.6.1) · [Installation](#in-drei-schritten-starten) · [Neue Funktionen](#was-sich-aus-dem-spieltest-ergeben-hat) · [Arbeitsablauf](#ablauf)
 
@@ -162,11 +162,28 @@ Hat der Agent ohne `goal_region` geklickt, kann er mit `skyuse_observe` nach „
 
 `verification.status` meldet bei genau einem sicheren Treffer `verified`. Bei `not_observed` hat SkyUse die Beschriftung im geprüften Bereich nicht erkannt. Bei `uncertain` nennt `verification.reason` den Grund. Steht dort `ambiguous`, grenze die Suche mit `region` auf die gewünschte Zeile ein. Bei `timed_out=true` fehlt ein bestätigtes neueres Bild. Prüfe den Zustand erneut, ohne den Klick zu wiederholen.
 
+### Live mit oder ohne Bildschirm
+
+Unter [Live](live.de.md) wechselst du zwischen **Nur Stimme** und **Mit Bildschirm**. **Stimme und Sprache** öffnet in beiden Ansichten dasselbe Profil für Aktivierungswort, Antwort und Stimme. Das Mikrofon und die Freigaben gelten nur für die Sitzung.
+
+- **Nur Stimme** öffnest du mit **Strg+3**. Wähle **Zugriff → Nur Entwurf** und bestätige **Einschalten**. Sage dein Aktivierungswort, warte auf die Antwort und sage „Öffne Outlook“. Während der Sitzung kannst du den erkannten Wortlaut unter **Zuletzt gehört** markieren. Nach **Stopp** siehst du den Entwurf. Die App wurde nicht geöffnet.
+- **Mit Bildschirm** öffnest du mit **Strg+2**. Wähle die Ansicht und gib nur die benötigten Rechte frei. Bei einem geteilten Monitor oder Desktop bleibt **Zuletzt gehört** zunächst verborgen. Eingeblendeter Text kann im übertragenen Bild sichtbar sein.
+
+Auf dem Mac ersetzt die Befehlstaste die Strg-Taste. Beende eine laufende Sitzung vor dem Wechsel.
+
 ### In Live nach einer Beschriftung fragen
 
-Gib in [Live](live.de.md) `Wo ist Speichern?` oder `Ist „Gespeichert“ sichtbar?` ein. Wenn **Zuhören** aktiv ist, kannst du die Frage nach deinem Aktivierungswort stellen. Die lokale Texterkennung markiert einen eindeutigen Treffer im freigegebenen Bereich. Selbst bei Vollzugriff löst die Frage weder Klicks noch Tastatureingaben oder Fokuswechsel aus. Eine neue Fenstersitzung mit einer solchen Frage belegt die Steuerung nicht. Beende die Suche, bevor du eine eigene Steuerung startest.
+Gib unter **Mit Bildschirm** `Wo ist Speichern?` oder `Ist „Gespeichert“ sichtbar?` ein. Wenn **Zuhören** aktiv ist, kannst du die Frage nach deinem Aktivierungswort stellen. Die lokale Texterkennung markiert einen eindeutigen Treffer im freigegebenen Bereich. Selbst bei Vollzugriff löst die Frage weder Klicks noch Tastatureingaben oder Fokuswechsel aus. Eine neue Fenstersitzung mit einer solchen Frage belegt die Steuerung nicht. Beende die Suche, bevor du eine eigene Steuerung startest.
 
 Nenne genau eine vollständige Beschriftung mit höchstens 120 Zeichen. Stelle einen Handlungsauftrag separat. Liegt das Fenster im Hintergrund, hole es selbst nach vorn und frage erneut. Die Freigaben der laufenden Sitzung bleiben bestehen. Eine separat aktivierte Bildbewertung über `--watch` läuft unabhängig weiter. Beim bisherigen Befehl `Zeige „Speichern“` gilt weiterhin die gewählte Option zum Aktivieren des Fensters. [Fragebeispiele in allen sieben Sprachen](live.md#ask-about-one-label)
+
+### Eine App öffnen oder das Fenster wechseln
+
+Mit [Vollzugriff für diese Sitzung](live.de.md#vollzugriff-für-diese-sitzung) kann SkyUse unter Windows auf `Öffne Outlook` die App über das Betriebssystem starten und prüfen, ob das richtige Fenster im Vordergrund ist. Ein Klick auf die Taskleiste ist dafür nicht nötig. `Wechsle zum Fenster Notizen` sucht nur ein bereits sichtbares Fenster. Erteile die Aufträge einzeln.
+
+Für diese Befehle genügt **Verbindung → Direktbefehle**. Bei **Prüfung → Lokales Entscheidungsmodell** kann ein lokales Modell einen unklaren Auftrag stoppen. Für die Unterscheidung zwischen Öffnen und Wechseln erhält es den Satz mit `[APP]` anstelle des Namens.
+
+Benötigst du einen Bildplaner, kannst du ihn unter **Verbindung → Server prüfen** nach zwei erfolgreichen Tests mit **Planer speichern** für Fenster, Freefall und Live auswählen. Freefall übernimmt die Auswahl in einem eigenen Prozess. Über **Direktbefehle** pausierst du den Planer. Über **Mit Planer** aktivierst du ihn wieder. Die Auswahl erteilt keine Freigaben.
 
 ## Laufender Bildstrom und Entscheidungen
 

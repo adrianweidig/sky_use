@@ -135,7 +135,7 @@ def check_headless(python: Path, companion: Path, run):
                "label_choice", "suggestion_client", "suggestion_session", "observer_facts",
                "listen_worker", "live_voice", "local_discovery", "local_speech_output",
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
-               "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",
+               "studio_protected", "studio_voice", "studio_tutorial_listen", "studio_heard", "overlay_follow",
                "language_packs", "studio_input_menu", "studio_meter", "local_languages",
                "speech_cache", "standby_output", "studio_recognizer", "wake_store", "wake_check", "wake_probe_cli",
                "personal_wake", "personal_listen", "studio_guidance", "goal_evidence"]
@@ -147,7 +147,8 @@ def check_headless(python: Path, companion: Path, run):
         run([python, *FLAGS, "-S", ROOT / "benchmarks/spoken_questions.py", "--published"], timeout=30, stream=True)
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.
     companion_targets = ["microphone_live", "microphone_level", "protected_planner", "protected_provider",
-                         "audio_route", "voice_words", "live_questions", "reader_speech", "live_speech_bridge"]
+                         "audio_route", "voice_words", "live_questions", "reader_speech", "live_speech_bridge",
+                         "voice_sequence", "studio_bound_planner", "studio_freefall", "companion_live"]
     for interpreter, modules in ((python, targets), (companion, companion_targets)):
         for target in modules:
             run([interpreter, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",

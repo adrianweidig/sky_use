@@ -203,6 +203,9 @@ class Synthesis(unittest.TestCase):
         self.enterContext(patch.object(pack, "asset", return_value=params))
         self.enterContext(patch.object(speech, "_index", return_value=list(range(1024))))
         self.graph = self.enterContext(patch.object(speech, "_graph"))
+        for cache in (speech._duration, speech._decoder):
+            cache.cache_clear()
+            self.addCleanup(cache.cache_clear)
         self.enterContext(patch.dict(sys.modules, {"onnxruntime": SimpleNamespace(RunOptions=SimpleNamespace)}))
 
     def test_reject_unsupported_language_character_and_silent_audio(self):
@@ -226,7 +229,23 @@ class Synthesis(unittest.TestCase):
         for seconds in (.01, 30, float("nan")):
             self.graph.return_value.run.return_value = [np.asarray([seconds])]
             self.assertIsNone(speech.render("Test.", Voice(name=NAME), "en", self.stop))
-        self.assertEqual(self.graph.call_count, 3)
+        self.graph.assert_called_once_with(Path("fixture"), "duration_predictor")
+        self.assertEqual(self.graph.return_value.run.call_count, 3)
+
+    def test_graph_failure_stops_the_cue_and_does_not_cache_a_partial_decoder(self):
+        duration, unused = Mock(), Mock()
+        duration.run.return_value = [np.asarray([1.05])]
+
+        def verify(root, name):
+            if name == "vector_estimator":
+                raise ValueError("Voice asset verification failed")
+            return duration if name == "duration_predictor" else unused
+
+        self.graph.side_effect = verify
+        with self.assertRaisesRegex(ValueError, "verification failed"):
+            speech.render("Test.", Voice(name=NAME), "de", self.stop)
+        self.assertEqual(speech._decoder.cache_info().currsize, 0)
+        unused.run.assert_not_called()
 
     def test_internal_silence_survives_and_volume_is_bounded(self):
         raw = np.zeros(44100, dtype=np.float32)
@@ -246,8 +265,12 @@ class Synthesis(unittest.TestCase):
         reply = speech.render("Hör zu", Voice(name=NAME), "de", self.stop)
         self.assertEqual(reply.rate, 44100)
         self.assertEqual(len(reply.pcm), 88200)
-        self.assertEqual([x.args[1] for x in self.graph.call_args_list],
-                         ["duration_predictor", "text_encoder"] + ["vector_estimator"] * speech.STEPS + ["vocoder"])
+        loads = [x.args[1] for x in self.graph.call_args_list]
+        self.assertEqual(loads[0], "duration_predictor")
+        self.assertCountEqual(loads[1:], ["text_encoder", "vector_estimator", "vocoder"])
+        self.assertEqual(graph.run.call_count, 3 + speech.STEPS)
+        self.assertIn("style_ttl", graph.run.call_args_list[1].args[1])
+        self.assertIn("latent", graph.run.call_args_list[-1].args[1])
         text = graph.run.call_args_list[0].args[1]["text_ids"][0]
         self.assertEqual("".join(map(chr, text)), "<de>Ho\u0308r zu.</de>")
         self.assertTrue(all(call.args[-1] is self.stop.run_options for call in graph.run.call_args_list))

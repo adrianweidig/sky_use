@@ -88,11 +88,21 @@ class LiveMicrophone(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(speech.session._active)
 
     async def test_listener_keeps_device_open_across_idle_windows(self):
-        from skydive_pipeline.live_speech import Speech
+        from skydive_pipeline.companion_live import Live
+        from skydive_pipeline.live_listener import Listener
 
         opts = SimpleNamespace(mic=True, stt="whisper:small", wake_word="Jarvis", speak="off",
-                               command_seconds=8, lang="de")
-        speech = Speech(SimpleNamespace(opts=opts, announce=MagicMock(), check=MagicMock(), continuous_wait=True))
+                               command_seconds=8, lang="de", apply=False, activate=False, full_access=False,
+                               text="", ground="")
+        self.assertTrue(Listener.continuous_wait)
+        live = Live(SimpleNamespace(is_screen=False), opts, None, MagicMock())
+        live.check = MagicMock()
+        speech = live.speech
+        live.mic = object()
+        speech.stage = "opening"
+        self.assertFalse(live.event("listening")["mic"])
+        speech.stage = "listening"
+        self.assertTrue(live.event("listening")["mic"])
         turns = iter(((2150, 7), (15, 60)))
         waits = []
         seconds = 0.

@@ -74,7 +74,7 @@ class LanguageTests(unittest.TestCase):
     @unittest.skipUnless(studio.tk, "Tk unavailable")
     def test_italian_menu_switch_preserves_draft_and_respects_active_job(self):
         i18n.set_language("it")
-        app = Mock(job=None, page="task", nav={}, language_buttons=[Mock()], _languages=None)
+        app = Mock(job=None, page="task", nav={}, mode_buttons={}, language_buttons=[Mock()], _languages=None)
         app.change_language.side_effect = lambda code: studio.Studio.change_language(app, code)
         app.render.side_effect = lambda: studio.Studio.render(app)
         app.reconnect.face.measure.return_value = 84

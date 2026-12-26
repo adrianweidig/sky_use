@@ -1,20 +1,22 @@
 # SkyUse Live auf Deutsch
 
-**Direkt ausprobieren.** Öffne die [Übungsnotiz](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=de) in einem eigenen Tab. Gib das Fenster frei und frage in Live `Wo ist „Notiz speichern“?`. Eine neue Fenstersitzung mit dieser Frage liest nur. Sie zeigt den passenden Button, während die Steuerung für eine andere Sitzung verfügbar bleibt. Für Eingaben beendest du die Suche und startest Live mit der passenden Freigabe. Fragen während einer bereits laufenden Steuerung ändern deren Berechtigungen nicht.
+Öffne **Live** in SkyUse Studio. Wähle **Nur Stimme**, um einen Entwurf zu diktieren, oder **Mit Bildschirm**, um nach einer Schaltfläche zu fragen oder eine App zu bedienen. Beide Ansichten verwenden dieselben Stimmeinstellungen. Die Auswahl allein schaltet weder Mikrofon noch Bildschirmaufnahme ein. Prüfe vor dem Start die Freigaben. **Esc** beendet die Sitzung.
 
-Live zeigt dir Schaltflächen, nimmt auf Wunsch gesprochene Aufträge entgegen und kann Apps bedienen. Du bestimmst, was SkyUse sieht und welche Eingaben es ausführen darf. **Esc** beendet die Sitzung.
+**Direkt ausprobieren.** Öffne die [Übungsnotiz](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=de) in einem eigenen Tab. Wähle unter **Mit Bildschirm** das Fenster aus und frage `Wo ist „Notiz speichern“?`. Eine neue Fenstersitzung mit dieser Frage liest nur. Sie zeigt den passenden Button, während die Steuerung für eine andere Sitzung verfügbar bleibt. Für Eingaben beendest du die Suche und startest Live mit der passenden Freigabe. Fragen während einer bereits laufenden Steuerung ändern deren Berechtigungen nicht.
 
-[English](live.md) · [Lauschmodus](#lauschmodus) · [Live in 32 Sekunden ansehen](media/skyuse-live.mp4) · [Testbedingungen und Messwerte](live-evidence.md)
+[English](live.md) · [Nur Stimme](#lauschmodus) · [Live in 32 Sekunden ansehen](media/skyuse-live.mp4) · [Testbedingungen und Messwerte](live-evidence.md)
 
 ## Eine Schaltfläche finden
 
-1. Öffne ein unverfängliches Fenster mit einer sichtbaren Schaltfläche **Speichern**. Wähle in [Studio](studio.de.md) **Live → Ansicht wählen**.
+1. Öffne ein unverfängliches Fenster mit einer sichtbaren Schaltfläche **Speichern**. Wähle in [Studio](studio.de.md) **Live → Mit Bildschirm → Ansicht wählen**.
 2. Wähle die App. Ziehe in der Skizze ein Rechteck um die Schaltfläche und klicke auf **Ausschnitt übernehmen**. Die Skizze zeigt nur die Maße.
 3. Gib `Zeige „Speichern“` ein. Übernimm die Beschriftung genau aus deiner App. Lass **Maus und Tastatur** und **Zuhören** ausgeschaltet.
 4. Wähle **Live starten**. Prüfe den Bereich und die Freigaben, bestätige den Start und hole die App bei Bedarf in den Vordergrund. Eine rosa Markierung zeigt dir die Schaltfläche. Ob du klickst, entscheidest du.
 5. Mit **Senden** gibst du einen Folgeauftrag. **Stopp** oder **Esc** beendet die Sitzung und setzt die Freigaben zurück. In Studio läuft eine Sitzung höchstens zehn Minuten.
 
-Die lokale Texterkennung benötigt kein Modell. Falls die Markierung fehlt, prüfe, ob die Beschriftung im Ausschnitt vollständig und genau einmal sichtbar ist.
+Wähle **Verbindung → Direktbefehle** und unter **Prüfung** die Option **Integrierte Regeln**. So arbeitest du ohne Planer und ohne Entscheidungsmodell. Falls die Markierung fehlt, prüfe, ob die Beschriftung im Ausschnitt vollständig und genau einmal sichtbar ist.
+
+**Strg+2** öffnet **Mit Bildschirm**, **Strg+3** öffnet **Nur Stimme**. Auf dem Mac verwendest du die Befehlstaste statt Strg. Beende eine laufende Sitzung vor dem Wechsel.
 
 ## Nach einer Beschriftung fragen
 
@@ -45,7 +47,7 @@ Bei einer Bildschirmansicht brauchst du für Eingaben [Vollzugriff](#vollzugriff
 
 Richte die lokale Erkennung unter **Verbindung → Sprache und Stimme** ein. Wähle bei Bedarf **Lokale Sprache einrichten**. Wähle die Spracherkennung und bei fehlendem Modell **Sprachmodell laden**. Beide Downloads brauchen deine Bestätigung. Studio merkt sich eine ausdrücklich gewählte integrierte Spracherkennung in `studio-recognizer.json`. Fehlen die Dateien, lade sie oder wähle eine andere Erkennung. [Messwerte der vier Modelle](../paper/v42/README.md)
 
-Öffne **Live → Stimme und Mikrofon** oder **Lauschmodus → Stimme und Sprache**. Wähle unter **Mikrofon für diese Sitzung** einen Eingang aus. **Mikrofon testen** zeigt zunächst einen Hinweis. Erst **Test starten** öffnet den gewählten Eingang für fünf Sekunden. Sprich normal und beobachte die lokale Pegelanzeige. Mit **Stopp** oder **Esc** brichst du vorzeitig ab.
+Öffne in einer der beiden Live-Ansichten **Stimme und Sprache**. Wähle unter **Mikrofon für diese Sitzung** einen Eingang aus. **Mikrofon testen** zeigt zunächst einen Hinweis. Erst **Test starten** öffnet den gewählten Eingang für fünf Sekunden. Sprich normal und beobachte die lokale Pegelanzeige. Mit **Stopp** oder **Esc** brichst du vorzeitig ab.
 
 Studio meldet Stille, Übersteuerung oder ein belegtes Gerät. Der Test speichert und versendet keine Aufnahme und führt keine Befehle aus. Ein Ausschlag zeigt, dass Ton ankommt. Die Einstellung **Pegel** prüft ausschließlich die Lautstärke. [Beispiel mit simuliertem Signal](media/skyuse-input-test.png) · [Messverfahren](voice-issues.md#microphone-level-check)
 
@@ -55,24 +57,30 @@ SkyUse verwendet standardmäßig eine Systemstimme. Für [zehn optionale KI-Stim
 
 **Sprache deiner Aufträge** und **Sprache der Antwort** sind unabhängig. Canary berücksichtigt eine Vorgabe für Deutsch, Englisch, Französisch oder Spanisch. Parakeet und Whisper erkennen die Sprache selbst. Bei Systemstimmen auf dem Mac regelst du die Lautstärke über das System.
 
-Für Live wählst du eine Ansicht, aktivierst **Zuhören** und bestätigst **Live starten**. Bei der normalen Erkennung kannst du Aktivierungswort und Auftrag zusammen sagen. Beim [Schnellstart](#schnellstart) wartest du auf die Antwort. Danach hast du normalerweise zwölf Sekunden, um mit dem Auftrag zu beginnen. Sage vor jedem neuen Auftrag wieder das Aktivierungswort. Bei der abschließenden Erkennung, bei Antworten und bei Aktionen pausiert das Mikrofon. Mit **Esc** beendest du die Sitzung. Der Schnellstart erkennt gesprochenes **„Stopp“** erst nach der Aktivierung.
+Für gesprochene Aufträge zu einem Fenster wählst du **Mit Bildschirm → Ansicht wählen**, aktivierst **Zuhören** und bestätigst **Live starten**. Bei der normalen Erkennung kannst du Aktivierungswort und Auftrag zusammen sagen. Beim [Schnellstart](#schnellstart) wartest du auf die Antwort. Danach hast du normalerweise zwölf Sekunden, um mit dem Auftrag zu beginnen. Sage vor jedem neuen Auftrag wieder das Aktivierungswort. Bei der abschließenden Erkennung, bei Antworten und bei Aktionen pausiert das Mikrofon. Mit **Esc** beendest du die Sitzung. Der Schnellstart erkennt gesprochenes **„Stopp“** erst nach der Aktivierung.
+
+### Den erkannten Wortlaut prüfen
+
+Während einer Mikrofonsitzung zeigt **Zuletzt gehört** den jüngsten erkannten Satz, auch wenn er SkyUse nicht aktiviert hat. Du kannst den Text markieren und bei langen Sätzen seitlich scrollen. Beim Schnellstart erscheint für den Weckruf **Klangmuster erkannt**. Die Anzeige ist vom Eingabefeld für Folgeaufträge getrennt und schickt keinen Auftrag ab.
+
+**Ausblenden** verbirgt den Wortlaut bis zum Klick auf **Anzeigen**. **Leeren** entfernt den aktuellen Wortlaut. Beides lässt die Mikrofonfreigabe und einen vorhandenen Entwurf unverändert. Beim Stopp wird die Anzeige geleert. Bei einem geteilten Monitor oder dem gesamten Desktop bleibt der Text zunächst verborgen, weil er sonst im geteilten Bild erscheinen kann.
 
 ## Schnellstart
 
-Für ein kurzes Aktivierungswort mit anschließender Antwort öffnest du **Lauschmodus → Wort lernen**. Wähle am besten einen markanten Namen mit zwei oder drei Silben. Wenn du Name und Auftrag in einem Satz sprechen möchtest, verwende die normale Spracherkennung.
+Für ein kurzes Aktivierungswort mit anschließender Antwort öffnest du **Live → Nur Stimme → Wort lernen**. Wähle am besten einen markanten Namen mit zwei oder drei Silben. Wenn du Name und Auftrag in einem Satz sprechen möchtest, verwende die normale Spracherkennung.
 
 1. Wähle das Mikrofon aus. Gib dein Aktivierungswort und die gewünschte Antwort ein. Mit **Speichern** behältst du beides. Für den eigentlichen Auftrag brauchst du weiterhin eine lokale Spracherkennung.
-2. Klicke auf **Wort lernen → Einlernen**. Sage das Wort innerhalb von 90 Sekunden zehnmal mit deiner eigenen Stimme und am üblichen Platz vor dem Mikrofon. Lass nach jedem Beispiel etwa eine halbe Sekunde Pause. Die Anzeige zählt die verwertbaren Beispiele. Falls sie zu unterschiedlich klingen, versuche es in ruhigerer Umgebung erneut.
+2. Klicke auf **Wort lernen → Einlernen**. Sage das Wort fünfmal aus dem gewohnten Abstand zum Mikrofon. Lass jeweils etwa eine halbe Sekunde Pause. Wenn die Beispiele zu unterschiedlich sind, fragt SkyUse nach fünf weiteren. Du hast insgesamt 90 Sekunden. Falls das Einlernen scheitert, versuche es in ruhigerer Umgebung erneut.
 3. Klicke auf **Wort testen** und sage den Namen einmal. Teste danach getrennt einen ähnlich klingenden Namen, auf den SkyUse nicht reagieren soll. Jeder Test wartet bis zu acht Sekunden und löst keinen Auftrag aus. [Dialog ansehen](media/skyuse-quick-wake.png)
 4. Schließe den Dialog. Wähle **Nur Entwurf → Einschalten** und bestätige. Sage den Namen allein, warte das Ende der Antwort oder die Aufforderung auf der Leiste ab und diktiere einen Auftrag. Prüfe den Entwurf. Für den nächsten Auftrag sagst du den Namen erneut.
 
-Der Haken bei **Schnellstart** gilt für dieses Wort im Lauschmodus und in Live. Entferne den Haken bei **In dieser Sitzung verwenden**, um wieder die normale Erkennung zu nutzen. Beim nächsten Start verwendet Studio das zum Namen passende Muster wieder. **Muster löschen** entfernt es auf diesem Gerät. Änderst du das Aktivierungswort, bleibt das bisherige Muster ungenutzt, bis du zum ursprünglichen Namen zurückkehrst oder ein neues Wort einlernst. Das Einlernen und das Speichern der Stimmeinstellungen sind getrennt.
+Der Haken bei **Schnellstart** gilt für dieses Wort in beiden Live-Ansichten. Entferne den Haken bei **In dieser Sitzung verwenden**, um wieder die normale Erkennung zu nutzen. Beim nächsten Start verwendet Studio das zum Namen passende Muster wieder. **Muster löschen** entfernt es auf diesem Gerät. Änderst du das Aktivierungswort, bleibt das bisherige Muster ungenutzt, bis du zum ursprünglichen Namen zurückkehrst oder ein neues Wort einlernst. Das Einlernen und das Speichern der Stimmeinstellungen sind getrennt.
 
 **Früher weitersprechen.** Unter **Stimme und Sprache → Vorhören** kannst du prüfen, wie deine Stimme mit Satzzeichen umgeht. In einem [Test mit der deutschen Stimme Hedda](../paper/v42/keyword-spotting.md#three-names-in-three-voices) dauerte „Ja Sir.“ ohne Komma 825 ms, mit Komma 1.435 ms. Warte vor dem Auftrag auf das Ende der Antwort. SkyUse lädt den Erkenner bereits, während du sprichst. Im [Test mit längeren deutschen Aufträgen](../paper/v42/README.md#after-the-greeting) lag der Text bei geladenem Modell im Median 1,06 Sekunden nach Satzende vor. Prüfe Namen und Zahlen im Entwurf.
 
 Unter Windows kann das Einschalten kurz dauern. Bei aktiver Sprachausgabe hält SkyUse ein geeignetes Ausgabegerät mit Stille bereit. Das kann mehr Strom verbrauchen. Warte vor dem Sprechen auf die Anzeige, dass SkyUse zuhört. Schaltest du die Sprachausgabe aus, genügt das Signal auf dem Bildschirm.
 
-Beim Warten funktionieren **Stopp** auf der Leiste und **Esc** in Studio. Gesprochenes „Stopp“ versteht SkyUse im Schnellstart erst nach der Aktivierung. In Live bleibt die gewählte Ansicht freigegeben. Das Einlernen erteilt keine Berechtigung. Auch eine andere Stimme oder eine abgespielte Aufnahme kann das Wort auslösen.
+Beim Warten funktionieren **Stopp** auf der Leiste und **Esc** in Studio. Gesprochenes „Stopp“ versteht SkyUse im Schnellstart erst nach der Aktivierung. Eine zuvor freigegebene Ansicht bleibt beim Warten sichtbar. Das Einlernen erteilt keine Berechtigung. Auch eine andere Stimme oder eine abgespielte Aufnahme kann das Wort auslösen.
 
 SkyUse speichert lokal ein Klangmuster in `wake-pattern.json`. Behandle die Datei vertraulich. Es entsteht keine Tondatei. Beim Warten läuft der Klangvergleich ohne Sprach- oder Bildmodell. Das Mikrofon pausiert während der Antwort und noch einen Moment danach, damit kein Echo zum Auftrag wird. Der erste Auftrag kann länger dauern, während die Spracherkennung lädt. [Messwerte und Fehlaktivierungen](../paper/v42/keyword-spotting.md) · [Terminalbefehle](live.md#quick-wake)
 
@@ -88,17 +96,17 @@ Die Variante gilt nur als einzelner Weckruf. Für einen angehängten Befehl brau
 
 ## Eigene Wörter
 
-Öffne **Lauschmodus → Stimme und Sprache → Eigene Wörter**. Gib pro Zeile einen Namen oder Begriff ein und wähle **Speichern**. Bei der nächsten lokalen Diktatsitzung übernimmt SkyUse die Groß- und Kleinschreibung exakter Treffer. Steht `SkyUse` in der Liste, wird aus dem einzelnen Wort `skyuse` wieder `SkyUse`. Die Liste bleibt auf diesem Gerät.
+Öffne **Live → Stimme und Sprache → Eigene Wörter**. Gib pro Zeile einen Namen oder Begriff ein und wähle **Speichern**. Bei der nächsten lokalen Diktatsitzung übernimmt SkyUse die Groß- und Kleinschreibung exakter Treffer. Steht `SkyUse` in der Liste, wird aus dem einzelnen Wort `skyuse` wieder `SkyUse`. Die Liste bleibt auf diesem Gerät.
 
-Bei einem Entwurf wählst du auf der Seite **Aufgabe** die Schaltfläche **Wörter prüfen**. Im Lauschmodus erscheint sie nach dem Stoppen neben dem letzten Entwurf. Markiere die gewünschten Vorschläge und wähle **Übernehmen**. Nichts ist vorausgewählt. Die Vorschläge lösen keinen Direktbefehl aus. Auf der Aufgabenseite kannst du die Änderung mit **Strg+Z** rückgängig machen.
+Bei einem Entwurf wählst du auf der Seite **Aufgabe** die Schaltfläche **Wörter prüfen**. Unter **Nur Stimme** erscheint sie nach dem Stoppen neben dem letzten Entwurf. Markiere die gewünschten Vorschläge und wähle **Übernehmen**. Nichts ist vorausgewählt. Die Vorschläge lösen keinen Direktbefehl aus. Auf der Aufgabenseite kannst du die Änderung mit **Strg+Z** rückgängig machen.
 
 Die Liste fasst bis zu 64 Begriffe mit je höchstens 64 Zeichen und insgesamt 1.024 Zeichen. SkyUse schlägt bis zu fünf eindeutige Änderungen an Einzelwörtern vor. Mit **Liste leeren → Speichern** löschst du die Liste. [Grenzen und lokale Speicherung](voice-issues.md#personal-vocabulary)
 
 ## Lauschmodus
 
-[Einrichtung im Video · 32 s](media/skyuse-listening.mp4) · [Ansicht in Studio](media/skyuse-listening.png) · [In Studio üben](studio.de.md#im-hintergrund-zuhören)
+[Einrichtung im Video · 32 s](media/skyuse-listening.mp4) · [Frühere Ansicht in Studio](media/skyuse-listening.png) · [In Studio üben](studio.de.md#im-hintergrund-zuhören)
 
-Öffne **Lauschmodus** mit **Strg+3**, auf dem Mac mit **Befehlstaste+3** oder direkt mit `skyuse studio --listen`. Beim Start ist er aus. Erscheint **Sprache einrichten**, [richte die lokale Erkennung ein](#aktivierungswort-und-antwort-einstellen). Beim Warten auf das Aktivierungswort verarbeitet SkyUse den Ton lokal. Dabei gibt es keine Bildschirmaufnahme und keine Eingaben. Ein KI-Planer ist daran nicht beteiligt.
+Öffne **Live → Nur Stimme** mit **Strg+3**, auf dem Mac mit **Befehlstaste+3** oder direkt mit `skyuse studio --listen`. Das Mikrofon bleibt zunächst aus. Erscheint **Sprache einrichten**, [richte die lokale Erkennung ein](#aktivierungswort-und-antwort-einstellen). Beim Warten auf das Aktivierungswort verarbeitet SkyUse den Ton lokal. Dabei gibt es keine Bildschirmaufnahme und keine Eingaben. Ein KI-Planer ist daran nicht beteiligt.
 
 ### Aktivierung einrichten
 
@@ -109,20 +117,20 @@ Die Liste fasst bis zu 64 Begriffe mit je höchstens 64 Zeichen und insgesamt 1.
 | **Mikrofon** | Behalte **Standardmikrofon** bei oder wähle einen Eingang für diese Sitzung. Nach dem Anschließen hilft **Neu suchen**. |
 | **Sprachausgabe** | Wähle **Antwort und Ergebnisse**, **Nur die Antwort** oder **Aus**. Bei **Aus** ist das Antwortfeld deaktiviert. Der Status bleibt sichtbar. |
 
-**Speichern** erscheint, wenn du Aktivierungswort, Antwort oder Sprachausgabe änderst. Damit speicherst du die Einstellungen für Lauschmodus und Live lokal in `SkyUse/live-voice.json`. Zum Ausprobieren wählst du **Einschalten** ohne vorheriges Speichern. **Stimme und Sprache** öffnet die Details und **Vorhören**.
+**Speichern** erscheint, wenn du Aktivierungswort, Antwort oder Sprachausgabe änderst. Damit speicherst du die Einstellungen für beide Live-Ansichten lokal in `SkyUse/live-voice.json`. Zum Ausprobieren wählst du **Einschalten** ohne vorheriges Speichern. Wechselst du mit ungespeicherten Änderungen zu **Mit Bildschirm**, fragt Studio nach, ob du sie speichern möchtest. Lehnst du ab, bleibt **Nur Stimme** geöffnet. Unter **Stimme und Sprache** findest du die gemeinsamen Einstellungen und **Vorhören**.
 
 ### Einschalten und beenden
 
 1. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass für den ersten Versuch **Zugriff → Nur Entwurf** ausgewählt. Klicke auf **Einschalten**, prüfe Mikrofon, Dauer und Freigaben und bestätige.
 2. Lass Studio geöffnet. Die verschiebbare Leiste zeigt auch über anderen Apps den Zustand und **Stopp**. Dein Auftrag bleibt auf der Leiste unsichtbar. Verschwindet sie, endet der Lauschmodus.
-3. Sage dein Aktivierungswort und dann deinen Auftrag. Beim Schnellstart wartest du dazwischen die Antwort oder die Anzeige auf der Leiste ab. In Studio erscheint nur der letzte Entwurf. SkyUse führt nichts aus.
+3. Sage dein Aktivierungswort, warte auf die Antwort oder das Signal auf der Leiste und sprich einen Auftrag. Sage zum Beispiel `SkyUse`, warte auf `Ja, ich höre.` und sage dann `Öffne Outlook`. Im Modus **Nur Entwurf** behält Studio den Text, ohne die App zu starten.
 4. Klicke auf **Stopp** in der Leiste oder drücke **Esc** in Studio. Unter Windows funktioniert Esc auch in einer anderen App. Beim Diktieren eines Auftrags genügt **„Stopp“**. Auch das Schließen von Studio beendet die Sitzung. Mikrofonwahl und Freigaben gelten nur für diese Sitzung.
 
-**Entwurf prüfen.** Wähle nach dem Stopp **In Live prüfen**, bevor du die Seite verlässt. Steht dort schon Text, fragt Studio vor dem Ersetzen nach. Den Auftrag startest du selbst. **Verwerfen** löscht den Entwurf. Entwürfe funktionieren unter Windows, macOS und Linux einschließlich Wayland. Für Live brauchst du Windows, macOS oder X11.
+**Entwurf prüfen.** Nach dem Stopp siehst du den letzten Entwurf. Wähle **In Live prüfen**, bevor du **Nur Stimme** verlässt. Studio übernimmt den Entwurf in **Mit Bildschirm** und fragt vor dem Ersetzen eines vorhandenen Texts nach. Prüfe Ansicht und Freigaben, bevor du den Auftrag startest. **Verwerfen** löscht den Entwurf. Entwürfe funktionieren unter Windows, macOS und Linux einschließlich Wayland. Für **Mit Bildschirm** brauchst du Windows, macOS oder X11.
 
 **Direktbefehle unter Windows.** Wähle vor dem Einschalten **Zugriff → Vollzugriff** und bestätige die Freigabe. Dann kann jede Person in Hörweite nach dem Aktivierungswort unterstützte Befehle ohne weitere Rückfrage geben. SkyUse darf Apps und Ordner öffnen, Fenster wechseln, das aktive Fenster erfassen und darin Maus und Tastatur bedienen. Lass das Zielfenster beim Sprechen im Vordergrund. Prüfe ein unklares Ergebnis vor einem neuen Versuch.
 
-Die [Grenzen für Ordner und Outlook](#vollzugriff-für-diese-sitzung) gelten auch hier. Weder Sprache noch Bildschirmtext können Vollzugriff einschalten. Für andere Rechte stoppst du die Sitzung und startest sie neu. Braucht dein Auftrag einen KI-Planer, nutze Live.
+Die [Grenzen für Ordner und Outlook](#vollzugriff-für-diese-sitzung) gelten auch hier. Weder Sprache noch Bildschirmtext können Vollzugriff einschalten. Für andere Rechte stoppst du die Sitzung und startest sie neu. Braucht dein Auftrag einen KI-Planer, nutze **Mit Bildschirm**.
 
 Fehlt das Sprachsignal, prüfe Eingang und Stummschaltung. Auch bei Stille kann das Mikrofon aktiv sein. SkyUse prüft das gewählte Gerät beim Öffnen. Wird es getrennt oder unter einer anderen Kennung erkannt, wähle es erneut.
 
@@ -138,18 +146,23 @@ Mit **Strg+C** brichst du ab. Die Voreinstellung `--seconds 0` läuft bis zum St
 
 ## Vollzugriff für diese Sitzung
 
-Wähle in **Aufgabe** die Schaltfläche **In Live öffnen** oder beginne deinen Text zum Beispiel mit „Du hast Vollzugriff, öffne Outlook“. Auch die Wahl eines Monitors oder des gesamten Desktops führt zur Prüfung in Live. Der Seitenwechsel löst keine Eingaben aus. Prüfe Ansicht und Zugriffsrechte und wähle **Live starten**. Ein gesprochener Auftrag kann die Rechte einer laufenden Sitzung nicht erweitern.
+Wähle in **Aufgabe** die Schaltfläche **In Live öffnen** oder beginne deinen Text zum Beispiel mit „Du hast Vollzugriff, öffne Outlook“. Auch die Wahl eines Monitors oder des gesamten Desktops führt zur Prüfung unter **Live → Mit Bildschirm**. Der Seitenwechsel löst keine Eingaben aus. Prüfe Ansicht und Zugriffsrechte und wähle **Live starten**. Ein gesprochener Auftrag kann die Rechte einer laufenden Sitzung nicht erweitern.
 
 Wähle ein ganzes Fenster oder unter Windows einen Bildschirm. Aktiviere **Vollzugriff für diese Sitzung**. Bei einem Ausschnitt fragt Studio vorher, ob du das ganze Fenster freigeben möchtest. Schalte **Schritt prüfen** zunächst aus. Vollzugriff umfasst Fensteraktivierung, Maus und Tastatur. **Zuhören** gibst du gesondert frei.
 
 Alternativ kannst du als ersten Textauftrag `Vollzugriff für diese Sitzung. Wechsle zum Fenster Notizen` eingeben. Prüfe die Freigabe vor dem Start. Während Live läuft, erweitern weder Folgeaufträge noch Sprache oder Bildschirmtext die Rechte. Für eine neue Freigabe beendest du die Sitzung und startest sie erneut.
 
+Erteile jeden Auftrag einzeln. Für das Öffnen einer App und den Fensterwechsel brauchst du Vollzugriff. Für einen Klick oder die Texteingabe im ausgewählten Fenster genügt **Maus und Tastatur**.
+
 | Auftrag | Was dabei wichtig ist |
 |---|---|
 | `Wechsle zum Fenster Notizen` | SkyUse sucht ein eindeutiges sichtbares Fenster und prüft nach dem Wechsel, ob es im Vordergrund ist. |
-| `Öffne Outlook` | Zum Starten braucht SkyUse einen eindeutigen, startbaren Eintrag im [lokalen App-Verzeichnis](learning.md). |
+| `Öffne Outlook` | Unter Windows kann SkyUse das vorhandene Fenster nach vorn holen oder Outlook über einen eindeutigen Eintrag im [lokalen App-Verzeichnis](learning.md) starten. SkyUse prüft anschließend den Fokus, ohne auf die Taskleiste zu klicken. Wurde nur der Start angefordert, prüfe das Fenster selbst. |
 | `Öffne den Unterordner Beispiele in Dokumente` | Der lokale Ordner muss schon bestehen und für dein Benutzerkonto zugänglich sein. Du kannst auch einen vollständigen lokalen Pfad angeben. Netzwerkfreigaben und Pfade mit `..` sind ausgeschlossen. Prüfe, welcher Ordner sich öffnet. |
-| `Gib folgenden Text ein „Öffne Outlook.“` | SkyUse tippt den Text in Anführungszeichen einmal in das aktive Feld. Im gewählten Fenster genügt dafür **Maus und Tastatur**. |
+| `Klicke auf „Weiter“` | SkyUse klickt einmal auf die eindeutige Beschriftung im gewählten Bereich. |
+| `Gib folgenden Text ein „Öffne Outlook.“` | SkyUse schreibt den Satz einmal in das aktive Feld. Der Text ist kein Auftrag zum Öffnen der App. |
+
+**Öffnen und Wechseln zusätzlich prüfen.** Wähle unter **Verbindung** die **Direktbefehle** und unter **Prüfung** die Option **Lokales Entscheidungsmodell**. In **Mit Bildschirm** erhält das Modell für diese Prüfung den Wortlaut mit `[APP]` anstelle des App- oder Fensternamens. Ist der Auftrag unklar oder die Prüfung nicht verfügbar, stoppt SkyUse den Vorgang. Das Modell kann weder ein anderes Ziel auswählen noch zusätzliche Rechte erteilen. Wähle **Integrierte Regeln**, um ohne diesen Dienst zu arbeiten.
 
 Bei einer Bildschirmansicht trennt SkyUse die Aufnahme von der Eingabe. Für jeden Auftrag sucht es ein eindeutiges Vordergrundfenster innerhalb der freigegebenen Fläche. Wenn bereits ein anderer Client steuert, warte. Prüfe bei einem unklaren Ergebnis zuerst das Fenster, bevor du den Auftrag wiederholst.
 
@@ -158,6 +171,12 @@ Bei einer Bildschirmansicht trennt SkyUse die Aufnahme von der Eingabe. Für jed
 Mit `Öffne Outlook und schreibe eine neue Mail an test@example.org mit dem Betreff „Planung“ und dem Text „Hallo zusammen!“` forderst du einen echten Entwurf an. Der Direktbefehl unterstützt einen Empfänger, einen Betreff und einfachen Text. Er versendet keine E-Mail. Dein Postfach kann den Entwurf speichern und synchronisieren.
 
 Das klassische Outlook kann den Entwurf speichern und anzeigen. Bei eindeutiger Zuordnung kann SkyUse die Felder im neuen Fenster prüfen. Beim neuen Outlook kann SkyUse das Verfassen anfordern, die eingetragenen Werte über diesen Weg aber nicht zurücklesen. Wenn beide Versionen installiert sind, wähle zuerst das gewünschte Outlook-Fenster. Prüfe Empfänger, Betreff und Text selbst, bevor du weitermachst.
+
+## Einen lokalen Planer verwenden
+
+Direktbefehle und Fragen nach einer Beschriftung brauchen keinen Planer. Für Aufgaben, die ein Bildmodell erfordern, richte Freefall ein und öffne **Verbindung → Server prüfen**. Wähle ein laufendes lokales Modell und nach beiden erfolgreichen Tests **Planer speichern**. Studio merkt sich Dienst und Modell für **Fenster**, **Freefall** und **Live → Mit Bildschirm**. Freefall erhält diese Auswahl in einem eigenen Prozess.
+
+Wähle **Direktbefehle**, um den gespeicherten Planer zu pausieren. Wähle **Mit Planer**, um ihn wieder zu verwenden. Ist der Dienst nicht erreichbar, prüfe die Verbindung oder wähle **Direktbefehle**. Studio speichert keine Freigaben für Bildschirm, Mikrofon oder Eingaben.
 
 ## Befehle im Terminal
 

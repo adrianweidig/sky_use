@@ -89,6 +89,69 @@ class LiveBarTests(unittest.TestCase):
         self.live.receive(json.dumps(dict(event="live", status=status, **extra)) + "\n")
         self.root.update()
 
+    def test_single_live_tab_switches_without_starting_or_forgetting_the_device(self):
+        s = self.s
+        self.assertNotIn("listen", s.nav)
+        self.assertEqual(list(s.mode_buttons), ["listen", "live"])
+        self.live.device, self.live.device_key, self.live.device_name = 0, "a"*64, "Test"
+        s.mode_buttons["listen"].invoke()
+        self.root.update()
+        self.assertEqual(s.page, "listen")
+        self.assertTrue(s.nav["live"].active)
+        self.assertEqual(self.live.device, 0)
+        s.mode_buttons["live"].invoke()
+        self.root.update()
+        self.assertEqual(s.page, "live")
+        self.assertEqual(self.live.device_key, "a"*64)
+        self.assertFalse(any(flag.get() for flag in (self.live.mic, self.live.apply, self.live.full)))
+        self.runner.assert_not_called()
+
+    def test_only_the_latest_phrase_is_displayed_never_logged_or_submitted(self):
+        bar = self.start(mic=True)
+        private = "private phrase " + "😀"*900
+        msg = json.dumps(dict(event="heard", text=private)) + "\n"
+        for part in (msg[:1800], msg[1800:9300], msg[9300:]):
+            self.job.events.put(("out", part))
+        self.job.events.put(("err", "private err"))
+        end = time.monotonic() + 2
+        while not bar.heard_row.entry.get() and time.monotonic() < end:
+            self.root.update()
+            time.sleep(.005)
+        self.assertEqual(bar.heard_row.entry.get(), private)
+        self.assertFalse(any(self.s.parts.values()))
+        self.assertNotIn("private", self.s.log)
+        self.assertEqual(self.live.text.get(), "")
+        self.assertFalse(self.s.mode_buttons["listen"].enabled)
+        bar.heard_row.toggle()
+        bar.restore.invoke()
+        self.root.update()
+        row = self.live.heard_row
+        self.assertTrue(row.hidden)
+        self.assertEqual(row.entry.get(), "")
+        self.live.receive('{"event":"heard","text":"second"}' + "\n")
+        self.assertEqual(row.entry.get(), "")
+        row.toggle()
+        self.assertEqual(row.entry.get(), "second")
+        self.live.receive('{"event":"heard","text":"third","status":"ready"}' + "\n")
+        self.assertEqual(row.entry.get(), "second")
+        self.job.followup.assert_not_called()
+        self.finish()
+        self.assertEqual(row._latest, "")
+        self.assertNotIn("private", self.s.log)
+
+    def test_wake_status_is_stable_until_the_cue_and_command(self):
+        bar = self.start(mic=True)
+        for stage in ("listening", "quiet", "speech", "transcribing"):
+            self.event("listening", mic_stage=stage, mic=stage!="transcribing", awaiting_command=False)
+            self.assertEqual(bar.status["text"], "Waiting for wake phrase")
+            self.assertEqual(bar.mic["text"], "Microphone")
+        self.event("listening", mic_stage="listening", mic=True, awaiting_command=True)
+        self.assertEqual(bar.status["text"], "Speak your command now")
+        self.event("stopped", outcome="stopped", reason="manual_stop")
+        self.live.receive('{"event":"heard","text":"late"}\n')
+        self.assertEqual(bar.heard_row.entry.get(), "")
+        self.assertNotIn("late", str(self.live.result))
+
     def test_idle_control_cannot_start_or_grant_anything(self):
         self.assertFalse(self.live.compact.get())
         self.s.ask.return_value = False
@@ -244,7 +307,9 @@ class LiveBarTests(unittest.TestCase):
         for button in (self.live.bar_toggle, bar.send, bar.end, bar.restore):
             self.assertGreaterEqual(button.winfo_width(), button.winfo_reqwidth()-1)
         self.assertGreaterEqual(bar.status.winfo_width(), bar.status.winfo_reqwidth())
-        self.assertLessEqual(bar.winfo_height(), self.s.d(96))
+        self.assertGreaterEqual(bar.heard_row.entry.winfo_width(), self.s.d(180))
+        self.assertGreaterEqual(bar.heard_row.winfo_height(), self.s.d(36))
+        self.assertLessEqual(bar.winfo_height(), self.s.d(136))
 
     def test_long_translations_and_microphone_state(self):
         self.start(apply=True, mic=True)

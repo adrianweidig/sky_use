@@ -276,7 +276,7 @@ EN = {
     "Verbindung ändern": "Change connection",
     "Verzeichnis löschen": "Clearing index",
     "Vorgang gestoppt. Überprüfe vor dem Fortsetzen den aktuellen Zustand.": "Stopped. Check the current state before continuing.",
-    "Wähle die Dienste für diese Sitzung. Zugangsdaten bleiben außerhalb von Studio.": "Choose the services for this session. Credentials stay outside of Studio.",
+    "Wähle den Planer und die Spracherkennung. Zugangsdaten bleiben außerhalb von Studio.": "Choose a planner and speech recognition. Credentials stay outside Studio.",
     "Wähle ein Fenster aus.": "Choose a window.",
     "Wähle ein Fenster und bestätige den Ausschnitt für deine Aufgabe.": "Choose a window and confirm the region for your task.",
     "Wähle eine App aus dem lokalen Verzeichnis.": "Choose an app from the local index.",

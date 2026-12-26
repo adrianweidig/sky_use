@@ -348,7 +348,7 @@ class VoiceDialogTests(unittest.TestCase):
         self.assertEqual(len({label.casefold() for label in labels}), 3)
 
     def test_context_and_unsaved_draft_do_not_change_settings_on_cancel(self):
-        self.assertIn("listening mode", ui._title("listen"))
+        self.assertEqual(ui._title("live"), ui._title("listen"))
         self.assertIn("Live", ui._title("live"))
         self.assertIs(ui._initial_voice(self.live), self.live.voice)
         self.live.edit_voice = object()
@@ -410,7 +410,7 @@ class VoiceDialogTests(unittest.TestCase):
         self.assertNotIn("device", vars(self.save.call_args.args[0]))
         self.assertEqual((self.live.voice, self.live.device), (VOICE, 0))
         self.assertEqual((self.live.device_key, self.live.device_name), (FIRST[1], "Input (1)"))
-        self.studio.listener.accept_voice.assert_not_called()
+        self.studio.listener.accept_voice.assert_called_once_with(VOICE)
         self.assertNotIn(FIRST[1], repr(self.save.call_args))
         self.live.voice_changed.assert_called_once_with()
         self.job.stop.assert_called_once_with()
@@ -526,7 +526,7 @@ class VoiceDialogTests(unittest.TestCase):
         self.assertNotIn("Whisper", ui._hint("whisper:turbo"))
         self.assertIn("French", ui._hint("canary:180m-flash"))
         studio_i18n.set_language("de")
-        self.assertIn("Lauschmodus", ui._title("listen"))
+        self.assertEqual(ui._title("live"), ui._title("listen"))
         self.d.output.get.return_value = "auto"
         self.d._default()
         self.assertIn("Ja, ich höre.", self.d.default.configure.call_args.kwargs["text"])

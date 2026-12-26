@@ -52,7 +52,11 @@ To choose explicitly, use `--client hermes-plugin` or `--client hermes-mcp`. If 
 
 Open **SkyUse Studio** from the application menu or run `skyuse studio`. Press **F1** to practice with sample data. The [tutorial](studio.md#first-launch), [direct commands](studio.md#exact-local-instructions) and [learning mode](learning.md) work without Freefall.
 
-For speech, use the Voice profile above. Alternatively, in the full graphical installer select **Freefall for desktop tasks and voice** and **Local speech libraries**, then **Install → Open Studio**. In Studio, go to **Connection → Speech and voice**, choose a recognizer and select **Get speech model** if needed. Start [Listening mode](live.md#listening-mode) with **Access → Draft only**. [Watch the 32-second setup](media/skyuse-listening.mp4) · [Preview ten optional voices](voices.md)
+For a first desktop task, open [Live → With screen](live.md#try-the-guide). Choose a practice window with a visible **Save** button. Leave input off, type `Where is Save?` and confirm **Start Live**. A marker points to one matching label. Press **Esc** to stop. No planner is required.
+
+For speech, use the Voice profile above. Alternatively, in the full graphical installer select **Freefall for desktop tasks and voice** and **Local speech libraries**, then **Install → Open Studio**. In **Connection → Speech and voice**, choose a recognizer and select **Get speech model** if needed.
+
+Open [Live → Voice only](live.md#listening-mode). Choose **Voice and language** to set your wake phrase and reply for both Live views. Start with **Access → Draft only**, choose **Switch on** and confirm. Say the phrase, wait for the reply, then dictate one request. **Last heard** shows the recognized words. Press **Esc** to stop and review the draft in Studio. No command runs. [Watch the 32-second setup](media/skyuse-listening.mp4) · [Preview ten optional voices](voices.md)
 
 To add the [Freefall companion](freefall-coverage.md) to Studio without speech, run `skyuse companion install`. It adds the task engine, nine MCP tools and [native client commands](freefall-coverage.md#freefall-launcher-commands-on-windows-and-linux). Use `skyuse freefall` or the sibling `freefall` launcher. Run `skyuse companion disable` to remove the registration and restart the agent. The local runtime stays available for reuse. Separate Freefall installations stay unchanged.
 
@@ -178,6 +182,10 @@ Use one crop of at most one million window pixels containing the alternatives an
 </details>
 
 ## Optional models
+
+For a task that needs visual reasoning, use **Connection → Check server**. Select a running local model, complete both checks and choose **Save planner**. Studio remembers that service and model for **Window**, **Freefall** and **Live → With screen**. Freefall receives the selection in its own process. Saving a planner grants no screen, microphone or input access.
+
+**Connection → Direct commands** pauses the saved planner. **Use planner** restores it. For commands such as `Open Outlook`, the optional [local check](live.md#full-access-for-one-session) can stop an uncertain request without receiving the app name.
 
 SkyUse uses a service you already run. It does not start, switch or unload decision models. Connect with `skyuse model` and test with `skyuse check` using synthetic inputs. A vision service can assess selected images. A text-only service can choose from structured facts. [Local setup](mcp-clients.md#optional-model-setup) · [Protocols and hosting](models.md)
 

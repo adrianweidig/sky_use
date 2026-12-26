@@ -1,4 +1,4 @@
-"""Explicit protected planner check and one-launch selection in Studio."""
+"""Explicit protected planner check, saved selection and one-launch previews."""
 from __future__ import annotations
 
 import json
@@ -85,9 +85,12 @@ class _Dialog:
         row.pack(fill="x")
         self.cancel = Button(row, t, tr("Schließen", "Close"), self.interrupt)
         self.cancel.pack(side="left")
-        self.live = Button(row, t, tr("Für Live übernehmen", "Use for Live"), lambda: self.use("live"))
+        self.remember = Button(row, t, tr("Planer speichern", "Save planner"), self.use, kind="primary")
+        self.remember.pack(side="right", padx=(d(8), 0))
+        self.live = Button(row, t, tr("Einmal zu Live", "Open Live once"), lambda: self.use("live"), kind="link")
         self.live.pack(side="right")
-        self.pilot = Button(row, t, tr("Für Aufgabe", "Use for task"), lambda: self.use("task"))
+        self.pilot = Button(row, t, tr("Einmal zur Aufgabe", "Open Task once"), lambda: self.use("task"),
+                            kind="link")
         self.pilot.pack(side="right", padx=d(8))
         self._status("")
         win.update_idletasks()
@@ -107,7 +110,7 @@ class _Dialog:
         self.check.set_enabled(not busy)
         self.cancel.text = tr("Stopp", "Stop") if busy else tr("Schließen", "Close")
         self.cancel.draw()
-        for button in (self.pilot, self.live):
+        for button in (self.remember, self.pilot, self.live):
             button.set_enabled(not busy and self.checked is not None)
 
     def _failed(self):
@@ -152,8 +155,8 @@ class _Dialog:
                     except (ValueError, OSError, RecursionError):
                         self._failed()
                     else:
-                        self._status(tr("Beide Tests bestanden. Wähle den Planer für den nächsten Start.",
-                                        "Both checks passed. Choose this planner for the next launch."), GREEN)
+                        self._status(tr("Beide Tests bestanden. Studio merkt sich den Planer nur mit „Planer speichern“.",
+                                        "Both checks passed. Choose “Save planner” to remember it in Studio."), GREEN)
                 elif self.s.server_dialog is self:
                     self._failed()
                 return
@@ -161,8 +164,8 @@ class _Dialog:
                 self.output = self.output + chunk if len(self.output) + len(chunk) <= 4096 else None
         self.window.after(40, self.poll, job)
 
-    def use(self, page):
-        if page in ("task", "live") and self.checked is not None and self._ready():
+    def use(self, page=None):
+        if page in (None, "task", "live") and self.checked is not None and self._ready():
             from .protected_planner import require
 
             target = self.checked
@@ -171,8 +174,14 @@ class _Dialog:
             except (ValueError, OSError):
                 self._failed()
                 return
-            self.close()
-            self.s.use_planner(target, page)
+            if page is None:
+                if self.s.use_planner(target):
+                    self.close()
+                else:
+                    self._status(self.s.status["text"], WARN)
+            else:
+                self.close()
+                self.s.use_planner(target, page)
 
     def interrupt(self):
         if self.job is None:

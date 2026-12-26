@@ -6,7 +6,7 @@ from collections import deque
 from contextlib import aclosing
 
 from . import microphone, wake_pattern, wake_store
-from .wake_pattern import RATE, REPETITIONS
+from .wake_pattern import QUICK_REPETITIONS, RATE, REPETITIONS
 
 QUIET_MS = 120
 _END_MS = 360
@@ -92,6 +92,7 @@ async def _learn(inbox, emit, word):
     if inbox.reason:
         return "stopped"
     examples = []
+    validated = False
     segment = Segments()
     ready = False
     remaining = 90 * RATE * 2
@@ -119,14 +120,25 @@ async def _learn(inbox, emit, word):
                 else:
                     examples.append(sample)
                     emit(count=len(examples))
+                    if len(examples) == QUICK_REPETITIONS and all(len(e) >= 20 for e in examples):
+                        try:
+                            wake_pattern.Detector(examples)
+                        except ValueError:
+                            pass  # Keep listening for the full ten-example bank.
+                        else:
+                            validated = True
+                            break
+                    if len(examples) == QUICK_REPETITIONS:
+                        emit(more=QUICK_REPETITIONS)
                     if len(examples) == REPETITIONS:
                         break
     except TimeoutError:
         return "incomplete"
-    if len(examples) != REPETITIONS:
+    if not validated and len(examples) != REPETITIONS:
         return "unavailable"
     try:
-        wake_pattern.Detector(examples)
+        if not validated:
+            wake_pattern.Detector(examples)
     except ValueError:
         return "inconsistent"
     await asyncio.sleep(0)

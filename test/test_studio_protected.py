@@ -120,6 +120,19 @@ class ProtectedDialogTests(unittest.TestCase):
         self.s.close.assert_not_called()
         self.assertIs(self.s.server_dialog, other)
 
+    def test_save_is_a_separate_checked_choice_without_a_navigation_destination(self):
+        d = self.show()
+        d.remember.command()
+        self.s.use_planner.assert_not_called()
+        d.start()
+        self.finish(d)
+        d.remember.set_enabled.assert_called_with(True)
+        checked = d.checked
+        d.remember.command()
+        self.s.use_planner.assert_called_once_with(checked)
+        self.assertIsNone(self.s.server_dialog)
+        self.assertIsNone(d.checked)
+
     def test_malformed_failed_partial_and_oversized_receipts_are_inert(self):
         d = self.show()
         cases = [(OUTPUT, 1), ("[" * 1500, 0), (OUTPUT + " " * 4096, 0), ("null", 0),

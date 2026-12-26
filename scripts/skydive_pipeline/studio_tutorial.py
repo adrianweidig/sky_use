@@ -305,7 +305,7 @@ class Tutorial:
             t.label(body, text, 14, BLUE).pack(fill="x", pady=d(5))
         row = s.row(body, 40)
         Button(row, t, tr("Noch einmal üben", "Practice again"), self.restart, kind="link").pack(side="left")
-        self.listen_button = Button(row, t, tr("Lauschmodus üben", "Practice listening mode"),
+        self.listen_button = Button(row, t, tr("Sprachsteuerung üben", "Practice voice control"),
                                     self.open_listen, icon="mic")
         self.listen_button.pack(side="right")
         self.next.focus_set()
@@ -318,7 +318,7 @@ class Tutorial:
     def listen_page(self, body):
         """Use Studio's in-memory preferences only inside the silent exercise."""
         s, t, d = self.s, self.s.t, self.s.d
-        t.label(body, tr("Lauschmodus üben", "Practice listening mode"), 21, bold=True).pack(fill="x")
+        t.label(body, tr("Sprachsteuerung üben", "Practice voice control"), 21, bold=True).pack(fill="x")
         t.label(body, tr("Wähle die Schaltflächen der Reihe nach. Die Antwort erscheint als Text. "
                          "Mikrofon und Ton bleiben aus.",
                          "Choose the buttons in order. The reply appears as text. The microphone and sound stay off."),

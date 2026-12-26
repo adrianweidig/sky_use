@@ -217,6 +217,8 @@ class Speech:
                 if not matched:
                     raise Halt("dictation_microphone")
                 self.echo = self.notice = ""
+                if getattr(opts, "studio_heard", False) is True:
+                    live.emit({"event": "wake_match"})
                 if not await self.say(answer, prepared=pending):
                     # Never collect the next utterance if an expected cue failed.
                     raise Halt("speech_unavailable")
@@ -293,6 +295,11 @@ class Speech:
                 return None
             finally:
                 self.deadline = None
+            if (getattr(opts, "studio_heard", False) is True and type(raw) is str
+                    and 0 < len(raw) <= 1024 and raw.isprintable() and raw.strip()):
+                # A one-time Studio notification, separate from progress,
+                # permission, task and reply events. No periodic transcript.
+                live.emit({"event": "heard", "text": raw})
             kind, task = decode_heard(raw, self.voice.word, armed=self.armed, alternate=self.voice.alternate)
             if kind == "stop":
                 raise Halt("voice_stop")

@@ -40,6 +40,14 @@ class WakeStore(unittest.TestCase):
         self.assertFalse(store.has("Jarvis", root=root))
         self.assertFalse(store.exists(root=root))
 
+    def test_short_bank_round_trips_but_partial_sequences_do_not_replace_it(self):
+        store.save("Orbit", self.data[:5])
+        self.assertEqual(len(store.load("Orbit")), 5)
+        for n in (4,6,7,8,9):
+            self.rejected(store.save, "Orbit", self.data[:n])
+        self.assertEqual(len(store.load("Orbit")), 5)
+        self.assertIsNone(store.load("Another word"))
+
     def test_missing_profile_does_not_create_directories_or_touch_preferences(self):
         self.assertFalse(store.exists())
         self.assertFalse(store.has("Jarvis"))

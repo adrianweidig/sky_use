@@ -24,6 +24,19 @@ B = (1540, 1860, 2210, 2360)
 
 @unittest.skipIf(np is None, "Install the local speech extra for numerical checks")
 class Pattern(unittest.TestCase):
+    def test_short_profile_requires_five_distinct_consistent_samples(self):
+        bank = [features(signal(A, .7, 1 + .015*i)) for i in range(-2,3)]
+        model = Detector(bank)
+        self.assertTrue(model.matches(signal(A, .25, 1.04)))
+        self.assertFalse(model.matches(signal(B)))
+        self.assertFalse(model.matches(signal(A + A)))
+        for bad in ([bank[0]]*5, bank[:4]+[features(signal(B))]):
+            with self.assertRaisesRegex(ValueError, "inconsistent_wake_samples"):
+                Detector(bad)
+        for size in (4, 6, 7, 8, 9):
+            with self.assertRaisesRegex(ValueError, "invalid_wake_profile"):
+                Detector((bank*2)[:size])
+
     def test_amplitude_and_timing_change_preserve_an_ordered_pattern(self):
         bank = [features(signal(A, .8, 1 + .015*i)) for i in range(-5,5)]
         model = Detector(bank)

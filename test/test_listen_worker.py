@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "test")]
@@ -160,10 +160,10 @@ class ListeningTurns(unittest.IsolatedAsyncioTestCase):
         report("transcribing")
         return value
 
-    async def listen(self, *turns, access=True, speak="off", reason="voice_stop"):
+    async def listen(self, *turns, access=True, speak="off", reason="voice_stop", decider="local"):
         with patch.object(sys, "platform", "win32"):
             opts = cli.arguments(["--mic", "--lang", "de", "--wake-word", "Jarvis", "--speak", speak,
-                                  "--acknowledgement", "Ja, Sir.", *(GRANT if access else [])])
+                                  "--acknowledgement", "Ja, Sir.", "--decider", decider, *(GRANT if access else [])])
         self.worker = live_listener.Listener(opts, self.events.append)
         self.turns = iter(turns)
         final = await asyncio.wait_for(self.worker.run(), 2)
@@ -284,6 +284,24 @@ class ListeningTurns(unittest.IsolatedAsyncioTestCase):
                                               target="WeiterSentinel")])
         self.assertEqual(len(self.source.calls("skyuse_stop")), 2)
         self.execute.assert_not_called()
+
+    async def test_optional_choice_may_veto_but_cannot_supply_an_app_or_grant(self):
+        check = AsyncMock(side_effect=[False, TimeoutError, True])
+        service = Mock(confirms_app=check)
+        self.execute.return_value = dict(applied=True, verified=True, check_effect_before_retry=False,
+                                         reason="window_focused")
+        with patch.dict(sys.modules, {"skyuse_decision_bridge": SimpleNamespace(SkyUseDecider=lambda: service)}):
+            final = await self.listen("Jarvis, öffne TestSentinel", "Jarvis, wechsle zu HiddenNotes",
+                                      "Jarvis", "Öffne Outlook.", "Stopp", decider="skyuse")
+        self.assertEqual(check.await_count, 3)
+        self.assertEqual(check.await_args.args, ("Öffne [APP]", "open_app"))
+        for name in ("TestSentinel", "HiddenNotes", "Outlook"):
+            self.assertNotIn(name, repr(check.await_args_list))
+        self.assertEqual(final["applied"], 1)
+        self.execute.assert_called_once()
+        self.assertEqual(self.execute.call_args.args[0].target, "Outlook")
+        self.assertTrue(any(e.get("reason") == "app_check_unclear" for e in self.events))
+        self.assertTrue(any(e.get("reason") == "app_check_unavailable" for e in self.events))
 
     async def test_app_command_uses_foreground_of_command_not_earlier_wake_phrase(self):
         self.foreground.side_effect = [SECOND, FIRST, FIRST]

@@ -115,7 +115,8 @@ class PersonalWake(unittest.TestCase):
         result = self.command("--learn-wake", "--wake-word", "Jarvis", "--mic-device", "2",
                               "--mic-device-key", "a"*64)
         self.assertEqual(result, (0, [{"count": 0}, {"count": 1}, {"retry": 1},
-                                      *({"count": i} for i in range(2, 11)), {"result": "learned"}]))
+                                     *({"count": i} for i in range(2, 6)), {"more": 5},
+                                     *({"count": i} for i in range(6, 11)), {"result": "learned"}]))
         self.assertEqual(self.reads, 13 + 11*len(PHRASE))
         self.assertEqual(self.selection, ("2", "a"*64))
         self.source.assert_called_once_with(16000)

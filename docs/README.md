@@ -114,6 +114,8 @@
 - [Research paper and data](../paper/README.md)
 - [Windows 4.4.0 click measurements and application receipts](../paper/data/desktop-4.4.json)
 - [Verify the paired Windows measurements offline](../paper/paired_checks.py)
+- [Compare app commands with rules and an optional local model](../benchmarks/direct_intents.py)
+- [All 24 paired app intent checks before the desktop step](../benchmarks/results/windows-direct-intents-4.7.0.json)
 - [Parallel request experiments](../paper/v41/README.md)
 - [New label tasks and separate regression check](../paper/v45/README.md)
 - [Recheck the four label routes offline](../paper/v45/selection.py)

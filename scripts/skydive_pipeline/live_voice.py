@@ -193,6 +193,19 @@ def decode_heard(value, word, *, armed=False, alternate=""):
         return "stop", ""
     if match and not rest:
         return "wake", ""
+    if match:
+        # A recognizer can merge several wake attempts into one sentence.
+        # Repetition alone never becomes a planner task or a command prefix.
+        again = re.compile(rf"(?:{pattern})(?:$|[\s,.!?:。，！？：]+)", re.I)
+        if again.match(rest):
+            while rest and (other := again.match(rest)):
+                rest = rest[other.end():].strip()
+            if STOP.fullmatch(rest):
+                return "stop", ""
+            return ("ignore", "") if rest else ("wake", "")
+        if alternate and valid_alternate(word, alternate) and re.match(
+                rf"{re.escape(alternate)}(?:$|[\s,.!?:。，！？：]+)", rest, re.I):
+            return "ignore", ""
     if not match and not armed:
         return "ignore", ""
     return ("task", rest) if rest else ("ignore", "")
@@ -219,6 +232,8 @@ def configure(opts):
     from .microphone import valid_device_key
 
     voice = Voice.from_options(opts)
+    opts.studio_heard = (os.environ.pop("SKYUSE_STUDIO_HEARD", "") == "1"
+                         and opts.mic and getattr(opts, "stdio", False) is True)
     device, key = getattr(opts, "mic_device", None), getattr(opts, "mic_device_key", None)
     if device is not None or key is not None:
         if (not opts.mic or type(device) is not int or not 0 <= device <= 999999

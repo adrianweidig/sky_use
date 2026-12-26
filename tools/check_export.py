@@ -18,7 +18,7 @@ PRIVATE = frozenset({
     ".env", ".npmrc", "pip.ini", "apps.json", "decision.json", "install.json",
     "managed-install.json", "auth.json", "credentials.json", "engine.key",
     "update-policy.json", "update-result.json", ".update.lock", ".studio-shortcut.json", "live-voice.json",
-    "voice-words.json", "studio-recognizer.json", "wake-pattern.json",
+    "voice-words.json", "studio-recognizer.json", "studio-planner.json", "wake-pattern.json",
 })
 STATE = re.compile(r"\.(?:sqlite3?|db)(?:$|[-.])", re.I)
 CONTENTS = (
@@ -35,7 +35,8 @@ def reject_path(path: str) -> bool:
     item = PurePosixPath(path)
     name = item.name.casefold()
     return (item.is_absolute() or ".." in item.parts or "\\" in path
-            or name in PRIVATE or name.startswith((".env.", ".live-voice-", ".voice-words-", ".studio-recognizer-", ".wake-pattern-"))
+            or name in PRIVATE or name.startswith((".env.", ".live-voice-", ".voice-words-", ".studio-recognizer-",
+                                                   ".studio-planner-", ".wake-pattern-"))
             or bool(STATE.search(name)) or "__pycache__" in item.parts
             or name.endswith((".key", ".pfx", ".p12", ".pyc", ".log", ".pem", ".wav")))
 

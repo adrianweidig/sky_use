@@ -68,6 +68,8 @@ EXTRAS = {
     "paper/README.md": "Research paper and data",
     "paper/data/desktop-4.4.json": "Windows 4.4.0 click measurements and application receipts",
     "paper/paired_checks.py": "Verify the paired Windows measurements offline",
+    "benchmarks/direct_intents.py": "Compare app commands with rules and an optional local model",
+    "benchmarks/results/windows-direct-intents-4.7.0.json": "All 24 paired app intent checks before the desktop step",
     "paper/v41/README.md": "Parallel request experiments",
     "paper/v45/README.md": "New label tasks and separate regression check",
     "paper/v45/selection.py": "Recheck the four label routes offline",
@@ -418,6 +420,15 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "`uncertain`. Only the first confirms the requested visible result. A missing label does "
                 "not justify repeating an action.", "",
             ])
+        if {"docs/live.md", "docs/decision-benchmark.md", "benchmarks/direct_intents.py"} <= paths:
+            lines.extend([
+                "## Can SkyUse open an app by voice without a planner?", "",
+                "In Studio 4.7, open Live and choose Voice only. Start in Draft only to see Last heard. "
+                "Full access is a separate session grant. Direct commands can open a uniquely resolved app. "
+                "A local decision model can optionally veto open or switch. It sees a placeholder for the app. "
+                "The voice features are separate from the Codex desktop preview. "
+                "[Compare the text stage](https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#opening-an-app-by-voice)", "",
+            ])
         if "docs/live-evidence.md" in paths:
             lines.extend([
                 "## How fast are spoken questions?", "",
@@ -482,11 +493,12 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "Studio offers English, German, Spanish, French, Italian, Portuguese and Simplified Chinese. "
                 "Choose recognition and reply languages independently. Local recognition requires speech libraries "
                 "and a separate model download. Options include Parakeet V3, Canary Flash, Whisper Small and "
-                "Whisper Turbo. Start Listening mode in Draft only to review a request before acting.", "",
+                "Whisper Turbo. Open Live, then Voice only and Draft only, to review a request before acting.", "",
                 "System voices are the default. The optional Supertonic 3 pack provides ten AI voices in "
                 "31 languages under separate terms. The voice samples page needs no microphone.", "",
                 "## Choosing a model", "",
-                "For free-form tasks in Studio, select a trusted image-capable planner. "
+                "For free-form tasks in Studio, select and save a tested local image-capable planner. "
+                "Pausing it with Direct commands retains its selection. "
                 "Built-in rules can check proposed steps without a second model. A text-only decision service "
                 "can choose from structured facts. A model recommendation grants no permission. "
                 "Before sharing a prompt or crop, verify who receives it, including any hosted provider.", "",

@@ -47,6 +47,7 @@ class LocalModelDialog(tk.Toplevel):
         self.url.trace_add("write", self.invalidate)
         self.model.trace_add("write", self.invalidate)
         self._reset()
+        self._restore_saved()
         self.update_idletasks()
         w, h = self.winfo_reqwidth(), self.winfo_reqheight()
         x = max(0, studio.root.winfo_rootx() + (studio.root.winfo_width()-w)//2)
@@ -61,8 +62,8 @@ class LocalModelDialog(tk.Toplevel):
         outer = tk.Frame(self, bg=BASE, padx=d(22), pady=d(19))
         outer.pack()
         t.label(outer, tr("Lokalen Server prüfen", "Check local server"), 21, bold=True).pack(fill="x")
-        t.label(outer, tr("Nur Loopback. Keine Bildschirmdaten, API-Schlüssel oder gespeicherten Einstellungen.",
-                          "Loopback only. No screen data, API keys or saved settings."),
+        t.label(outer, tr("Der Test nutzt nur den lokalen Server. Bildschirmdaten und Schlüssel bleiben privat.",
+                          "The check uses only the local server. Screen data and keys stay private."),
                 13, MUTED, wraplength=d(595)).pack(fill="x", pady=(d(6), d(14)))
         group = tk.Frame(outer, bg=FIELD, padx=d(3), pady=d(3))
         group.pack(fill="x")
@@ -122,17 +123,24 @@ class LocalModelDialog(tk.Toplevel):
         self.message.pack(fill="x", pady=d(6))
         row = tk.Frame(outer, bg=BASE)
         row.pack(fill="x")
-        self.save = Button(row, t, tr("Neues Profil speichern", "Save new profile"),
+        self.save = Button(row, t, tr("TOML exportieren", "Export TOML"),
                            self.save_profile, kind="link", height=36)
         self.save.pack(side="left")
-        self.cancel = Button(row, t, tr("Schließen", "Close"), self.interrupt, width=104, height=36)
-        self.cancel.pack(side="right")
-        self.live = Button(row, t, tr("Für Live übernehmen", "Use for Live"), lambda: self.use("live"),
-                           kind="primary", height=36)
-        self.pilot = Button(row, t, tr("Für Aufgabe", "Use for task"), lambda: self.use("task"), height=36)
+        self.live = Button(row, t, tr("Einmal zu Live", "Open Live once"), lambda: self.use("live"),
+                           kind="link", height=36)
+        self.pilot = Button(row, t, tr("Einmal zur Aufgabe", "Open Task once"), lambda: self.use("task"),
+                            kind="link", height=36)
         if supports_pilot(self.s.platform):
-            self.live.pack(side="right", padx=d(8))
-            self.pilot.pack(side="right")
+            self.live.pack(side="right")
+            self.pilot.pack(side="right", padx=d(8))
+            row = tk.Frame(outer, bg=BASE)
+            row.pack(fill="x", pady=(d(8), 0))
+        self.cancel = Button(row, t, tr("Schließen", "Close"), self.interrupt, height=36)
+        self.remember = Button(row, t, tr("Planer speichern", "Save planner"), self.use,
+                               kind="primary", height=36)
+        if supports_pilot(self.s.platform):
+            self.remember.pack(side="right")
+        self.cancel.pack(side="right", padx=d(8))
 
     def say(self, text, color=MUTED):
         self.message.configure(text=text, fg=color)
@@ -156,17 +164,28 @@ class LocalModelDialog(tk.Toplevel):
             self.ids.selection_clear(0, "end")
         for line in self.results:
             line.configure(text="–", fg=TEXT)
-        for action in (self.save, self.live, self.pilot):
+        for action in (self.save, self.remember, self.live, self.pilot):
             action.set_enabled(False)
         self.check.set_enabled(not self.job and bool(self.model.get().strip()))
         if not self.job:
-            self.say(tr("Ein Profil lässt sich nach zwei bestandenen Tests als neue TOML-Datei speichern.",
+            self.say(tr("Nach beiden Tests kannst du den Planer für Fenster, Freefall und Live speichern.",
+                        "Pass both checks to save the planner for Window, Freefall and Live.")
+                     if supports_pilot(self.s.platform) else
+                     tr("Ein Profil lässt sich nach zwei bestandenen Tests als neue TOML-Datei speichern.",
                         "Pass both tests to save a new TOML profile."))
 
     def _reset(self):
         self.ids.delete(0, "end")
         self.empty.place(x=self.d(6), rely=.5, anchor="w")
         self.model.set("")
+
+    def _restore_saved(self):
+        # A protected planner must go through its own verification dialog.
+        saved = self.s.saved_planner or getattr(self.s, "paused_planner", None)
+        if type(saved) is Target:
+            self.select_server(saved.server)
+            self.url.set(saved.url)
+            self.model.set(saved.model)
 
     def pick(self, *_):
         selected = self.ids.curselection()
@@ -234,12 +253,14 @@ class LocalModelDialog(tk.Toplevel):
         stopped = self.job.stopping
         self.job = None
         self.lock(False)
+        rechecking = False
         try:
             if stopped or self.closing:
                 self.say(tr("Prüfung abgebrochen.", "Check cancelled."))
                 return
             if self.target(bool(self.query.model)) != self.query:
                 raise ValueError("binding")
+            rechecking = self.query == (self.s.saved_planner or getattr(self.s, "paused_planner", None))
             result = self.query.read(code, self.output, Path(self.scratch.name))
             if not self.query.model:
                 if result:
@@ -256,10 +277,11 @@ class LocalModelDialog(tk.Toplevel):
             if profile:
                 self.checked, self.content = self.query, profile
                 self.save.set_enabled(True)
-                for action in (self.live, self.pilot):
+                for action in (self.remember, self.live, self.pilot):
                     action.set_enabled(supports_pilot(self.s.platform))
-                self.say(tr("Beide Tests bestanden. Speichere ein Profil oder wähle den Planer für einen Start.",
-                            "Both checks passed. Save a profile or choose this planner for one launch."), GREEN)
+                self.say(tr("Beide Tests bestanden. Studio merkt sich den Planer nur mit „Planer speichern“.",
+                            "Both checks passed. Choose “Save planner” to remember it in Studio.")
+                         if supports_pilot(self.s.platform) else tr("Bestanden", "Passed"), GREEN)
             else:
                 self.say(tr("Für ein Profil muss das Modell beide Ziffernfolgen genau wiedergeben.",
                             "To save a profile, the model must repeat both digit sequences exactly."), WARN)
@@ -267,13 +289,17 @@ class LocalModelDialog(tk.Toplevel):
             self.say(tr("Prüfe Dienst, URL und Modell-ID. Erforderlich ist ein lokaler Server ohne Anmeldung.",
                         "Check the service, URL and model ID. Use a local server that needs no sign-in."), WARN)
         finally:
+            if rechecking:
+                from .studio_choices import planner_checked
+                planner_checked(self.s, self.query, self.checked == self.query)
             self._cleanup()
             if self.closing:
                 self.close()
 
-    def use(self, page):
+    def use(self, page=None):
         if (not self.checked or self.job or not self.content or self.closing
-                or not supports_pilot(self.s.platform) or self.s.job or not self.s.enabled):
+                or not supports_pilot(self.s.platform) or self.s.job or not self.s.enabled
+                or self.s.server_dialog is not self or page not in (None, "live", "task")):
             return
         try:
             if self.target(True) != self.checked:
@@ -281,8 +307,14 @@ class LocalModelDialog(tk.Toplevel):
         except ValueError:
             return
         target = self.checked
-        self.close()
-        self.s.use_planner(target, page)
+        if page is None:
+            if self.s.use_planner(target):
+                self.close()
+            else:
+                self.say(self.s.status["text"], WARN)
+        else:
+            self.close()
+            self.s.use_planner(target, page)
 
     def save_profile(self):
         if not self.checked or self.job or not self.content:

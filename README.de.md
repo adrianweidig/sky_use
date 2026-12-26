@@ -71,7 +71,9 @@ Falls das Terminal `skyuse` nicht findet, verwende den [vollständigen Pfad](doc
 
 Öffne das [vollständige Installationsprogramm](docs/getting-started.md#install-once) mit Python 3.13 und Tk. Wähle **Installieren → Studio öffnen**, dann **F1 → Beispiel einfügen → Prüfen**. Der Rundgang nutzt Beispieldaten.
 
-Wähle in [Live](docs/live.de.md) ein Fenster und probiere „Scroll nach unten“ oder „Nächster Tab“. Das optionale Sprachpaket bietet ein [eigenes Aktivierungswort](docs/live.md#quick-wake), lokale Spracherkennung und [zehn Hörproben](https://adrianweidig.github.io/sky_use/voices.html?lang=de). Im Entwurfsmodus prüfst du den erkannten Auftrag vor der Ausführung.
+Wähle in [Live](docs/live.de.md) **Mit Bildschirm** und ein Übungsfenster. Mit Eingabefreigabe kannst du `Scroll nach unten` oder `Nächster Tab` ohne Planer ausprobieren. Mit dem optionalen Sprachpaket diktierst du unter **Nur Stimme → Nur Entwurf**. **Zuletzt gehört** zeigt den erkannten Wortlaut. [Aktivierungswort einrichten](docs/live.de.md#schnellstart) · [Zehn Hörproben](https://adrianweidig.github.io/sky_use/voices.html?lang=de)
+
+**Braucht „Öffne Outlook“ ein großes Sprachmodell?** Studio kann eine eindeutig erkannte App nach deiner Freigabe direkt öffnen. Die Spracherkennung läuft lokal. Ein generativer Planer ist optional. [Was die zusätzliche Modellprüfung kostet](docs/decision-benchmark.md#opening-an-app-by-voice).
 
 ## Ist SkyUse schneller als Computer Use?
 

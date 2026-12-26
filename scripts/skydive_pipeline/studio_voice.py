@@ -21,8 +21,6 @@ _LANGS.update({code: items["label"] for code, items in EXTRA_REPLIES.items()})
 
 
 def _title(page):
-    if page == "listen":
-        return tr("Erweiterte Stimmeinstellungen im Lauschmodus", "Advanced voice settings for listening mode")
     return tr("Erweiterte Stimmeinstellungen für Live", "Advanced voice settings for Live")
 
 
@@ -224,8 +222,8 @@ class _Dialog(tk.Toplevel):
                                    lambda: studio_words.edit(self.s, self), height=33)
         self.words_button.pack(side="right", padx=(d(8),0))
         t.label(header, self.heading, 20, bold=True, wraplength=d(458)).pack(side="left", fill="x", expand=True)
-        t.label(outer, tr("Die Einstellungen gelten für Live und den Lauschmodus. Erst der Test öffnet das Mikrofon.",
-                          "These settings apply to Live and listening mode. The microphone stays off until you start a test."),
+        t.label(outer, tr("Ein Sprachprofil für beide Live-Ansichten. Erst der Test öffnet das Mikrofon.",
+                           "One voice profile for both Live views. The microphone stays off until you start a test."),
                 13, MUTED, wraplength=d(664)).pack(fill="x", pady=(d(4), d(10)))
         panels = tk.Frame(outer, bg=BASE)
         panels.pack(fill="both", expand=True)
@@ -577,7 +575,7 @@ class _Dialog(tk.Toplevel):
             self.live.device, self.live.device_key = selected or (None, "")
             self.live.device_name = self.devices.get(selected, "")
             self.close()
-            if getattr(self.s, "page", None) == "listen" and hasattr(self.s, "listener"):
+            if hasattr(self.s, "listener"):
                 self.s.listener.accept_voice(voice)
             self.live.voice_changed()
         return "break"

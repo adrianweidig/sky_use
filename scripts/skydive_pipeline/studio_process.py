@@ -100,9 +100,11 @@ class Runner:
                 raise ValueError("Invalid wake phrase test.")
         if local_planner is not None:
             from .studio_bound_planner import job_environment
-            if interactive or local_home:
+            if local_home or (interactive and (not args or args[0] != "freefall")):
                 raise ValueError("Invalid isolated planner.")
             env = job_environment(args, local_planner)
+            if args[0] == "freefall" and bool(interactive) != ("--live" in args):
+                raise ValueError("Invalid Freefall confirmation channel.")
         elif args and args[0] == "planner-check":
             if len(args) != 1 or local_home or interactive:
                 raise ValueError("Invalid model check.")
@@ -157,6 +159,11 @@ class Runner:
         if self.live:
             launch["stdin"] = subprocess.PIPE
         env.pop("SKYUSE_STUDIO_WRAPPER", None)
+        env.pop("SKYUSE_STUDIO_HEARD", None)
+        if self.live and args[0] in ("listen", "live") and "--mic" in args:
+            # Private, pipe-only notification. Ordinary CLI, MCP, phone and
+            # microphone tests do not opt in to recognized text.
+            env["SKYUSE_STUDIO_HEARD"] = "1"
         if args and args[0] in ("pilot", "native", "freefall", "dictate", "live","listen"):
             env["SKYUSE_STUDIO_WRAPPER"] = "1"
         env.update(FREEFALL_CONFIRMATIONS="true", FREEFALL_RISK_CHECK="mutating",

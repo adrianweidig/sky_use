@@ -18,19 +18,19 @@ The installer language applies to setup only. You can change it without losing y
 
 Changing languages leaves your typed instructions and app names intact. Operating-system dialogs and unmodified tool output may use their own language.
 
-Use **Ctrl+1** through **Ctrl+7** to switch pages. On macOS use **Command** in place of Ctrl.
+Use **Ctrl+1** through **Ctrl+7** for these shortcuts. **Live** has two views on the same page. Stop a running session before switching. On macOS use **Command** in place of Ctrl.
 
 | Page | What you can do |
 |---|---|
 | **1 · Task** | Select **Window region**, **Freefall** or **Native client** where available. A **Dry run** plans without sending input. **Live** on this page enables input for one task. |
-| **2 · Live** | [Choose a view](live.md), ask follow-up questions and decide whether SkyUse may listen or control apps. |
-| **3 · Listening mode** | [Wait for a wake phrase](live.md#listening-mode) in the background. The screen stays private while you wait. |
+| **2 · Live → With screen** | [Choose a view](live.md), ask about a window and decide whether SkyUse may listen or control apps. |
+| **3 · Live → Voice only** | [Wait for a wake phrase](live.md#listening-mode) in the background. The screen stays private while you wait. |
 | **4 · Learning** | Index installed apps on request, search locally and manage **Nicknames**. [What stays on the device](learning.md). |
 | **5 · Memory** | Choose whether to keep local notes. Review saved entries and remove them when needed. |
 | **6 · Connection** | Use [direct commands or local AI](#models), select speech recognition and choose a voice. |
 | **7 · Tutorial** | Practice all six steps as often as you like with sample data. |
 
-**Ctrl+Enter** opens the current task's review, submits a Live request or opens the Listening mode confirmation. **Stop** ends Studio's own job. **Esc** works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
+**Ctrl+Enter** opens the current task's review, submits a request in **With screen** or opens the confirmation in **Voice only**. **Stop** ends Studio's own job. **Esc** works while Studio has focus and during a SkyUse window session. See the [native stop controls](freefall-coverage.md#platform-matrix) when another client has focus.
 
 **Success line** is a single line you expect in the selected region. For example, enter `Page 2 of 4` if that line appears on the next page. A unique current match ends the session before further input.
 
@@ -44,25 +44,29 @@ Opening Studio does not activate a microphone, connect to a model or capture a w
 
 The [setup video](media/skyuse-listening.mp4) shows the settings and skips ahead to the extra exercise. A separate [Windows trial](voice-issues.md#windows-input-trial) tested voice input with prerecorded audio.
 
-Open **Listening mode** with **Ctrl+3** or `skyuse studio --listen`. The microphone starts off. To practice silently, finish the six tutorial steps and choose **Practice listening mode**. The exercise uses your saved wake phrase and shows the reply or a text-only notice. It opens no microphone or other app.
+Open **Live → Voice only** with **Ctrl+3** or `skyuse studio --listen`. The microphone starts off. To practice silently, finish the six tutorial steps and choose **Practice voice control**. The exercise shows your wake phrase and reply or a text-only notice. It opens no microphone or other app.
 
 ![Listening mode in Studio with the microphone off, a configurable reply, duration and a separate control permission.](media/skyuse-listening.png)
 
 1. If you see **Set up speech**, follow it to [local speech setup](live.md#voice-and-microphone). Under **Activation**, edit **Wake phrase** and **Spoken reply**, then choose **Microphone** and **Spoken feedback**. **Voice and language** opens the detailed settings and preview.
-2. **Save** appears when you change the phrase, reply or feedback mode. Save to use them in both Listening mode and Live. You can also try changes for this run without saving.
+2. **Save** appears when you change the phrase, reply or feedback mode. Save to use them in both Live views. You can also try changes for this run without saving.
 3. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Select **Switch on**, review the permissions and confirm.
 
-Say your wake phrase, then your request. For [Quick wake](live.md#quick-wake), teach the phrase ten times and wait for the reply before each command. The movable bar stays visible in the background. **Stop** on the bar or **Esc** in Studio ends listening. Choose **Review in Live** to check the latest draft without running it. On Windows, [direct commands](live.md#listening-mode) require **Access → Full access**. The microphone choice and permissions last for one session.
+Say your wake phrase, wait for the reply or visual cue, then give one request. For [Quick wake](live.md#quick-wake), choose **Teach phrase**. Say the phrase five times with short pauses. If the samples vary, SkyUse asks for five more.
+
+The movable bar stays visible. Check **Last heard** in Studio. Select **Stop** on the bar or press **Esc** in Studio, then choose **Review in Live** to move the latest draft to **With screen** without running it. On Windows, [direct commands](live.md#listening-mode) require **Access → Full access** in **Voice only**. Microphone selection and permissions last for one session.
 
 ## Live guidance
 
-1. Choose **Live → Choose view**. Select a region or an entire window. Windows also offers a single monitor or the entire desktop, including visible notifications.
+1. Choose **Live → With screen → Choose view**. Select a region or an entire window. Windows also offers a single monitor or the entire desktop, including visible notifications.
 2. Try `Show "Save"` in a practice window. With **Mouse and keyboard** off, you control the app. **Bring to front** allows SkyUse to activate that window at startup and on new text requests.
 3. Choose **Start Live**, check what SkyUse can see and do, then confirm. Use **Send** for follow-ups. **Stop** or **Esc** ends the session and clears its permissions. A session lasts up to ten minutes.
 
-**Voice and microphone** lets you [set a wake phrase and preview a reply](live.md#voice-and-microphone). To speak, set up local speech in **Connection**, then enable **Listen** before the session starts. Say “Stop” while SkyUse is listening.
+Use **Voice and language** in either Live view to [set a wake phrase and preview a reply](live.md#voice-and-microphone). To speak, set up local speech in **Connection**, then enable **Listen** before starting. With Quick wake, spoken “Stop” works after activation. **Esc** also works while you wait.
 
-**Full access this session** allows [app switching, local folders and Outlook drafts](live.md#full-access-for-one-session). It requires a whole window or display and enables activation and input. **Check step** is for a fixed view without full access or a one-time connection. It shares images of the view with the selected local vision service. Its advice cannot authorize input or verify success.
+**Last heard** shows the latest recognized phrase, even without the wake phrase. You can select the text, hide it or clear it without changing access. It starts hidden when sharing a monitor or the entire desktop. Revealing it can put the text in the shared image.
+
+**Full access this session** allows [app switching, local folders and Outlook drafts](live.md#full-access-for-one-session). It requires a whole window or display and enables activation and input. **Check step** is for a fixed view with neither full access nor a bound planner. It shares images of the view with the selected local vision service. Its advice cannot authorize input or verify success.
 
 ### Check Live from a phone
 
@@ -141,19 +145,19 @@ The planner can move, click, double-click, right-click, drag, scroll vertically,
 
 ## Models
 
-**A protected local service on Windows.** Studio can recognize an already running `mistral-5-nano` chat server managed by ASUS-Qwen4 at the fixed WSL loopback address `http://127.0.0.1:8000/v1`. Discovery reads local metadata only for this sign-in. Choose **Test digits** to authorize a text and image test. Both must pass before you can use the planner for one launch. The worker checks the selected model and the Windows relay process at each request. It rejects redirects, ignores proxy settings and never saves the key in Studio. If the relay or model changes, check again. Use this only with a WSL environment you trust. A verified relay alone cannot authenticate software inside the guest.
+**A protected local service on Windows.** Studio can recognize an already running `mistral-5-nano` chat server managed by ASUS-Qwen4 at the fixed WSL loopback address `http://127.0.0.1:8000/v1`. Discovery reads local metadata only for this sign-in. Choose **Test digits** to authorize a text and image test. After both checks pass, save the planner or use it once. The worker checks the selected model and the Windows relay process at each request. It rejects redirects, ignores proxy settings and never saves the key in Studio. If the relay or model changes, check again. Use this only with a WSL environment you trust. A verified relay alone cannot authenticate software inside the guest.
 
-The planner and the optional decision service have separate roles. Direct commands and the listening page need no chat server. SkyUse starts and stops neither service.
+The planner and the optional decision service have separate roles. Direct commands and **Voice only** need no chat server. SkyUse neither starts nor stops these services.
 
-Open **Connection** to choose how SkyUse handles requests. **Direct commands** uses built-in rules and needs no model. For free-form guidance, choose **Set up Freefall** if needed, then follow these steps.
+Choose **Connection → Direct commands** to pause a saved planner. **Use planner** resumes it. For free-form guidance, choose **Set up Freefall** if needed, then follow these steps.
 
-1. Choose **Automatic setup** or **Choose AI**. **Find locally** on the Task and Live pages opens the same list. When you visit Connection, Studio checks local model lists, installed speech packs and, on Windows, running WSL distributions. Discovery sends no screen content and leaves your current choice intact.
-2. Select a planner from a service you trust. If you have just started the service, choose **Scan again**. **Check planner** sends four random digits as text and as a generated image. A server may load the model for this test.
-3. After two correct answers, choose **Use for Live** or **Use for task**. Review the view and permissions before starting. This choice lasts for one launch, including Live follow-ups. **Reset** returns to the previous connection.
+1. Choose **Automatic setup** or, if shown, **Choose AI**. **Find locally** on the Task and Live pages opens the same list. When you visit Connection, Studio checks local model lists, installed speech packs and, on Windows, running WSL distributions. Discovery sends no screen content and leaves your current choice intact.
+2. Select a planner from a service you trust. If you have just started the service, choose **Scan again**. Choose **Check planner** and, if prompted, **Test digits**. The server receives random digits as text and as a generated image. A server may load the model for this test.
+3. After both checks pass, choose **Save planner**. Studio remembers the service and model for window tasks, Freefall and **Live → With screen**. Freefall uses that connection in an isolated process. Review the view and permissions on every start. If the planner is unavailable, check it again or choose **Direct commands**.
 
-Under **Checks**, select **Built-in rules** to assess proposed AI steps locally without a decision model. For example, rules can flag wording about sending or deleting. They grant no permissions. A one-time planner uses these rules too. **Local decision model** is optional. Leave the rules selected if the model is disconnected.
+Under **Checks**, **Built-in rules** can flag proposed steps such as sending or deleting. A bound planner uses these rules. With **Direct commands**, you can choose **Local decision model** to check whether a Live request means opening an app or switching windows. SkyUse removes the target name first. The check can block a request. It cannot change the target or grant access.
 
-For a task without any model, choose **Direct commands** and type a supported command. **Speech and voice** lets you choose a recognizer by name. Choosing it starts no download. Use **Set up local speech** and **Get speech model** as needed. [Voice settings and a first spoken request](live.md#voice-and-microphone)
+For a task without any model, choose **Direct commands** and **Built-in rules**, then type a supported command. **Speech and voice** lets you choose a recognizer by name. Choosing it starts no download. Use **Set up local speech** and **Get speech model** as needed. [Voice settings and a first spoken request](live.md#voice-and-microphone)
 
 Use **Advanced** for model identifiers from an existing Freefall configuration. Keep API keys out of these fields.
 
@@ -163,11 +167,11 @@ For manual setup with Freefall enabled, choose **Connection → Check server**. 
 
 1. Choose **List models** to request IDs. Select an entry or type a public model ID. Loading the list does not start a test.
 2. Choose **Test digits**. The server receives a short text prompt and a generated four-digit image. No screen content is sent. A server may load the requested model or forward requests according to its own policy. Use only a trusted local service that needs no API key.
-3. If both replies match, choose **Use for Live** or **Use for task**. This works without saving a profile. Review the model, address, selected view and permissions before starting. A guide or dry run can still send the task and selected view to the planner.
+3. Choose **Save planner** to reuse the connection, or **Open Live once** or **Open Task once** for one launch. Review the model, address, selected view and permissions before starting. A guide or dry run can still send the task and selected view to the planner.
 
 The one-time choice keeps the existing connection intact. **Reset**, leaving the page or ending the job restores it, even after an error. Follow-ups within the same Live session use the same local planner. Checks use local rules. Studio disables the second image watcher and does not inherit API keys, proxies or fallback providers for this job. The digit test checks responses at the selected address. It cannot verify the server's identity or what it does with requests.
 
-**Save new profile** writes a separate `.toml` file. It never replaces an existing file or changes the Studio connection. Editing the server, URL or model invalidates the test.
+**Export TOML** writes a separate `.toml` file. It never replaces an existing file or changes the Studio connection. Editing the server, URL or model invalidates the test.
 
 To try the profile separately, use `skyuse freefall run --config "skyuse-vllm.toml" --text "Describe the selected window"` in the folder containing the saved file. Substitute its actual filename. Review any existing `FREEFALL_*_BASE_URL` overrides in that shell before starting. The profile defaults to dry-run. A real request can still share screen data with its planner. Checking four digits establishes basic text and image support only.
 

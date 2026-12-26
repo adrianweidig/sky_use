@@ -13,6 +13,7 @@ import unicodedata
 from . import live_voice
 from .studio_launcher import _check_path
 from .voice_words import _unchanged
+from .wake_pattern import QUICK_REPETITIONS, REPETITIONS
 
 _ERROR = "invalid_wake_profile"
 _FAILURES = (OSError, ValueError, RuntimeError, TypeError, KeyError, OverflowError)
@@ -42,7 +43,10 @@ def _sequence(values, minimum, maximum):
 
 def _samples(values) -> Samples:
     result = []
-    for sample in _sequence(values, 10, 10):
+    values = _sequence(values, QUICK_REPETITIONS, REPETITIONS)
+    if len(values) not in (QUICK_REPETITIONS, REPETITIONS):
+        raise ValueError(_ERROR)
+    for sample in values:
         frames = []
         for frame in _sequence(sample, 8, 128):
             row = _sequence(frame, 16, 16)
@@ -131,7 +135,7 @@ def _write(file, profile):
 
 
 def save(word, samples, *, root=None) -> None:
-    """Replace the single profile only after all ten samples have been validated."""
+    """Replace the single profile only after a complete bank has been validated."""
     try:
         profile = _digest(word), _samples(samples)
         return _write(_file(root), profile)

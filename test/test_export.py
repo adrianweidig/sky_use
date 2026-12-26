@@ -14,6 +14,7 @@ class ExportBoundaries(unittest.TestCase):
                      "SkyUse/live-voice.json", "tmp/.live-voice-child.tmp",
                      "SkyUse/voice-words.json", "tmp/.voice-words-current",
                      "SkyUse/studio-recognizer.json", "SkyUse/.studio-recognizer-unsaved",
+                     "SkyUse/studio-planner.json", "SkyUse/.studio-planner-unsaved",
                      "SkyUse/wake-pattern.json", "SkyUse/.wake-pattern-unsaved.tmp"):
             with self.subTest(name=name):
                 self.assertTrue(reject_path(name))

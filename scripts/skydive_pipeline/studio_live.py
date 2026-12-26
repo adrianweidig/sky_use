@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import simpledialog
 
 from . import studio_commands as spec
+from . import studio_choices, studio_heard
 from .studio_i18n import language, tr
 from .studio_picker import Picker
 from .studio_theme import BLUE, CARD, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
@@ -131,6 +132,8 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
     notes = [capture, (provider or tr("Direktbefehle", "Direct commands")) + "  ·  " + check_name(decider)]
     if full_access:
         activate = apply = True
+        if decider == "skyuse":
+            notes.append(decision_notice())
         args.append("--full-access")
         notes.append(tr("Vollzugriff bis zum Stopp. SkyUse darf auf deine Aufträge hin Anwendungen starten, "
                         "Fenster wechseln, lokale Ordner und Unterordner öffnen, die neuen Fenster sehen und "
@@ -186,7 +189,8 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
             note = quick_prompt(voice)
         selected = (" ".join(str(device_name).split())[:110] if device is not None else
                     tr("Standardmikrofon", "Default microphone"))
-        notes.append(note + "\n" + tr("Mikrofon", "Microphone") + "  ·  " + selected)
+        notes.append(note + " " + studio_heard.disclosure(screen=screen) + "\n" +
+                     tr("Mikrofon", "Microphone") + "  ·  " + selected)
     else:
         notes.append(tr("Das Mikrofon bleibt aus.", "The microphone stays off."))
     if watch:
@@ -226,6 +230,8 @@ def status_text(status):
 
 def speech_status(payload, word):
     stage = payload.get("mic_stage")
+    if payload.get("awaiting_command") is not True and stage in ("quiet", "listening", "speech", "transcribing"):
+        return tr("Warte auf das Aktivierungswort", "Waiting for wake phrase")
     if stage == "speech":
         return tr("Ich höre dich", "Hearing you")
     if stage == "speaking":
@@ -239,15 +245,20 @@ def speech_status(payload, word):
         return tr("Jetzt den Auftrag sagen", "Speak your command now")
     if stage == "opening":
         return tr("Starte Mikrofon", "Starting microphone")
-    if stage == "quiet":
-        return tr("Noch kein Sprachsignal", "No speech detected yet")
-    if stage == "listening":
-        return tr("Sag „{word}“", "Say “{word}”").format(word=word[:20] + ("…" if len(word) > 20 else ""))
     return None
+
+
+def decision_notice():
+    return tr("Bei App-Befehlen prüft das lokale Entscheidungsmodell nur die Formulierung ohne den App-Namen.",
+              "For app commands, the local decision model checks only the wording with the app name removed.")
 
 
 def feedback(payload):
     reasons = {
+        "app_check_unavailable": tr("Lokale Prüfung nicht verfügbar. App unverändert. Prüfe die Verbindung.",
+                                    "Local check unavailable. No app action taken. Check Connection."),
+        "app_check_unclear": tr("Öffnen oder Wechseln ist unklar. Wiederhole den App-Befehl.",
+                                "Open or switch is unclear. Repeat the app command."),
         "full_access_required": tr("Für App-Wechsel zuerst Live stoppen und Vollzugriff wählen.",
                                    "To switch apps, stop Live first and select full access."),
         "question_only": tr("Zum Steuern die Suche beenden und Live mit Eingabe neu starten.",
@@ -329,6 +340,8 @@ class Live:
         self.ready = self.pending = self.paused = self.listening = False
         self.sent_text = ""
         self.tail = ""
+        self.result = {}
+        self.waiting = False
         self.watch = ""
 
     def render(self):
@@ -342,7 +355,6 @@ class Live:
                              "Live requires Windows, macOS or an X11 session."), 14, MUTED).pack(fill="x", pady=d(12))
             Button(card, t, tr("Zur Aufgabe", "Go to task"), lambda: s.go("task"), icon="arrow").pack(anchor="w")
             return
-        from . import studio_choices
         self.locked = []
         card = s.card(190, pad=15)
         row = s.row(card, 38, 4)
@@ -373,7 +385,7 @@ class Live:
             self.locked.append(option)
             self.permissions.append(option)
         row = s.row(card, 36, 3)
-        self.voice_button = Button(row, t, tr("Stimme und Mikrofon", "Voice and microphone"),
+        self.voice_button = Button(row, t, tr("Stimme und Sprache", "Voice and language"),
                                    self.voice_settings, icon="settings", height=32)
         self.voice_button.pack(side="right")
         self.mic_button = t.check(row, tr("Zuhören", "Listen"), self.mic)
@@ -395,10 +407,11 @@ class Live:
         self.entry = t.entry(card, self.text)
         self.entry.pack(fill="x", ipady=d(7))
         self.entry.bind("<Return>", self.submit)
-        t.label(card, tr("Schreibe hier oder sprich nach dem Start. Esc beendet Live.",
-                         "Type here or speak after starting. Esc ends Live."),
-                13, MUTED).pack(fill="x", pady=(d(7), d(3)))
-        row = s.row(card, 33)
+        self.heard_row = studio_heard.HeardRow(card, s, lambda: None)
+        self.helper = t.label(card, tr("Schreibe hier oder sprich nach dem Start. Esc beendet Live.",
+                                      "Type here or speak after starting. Esc ends Live."), 13, MUTED)
+        self.helper.pack(fill="x", pady=(d(7), d(3)))
+        self.connection_controls = row = s.row(card, 33)
         if s.local_planner:
             settings = s.planner_row(row)
         else:
@@ -458,7 +471,7 @@ class Live:
                             "busy" if self.pending or status in ("activating", "working", "busy") else
                             "review" if status in ("ambiguous", "unverified", "needs_input") else "ready")
         if not self.phone_button.winfo_manager():
-            self.phone_button.pack(side="right", before=self.startup)
+            self.phone_button.pack(side="right")
         self.phone_button.set_enabled(True)
         if self.phone:
             self.phone.status_changed(self.phone_phase)
@@ -583,8 +596,8 @@ class Live:
 
     def assessment(self):
         if self.s.local_planner or self.full.get():
-            self.s.note(tr("Die Schrittprüfung braucht eine feste Ansicht ohne Vollzugriff oder Einmalverbindung.",
-                           "Step checks require a fixed view without full access or a one-time connection."),WARN)
+            self.s.note(tr("Die Schrittprüfung braucht eine feste Ansicht ohne Vollzugriff und ohne gebundenen Planer.",
+                           "Step checks require a fixed view without full access or a bound planner."),WARN)
             return
         if self.s.job:
             return
@@ -647,6 +660,21 @@ class Live:
             button.set_enabled(not busy)
         self.stop.set_enabled(busy)
         active = busy and self.s.operation == "live"
+        if active:
+            self.startup.pack_forget()
+        elif not self.startup.winfo_manager():
+            self.startup.pack(side="left")
+        if active and self.mic.get():
+            self.helper.pack_forget()
+            self.connection_controls.pack_forget()
+            if not self.heard_row.winfo_manager():
+                self.heard_row.begin(screen=is_screen(self.window))
+            self.heard_row.pack(fill="x", pady=(self.s.d(11), 0))
+        elif self.heard_row.winfo_manager():
+            self.heard_row.update_text("")
+            self.heard_row.pack_forget()
+            self.helper.pack(fill="x", pady=(self.s.d(7), self.s.d(3)))
+            self.connection_controls.pack(fill="x")
         if not active:
             self.close_phone()
         self.bar_toggle.set_enabled(not busy or active)
@@ -693,7 +721,10 @@ class Live:
             from . import wake_store
             profile = getattr(getattr(s, "listener", None), "profile", None)
             personal = self.mic.get() and not (profile and profile.skip_pattern) and wake_store.has(self.voice.word)
-            target = None if is_question(text) else s.local_planner
+            question = is_question(text)
+            if not question and studio_choices.planner_problem(s):
+                raise ValueError(studio_choices.planner_error())
+            target = None if question else s.local_planner
             plan = live_plan(platform=s.platform, companion=s.companion, window=self.window,
                              size=self.size, region=self.region, text=text,
                              whole_window=self.whole, full_access=self.full.get(), voice=self.voice, device=self.device,
@@ -721,14 +752,33 @@ class Live:
         return "break"
 
     def receive(self, chunk):
+        if self.result:
+            return
         lines = (self.tail + chunk).split("\n")
-        self.tail = lines.pop()[-8192:]
+        self.tail = lines.pop()
+        if len(self.tail) > 16384 or any(len(line) > 16384 for line in lines):
+            self.tail = ""
+            self.s.stop()
+            return
         for line in lines:
             try:
                 payload = json.loads(line)
             except (ValueError, RecursionError):
                 continue
-            if not isinstance(payload, dict) or payload.get("event") != "live":
+            if not isinstance(payload, dict):
+                continue
+            if payload.get("event") in ("heard", "wake_match"):
+                if self.mic.get() and self.s.job and not self.s.job.stopping:
+                    (self.bar or self).heard_row.receive(payload)
+                continue
+            if (payload.get("event") in (None, "live") and
+                    (payload.get("outcome") in ("completed", "stopped", "error")
+                     or payload.get("status") in ("error", "stopped", "verified")
+                     or ("event" not in payload and payload.get("reason")))):
+                self.result = studio_heard.summary(payload)
+                self.tail = ""
+                return
+            if payload.get("event") != "live":
                 continue
             status = payload.get("status")
             label = status_text(status) if isinstance(status, str) else None
@@ -739,6 +789,9 @@ class Live:
                 self.s.stop()
                 return
             self.paused = status == "paused"
+            self.waiting = (status in ("listening", "ready", "idle")
+                            and payload.get("awaiting_command") is not True
+                            and payload.get("mic_stage") in ("quiet", "listening", "speech", "transcribing"))
             self.listening = (payload.get("mic") is True
                               and status not in ("stopped", "error", "working", "paused"))
             self.ready = (status not in ("stopped", "error", "activating", "working", "busy")
@@ -774,7 +827,7 @@ class Live:
             mode = tr("Steuerung", "Control") if payload.get("mode") == "drive" else tr("Hinweise", "Guidance")
             parts = [mode, tr("Bilder ", "Frames ") + count("frames"),
                      tr("Aufträge ", "Requests ") + count("requests"), tr("Eingaben ", "Inputs ") + count("applied")]
-            if payload.get("mic") is True:
+            if payload.get("mic") is True and not self.waiting:
                 parts.append(tr("Mikrofon an", "Mic on"))
             if self.watch:
                 advice = {"WAIT": tr("Warten", "Wait"), "REPLAN": tr("Neu planen", "Replan"),

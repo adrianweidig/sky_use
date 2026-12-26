@@ -375,6 +375,10 @@ class _BoundDesktop:
 class Live:
     """Keep capture and any requested input lease across sequential requests."""
 
+    # One open device while waiting for the wake phrase, even across long
+    # stretches of silence. The post-cue deadline and Stop still take priority.
+    continuous_wait = True
+
     def __init__(self, desktop, opts, target, emit, *, config=None, watch=None):
         self.desktop, self.opts, self.target, self.emit = desktop, opts, target, emit
         self.config, self.watch = config, watch
@@ -412,7 +416,7 @@ class Live:
         return dict(event="live", status=status, origin=self.origin, frames=self.frames,
                     mode="drive" if self.opts.apply else "guide", requests=self.requests,
                     applied=self.applied, actions=self.actions, verified=self.verified,
-                    mic=self.mic is not None and self.speech.stage not in ("speaking", "transcribing", "warming", "awake", "opening"),
+                    mic=self.mic is not None and self.speech.stage in ("listening", "quiet", "speech"),
                     full_access=self.full_access, elapsed_ms=round((monotonic() - self.started) * 1000),
                     **self.speech.event(),
                     **({"advice": self.advice} if self.advice else {}), **extra)
@@ -561,7 +565,10 @@ class Live:
         hint = self.status
         if self.status in ("ready", "listening", "idle"):
             hint = self.advice or ("changed" if monotonic() < self.changed_until else self.status)
-        if self.speech.stage in ("speaking", "speech", "warming", "transcribing", "opening"):
+        if (not self.speech.armed and self.speech.stage in ("quiet", "listening", "speech", "transcribing")
+                and self.status in ("ready", "listening", "idle")):
+            hint = "listening"
+        elif self.speech.stage in ("speaking", "speech", "warming", "transcribing", "opening"):
             hint = self.speech.stage
         elif self.speech.armed:
             hint = "awake"
@@ -632,7 +639,15 @@ class Live:
                 # The closing instruction is outside the literal. Keep it
                 # in the planner's full request when one is configured.
                 raw = raw.strip()[:heard.start(1) + typing.start(1) + ending.start()]
-            return spoken(raw, planner=bool(self.opts.provider)), bool(ending)
+            try:
+                return spoken(raw, planner=bool(self.opts.provider)), bool(ending)
+            except Halt as exc:
+                # This one refusal is a parse result before any input. A user
+                # can rephrase it. Device loss and explicit stops stay terminal.
+                if str(exc) != "provide_a_planner_for_this_task":
+                    raise
+                self.announce("needs_input", reason=str(exc))
+                return None
         finally:
             self.speech.armed = False
             self.speech.stage = ""
@@ -656,6 +671,26 @@ class Live:
         else:
             _check_decision(self.decider)
         return self.decider
+
+    async def app_allowed(self, task, command):
+        """Give a selected decision model a veto, never access to an app, screen or typed text."""
+        if (command.kind not in ("open_app", "switch_window")
+                or getattr(self.opts, "decider", "local") != "skyuse"):
+            return True
+        from .desktop_commands import app_intent
+        self.check()
+        try:
+            decider = Live._decision(self)
+            allowed = await decider.confirms_app(app_intent(task, command), command.kind)
+        except Exception:
+            self.check()
+            self.announce("needs_input", reason="app_check_unavailable")
+            return False
+        self.check()
+        if allowed is not True:
+            self.announce("needs_input", reason="app_check_unclear")
+            return False
+        return True
 
     async def accept(self, origin, text, draft=None):
         await self.silence()
@@ -729,6 +764,8 @@ class Live:
                     self.announce("needs_input", reason="full_access_required")
                     return
                 self.announce("working")
+                if not await self.app_allowed(text, command):
+                    return
                 if self.screen:
                     await self.allow_focus()
                 try:
@@ -775,7 +812,12 @@ class Live:
             live_control.release(self)
             self.inbox.done()
             if str(e) in ("local_decision_required", "local_decision_changed"):
-                raise
+                if opts.provider:
+                    raise
+                # Only this explicit direct turn was rejected. No portal exists
+                # yet and no input was attempted. Never retry with another model.
+                self.announce("needs_input", reason="app_check_unavailable")
+                return
             self.announce("needs_input", reason=str(e))
             return
         if opts.provider and not opts.live:
@@ -906,6 +948,7 @@ class Live:
                     and monotonic() - self.last_status > 2.5):
                 self.announce("listening" if self.mic else "idle")
             if self.opts.mic and not self.mic and not self.verified:
+                self.speech.stage = "opening"
                 self.mic = asyncio.create_task(self.listen())
                 self.announce("listening" if self.status in ("idle", "ready") else None)
         if monotonic() - self.last_event >= 1:
