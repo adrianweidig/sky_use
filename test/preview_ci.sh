@@ -22,3 +22,16 @@ docker run --rm --init --pull never --network none --read-only --cap-drop=ALL \
     -v "$tmp/src:/src:ro" -v "$tmp/core.pyz:/release/core.pyz:ro" \
     -v "$tmp/plugin.zip:/release/plugin.zip:ro" "$image" \
     bash /src/test/preview_x11.sh /release/core.pyz /release/plugin.zip
+
+# Run the Studio diagnostics separately so the preview still sees only Core.
+mkdir "$tmp/diagnostics"
+git archive HEAD scripts test/test_studio_diagnostic_view.py | tar xf - -C "$tmp/diagnostics"
+chmod 755 "$tmp/diagnostics"
+docker run --rm --init --pull never --network none --read-only --cap-drop=ALL \
+    --security-opt=no-new-privileges --pids-limit=100 \
+    --tmpfs /tmp:rw,nosuid,nodev,size=160m,mode=1777 \
+    -v "$tmp/diagnostics:/src:ro" "$image" \
+    bash -ec 'HOME=$(mktemp -d)
+        export HOME SKYUSE_STUDIO_TEST_DISPLAY=1
+        xvfb-run -a -s "-screen 0 1600x1000x24 -dpi 144 -nolisten tcp" \
+            python3 -I -B -X utf8 -m unittest discover -s /src/test -p "test_studio_diagnostic_view.py" -v'

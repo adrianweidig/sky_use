@@ -137,8 +137,8 @@ def check_headless(python: Path, companion: Path, run):
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
                "studio_protected", "studio_voice", "studio_tutorial_listen", "studio_heard", "overlay_follow",
                "language_packs", "studio_input_menu", "studio_meter", "local_languages",
-               "speech_cache", "standby_output", "studio_recognizer", "wake_store", "wake_check", "wake_probe_cli",
-               "personal_wake", "personal_listen", "studio_guidance", "goal_evidence"]
+               "speech_cache", "speech_compute", "standby_output", "studio_recognizer", "wake_store",
+               "wake_check", "wake_probe_cli", "personal_wake", "personal_listen", "studio_guidance", "goal_evidence"]
     if os.name == "nt":
         targets.extend(["adapters", "indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers",
                         "reader_local", "reader_timeout", "feedback"])

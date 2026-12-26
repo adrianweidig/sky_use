@@ -432,8 +432,10 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
         if "docs/live-evidence.md" in paths:
             lines.extend([
                 "## Why did SkyUse Live stop?", "",
-                "In Studio 4.7.1 open Details → Live diagnostics or run `skyuse diagnostics`. "
+                "In Studio 4.7.2 open Details → Live diagnostics or run `skyuse diagnostics`. "
                 "Check the last stage, elapsed time and error code before retrying an action. "
+                "A wake_match followed by output_failed points to playback. "
+                "Check the speaker before retraining the wake phrase. "
                 "The six latest reports stay on the device. They omit speech, screen contents and transcripts. "
                 "[Interpret the codes](https://github.com/adrianweidig/sky_use/blob/main/docs/live.md#when-live-goes-quiet-or-stops)", "",
                 "## How fast are spoken questions?", "",
@@ -448,7 +450,7 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "## MCP Registry", "",
                 "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
                 "requires Node.js 18 or later. Keep tool approval enabled.", "",
-                "- [io.github.adrianweidig/skyuse 4.7.1](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.1)", "",
+                "- [io.github.adrianweidig/skyuse 4.7.2](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.2)", "",
             ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([

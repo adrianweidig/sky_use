@@ -83,7 +83,9 @@ During a microphone session, **Last heard** shows the latest recognized phrase, 
 
 ### When Live goes quiet or stops
 
-Open **Details → Live diagnostics** or run `skyuse diagnostics` after a crash. The newest session comes first. The first column counts milliseconds from launch. The number in parentheses is the gap since the preceding event. A long wait for a wake phrase can simply mean silence.
+Open **Details → Live diagnostics**. The report stays available after an interruption. The newest session comes first. The first column counts milliseconds from launch. The number in parentheses is the gap since the preceding event. A long wait for a wake phrase can simply mean silence.
+
+The tip above the timeline in Studio explains the most recent problem it recognizes. The `skyuse diagnostics` command prints the same events as codes. Read from the last `wake_match` onward. For example, `wake_match` → `output_failed` → `rearm_required` means SkyUse detected the wake phrase but could not play the cue. Check the speaker and start a fresh turn. Retraining the phrase is unlikely to help in this case.
 
 | Last event | What to check |
 |---|---|
@@ -99,6 +101,8 @@ Open **Details → Live diagnostics** or run `skyuse diagnostics` after a crash.
 | `synthesis_failed` → `output_fallback` | A short tone replaces the spoken acknowledgment for the session. Preview the selected voice afterward. |
 | `standby_failed` or `output_failed` → `rearm_required` | SkyUse discarded the turn. Check the speaker and repeat the wake phrase. |
 | `transcribing` → `recognized` | Check **Last heard** before stopping. |
+| Only `listening` while you speak | In **Voice and language**, select the session input. Use **Test microphone → Input level** to check for silence first. A level reading alone cannot confirm a wake match. |
+| `app_not_found` or `ambiguous_target` | The words reached app selection. Check the installed name or choose one of the matching targets. |
 | `full_access_required` or `input_unavailable` | Check this session's permissions and whether another client owns input. Saving a planner grants no input rights. |
 | `missing_result` | The process exited without reporting a final result. Check the last steps and the target app before retrying. |
 

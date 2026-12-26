@@ -1,8 +1,15 @@
 # SkyUse security and privacy review
 
-**26 December 2026 · Selected changes through SkyUse 4.7.1**
+**26 December 2026 · Selected changes through SkyUse 4.7.2**
 
 The SkyUse maintainers checked specific changes in each version below. The original review on 25 December covered selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+
+## Review of the 4.7.2 changes
+
+- **[Local speech helper](../scripts/skydive_pipeline/speech_compute.py).** During a personal wake session on Windows, Studio can use one child process for speech computation. It exchanges short synthesis requests, audio and recognized text over private pipes. It receives a restricted environment. The microphone stays in the parent. The worker accepts a fixed set of operations and bundled recognizers. A Windows job ties its lifetime to the session. This separation reduces contention for the microphone. Both processes run under the same user account.
+- **[Cancellation tests](../test/test_speech_compute.py).** The tests cover malformed messages, overlapping requests, interrupted replies and child exit. [Turn tests](../test/test_personal_listen.py) stop the listener during warm-up and decoding and check that late text cannot reach Studio. [Configuration tests](../test/test_live_voice.py) keep custom Freefall model directories on the original recognition path.
+- **[Voice pack verification](../scripts/skydive_pipeline/neural_pack.py).** Native Windows ARM64 uses the system [BCryptHash](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthash) function for SHA-256 on large speech assets. The [checks](../test/test_neural_voice.py) compare binary data including embedded zeros with the Python reference. If that system API is unavailable, the reference implementation hashes the same bytes. An unexpected digest stops loading. Both paths verify the actual input buffer against the same pinned digest before a graph can run.
+- **[Diagnostic tips](../test/test_studio_diagnostic_view.py).** Studio interprets validated codes in the current display language. It stores timing bands for queued audio and personal wake replies. The reply interval ends at the first audio block submitted to the driver. Output devices can add latency.
 
 ## Review of the 4.7.1 changes
 

@@ -67,7 +67,9 @@ Während einer Mikrofonsitzung zeigt **Zuletzt gehört** den jüngsten erkannten
 
 ### Wenn Live still bleibt oder abbricht
 
-Öffne **Details → Live-Diagnose**. Die neueste Sitzung steht oben. Du kannst dieselbe Ansicht mit `skyuse diagnostics` auslesen, auch nach einem Absturz. Links steht die Zeit seit dem Start in Millisekunden. In Klammern steht der Abstand zum vorigen Ereignis. Ein langer Abstand beim Warten auf das Aktivierungswort kann einfach Stille sein.
+Öffne **Details → Live-Diagnose**. Die neueste Sitzung steht oben. Die Ereignisse bleiben auch nach einem Abbruch nachlesbar. Links steht die Zeit seit dem Start in Millisekunden. In Klammern steht der Abstand zum vorigen Ereignis. Ein langer Abstand beim Warten auf das Aktivierungswort kann einfach Stille sein.
+
+Der Hinweis über der Zeitleiste erklärt das letzte Problem, das Studio zuordnen konnte. Mit `skyuse diagnostics` liest du die Ereignisse als Codes. Lies ab dem letzten `wake_match`. Steht dort etwa `wake_match` → `output_failed` → `rearm_required`, hat SkyUse das Wort erkannt, konnte aber die Antwort nicht abspielen. Prüfe den Lautsprecher und beginne einen neuen Versuch. Das Wort musst du dafür nicht neu einlernen.
 
 | Letzter Schritt | Was du prüfen kannst |
 |---|---|
@@ -83,6 +85,8 @@ Während einer Mikrofonsitzung zeigt **Zuletzt gehört** den jüngsten erkannten
 | `synthesis_failed` → `output_fallback` | Ein kurzer Ton ersetzt die gesprochene Antwort für diese Sitzung. Prüfe danach die Stimme über **Vorhören**. |
 | `standby_failed` oder `output_failed` → `rearm_required` | Keine Folgeaufnahme. Prüfe den Lautsprecher und wiederhole das Aktivierungswort. |
 | `transcribing` → `recognized` | Die Erkennung hat Text geliefert. Prüfe **Zuletzt gehört** vor dem Stopp. |
+| Beim Sprechen nur `listening` | Wähle in **Stimme und Sprache** das Mikrofon für diese Sitzung und prüfe es mit **Mikrofon testen → Pegel**. Ein Ausschlag bestätigt nur, dass Ton ankommt. |
+| `app_not_found` oder `ambiguous_target` | Der Auftrag kam bis zur App-Auswahl. Prüfe den installierten Namen oder wähle eines der passenden Ziele. |
 | `full_access_required` oder `input_unavailable` | Prüfe die Freigabe und ob ein anderer Client die Steuerung belegt. Ein gespeicherter Planer erteilt keine Eingaberechte. |
 | `missing_result` | Der Prozess endete ohne Abschlussmeldung. Prüfe die letzten Schritte und den Zustand der App, bevor du den Auftrag erneut erteilst. |
 
