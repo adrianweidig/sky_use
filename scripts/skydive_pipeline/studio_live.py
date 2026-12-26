@@ -20,6 +20,16 @@ def request_text(value: str) -> str:
     return value.strip()
 
 
+def live_request(value: str) -> tuple[bool, str]:
+    """Keep the original question intact and never infer control from its prefix."""
+    from .live_questions import lookup
+    from .live_scope import split_grant
+    text = request_text(value)
+    if lookup(text) is not None:
+        return False, text
+    return split_grant(text)
+
+
 def is_screen(window):
     return window.get("kind") in ("monitor", "desktop")
 
@@ -60,6 +70,12 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
         raise ValueError(tr("Wähle zuerst ein Fenster oder einen Bildschirm.",
                             "Choose a window or screen first."))
     text = request_text(text)
+    from .live_questions import is_question
+    if is_question(text):
+        # A question starts a guidance session even if control was selected
+        # earlier. The disclosure below is assembled from the actual grants.
+        full_access = activate = apply = False
+        provider, decider, watch = "", "local", ""
     if full_access and (not (screen or whole_window) or watch):
         raise ValueError(tr("Wähle für Vollzugriff eine ganze Fläche und schalte die Schrittprüfung aus.",
                             "For full access, select a complete view and turn off step checks."))
@@ -234,6 +250,8 @@ def feedback(payload):
     reasons = {
         "full_access_required": tr("Für App-Wechsel zuerst Live stoppen und Vollzugriff wählen.",
                                    "To switch apps, stop Live first and select full access."),
+        "question_only": tr("Zum Steuern die Suche beenden und Live mit Eingabe neu starten.",
+                            "To control the window, stop this search and restart Live with input enabled."),
         "input_unavailable": tr("Die Steuerung ist belegt. Andere Sitzungen laufen weiter.",
                                 "Control is busy. Other sessions are still running."),
         "unsupported_request": tr("Nutze einen direkten Befehl oder übernimm den Auftrag in Live.",
@@ -658,8 +676,8 @@ class Live:
                 self.text.set("")
                 s.note(tr("Auftrag übermittelt.", "Request sent."))
                 return "break"
-            from .live_scope import split_grant
-            grant, text = split_grant(request_text(self.text.get()))
+            from .live_questions import is_question
+            grant, text = live_request(self.text.get())
             if grant and not self.full.get():
                 self.permission(self.full)
                 if not self.full.get():
@@ -675,7 +693,7 @@ class Live:
             from . import wake_store
             profile = getattr(getattr(s, "listener", None), "profile", None)
             personal = self.mic.get() and not (profile and profile.skip_pattern) and wake_store.has(self.voice.word)
-            target = s.local_planner
+            target = None if is_question(text) else s.local_planner
             plan = live_plan(platform=s.platform, companion=s.companion, window=self.window,
                              size=self.size, region=self.region, text=text,
                              whole_window=self.whole, full_access=self.full.get(), voice=self.voice, device=self.device,

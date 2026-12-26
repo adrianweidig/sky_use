@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d19">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Privacy policy · SkyUse for Codex</title>
+  <meta name="description" content="See what the local SkyUse directory profile reads, what Codex receives, how long session data lasts and how to limit access.">
+  <link rel="canonical" href="https://adrianweidig.github.io/sky_use/plugin/privacy.html">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://adrianweidig.github.io/sky_use/plugin/privacy.html">
+  <meta property="og:title" content="Privacy policy · SkyUse for Codex">
+  <meta property="og:description" content="See what the local SkyUse directory profile reads, what Codex receives, how long session data lasts and how to limit access.">
+  <meta property="og:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-mcp.png">
+  <meta property="og:image:alt" content="SkyUse paper plane">
+  <link rel="icon" type="image/png" href="../media/skyuse-mcp.png">
+  <link rel="stylesheet" href="plugin.css">
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../media/skyuse-mcp.png" alt="" width="42" height="42">SkyUse</a>
+    <nav aria-label="Plugin pages">
+      <a href="index.html">Overview</a>
+      <a href="privacy.html" aria-current="page">Privacy</a>
+      <a href="support.html">Support</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="main" tabindex="-1">
+  <div class="page-title">
+    <p class="eyebrow">SkyUse · Codex directory preview</p>
+    <h1>Privacy policy</h1>
+    <p class="intro">This technical notice covers the SkyUse directory profile for Codex and these project pages. The plugin connects to a separate SkyUse installation on your computer. It does not run a cloud service or track you in the background.</p>
+  </div>
+  <div class="layout">
+    <nav class="contents" aria-label="On this page">
+      <a href="#lookup">Finding a window</a>
+      <a href="#retention">Local retention</a>
+      <a href="#client">Codex and providers</a>
+      <a href="#web">Website and support</a>
+      <a href="#controls">Your controls</a>
+    </nav>
+    <div class="article">
+      <section id="lookup">
+        <h2>What the plugin reads</h2>
+        <p>The plugin needs no SkyUse account or API key. A status check reports local availability. To find a window, SkyUse uses an explicit search term. Codex receives temporary references, app names, window sizes, access information and whether a window is in front. Window titles are included only on request. Titles can reveal names or document details.</p>
+        <p>Starting a session requires a specific window, goal and access mode. SkyUse processes that window’s pixels and accessibility information locally to read labels and check an expected result. The profile returns text and status to Codex. It does not return window images.</p>
+        <p>In control mode, a requested label, line of text or scroll direction tells SkyUse what to do. The selected app receives the input. It can save or sync changes beyond the session under its own retention settings.</p>
+      </section>
+      <section id="retention">
+        <h2>What stays on the computer</h2>
+        <p>Each connection manages one active session. SkyUse uses temporary memory for frames, labels, task details and session identifiers. Capture ends when the session stops or after <strong>120 seconds of inactivity</strong>. Local buffers are released during cleanup. The plugin keeps no recording or session archive.</p>
+        <p>On macOS and Linux, the local server can keep hashes of up to 32 closed session IDs in memory to recognize a repeated stop. Older entries roll off, and the hashes disappear when that server exits. See the <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/sessions.md">session notes</a>.</p>
+        <p>This profile provides no memory, microphone or model tools. Features you configure independently in SkyUse, such as <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/updates.md">managed updates</a>, have separate settings. Removing the plugin leaves that installation in place.</p>
+      </section>
+      <section id="client">
+        <h2>Where results can go</h2>
+        <p>Codex sends tool requests and receives results over a local connection. They may include typed text, on-screen labels, names and error messages. Your client can retain them in its history and pass them to its configured model provider to answer your request. The SkyUse author does not receive a copy through the plugin.</p>
+        <p>Client and provider copies can outlast the session. Their retention periods depend on your account, workspace rules and provider. Use the client’s and provider’s history and deletion controls for those copies. See the <a href="https://developers.openai.com/codex/config-reference">Codex configuration reference</a> and the <a href="https://openai.com/policies/privacy-policy/">OpenAI privacy policy</a> where applicable.</p>
+      </section>
+      <section id="web">
+        <h2>When you visit or ask for help</h2>
+        <p>These pages include no analytics, advertising, forms or scripts. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages logs visitor IP addresses for security</a>. GitHub sets retention according to purpose and applicable obligations. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement#security-and-retention">privacy statement</a> gives no fixed period for these site logs.</p>
+        <p>The <a href="index.html#recording">demonstration</a> was recorded separately on an isolated test desktop. Your browser may request video metadata from GitHub Pages before you press play. If you run the <a href="support.html#practice">practice note</a> with <code>--events</code>, its terminal output includes the character count, whether the text matches the example and whether the note was saved. It omits the text itself.</p>
+        <p>If you post a GitHub issue, your GitHub identity and report are public and can remain visible until <a href="https://docs.github.com/en/issues/tracking-your-work-with-issues/administering-issues/deleting-an-issue">removed</a>, even after closure. Maintainers use reports to investigate problems. Ask for removal without repeating sensitive details.</p>
+        <p>For a security or disclosure problem, use the <a href="support.html#security">private reporting route</a>. GitHub and the project’s authorized recipients receive the report. GitHub’s retention policy applies. A resulting advisory may later be published.</p>
+      </section>
+      <section id="controls">
+        <h2>How to limit access</h2>
+        <ul>
+          <li>Use a practice window. Keep passwords, access keys, verification codes, payment details, health records, government identifiers and other sensitive content out of the window and request.</li>
+          <li>Leave titles off and use observation when you only need to read. End the session before sharing another window.</li>
+          <li>Press <kbd>Esc</kbd> to interrupt control. Ask Codex to end its session. You can also disable the plugin in Codex or revoke desktop permissions in your operating system.</li>
+        </ul>
+        <p>For privacy questions, <a href="support.html">contact the project</a> without including personal data. For information held by GitHub, see <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement#your-privacy-rights">GitHub’s privacy controls</a>.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap bar">
+    <p>SkyUse by <a href="https://github.com/adrianweidig">Adrian Weidig</a></p>
+    <div class="links">
+      <a href="https://github.com/adrianweidig/sky_use">Project on GitHub</a>
+      <a href="https://github.com/adrianweidig/sky_use/blob/main/SECURITY.md">Security policy</a>
+      <a href="#top">Back to top</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

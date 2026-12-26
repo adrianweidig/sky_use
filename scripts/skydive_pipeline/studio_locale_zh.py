@@ -169,6 +169,7 @@ MESSAGES = {
     'Connection': '连接',
     'Connection   ·   Choose a planner, a decision model and speech recognition.': '连接   ·   选择规划器、决策模型和语音识别。',
     'Control': '控制',
+    'To control the window, stop this search and restart Live with input enabled.': '要控制窗口，请停止此搜索，并启用输入后重新启动 Live。',
     'Control is busy. Other sessions are still running.': '控制正在使用。其他会话仍在运行。',
     'Copied JSON for {}.': '已复制适用于 {} 的 JSON。',
     'Copy JSON': '复制 JSON',

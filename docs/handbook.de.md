@@ -141,7 +141,7 @@ Der Nutzer möchte in einer App die Ansicht „Darstellung“ öffnen. Nach der 
 }
 ```
 
-Der Schritt für `skyuse_run` verwendet dieselbe Sitzung. Er prüft die erwartete Beschriftung im angegebenen Beispielbereich direkt nach dem Klick. Ersetze den Bereich durch die tatsächliche Position im Fenster. Alternativ prüft `skyuse_observe` mit `verify_goal=true` den Zustand getrennt. Bei unsicherer Wirkung zuerst den sichtbaren Zustand prüfen. Den Klick nicht automatisch wiederholen.
+Der Schritt für `skyuse_run` verwendet dieselbe Sitzung. Er prüft die erwartete Beschriftung im angegebenen Beispielbereich direkt nach dem Klick. Ersetze den Bereich durch die tatsächliche Position im Fenster.
 
 ```json
 {
@@ -151,6 +151,22 @@ Der Schritt für `skyuse_run` verwendet dieselbe Sitzung. Er prüft die erwartet
   "goal_region": [134, 198, 320, 80]
 }
 ```
+
+### Ein sichtbares Ergebnis getrennt prüfen
+
+Hat der Agent ohne `goal_region` geklickt, kann er mit `skyuse_observe` nach „Farbmodus“ suchen. Dazu übernimmt er die Sitzungskennung und den Wert `input_frame` des letzten ausgeführten Schritts. Im Beispiel ist das Bild 42.
+
+```json
+{"session":"<Sitzungskennung>","verify_goal":true,"after_frame":42,"timeout_ms":1500}
+```
+
+`verification.status` meldet bei genau einem sicheren Treffer `verified`. Bei `not_observed` hat SkyUse die Beschriftung im geprüften Bereich nicht erkannt. Bei `uncertain` nennt `verification.reason` den Grund. Steht dort `ambiguous`, grenze die Suche mit `region` auf die gewünschte Zeile ein. Bei `timed_out=true` fehlt ein bestätigtes neueres Bild. Prüfe den Zustand erneut, ohne den Klick zu wiederholen.
+
+### In Live nach einer Beschriftung fragen
+
+Gib in [Live](live.de.md) `Wo ist Speichern?` oder `Ist „Gespeichert“ sichtbar?` ein. Wenn **Zuhören** aktiv ist, kannst du die Frage nach deinem Aktivierungswort stellen. Die lokale Texterkennung markiert einen eindeutigen Treffer im freigegebenen Bereich. Selbst bei Vollzugriff löst die Frage weder Klicks noch Tastatureingaben oder Fokuswechsel aus. Eine neue Fenstersitzung mit einer solchen Frage belegt die Steuerung nicht. Beende die Suche, bevor du eine eigene Steuerung startest.
+
+Nenne genau eine vollständige Beschriftung mit höchstens 120 Zeichen. Stelle einen Handlungsauftrag separat. Liegt das Fenster im Hintergrund, hole es selbst nach vorn und frage erneut. Die Freigaben der laufenden Sitzung bleiben bestehen. Eine separat aktivierte Bildbewertung über `--watch` läuft unabhängig weiter. Beim bisherigen Befehl `Zeige „Speichern“` gilt weiterhin die gewählte Option zum Aktivieren des Fensters. [Fragebeispiele in allen sieben Sprachen](live.md#ask-about-one-label)
 
 ## Laufender Bildstrom und Entscheidungen
 

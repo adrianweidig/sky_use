@@ -138,14 +138,15 @@ def check_headless(python: Path, companion: Path, run):
                "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",
                "language_packs", "studio_input_menu", "studio_meter", "local_languages",
                "speech_cache", "standby_output", "studio_recognizer", "wake_store", "wake_check", "wake_probe_cli",
-               "personal_wake", "personal_listen"]
+               "personal_wake", "personal_listen", "studio_guidance", "goal_evidence"]
     if os.name == "nt":
-        targets.extend(["adapters", "indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
+        targets.extend(["adapters", "indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers",
+                        "reader_local", "feedback"])
     if sys.platform == "linux":
         targets.extend(["portal", "wayland_capabilities"])
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.
     companion_targets = ["microphone_live", "microphone_level", "protected_planner", "protected_provider",
-                         "audio_route", "voice_words"]
+                         "audio_route", "voice_words", "live_questions"]
     for interpreter, modules in ((python, targets), (companion, companion_targets)):
         for target in modules:
             run([interpreter, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",

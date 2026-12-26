@@ -9,6 +9,11 @@
 - [Official SkyUse website](https://adrianweidig.github.io/sky_use/)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
+- [Codex desktop plugin preview and recorded local test](https://adrianweidig.github.io/sky_use/plugin/)
+- [Desktop plugin privacy](https://adrianweidig.github.io/sky_use/plugin/privacy.html)
+- [Set up the preview and run a test window](https://adrianweidig.github.io/sky_use/plugin/support.html)
+- [Desktop plugin terms](https://adrianweidig.github.io/sky_use/plugin/terms.html)
+- [Try three local tasks in the browser or open a practice note](https://adrianweidig.github.io/sky_use/practice.html)
 - [Hear 10 AI voices in 31 languages](https://adrianweidig.github.io/sky_use/voices.html)
 
 ## Install and update
@@ -36,6 +41,7 @@
 ## Connect clients and models
 
 - [Connect SkyUse to another MCP client](mcp-clients.md)
+- [SkyUse desktop plugin preview for Codex](codex-preview.md)
 - [Let one MCP host use one private app](local-mcp.md)
 - [Provider support and limits](provider-issues.md)
 - [Planner accounts and API access](account-issues.md)

@@ -2,6 +2,8 @@
 
 [Install SkyUse](getting-started.md) on the computer with the desktop. **Core is enough.** All three 4.5.0 profiles use the same local [MCP server](../scripts/skytools.py) over standard input and output (stdio). Direct window tools need no server port, API key or separate decision model.
 
+**Using Codex?** Choose the regular connection below for the full SkyUse toolset. The [desktop plugin preview](codex-preview.md) is a separate, limited profile with a recorded local test and nine tools on supported input platforms. Avoid duplicate connections.
+
 ## Get a ready-to-paste entry
 
 1. In Studio, open **Connection → Connect an agent**, choose the client and select **Copy JSON**. Or use the [installed launcher](getting-started.md#installed-launcher) in a terminal. For example, run `skyuse config --client vscode`.

@@ -23,7 +23,7 @@ from skydive_pipeline.config import Settings
 from skydive_pipeline.inference import live_schedule
 from skydive_pipeline.gesture import Drag
 from skydive_pipeline.preview_target import ChangedTarget
-from skydive_pipeline import ownership, session_access
+from skydive_pipeline import goal_evidence, ownership, session_access
 from skydive_pipeline.feedback import GuardStop
 from skydive_pipeline.label_wait import LabelGate, LabelStop
 from skydive_pipeline.motion import architecture
@@ -438,18 +438,24 @@ class Desktop:
             # effect. Only re-read on a new frame, never repeat input or
             # treat a duplicate label as a transient miss.
             until = min(deadline, clock()+.9)
+            head = state["frames"]
             for attempt in range(3):
                 rows, seen = self.lookup.scan(region,"ocr")
-                count = sum(normalized(r["label"]) == normalized(self.task.success) for r in rows)
                 self.check()
-                if (count or not opts.get("after_frame") or attempt==2 or clock()>=until
-                        or self.dll.read(seen.frame, timeout=max(0,until-clock())) is None):
+                scan = dict(targets=rows, frame=getattr(seen, "frame", None))
+                proof = goal_evidence.evaluate(self.task.success, scan, "ocr", head)
+                if proof["status"] != "not_observed" or not opts.get("after_frame") or attempt==2 or clock()>=until:
                     break
+                fresh = self.dll.read(seen.frame, timeout=max(0,until-clock()))
+                if fresh is None:
+                    break
+                head = fresh.frame
                 require(self.io.foreground()==self.window.xid, INTERRUPTED)
-            result["stream"] = self.stats()
-            result["verification"] = dict(matched=count == 1, matches=count, source="ocr", frame=seen.frame)
         if opts.get("include_targets") or opts.get("match") or opts.get("ocr"):
             result.update(self.lookup.inspect(self.stats(), opts))
+        if opts.get("verify_goal"):
+            result["stream"] = self.stats()
+            result["verification"] = goal_evidence.bound(proof, state, result["stream"], after)
         return result
 
     def run_route(self, args):

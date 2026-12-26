@@ -6,6 +6,7 @@ from threading import Event, Lock, local
 import unicodedata
 
 from .decision import Decision
+from . import goal_evidence
 from .transport import verify
 from .connection import PublishedDecision, capabilities, require_input
 
@@ -93,10 +94,7 @@ class Task:
     def receipt(self,result):
         # Only a completed local verification can retire a task. A model's
         # DONE prediction and a change of pixels are not proof of success.
-        observation=result.get("verification") or {}
-        matched=(observation.get("matched") is True and observation.get("matches")==1
-                 and observation.get("source") in ("ocr","controls"))
-        if self.success and not result.get("error") and (matched or result.get("stop")=="goal"):
+        if self.success and not result.get("error") and goal_evidence.confirmed(result):
             self.completed=True
             if self.simulation:self.simulation.close()
             result.update(goal_reached=True,next="Erfolgsbeschriftung bestätigt. Eigene Sitzung beenden.")

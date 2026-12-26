@@ -12,6 +12,7 @@ from time import monotonic
 from types import SimpleNamespace
 
 from skyuse_pilot import Halt, Portal, config as pilot_config
+from .live_questions import GUIDE as _GUIDE, SHOW as _SHOW, is_question, lookup
 from .local_commands import _QUOTED, _TYPING
 from .session_end import End, classify
 from . import live_scope, live_control, live_scroll
@@ -19,8 +20,6 @@ from .live_speech import Speech
 from .live_voice import STOP as _VOICE_STOP
 
 
-_SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:-moi)?|muestra|muéstrame|mostre|mostra(?:mi)?|显示|指出"
-_GUIDE = re.compile(rf'(?:{_SHOW})(?: +|(?<=[一-鿿])){_QUOTED}[.。]?', re.I)
 _STOP = re.compile(r"(?:(?:sky ?use)[ ,:]+)?" + _VOICE_STOP.pattern, _VOICE_STOP.flags)
 _VOICE = re.compile(r"sky ?use[ ,:]+(.+)", re.I)
 _SPOKEN_ACTION = re.compile(rf"({_SHOW}|click|klicke?(?: auf)?|press|drücke|haz clic en|clique sur|clique em|"
@@ -54,6 +53,12 @@ def spoken(text, *, planner=False):
         # A local text/vision planner needs the entire instruction, including
         # conditions and the requested destination. Do not quote it as a label.
         return task if printable(task) else None
+    simple = _SPOKEN_ACTION.fullmatch(task)
+    label = lookup(task)
+    # A label itself may start with a verb, e.g. 输入框在哪里 ("where is
+    # the input field?"). Only an explicit Show can gain quotes below.
+    if label is not None and (not label or not simple or not re.fullmatch(_SHOW, simple[1], re.I)):
+        return task
     typing = _SPOKEN_TYPE.fullmatch(task)
     if typing:
         body = typing[1].removesuffix(".").removesuffix("。")
@@ -66,9 +71,9 @@ def spoken(text, *, planner=False):
         else:
             task = f'Type "{body}"'
         return task if printable(task) else None
-    simple = _SPOKEN_ACTION.fullmatch(task)
     if simple and not any(ch in simple[2] for ch in '"„“”«»「」'):
-        task = f'{simple[1]} "{simple[2].removesuffix(".").removesuffix("。")}"'
+        body = label or simple[2].removesuffix(".").removesuffix("。")
+        task = f'{simple[1]} "{body}"'
     return task if printable(task) else None
 
 
@@ -124,6 +129,10 @@ class Inbox:
         # name or stop a different worker after a lease has expired.
         with self.lock:
             token = desktop.token
+            # The Windows readers' stop event belongs to the whole group.
+            # A local stop wakes our own loop and closes our own token only.
+            if sys.platform == "win32" and getattr(getattr(desktop, "session", None), "access", None) == "observe":
+                return
             if sys.platform == "win32" and getattr(getattr(desktop, "session", None), "event", None):
                 from sky import K
                 owner = desktop.session
@@ -243,7 +252,7 @@ def prepare(opts):
         from freefall.audio import local_speech
         if not local_speech.is_local(opts.stt) or local_speech.problem(opts.stt):
             raise Halt("dictation_model")
-    if opts.provider:
+    if opts.provider and lookup(opts.text or "") is None:
         config = _local_config(request_options(opts, opts.text or "Live"))
     if opts.watch:
         from .config import Settings
@@ -279,15 +288,17 @@ def locate(reply, region, text):
     rows = reply.get("targets", [])
     if reply.get("source") != "ocr" or reply.get("error"):
         raise Halt("ocr_unavailable")
-    if reply.get("truncated") or len(rows) != reply.get("count"):
+    if (reply.get("truncated") or not isinstance(rows, (list, tuple))
+            or type(reply.get("count")) is not int or len(rows) != reply["count"]
+            or any(not isinstance(row, dict) or not isinstance(row.get("label"), str) for row in rows)):
         return "ambiguous", None
     norm = lambda s: " ".join(s.casefold().split())
-    exact = [r for r in rows if isinstance(r.get("label"), str) and norm(r["label"]) == norm(text)]
+    exact = [r for r in rows if norm(r["label"]) == norm(text)]
     if len(exact) != 1:
         return ("ambiguous" if exact else "searching"), None
     box = exact[0].get("box") or []
     conf = exact[0].get("confidence", 100)
-    if (len(box) != 4 or any(type(i) is not int for i in box)
+    if (not isinstance(box, (list, tuple)) or len(box) != 4 or any(type(i) is not int for i in box)
             or type(conf) not in (int, float) or not 50 <= conf <= 100):
         return "searching", None
     l, t, w, h = box
@@ -360,12 +371,16 @@ class _BoundDesktop:
 
 
 class Live:
-    """Keep capture and the input lease alive across independent, non-overlapping requests."""
+    """Keep capture and any requested input lease across sequential requests."""
 
     def __init__(self, desktop, opts, target, emit, *, config=None, watch=None):
         self.desktop, self.opts, self.target, self.emit = desktop, opts, target, emit
         self.config, self.watch = config, watch
         self.screen = getattr(desktop, "is_screen", False)
+        # A new question-only window needs no input reservation. Questions in
+        # an already authorized control session leave its scope unchanged.
+        self.reader = (not self.screen and not opts.apply and not opts.activate
+                       and is_question(opts.text or ""))
         self.full_access = bool(getattr(opts, "full_access", False) and opts.apply and opts.activate)
         self.speech = Speech(self)
         self.controller = None
@@ -419,7 +434,7 @@ class Live:
         if self.inbox.reason:
             raise Halt(self.inbox.reason)
         owner = getattr(self.desktop, "session", self.desktop)
-        if not self.token or self.token != self.desktop.token or (not self.screen and not self.lease):
+        if not self.token or self.token != self.desktop.token or (not self.screen and not self.reader and not self.lease):
             raise Halt("input_ownership_lost")
         # On Esc the portable watchdog can close the feed and release its
         # lock between two ticks. Keep the reason from our own stopped feed.
@@ -432,6 +447,8 @@ class Live:
             raise Halt({End.MANUAL: "manual_stop", End.FOCUS: "input_interrupted",
                         End.INDICATOR: "indicator_closed", End.IDLE: "time_limit",
                         End.DESKTOP: "desktop_unavailable"}.get(end, "capture_ended")) from None
+        if self.reader and (self.lease is not None or getattr(owner, "access", None) != "observe"):
+            raise Halt("permission_changed")
         if not self.screen and getattr(owner, "_input_owner", None) is not self.lease:
             raise Halt("input_ownership_lost")
         if self.controller:
@@ -444,6 +461,10 @@ class Live:
             self.scroll = None
         if self.screen:
             if not (state.get("is_screen") and state.get("read_only") and state.get("input") is False):
+                raise Halt("permission_changed")
+        elif self.reader:
+            if (state.get("access") != "observe" or state.get("read_only") is not True
+                    or state.get("input") is not False):
                 raise Halt("permission_changed")
         elif state.get("read_only") or (self.opts.apply and state.get("input") is False):
             raise Halt("read_only_desktop")
@@ -575,6 +596,7 @@ class Live:
                 self.verified, self.uncertain = True, False
                 return
         if self.label:
+            self.check()
             reply = self.desktop.invoke("skyuse_inspect", session=self.token, ocr=True,
                                         region=self.opts.region, match=self.label)
             self.validate(reply["stream"])
@@ -638,11 +660,18 @@ class Live:
         previous, self.scroll, self.scroll_candidate = self.scroll, None, None
         self.requests += 1
         self.origin = origin
-        self.typing_requested = origin == "mic" and bool(_SPOKEN_TYPE.fullmatch(text))
+        label = lookup(text)
+        if self.reader and label is None:
+            self.clear_guide()
+            self.label = None
+            self.inbox.done()
+            self.announce("needs_input", reason="question_only")
+            return
+        self.typing_requested = label is None and origin == "mic" and bool(_SPOKEN_TYPE.fullmatch(text))
         self.label = None
         self.clear_guide()
         self.dirty, self.next_scan = True, 0
-        follow = live_scroll.request(text)
+        follow = live_scroll.request(text) if label is None else None
         if follow is not None:
             # Never pass an ambiguous continuation to a planner or borrow
             # full access. A continuation consumes its one chance up front.
@@ -663,6 +692,24 @@ class Live:
                 return
             self.grounder.close()
             self.grounder = None
+        # A question consumes the whole turn, including a possible leading
+        # grant or an invalid tail. Neither is an instruction to act.
+        if label is not None:
+            if not label:
+                self.announce("needs_input", reason="invalid_label")
+            else:
+                self.label = label
+                if draft:
+                    self.point = draft.point
+                    if not self.opts.success_label:
+                        self.dirty = False
+                        self.scanned_frame = self.frames
+                        self.next_scan = monotonic() + .22
+                    self.announce("found", prepared=True)
+                else:
+                    self.announce("tracking")
+            self.inbox.done()
+            return
         from .desktop_commands import parse
         grant, text = live_scope.split_grant(text)
         command = parse(text)
@@ -698,24 +745,6 @@ class Live:
                 self.announce(status, reason=receipt["reason"])
             finally:
                 self.inbox.done()
-            return
-        match = _GUIDE.fullmatch(text.strip())
-        if match:
-            label = next(token for token in match.groups() if token).strip()
-            if not printable(label, 120):
-                self.announce("needs_input", reason="invalid_label")
-            else:
-                self.label = label
-                if draft:
-                    self.point = draft.point
-                    if not self.opts.success_label:
-                        self.dirty = False
-                        self.scanned_frame = self.frames
-                        self.next_scan = monotonic() + .22
-                    self.announce("found", prepared=True)
-                else:
-                    self.announce("tracking")
-            self.inbox.done()
             return
         if self.screen and not self.full_access and (not self.opts.provider or command):
             self.inbox.done()
@@ -831,7 +860,7 @@ class Live:
             if self.job:
                 raise Halt("target_not_in_foreground")
             if (not pending or pending[0] != "stdio" or not self.opts.activate
-                    or live_scroll.request(pending[1]) is not None):
+                    or is_question(pending[1]) or live_scroll.request(pending[1]) is not None):
                 if pending:
                     self.origin = pending[0]
                     self.inbox.done()
@@ -895,9 +924,11 @@ class Live:
             if self.opts.ground:
                 from .companion_guide import Grounder
                 self.grounder = Grounder(self)
-            if self.opts.provider and self.opts.decider == "skyuse":
+            initial = self.opts.text or ""
+            if self.opts.provider and self.opts.decider == "skyuse" and lookup(initial) is None:
                 self._decision()
-            if not self.screen:
+            activate = self.opts.activate and not self.screen and not is_question(initial)
+            if activate:
                 await self.allow_focus()
             if self.inbox.reason:
                 raise Halt(self.inbox.reason)
@@ -905,10 +936,11 @@ class Live:
             if self.screen:
                 self.hud.update(self.target["bounds"], "ready", False)
                 self.desktop.bind_indicator(self.hud.visible)
-            args = dict(window=self.opts.window, goal="Assist within the shared window crop",
-                        activate=self.opts.activate and not self.screen)
+            args = dict(window=self.opts.window, goal="Assist within the shared window crop", activate=activate)
             if self.screen:
                 args.update(goal="Observe the selected screen", access="observe")
+            elif self.reader:
+                args.update(goal="Locate a visible label in the selected window", access="observe")
             if self.opts.success_label:
                 args["success_label"] = self.opts.success_label
             result = self.desktop.invoke("skyuse_start", **args)

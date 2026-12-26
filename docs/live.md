@@ -16,6 +16,26 @@ The guide uses local text recognition. It needs one complete, unambiguous label.
 
 **Open Studio on the Live page** saves the page name in `SkyUse/studio-startup.json`. It never starts capture or listening. Clear the checkbox to start on the Task page again.
 
+## Ask about one label
+
+In Live, type a question or use your wake phrase if listening is enabled. Use the exact wording from the app. Live searches the shared area with local OCR and marks one clear match. Even with full access, a question sends no clicks or keystrokes and leaves focus alone.
+
+Start a new Live session in Studio with a question and it opens a reader for that window. [Another client can keep control](live-evidence.md#a-reader-beside-a-controller). This reader can answer follow-up questions. To send input, stop it and start Live with the required permission. Asking a question during an existing control session leaves its permissions in place. The CLI uses this reader for an initial question without `--apply` or `--activate`.
+
+| Language | Find a button | Check a status |
+|---|---|---|
+| English | `Where is "Save note"?` | `Is Saved visible?` |
+| German | `Wo ist Speichern?` | `Ist „Gespeichert“ sichtbar?` |
+| Spanish | `¿Dónde está Guardar?` | `¿Está visible «Guardado»?` |
+| French | `Où est « Enregistrer » ?` | `«Enregistré» est-il visible ?` |
+| Italian | `Dov’è Salva?` | `È visibile Salvato?` |
+| Portuguese | `Onde está Salvar?` | `Salvo está visível?` |
+| Chinese | `「保存」在哪里？` | `能看到已保存吗？` |
+
+Ask about one complete label of up to 120 characters. Keep actions in a separate request. If the text appears twice, narrow the shared area. If the window is in the background, bring it forward yourself and ask again. A missing marker can mean OCR missed the text.
+
+The question itself needs no planner. Your existing Live session keeps its permissions. A separately enabled `--watch` continues its own image assessments. The earlier `Show "Save"` command still honors **Bring to front**.
+
 ## Scroll and switch tabs
 
 On a supported input desktop, choose a single app window. Use **Example** to insert a command, edit it and send it yourself. In a tabbed app try `Next tab` or `Previous tab`. For scrolling, try `Scroll down`, `Scroll up 3 steps` or `Scroll down a little`. Direct navigation uses local rules and accepts 1–12 wheel steps. The app determines how far each step moves.

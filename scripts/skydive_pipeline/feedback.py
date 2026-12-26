@@ -1,5 +1,6 @@
 """One explicit, same-window receipt for a plan. Never retries input."""
 from time import perf_counter as clock, sleep
+from . import goal_evidence
 
 PICTURE = {"preview_region", "watch_region", "preview_timeout_ms", "settle_ms"}
 OPTIONS = PICTURE | {"goal_region", "guard_region"}
@@ -256,22 +257,19 @@ def run_with_feedback(request, dll, state, run, preview, *, check_goal=None):
         after = max(baseline, last.get("input_frame", finish), finish-1)
         info["after_frame"] = after
         if text_only:
-            verify()
+            result.pop("verification", None)
+            head = verify()["frames"]
             reply = check_goal(dict(region=crop, after_frame=after, timeout_ms=900, verify_goal=True))
-            verify()
-            if identity(reply["stream"]) != binding:
+            latest = verify()["frames"]
+            if identity(reply["stream"]) != binding or reply.get("error") or reply.get("stopped"):
                 raise RuntimeError("Aufnahme gewechselt.")
-            if reply.get("timed_out"):
+            if reply.get("timed_out") is True:
                 info["state"] = "timeout"
+            elif reply.get("timed_out", False) is not False:
+                raise ValueError("Ungültige Zielprüfung.")
             else:
-                item = reply["verification"]
-                if (type(item.get("frame")) is not int or item["frame"] <= after
-                        or type(item.get("matches")) is not int or item["matches"] < 0
-                        or item.get("matched") is not (item["matches"] == 1)
-                        or item.get("source") not in ("controls", "ocr")):
-                    raise ValueError("Ungültige Zielprüfung.")
-                result["verification"] = {key:item[key] for key in ("matched","matches","source","frame")}
-                info["state"] = "matched" if item["matched"] else "ambiguous" if item["matches"] else "not_found"
+                result["verification"], info["state"] = goal_evidence.feedback(
+                    reply["verification"], after, head, reply["stream"]["frames"], latest)
             result["stream"] = reply["stream"]
         elif "settle_ms" in request:
             stream.frame = after

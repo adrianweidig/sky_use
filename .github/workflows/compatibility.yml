@@ -58,6 +58,11 @@ jobs:
           python -I -B -S -X utf8 paper/v45/test_selection.py
           python -I -B -S -X utf8 paper/v45/selection.py
           python -I -B -S -X utf8 paper/v45/regression.py
+          python -I -B -S -X utf8 tools/readme_chart.py
+          python -I -B -S -X utf8 test/test_practice.py -v
+          python -I -B -S -X utf8 test/test_codex_linux.py -v
+          python -I -B -S -X utf8 test/test_codex_package.py -v
+          node --test test/codex-*.test.cjs
 
       - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests --type-check
@@ -99,6 +104,7 @@ jobs:
           python -I -B -X utf8 distribution/build_setup.py --core --source "SkyUse-$version.zip" "SkyUse-Core-$version.pyz"
           python -I -B -X utf8 "SkyUse-Core-$version.pyz" --verify
           python -I -B -X utf8 distribution/build_mcpb.py --source "SkyUse-$version.zip" "SkyUse-$version.mcpb" --metadata server.json
+          python -I -B -S -X utf8 distribution/build_codex.py SkyUse-Codex-preview.zip
           npm pack --ignore-scripts --silent
           test -s "skyuse-$version.tgz"
           pkg="$(mktemp -d)"
@@ -118,7 +124,7 @@ jobs:
             SkyUse-*.mcpb
             server.json
           create-storage-record: false
-      - name: Retain the six attested files for release
+      - name: Retain the seven attested files for release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: skyuse-attested-source

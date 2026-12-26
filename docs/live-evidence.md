@@ -21,6 +21,24 @@ These are single observations. Follow-up times run from pressing **Send** to the
 
 The test ran without external networking, model calls, audio or access to the host desktop. It measures the local direct-command and OCR path in a virtual display. Results on physical desktops and with a planner can differ.
 
+## A reader beside a controller
+
+The [4.6 window test](../test/reader_x11.py) starts an independent Live reader while another client holds control of a synthetic GTK note. The reader locates “Save note” with local OCR when asked in German. Its next instruction requests text input. It returns `question_only` and applies zero actions. After that reader stops, the controller verifies “Draft” on a newer frame. The note reports zero typed characters and no save.
+
+The test ran on Linux ARM64 using a private Xvfb display at 1600 × 900. A Windows test covers the in-process session policy with simulated OS handles. Neither test establishes performance or reliability across all desktops.
+
+To reproduce from the repository root with Docker on Linux, first build the test image. This step downloads the toolchain and dependencies. The [runner](../test/reader_x11.sh) uses a separate display and bus. Run it from a clean checkout without mounting the host display, microphone, home directory or sockets.
+
+```sh
+docker build -t skyuse-x11-test - < test/linux.Dockerfile
+docker run --rm --init --network none --read-only --cap-drop=ALL \
+  --tmpfs /tmp:rw,exec,nosuid,nodev,size=460m \
+  -v "$PWD/scripts:/src/scripts:ro" -v "$PWD/native:/src/native:ro" \
+  -v "$PWD/test:/src/test:ro" skyuse-x11-test bash /src/test/reader_x11.sh
+```
+
+Look for `"question": "found"`, `"follow_up": "question_only"`, `"reader": "user_stop"` and `"controller": "verified"`. The isolated display closes on exit. This check uses no model.
+
 ## Comparing Noah and Mira
 
 [27-second Studio walkthrough in German](media/skyuse-voices-de.mp4) · 1920 × 1080 · 24 fps · H.264 and AAC · 2.35 MB

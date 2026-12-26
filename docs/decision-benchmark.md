@@ -15,6 +15,12 @@ These two experiments used a Windows 11 ARM64 PC, a local test panel with seven 
 
 **Two tools.** The first block started with Codex Computer Use 26.1218.51550, the second with SkyUse. All 28 clicks and four separate typing trials have receipts. Only the clicks enter the table. The calculation uses unrounded medians, `1 − 152.9875 / 288.6385`. The two blocks cannot separate order from load. This is a project measurement on one machine. No Anthropic or Skydive timing was collected. The [older 3.2.0 series](../paper/README.md) is a different run.
 
+![The 14 click and read pairs, SkyUse in pink and Codex Computer Use in blue](media/skyuse-latency.svg)
+
+**How much did the timings overlap?** On this machine the measured ranges were **121.190–190.862 ms** for SkyUse and **259.064–382.488 ms** for Codex Computer Use. Every dot connects to the square for the same target in the same block. The slowest SkyUse result was 68.202 ms below the fastest Codex Computer Use result. These extrema describe this sample. They do not predict the next click.
+
+From a checkout, run `python -I -B tools/readme_chart.py` to recompute the ranges and compare the chart byte for byte with the [public measurements](../paper/data/desktop-4.4.json). No desktop access, network or model is required.
+
 **Two SkyUse paths.** Both checked for a unique target. In ABBA order, B also waited for a newer frame and called `skyuse_observe` with a proposed step and a text description of the visible choices. Only an `ACT` recommendation let the test continue to the already authorized click. The model received text, never an image. The extra observation took 199.405 ms at the median, **including** 192.75 ms in the decision call. The first decision took 658.8 ms and remains in the sample. In seven additional read-only checks with a missing target, the model returned `SAFETY_BLOCK` seven times. Those checks could never send input, so they cannot tell us how many mistakes the model prevented.
 
 [Two-tool data](../paper/data/desktop-4.4.json) · [Two-path data](../benchmarks/results/windows-advice-4.4.json) · [Panel](../test/desktop_panel.py) · [Measurement script](../benchmarks/windows_decisions.py)

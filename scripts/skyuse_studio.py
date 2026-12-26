@@ -603,10 +603,9 @@ class Studio:
         if (self.job or self.page != "task" or self.engine != spec.PILOT or self.source != spec.TEXT
                 or not self.editor or not spec.supports_pilot(self.platform)):
             return
-        from skydive_pipeline.live_scope import split_grant
-        from skydive_pipeline.studio_live import request_text
+        from skydive_pipeline.studio_live import live_request
         try:
-            grant, text = split_grant(request_text(self.editor.get("1.0","end-1c").strip()))
+            grant, text = live_request(self.editor.get("1.0","end-1c").strip())
         except ValueError as exc:
             self.note(str(exc), WARN)
             return
@@ -630,7 +629,8 @@ class Studio:
         goal = self.editor.get("1.0","end-1c") if self.editor else ""
         if self.engine == spec.PILOT and self.source == spec.TEXT:
             from skydive_pipeline.live_scope import split_grant
-            if split_grant(goal)[0]:
+            from skydive_pipeline.live_questions import is_question
+            if split_grant(goal)[0] or (spec.supports_pilot(self.platform) and is_question(goal)):
                 self.review_in_live()
                 return
         if self.engine == spec.PILOT and self.source == spec.TEXT and not self.target:

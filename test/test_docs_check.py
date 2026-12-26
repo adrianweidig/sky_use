@@ -34,6 +34,17 @@ class DocumentationTests(unittest.TestCase):
     def refresh(self):
         return docs.check(self.root, write=True)
 
+    def test_practice_only_when_available(self):
+        self.assertEqual(self.refresh(), [])
+        self.assertNotIn("without an install?", self.read("llms.txt"))
+        self.file("docs/practice.html", "<title>Practice</title>")
+        self.assertEqual(self.refresh(), [])
+        for name in ("llms.txt", "llms-full.txt"):
+            text = self.read(name)
+            self.assertIn("without an install?", text)
+            self.assertIn("`uncertain`", text)
+            self.assertEqual(text.count(docs.PAGES + "practice.html"), 1)
+
     def test_sitemap_and_machine_index_share_the_published_html(self):
         self.file("docs/demo/index.html", f'<title>Video</title><link rel="canonical" href="{docs.PAGES}demo/">')
         self.file("docs/écran.html", "<title>Unicode</title>")

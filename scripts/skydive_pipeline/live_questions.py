@@ -1,0 +1,65 @@
+"""Recognize one exact local OCR label. Never turn a question into an action."""
+from __future__ import annotations
+
+import re
+
+from .live_scope import split_grant
+from .local_commands import _QUOTED, _VERBS
+
+
+SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:-moi)?|muestra|muéstrame|mostre|mostra(?:mi)?|显示|指出"
+GUIDE = re.compile(rf'(?:{SHOW})(?: +|(?<=[一-鿿])){_QUOTED}[.。]?', re.I)
+_WHERE = (r"where(?: +is|['’]s| +can +I +find)|wo +(?:ist|finde +ich)|d[oó]nde +(?:est[aá]|se +encuentra)|"
+          r"o[uù] +(?:est|se +trouve)|dov(?:['’][eè]|e +(?:[eè]|si +trova))|onde +(?:est[aá]|fica)")
+_FRONT = rf"{SHOW}|{_WHERE}|se +ve|si +vede|(?:es|est[aá]|[eèé]) +(?:visible|vis[ií]vel|visibile)"
+_BACK = r"(?:est(?:-il|-elle)? +visible|[eè] +visibile|(?:est[aá]|[eé]) +vis[ií]vel|est[aá] +visible)"
+_ZH_FRONT = r"(?:能否看到|能看到|可以看到|看得见|是否能看到|是否可以看到)"
+_ZH_BACK = r"(?:在哪(?:里|儿)?|是否可见|可见吗|看得见吗|能看到吗)"
+_FORMS = tuple(re.compile(pattern, re.I) for pattern in (
+    rf"(?:{_FRONT})(?: +|(?<=[一-鿿]))(.+)",
+    r"(?:is|ist|es|est[aá]|[éè]) +(.+) +(?:sichtbar|visible|vis[ií]vel|visibile)",
+    rf"(?:est-ce +que +)?(.+) +{_BACK}",
+    rf"{_ZH_FRONT}(.+?)吗?",
+    rf"(.+?){_ZH_BACK}",
+))
+# Recognize the intent even when the complete form failed, e.g. a missing
+# label or a second instruction after the question. Never delegate the rest.
+_RESERVED = re.compile(
+    rf"^(?:(?:{_FRONT})(?!\w)|显示|指出|{_ZH_FRONT})|{_ZH_BACK}|"
+    rf"\b{_BACK}\b|^(?:is|ist|es|est[aá]|[éè]|est-ce +que)\b.*(?:sichtbar|visible|vis[ií]vel|visibile)", re.I)
+_ACTION = re.compile(rf"(?:{_VERBS}|enter|gib|schreib|gõ)(?!\w)", re.I)
+_POLITE = re.compile(r"^(?:please|bitte|por favor|s['’]il vous plaît|per favore)[, ]+|^请[， ]*", re.I)
+_MULTIPLE = re.compile(
+    r'[?？!！。;；,，:"„“”«»「」]|\.(?: |$)|(?<!\S)(?:or|oder|o|ou|oppure|and|und|y|et|e|'
+    r'then|dann|danach|luego|después|puis|ensuite|poi|depois|então)(?!\S)|或者|还是|然后|接着|以及|并且', re.I)
+
+
+def _label(value):
+    value = value.strip()
+    quoted = re.fullmatch(_QUOTED, value)
+    if quoted:
+        value = next(token for token in quoted.groups() if token).strip()
+    elif _MULTIPLE.search(value):
+        return ""
+    return value if 0 < len(value) <= 120 and value.isprintable() else ""
+
+
+def lookup(text: str) -> str | None:
+    """Return a label, '' for an invalid search, or None for a different request."""
+    _, task = split_grant(text)
+    task = _POLITE.sub("", task.strip().removeprefix("¿"))
+    task = re.sub(r"[?？.。]$", "", task).strip()
+    # Do not interpret text inside an explicit dictation or action as a question.
+    if _ACTION.match(task):
+        return None
+    for form in _FORMS:
+        match = form.fullmatch(task)
+        if match:
+            return _label(match[1])
+    return "" if _RESERVED.search(task) else None
+
+
+def is_question(text: str) -> bool:
+    """Only legacy, exactly quoted Show retains its explicit activation option."""
+    label = lookup(text)
+    return label is not None and not (label and GUIDE.fullmatch(text.strip()))

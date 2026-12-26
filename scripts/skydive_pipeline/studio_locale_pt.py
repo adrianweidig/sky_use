@@ -169,6 +169,7 @@ MESSAGES = {
     'Connection': 'Conexão',
     'Connection   ·   Choose a planner, a decision model and speech recognition.': 'Conexão   ·   Escolha um planejador, um modelo de decisão e reconhecimento de fala.',
     'Control': 'Controle',
+    'To control the window, stop this search and restart Live with input enabled.': 'Para controlar a janela, pare esta pesquisa e reinicie o Live com entrada ativada.',
     'Control is busy. Other sessions are still running.': 'O controle está ocupado. Outras sessões ainda estão em execução.',
     'Copied JSON for {}.': 'JSON copiado para {}.',
     'Copy JSON': 'Copiar JSON',

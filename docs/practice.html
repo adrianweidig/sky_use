@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Try SkyUse in your browser</title>
+  <meta name="description" content="Try a SkyUse desktop automation exercise in your browser. Locate a control, check a saved note and resolve two matching buttons. No account or model required.">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H3TI01IK3LFIqlLJP7GHAQ2I/BX0XhGrLR7ASXwXYpI='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <link rel="canonical" href="https://adrianweidig.github.io/sky_use/practice.html">
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f3f6ff;
+      --muted: #b1bed9;
+      --line: #334463;
+      --dim: #17243b;
+      --accent: #ff8abb;
+      --ok: #6de5c2;
+      --blue: #a4c8ff;
+      background: #0a1120;
+      color: var(--ink);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-wrap: anywhere;
+      background: radial-gradient(ellipse at 68% 32%, #22326469, transparent 56%);
+    }
+    input, select, button { font: inherit; color: inherit; min-width: 0 }
+    button, a, select { touch-action: manipulation; cursor: pointer }
+    button, a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .55rem;
+      background: none;
+      color: inherit;
+      border: 0;
+      text-decoration: none;
+      font-weight: 630;
+      border-radius: .65rem;
+      padding: .65rem 1rem;
+      min-height: 44px;
+      transition: background .16s, color .16s, box-shadow .16s;
+    }
+    button:hover, a:hover { background: #33496d6e }
+    button:active, a:active { transform: translateY(1px) }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
+    svg { flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; width: 1.2em; height: 1.2em }
+    .sr, .icons { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+    [hidden], .real { display: none !important }
+    header, main { width: min(1120px, 92%); margin: 0 auto }
+    header { display: flex; gap: .85rem; align-items: center; padding: 1.1rem 0; border-bottom: 1px solid #273650 }
+    header .brand { display: flex; align-items: center; gap: .35rem; letter-spacing: -.045em; font-weight: 755; font-size: 1.45rem }
+    .logo { stroke: none; width: 1.55em; height: 1.55em }
+    .place, .state, .count b { font-size: .79rem; border-radius: 2rem; background: #213456; color: var(--blue); padding: .25rem .72rem; font-weight: 640 }
+    .tools, .mini, .count, .row, .agent { display: flex; align-items: center; gap: .6rem }
+    .tools { margin-left: auto }
+    .mini { font-size: .875rem; padding: .45rem .8rem; color: var(--muted); font-weight: 570 }
+    select { background: #121e33; border-radius: .5rem; border: 1px solid var(--line); font-size: .93rem; padding: .55rem .65rem }
+    main { padding: clamp(1.7rem,4vh,3rem) 0 2.5rem }
+    .intro h1 { font-size: clamp(1.9rem, 3.9vw, 2.95rem); font-weight: 725; line-height: 1.1; letter-spacing: -.045em; margin: 0 }
+    p { margin: .55rem 0 0; color: var(--muted) }
+    .nav { display: flex; align-items: center; gap: .8rem; justify-content: space-between; margin: 1.8rem 0 1rem }
+    #steps { display: flex; gap: .3rem; padding: .32rem; border: 1px solid #263756; border-radius: .9rem; background: #0c162a }
+    #steps button { padding: .48rem .85rem; font-size: .91rem; color: var(--muted); font-weight: 590 }
+    #steps b { width: 1.45rem; height: 1.45rem; font-size: .8rem; color: #b0bee0; background: #233554; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0 }
+    #steps button[aria-pressed=true] { color: white; background: #2a3554 }
+    #steps button[aria-pressed=true] b, .primary { color: #230e21; background: var(--accent) }
+    .stage { display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr); gap: 1.3rem }
+    #surface, .guide { border: 1px solid var(--line); position: relative; border-radius: 1.25rem; padding: clamp(1.2rem,2.4vw,2rem); display: flex; flex-direction: column }
+    #surface {
+      justify-content: center;
+      background: radial-gradient(ellipse at 20% 5%, #34497180, transparent 90%), radial-gradient(#6078a540 1px, transparent 1px) 0 0 / 16px 16px, #122036;
+    }
+    .window { margin: auto 0; border-radius: 1rem; border: 1px solid #445777; background: #111d33; box-shadow: 0 1rem 3rem #0306124f }
+    .rail { position: relative; text-align: center; color: #c3cee6; font-size: .86rem; padding: .75rem 3.8rem; background: #263757; border-radius: 1rem 1rem 0 0 }
+    .rail i { position: absolute; top: calc(50% - .24rem); left: 1rem; display: block; border-radius: 50%; width: .48rem; height: .48rem; background: #ff8abb }
+    .rail i:nth-child(2) { left: 1.87rem; background: #b5b4ff }
+    .rail i:nth-child(3) { left: 2.74rem; background: #6de5c2 }
+    #notes { display: flex; align-items: stretch }
+    .note { flex: 1; min-width: 0; padding: clamp(1rem, 2vw, 1.65rem); display: flex; flex-direction: column; gap: 1rem }
+    .note + .note { border-left: 1px solid var(--line) }
+    .row { justify-content: space-between; flex-wrap: wrap }
+    .row label { display: inline-flex; gap: .4rem; align-items: center }
+    .row label svg { color: var(--blue) }
+    .state { background: #25334b; color: #ccdaee }
+    .state.saved { background: #154036; color: var(--ok) }
+    input { width: 100%; padding: .87rem .85rem; margin-top: auto; border-radius: .6rem; border: 1px solid #465b7c; background: #091224; outline-offset: 2px }
+    input::placeholder { color: #91a1c0 }
+    .save { background: #c4d9ff; color: #101f3c; align-self: flex-end; font-size: .94rem }
+    .save:hover { background: #eff5ff }
+    .privacy { display: flex; justify-content: center; gap: .45rem; font-size: .81rem; color: #bfcee5; align-items: flex-start; margin: 1.3rem .1rem 0 }
+    .privacy svg { color: var(--ok); margin-top: .13rem }
+    .guide { background: #131f35 }
+    .eyebrow, .label { font-size: .78rem; font-weight: 670; letter-spacing: .095em; color: var(--blue); text-transform: uppercase }
+    .spark { color: var(--accent); margin-right: .4rem; font-size: 1rem }
+    blockquote { margin: .55rem 0 1.25rem; letter-spacing: -.024em; line-height: 1.37; font-weight: 605; font-size: clamp(1.2rem,1.9vw,1.48rem); min-height: 2.74em }
+    .primary { padding: .9rem 1.2rem; justify-content: space-between; gap: 1rem; text-align: left }
+    .primary:hover { background: #ffb0d1 }
+    .primary.busy { background: #342238; color: #ffadd1; box-shadow: inset 0 0 0 1px #ff8abb88 }
+    .busy svg { display: none }
+    .busy::after { content: "Esc"; font-size: .84rem }
+    .trace { margin: 1.5rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line) }
+    .trace .label, .count { color: var(--muted) }
+    .count { font-size: .8rem }
+    .count b { font-variant-numeric: tabular-nums }
+    #log { font-size: .94rem; min-height: 3.5rem; padding-top: .64rem; color: var(--muted) }
+    #log div { display: flex; align-items: baseline; gap: .6rem; margin-top: .25rem }
+    #log div::before { content: ""; flex: 0 0 .45rem; width: .45rem; height: .45rem; background: currentColor; border-radius: 50% }
+    .pass { color: var(--ok) }
+    .warn { color: #ffcd8b }
+    #options { display: flex; gap: .7rem }
+    #options button { flex: 1; border: 1px solid var(--accent); color: #ffc4dc }
+    .agent { justify-content: space-between; gap: 1rem; margin: 1.5rem 0 0; padding: 1.45rem .25rem; border-top: 1px solid #273650 }
+    .agent .eyebrow span { color: var(--accent); margin: 0 .22rem }
+    .agent p { margin-top: .25rem; font-size: .95rem }
+    .try { border: 1px solid #566c90; color: #d3e2ff; font-size: .92rem }
+    .mark { box-shadow: 0 0 0 3px #162542, 0 0 0 6px var(--accent), 0 0 2rem #ef7db159 }
+    #pointer { position: fixed; inset: 0 auto auto 0; z-index: 1; pointer-events: none; transform-origin: 0 0; filter: drop-shadow(0 3px 4px #0005); transition: transform .48s cubic-bezier(.15,.7,.25,1) }
+    #pointer svg { stroke: none; width: 2rem; height: 2.4rem }
+    body.target .nav, body.target .intro, body.target .guide, body.target .agent, body.target #offline { display: none }
+    body.target main { max-width: 48rem; padding-top: clamp(2rem,9vh,7rem) }
+    body.target .stage { display: block }
+    body.target .real { display: block !important; text-align: center; padding: .65rem }
+    .real a { color: var(--blue); text-decoration: underline }
+    @media (max-width: 940px) {
+      .stage { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr) }
+      #notes { flex-direction: column }
+      .note + .note { border: 0; border-top: 1px solid var(--line) }
+      .note { gap: .7rem }
+      #steps button { padding: .45rem .55rem }
+    }
+    @media (max-width: 760px) {
+      .stage { grid-template-columns: minmax(0,1fr); gap: .85rem }
+      .place { display: none }
+      .nav { flex-wrap: wrap; justify-content: end; gap: .4rem; margin-top: 1rem }
+      #steps { width: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .12rem }
+      #steps button { flex-direction: column; padding: .5rem .3rem; line-height: 1.3; font-size: .86rem; gap: .32rem }
+      .agent { align-items: start; flex-direction: column }
+      .privacy { margin-top: .8rem }
+      #surface, .guide { padding: 1.1rem }
+      .guide { grid-row: 1 }
+      #log { min-height: 0 }
+      #log div { margin-top: .06rem }
+      .nav #reset { min-height: 2rem }
+      header { gap: .4rem }
+      blockquote { min-height: 0; margin-bottom: .95rem }
+      .trace { margin-top: 1rem }
+      .tools { gap: .2rem }
+      #offline span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+      .rail { padding-left: 3.5rem; padding-right: 1.5rem }
+      main { padding-top: 1.3rem }
+    }
+    @media (max-width: 430px) {
+      header .brand { font-size: 1.23rem }
+      select { max-width: 7.3rem; padding: .5rem .22rem }
+      .tools .mini { padding: .6rem }
+      #surface { padding: .75rem }
+      .privacy { font-size: .78rem }
+      #steps button { font-size: .8rem }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important } }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="plane" viewBox="0 0 42 42"><path fill="#fe83b9" d="M4 19 37 4 15 22Z"/><path fill="#c6bdff" d="M37 4 18 25 21 38Z"/><circle fill="#9dcaff" cx="9" cy="8" r="2.4"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 1 7M4 4v6h6"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="page" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8zm0 0v5h5m-10 5h6m-6 4h4"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M6 18 18 6H8m10 0v10"/></symbol>
+    <symbol id="safe" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM8 11l3 3 5-5"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><svg class="logo" aria-hidden="true"><use href="#plane"/></svg>SkyUse</div>
+    <span class="place" data-i="demo"></span>
+    <div class="tools">
+      <a id="offline" class="mini" download="SkyUse-Practice.html" href="practice.html"><svg aria-hidden="true"><use href="#download"/></svg><span data-i="saveFile"></span></a>
+      <label class="locale"><span class="sr" data-i="lang"></span>
+        <select id="lang"><option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="it">Italiano</option><option value="pt">Português</option><option value="zh">简体中文</option></select>
+      </label>
+    </div>
+  </header>
+  <main>
+    <section class="intro">
+      <h1 data-i="lead"></h1>
+      <p data-i="sub"></p>
+    </section>
+    <div class="nav">
+      <div id="steps" role="group">
+        <button type="button" data-step="0"><b>1</b><span></span></button>
+        <button type="button" data-step="1"><b>2</b><span></span></button>
+        <button type="button" data-step="2"><b>3</b><span></span></button>
+      </div>
+      <button type="button" id="reset" class="mini"><svg aria-hidden="true"><use href="#refresh"/></svg><span data-i="reset"></span></button>
+    </div>
+    <div class="stage">
+      <section id="surface">
+        <div class="window">
+          <div class="rail"><i></i><i></i><i></i><span data-i="fixture"></span></div>
+          <div id="notes">
+            <section id="first" class="note">
+              <div class="row">
+                <label for="field"><svg aria-hidden="true"><use href="#page"/></svg><strong data-i="message"></strong></label>
+                <span class="state"></span>
+              </div>
+              <input id="field" type="text" autocomplete="off" maxlength="160" spellcheck="false">
+              <button type="button" class="save" data-i="button"></button>
+            </section>
+            <section id="second" class="note" hidden>
+              <div class="row">
+                <label for="alternate"><svg aria-hidden="true"><use href="#page"/></svg><strong></strong></label>
+                <span class="state"></span>
+              </div>
+              <input id="alternate" type="text" autocomplete="off" maxlength="160" spellcheck="false">
+              <button type="button" class="save" data-i="button"></button>
+            </section>
+          </div>
+        </div>
+        <div class="privacy"><svg aria-hidden="true"><use href="#safe"/></svg><span data-i="local"></span></div>
+      </section>
+      <aside class="guide">
+        <div class="eyebrow"><span class="spark">✦</span><span data-i="task"></span></div>
+        <blockquote id="request"></blockquote>
+        <button type="button" id="run" class="primary"><span></span><svg aria-hidden="true"><use href="#next"/></svg></button>
+        <div id="options" hidden role="group"><button type="button"></button><button type="button"></button></div>
+        <div class="trace">
+          <div class="row">
+            <div class="label" data-i="checks"></div>
+            <div class="count"><span data-i="actions"></span><b id="clicks">0</b></div>
+          </div>
+          <div role="status" aria-live="polite" aria-atomic="true" id="log"></div>
+        </div>
+      </aside>
+    </div>
+    <div class="agent">
+      <div>
+        <div class="eyebrow">MCP <span>•</span> SkyUse Core</div>
+        <p data-i="agentHelp"></p>
+      </div>
+      <a class="try" href="?note=1" id="agent" rel="noopener noreferrer" target="_blank"><span data-i="agent"></span><svg aria-hidden="true"><use href="#link"/></svg></a>
+    </div>
+    <div class="real">
+      <p data-i="targetHelp"></p>
+      <a id="back" class="mini" data-i="view" href="./practice.html"></a>
+    </div>
+    <noscript>Enable local JavaScript to run the exercise.</noscript>
+  </main>
+  <div id="pointer" aria-hidden="true" hidden>
+    <svg viewBox="0 0 36 42"><path d="M3 3 32 21 19 23 14 36Z" fill="#ff8abb" stroke="#291629" stroke-width="2.4" stroke-linejoin="round"/></svg>
+  </div>
+<script>
+'use strict';
+const copy = {
+  en: {
+    "title": "Try SkyUse in your browser",
+    "demo": "Browser demo",
+    "lead": "Try SkyUse in your browser.",
+    "sub": "This simulation runs in this tab. No installation, model or access to your desktop.",
+    "lang": "Language",
+    "saveFile": "Save offline",
+    "reset": "Reset",
+    "agent": "Open a practice note",
+    "agentHelp": "Use the real SkyUse app or your MCP agent in a separate tab.",
+    "step": "Exercise",
+    "tabs": [
+      "Find a button",
+      "Save a note",
+      "Two matches"
+    ],
+    "prompts": [
+      "Where is “Save note”?",
+      "Enter “Launch day”. Save the note and confirm “Saved”.",
+      "Click “Save note” once."
+    ],
+    "run": [
+      "Show me",
+      "Run the task",
+      "Check the target"
+    ],
+    "next": "Next exercise",
+    "stop": "Stop",
+    "again": "Try again",
+    "task": "Your request",
+    "fixture": "Practice note",
+    "draft": "Draft",
+    "saved": "Saved",
+    "message": "Message",
+    "ph": "Type a short note",
+    "button": "Save note",
+    "literal": "Launch day",
+    "local": "This note stays in this tab. Closing it clears your text.",
+    "areas": [
+      "Launch",
+      "Archive"
+    ],
+    "checks": "Visible checks",
+    "wait": "Ready to try",
+    "pointed": "One button found. Nothing was clicked.",
+    "fill": "Text entered",
+    "sent": "One click delivered",
+    "verified": "“Saved” appeared. Text confirmed.",
+    "clash": "Two matches. No click. Which note do you mean?",
+    "found": "Checking the label",
+    "interrupted": "Stopped. Check the note before trying again.",
+    "guard": "The text changed. Check the note.",
+    "rearm": "Start over",
+    "done": "Saved in the selected section only.",
+    "scope": "Choose one note",
+    "other": "Next sprint",
+    "live": "Real input only",
+    "targetHelp": "This tab has no simulated controls. Ask your agent to enter “Launch day”, click the button once and confirm the status.",
+    "actions": "Clicks",
+    "view": "Back to demo"
+  },
+  de: {
+    "title": "SkyUse im Browser ausprobieren",
+    "demo": "Browser-Demo",
+    "lead": "SkyUse im Browser testen.",
+    "sub": "Diese Simulation läuft in diesem Tab. Sie braucht keine Installation, kein Modell und keinen Zugriff auf deinen Desktop.",
+    "lang": "Sprache",
+    "saveFile": "Offline speichern",
+    "reset": "Zurücksetzen",
+    "agent": "Übungsnotiz öffnen",
+    "agentHelp": "Teste die echte SkyUse-App oder deinen MCP-Agenten in einem eigenen Tab.",
+    "step": "Übung",
+    "tabs": [
+      "Button finden",
+      "Notiz speichern",
+      "Zwei Treffer"
+    ],
+    "prompts": [
+      "Wo ist „Notiz speichern“?",
+      "Trage „Starttag“ ein. Speichere die Notiz und prüfe, ob „Gespeichert“ erscheint.",
+      "Klicke einmal auf „Notiz speichern“."
+    ],
+    "run": [
+      "Zeig es mir",
+      "Aufgabe starten",
+      "Ziel prüfen"
+    ],
+    "next": "Nächste Übung",
+    "stop": "Stopp",
+    "again": "Erneut versuchen",
+    "task": "Dein Auftrag",
+    "fixture": "Übungsnotiz",
+    "draft": "Entwurf",
+    "saved": "Gespeichert",
+    "message": "Nachricht",
+    "ph": "Schreibe eine kurze Notiz",
+    "button": "Notiz speichern",
+    "literal": "Starttag",
+    "local": "Die Notiz bleibt in diesem Tab. Beim Schließen wird der Text verworfen.",
+    "areas": [
+      "Start",
+      "Archiv"
+    ],
+    "checks": "Ergebnisprüfung",
+    "wait": "Bereit zum Test",
+    "pointed": "Ein Button gefunden. Kein Klick.",
+    "fill": "Text eingetragen",
+    "sent": "Ein Klick ausgeführt",
+    "verified": "„Gespeichert“ sichtbar. Text stimmt überein.",
+    "clash": "Zwei Treffer. Kein Klick. Welche Notiz meinst du?",
+    "found": "Beschriftung wird geprüft",
+    "interrupted": "Gestoppt. Prüfe die Notiz vor einem neuen Versuch.",
+    "guard": "Der Text hat sich geändert. Prüfe die Notiz.",
+    "rearm": "Von vorn",
+    "done": "Nur die gewählte Notiz wurde gespeichert.",
+    "scope": "Wähle eine Notiz",
+    "other": "Nächste Runde",
+    "live": "Nur echte Eingaben",
+    "targetHelp": "Hier gibt es keine Simulation. Bitte deinen Agenten, „Starttag“ einzugeben, einmal auf den Button zu klicken und den Status zu prüfen.",
+    "actions": "Klicks",
+    "view": "Zur Demo"
+  },
+  es: {
+    "title": "Prueba SkyUse en tu navegador",
+    "demo": "Demo en el navegador",
+    "lead": "Prueba una tarea local.",
+    "sub": "Esta simulación se ejecuta en esta pestaña. No requiere instalación, modelo ni acceso a tu escritorio.",
+    "lang": "Idioma",
+    "saveFile": "Guardar sin conexión",
+    "reset": "Restablecer",
+    "agent": "Abrir una ventana de práctica",
+    "agentHelp": "Usa la aplicación real de SkyUse o tu agente MCP en otra pestaña.",
+    "step": "Ejercicio",
+    "tabs": [
+      "Buscar un botón",
+      "Guardar una nota",
+      "Dos coincidencias"
+    ],
+    "prompts": [
+      "¿Dónde está “Guardar nota”?",
+      "Escribe “Día de lanzamiento”. Guarda la nota y confirma “Guardado”.",
+      "Haz clic en “Guardar nota” una vez."
+    ],
+    "run": [
+      "Muéstramelo",
+      "Ejecuta la tarea",
+      "Comprueba el objetivo"
+    ],
+    "next": "Siguiente ejercicio",
+    "stop": "Detener",
+    "again": "Intentar de nuevo",
+    "task": "Tu solicitud",
+    "fixture": "Nota de práctica",
+    "draft": "Borrador",
+    "saved": "Guardado",
+    "message": "Mensaje",
+    "ph": "Escribe una nota breve",
+    "button": "Guardar nota",
+    "literal": "Día de lanzamiento",
+    "local": "Esta nota permanece en esta pestaña. Al cerrarla, se borra tu texto.",
+    "areas": [
+      "Lanzamiento",
+      "Archivo"
+    ],
+    "checks": "Comprobaciones visibles",
+    "wait": "Listo para probar",
+    "pointed": "Se encontró un botón. No se hizo clic.",
+    "fill": "Texto introducido",
+    "sent": "Se envió un clic",
+    "verified": "Apareció “Guardado”. Texto confirmado.",
+    "clash": "Dos coincidencias. Sin clic. ¿A qué nota te refieres?",
+    "found": "Comprobando la etiqueta",
+    "interrupted": "Detenido. Revisa la nota antes de intentarlo de nuevo.",
+    "guard": "El texto cambió. Revisa la nota.",
+    "rearm": "Empezar de nuevo",
+    "done": "Guardado solo en la sección seleccionada.",
+    "scope": "Elige una nota",
+    "other": "Siguiente sprint",
+    "live": "Solo entrada real",
+    "targetHelp": "Esta pestaña no tiene controles simulados. Pide a tu agente que escriba “Día de lanzamiento”, haga clic en el botón una vez y confirme el estado.",
+    "actions": "Clics",
+    "view": "Volver a la demo"
+  },
+  it: {
+    "title": "Prova SkyUse nel browser",
+    "demo": "Demo nel browser",
+    "lead": "Prova un'attività locale.",
+    "sub": "Questa simulazione funziona in questa scheda. Nessuna installazione, modello o accesso al desktop.",
+    "lang": "Lingua",
+    "saveFile": "Salva offline",
+    "reset": "Reimposta",
+    "agent": "Apri una finestra di prova",
+    "agentHelp": "Usa l'app SkyUse effettiva o il tuo agente MCP in una scheda separata.",
+    "step": "Esercizio",
+    "tabs": [
+      "Trova un pulsante",
+      "Salva una nota",
+      "Due corrispondenze"
+    ],
+    "prompts": [
+      "Dove si trova “Salva nota”?",
+      "Inserisci “Giorno di lancio”. Salva la nota e conferma “Salvata”.",
+      "Clicca “Salva nota” una volta."
+    ],
+    "run": [
+      "Mostrami",
+      "Esegui l'attività",
+      "Controlla la destinazione"
+    ],
+    "next": "Prossimo esercizio",
+    "stop": "Ferma",
+    "again": "Riprova",
+    "task": "La tua richiesta",
+    "fixture": "Nota di prova",
+    "draft": "Bozza",
+    "saved": "Salvata",
+    "message": "Messaggio",
+    "ph": "Scrivi una breve nota",
+    "button": "Salva nota",
+    "literal": "Giorno di lancio",
+    "local": "Questa nota resta in questa scheda. Chiudendo la scheda, il testo viene cancellato.",
+    "areas": [
+      "Lancio",
+      "Archivio"
+    ],
+    "checks": "Controlli visibili",
+    "wait": "Pronto a provare",
+    "pointed": "Un pulsante trovato. Nessun clic effettuato.",
+    "fill": "Testo inserito",
+    "sent": "Un clic effettuato",
+    "verified": "“Salvata” è visibile. Testo confermato.",
+    "clash": "Due corrispondenze. Nessun clic. A quale nota ti riferisci?",
+    "found": "Controllo l'etichetta",
+    "interrupted": "Fermato. Controlla la nota prima di riprovare.",
+    "guard": "Il testo è cambiato. Controlla la nota.",
+    "rearm": "Ricomincia",
+    "done": "Salvato solo nella sezione selezionata.",
+    "scope": "Scegli una nota",
+    "other": "Prossimo sprint",
+    "live": "Solo input reali",
+    "targetHelp": "Questa scheda non ha controlli simulati. Chiedi al tuo agente di inserire “Giorno di lancio”, cliccare una volta sul pulsante e confermare lo stato.",
+    "actions": "Clic",
+    "view": "Torna alla demo"
+  },
+  fr: {
+    "title": "Testez SkyUse dans votre navigateur",
+    "demo": "Démo dans le navigateur",
+    "lead": "Testez une tâche locale.",
+    "sub": "Cette simulation fonctionne dans cet onglet. Aucune installation, aucun modèle, aucun accès à votre bureau.",
+    "lang": "Langue",
+    "saveFile": "Enregistrer hors ligne",
+    "reset": "Réinitialiser",
+    "agent": "Ouvrir une fenêtre de pratique",
+    "agentHelp": "Utilisez la vraie application SkyUse ou votre agent MCP dans un autre onglet.",
+    "step": "Exercice",
+    "tabs": [
+      "Trouver un bouton",
+      "Enregistrer une note",
+      "Deux correspondances"
+    ],
+    "prompts": [
+      "Où se trouve « Enregistrer la note » ?",
+      "Saisissez « Jour du lancement ». Enregistrez la note et confirmez « Enregistrée ».",
+      "Cliquez une fois sur « Enregistrer la note »."
+    ],
+    "run": [
+      "Montrer le bouton",
+      "Exécuter la tâche",
+      "Vérifier la cible"
+    ],
+    "next": "Exercice suivant",
+    "stop": "Arrêter",
+    "again": "Réessayer",
+    "task": "Votre demande",
+    "fixture": "Note d’exercice",
+    "draft": "Brouillon",
+    "saved": "Enregistrée",
+    "message": "Message",
+    "ph": "Saisissez une courte note",
+    "button": "Enregistrer la note",
+    "literal": "Jour du lancement",
+    "local": "Cette note reste dans cet onglet. La fermer efface votre texte.",
+    "areas": [
+      "Lancement",
+      "Archive"
+    ],
+    "checks": "Vérifications visibles",
+    "wait": "Prêt à essayer",
+    "pointed": "Un bouton trouvé. Rien n’a été cliqué.",
+    "fill": "Texte saisi",
+    "sent": "Un clic transmis",
+    "verified": "Le statut « Enregistrée » est apparu. Texte confirmé.",
+    "clash": "Deux correspondances. Aucun clic. De quelle note parlez-vous ?",
+    "found": "Vérification du libellé",
+    "interrupted": "Arrêté. Vérifiez la note avant de réessayer.",
+    "guard": "Le texte a changé. Vérifiez la note.",
+    "rearm": "Recommencer",
+    "done": "Enregistré uniquement dans la section sélectionnée.",
+    "scope": "Choisissez une note",
+    "other": "Prochain sprint",
+    "live": "Saisie réelle uniquement",
+    "targetHelp": "Cet onglet ne contient aucune commande simulée. Demandez à votre agent de saisir « Jour du lancement », de cliquer une fois sur le bouton et de confirmer le statut.",
+    "actions": "Clics",
+    "view": "Retour à la démo"
+  },
+  pt: {
+    "title": "Experimente o SkyUse no navegador",
+    "demo": "Demonstração no navegador",
+    "lead": "Experimente uma tarefa local.",
+    "sub": "Esta simulação funciona nesta aba. Sem instalação, modelo ou acesso ao seu desktop.",
+    "lang": "Idioma",
+    "saveFile": "Salvar offline",
+    "reset": "Redefinir",
+    "agent": "Abrir uma janela de prática",
+    "agentHelp": "Use o app real SkyUse ou seu agente MCP em outra aba.",
+    "step": "Exercício",
+    "tabs": [
+      "Encontre um botão",
+      "Salve uma nota",
+      "Duas correspondências"
+    ],
+    "prompts": [
+      "Onde está “Salvar nota”?",
+      "Digite “Dia do lançamento”. Salve a nota e confirme “Salvo”.",
+      "Clique em “Salvar nota” uma vez."
+    ],
+    "run": [
+      "Mostre-me",
+      "Execute a tarefa",
+      "Verifique o alvo"
+    ],
+    "next": "Próximo exercício",
+    "stop": "Parar",
+    "again": "Tentar de novo",
+    "task": "Sua solicitação",
+    "fixture": "Nota de prática",
+    "draft": "Rascunho",
+    "saved": "Salvo",
+    "message": "Mensagem",
+    "ph": "Digite uma nota curta",
+    "button": "Salvar nota",
+    "literal": "Dia do lançamento",
+    "local": "Esta nota fica nesta aba. Se você fechá-la, seu texto será limpo.",
+    "areas": [
+      "Lançamento",
+      "Arquivo"
+    ],
+    "checks": "Verificações visíveis",
+    "wait": "Pronto para tentar",
+    "pointed": "Um botão encontrado. Nada foi clicado.",
+    "fill": "Texto digitado",
+    "sent": "Um clique enviado",
+    "verified": "“Salvo” apareceu. Texto confirmado.",
+    "clash": "Duas correspondências. Nenhum clique. Qual nota você quer dizer?",
+    "found": "Verificando o rótulo",
+    "interrupted": "Parado. Verifique a nota antes de tentar de novo.",
+    "guard": "O texto mudou. Verifique a nota.",
+    "rearm": "Recomeçar",
+    "done": "Salvo somente na seção selecionada.",
+    "scope": "Escolha uma nota",
+    "other": "Próxima sprint",
+    "live": "Somente entrada real",
+    "targetHelp": "Esta aba não tem controles simulados. Peça ao seu agente para digitar “Dia do lançamento”, clicar no botão uma vez e confirmar o status.",
+    "actions": "Cliques",
+    "view": "Voltar à demonstração"
+  },
+  zh: {
+    "title": "在浏览器中试用 SkyUse",
+    "demo": "浏览器演示",
+    "lead": "试做一个本地任务。",
+    "sub": "模拟仅在当前标签页中运行，无需安装软件或使用模型，也无法访问桌面。",
+    "lang": "语言",
+    "saveFile": "离线保存",
+    "reset": "重置",
+    "agent": "打开练习窗口",
+    "agentHelp": "在另一个标签页使用真实的 SkyUse 应用或你的 MCP 智能体。",
+    "step": "练习",
+    "tabs": [
+      "查找按钮",
+      "保存备注",
+      "两个匹配项"
+    ],
+    "prompts": [
+      "“保存备注”在哪儿？",
+      "输入“启动日”，保存备注并确认显示“已保存”。",
+      "点击一次“保存备注”。"
+    ],
+    "run": [
+      "给我看",
+      "运行任务",
+      "检查目标"
+    ],
+    "next": "下一项练习",
+    "stop": "停止",
+    "again": "再试一次",
+    "task": "你的请求",
+    "fixture": "练习备注",
+    "draft": "草稿",
+    "saved": "已保存",
+    "message": "消息",
+    "ph": "输入简短备注",
+    "button": "保存备注",
+    "literal": "启动日",
+    "local": "此备注仅保留在此标签页。关闭后会清除你的文本。",
+    "areas": [
+      "启动",
+      "归档"
+    ],
+    "checks": "可见检查项",
+    "wait": "可以开始试了",
+    "pointed": "找到一个按钮，但没有点击。",
+    "fill": "已输入文本",
+    "sent": "一次点击已执行",
+    "verified": "出现“已保存”。文本已确认。",
+    "clash": "找到两个匹配项，未点击。你想指哪条备注？",
+    "found": "正在检查标签",
+    "interrupted": "已停止。请先检查备注，再重试。",
+    "guard": "文本已更改。请检查备注。",
+    "rearm": "重新开始",
+    "done": "仅保存到所选板块。",
+    "scope": "选择一条备注",
+    "other": "下个迭代",
+    "live": "仅接受真实输入",
+    "targetHelp": "此标签页没有模拟控件。请让你的智能体输入“启动日”，点击一次按钮，并确认状态。",
+    "actions": "点击",
+    "view": "返回演示"
+  }
+};
+const byId = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const target = query.get('note') === '1';
+const steps = [...byId('steps').children];
+const choices = [...byId('options').children];
+const notes = [...document.querySelectorAll('.note')].map(section => ({
+  section, field: section.querySelector('input'), save: section.querySelector('.save'),
+  badge: section.querySelector('.state'), label: section.querySelector('strong')
+}));
+const pointer = byId('pointer');
+const run = byId('run');
+const log = byId('log');
+const lang = byId('lang');
+const requested = (query.get('lang') || navigator.language).toLowerCase().split('-')[0];
+lang.value = Object.hasOwn(copy, requested) ? requested : 'en';
+let strings = copy[lang.value];
+let current = 0;
+let phase = 'ready';
+let generation = 0;
+let marked;
+let clicks = 0;
+
+function showStatus(note, saved) {
+  note.badge.classList.toggle('saved', saved);
+  note.badge.textContent = saved ? strings.saved : strings.draft;
+}
+function say(text, tone = '', append = false) {
+  const item = document.createElement('div');
+  item.textContent = text;
+  if (tone) item.className = tone;
+  if (!append) log.replaceChildren();
+  log.append(item);
+}
+function setPhase(value) {
+  phase = value;
+  const busy = phase === 'running';
+  run.hidden = phase === 'choosing';
+  run.classList.toggle('busy', busy);
+  byId('options').hidden = !run.hidden;
+  run.querySelector('span').textContent =
+    busy ? strings.stop :
+    phase === 'done' ? (current === 2 ? strings.rearm : strings.next) :
+    phase === 'stopped' ? strings.again : strings.run[current];
+}
+function movePointer() {
+  if (!marked || marked.closest('[hidden]')) return;
+  const bounds = marked.getBoundingClientRect();
+  const x = bounds.left + bounds.width * .76;
+  const y = bounds.top + bounds.height * .64;
+  pointer.style.transform = 'translate(' + Math.round(x) + 'px, ' + Math.round(y) + 'px)';
+}
+function mark(control) {
+  if (marked) marked.classList.remove('mark');
+  marked = control;
+  pointer.hidden = !marked;
+  if (marked) {
+    marked.classList.add('mark');
+    movePointer();
+  }
+}
+function interrupt(message = strings.interrupted) {
+  generation++;
+  mark(null);
+  setPhase('stopped');
+  say(message, 'warn');
+}
+function reset(index) {
+  generation++;
+  current = index;
+  mark(null);
+  steps.forEach((step, i) => step.setAttribute('aria-pressed', String(current === i)));
+  byId('request').textContent = strings.prompts[current];
+  notes[1].section.hidden = current !== 2;
+  for (const [i, note] of notes.entries()) {
+    note.label.textContent = current === 2 ? strings.areas[i] : strings.message;
+    note.field.value = current === 2 ? (i === 0 ? strings.literal : strings.other) : '';
+    showStatus(note, false);
+  }
+  clicks = 0;
+  byId('clicks').textContent = '0';
+  setPhase('ready');
+  say(strings.wait);
+}
+function localize() {
+  const previous = strings;
+  strings = copy[lang.value];
+  document.documentElement.lang = lang.value;
+  document.title = target ? 'SkyUse Practice Note' : strings.title;
+  document.querySelectorAll('[data-i]').forEach(node => { node.textContent = strings[node.dataset.i]; });
+  if (target) byId('offline').hidden = true;
+  byId('offline').href = location.href.split(/[?#]/)[0];
+  byId('back').href = '?lang=' + lang.value;
+  byId('agent').href = '?note=1&lang=' + lang.value;
+  byId('steps').setAttribute('aria-label', strings.step);
+  byId('options').setAttribute('aria-label', strings.scope);
+  steps.forEach((step, i) => { step.querySelector('span').textContent = strings.tabs[i]; });
+  choices.forEach((button, i) => { button.textContent = strings.areas[i]; });
+  byId('request').textContent = strings.prompts[current];
+  for (const [i, note] of notes.entries()) {
+    note.label.textContent = current === 2 ? strings.areas[i] : strings.message;
+    note.field.placeholder = strings.ph;
+    if (current === 2 && phase === 'ready' && note.field.value === (i ? previous.other : previous.literal)) {
+      note.field.value = i ? strings.other : strings.literal;
+    }
+    showStatus(note, note.badge.classList.contains('saved'));
+  }
+  if (target) document.querySelector('.place').textContent = strings.live;
+  if (phase !== 'ready') interrupt();
+  else {
+    setPhase('ready');
+    say(strings.wait);
+  }
+}
+
+// Only events inside the practice note can change its status. The standalone
+// target uses the same controls but never installs the simulation handlers.
+for (const note of notes) {
+  note.field.addEventListener('input', () => {
+    if (!target && phase !== 'ready') interrupt(strings.guard);
+    showStatus(note, false);
+  });
+  note.save.addEventListener('click', event => {
+    if (event.isTrusted && !target && phase !== 'ready') interrupt();
+    showStatus(note, true);
+    byId('clicks').textContent = String(++clicks);
+  });
+}
+lang.addEventListener('change', localize);
+document.body.classList.toggle('target', target);
+localize();
+
+if (!target) {
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const matches = () => notes.filter(note => !note.section.hidden &&
+    note.save.textContent === strings.button && !note.save.disabled);
+  async function simulate(chosen) {
+    const turn = ++generation;
+    const pending = () => generation === turn;
+    const startClicks = clicks;
+    const before = notes.map(note => [note.field.value, note.badge.textContent]);
+    setPhase('running');
+    say(strings.found);
+    await pause(380);
+    if (!pending()) return;
+    const found = matches();
+    if (current === 2 && !chosen) {
+      if (found.length !== 2) return interrupt();
+      setPhase('choosing');
+      say(strings.clash, 'warn');
+      choices[0].focus({preventScroll:true});
+      return;
+    }
+    const selected = chosen ? found.filter(note => note.label.textContent === chosen) : found;
+    if (selected.length !== 1) return interrupt();
+    const [note] = selected;
+    if (current === 0) {
+      mark(note.save);
+      say(strings.pointed, 'pass');
+      setPhase('done');
+      return;
+    }
+    const other = notes.find(n => n !== note);
+    const untouched = () => {
+      const was = before[notes.indexOf(other)];
+      return other.field.value === was[0] && other.badge.textContent === was[1];
+    };
+    if (note.badge.textContent !== strings.draft) return interrupt(strings.guard);
+    if (current === 1) {
+      if (note.field.value && note.field.value !== strings.literal) return interrupt(strings.guard);
+      mark(note.field);
+      await pause(460);
+      if (!pending()) return;
+      if (note.field.value !== before[0][0]) return interrupt(strings.guard);
+      note.field.value = strings.literal;
+      say(strings.fill);
+    }
+    const value = current === 1 ? strings.literal : before[notes.indexOf(note)][0];
+    mark(note.save);
+    await pause(620);
+    if (!pending()) return;
+    const stillUnique = matches().filter(n => !chosen || n.label.textContent === chosen);
+    if (stillUnique.length !== 1 || stillUnique[0] !== note ||
+        note.field.value !== value || !untouched() || clicks !== startClicks ||
+        note.badge.textContent !== strings.draft) return interrupt(strings.guard);
+    note.save.click();
+    say(strings.sent, '', current === 1);
+    await pause(320);
+    if (!pending()) return;
+    if (note.badge.textContent !== strings.saved || note.field.value !== value ||
+        !untouched() || clicks !== startClicks + 1) return interrupt(strings.guard);
+    say(current === 1 ? strings.verified : strings.done, 'pass', true);
+    setPhase('done');
+  }
+  steps.forEach((step, index) => step.addEventListener('click', () => reset(index)));
+  choices.forEach(button => button.addEventListener('click', () => {
+    if (phase !== 'choosing') return;
+    simulate(button.textContent);
+    run.focus({preventScroll:true});
+  }));
+  run.addEventListener('click', () => {
+    if (phase === 'running') return interrupt();
+    if (phase === 'done') return reset((current + 1) % steps.length);
+    simulate();
+  });
+  byId('reset').addEventListener('click', () => reset(current));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && (marked || ['running','choosing'].includes(phase))) {
+      interrupt();
+      run.focus({preventScroll:true});
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && phase === 'running') interrupt();
+  });
+  for (const name of ['scroll','resize']) window.addEventListener(name, movePointer, {passive:true});
+  reset(0);
+}
+</script>
+</body>
+</html>

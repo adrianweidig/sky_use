@@ -21,7 +21,7 @@ EXACT = {
     "LICENSE", "COMMERCIAL.md", "LICENSES.md", "README.md", "README.de.md", "native/Cargo.toml", "native/Cargo.lock",
     "scripts/stream-31.dll", "scripts/features.dll",
     "docs/media/skyuse-studio.png", "docs/media/skyuse-learning.png", "docs/media/skyuse-poster.jpg",
-    "docs/media/skyuse-icon.png", "docs/media/skyuse-workflow.svg", "docs/media/skyuse-listening.png",
+    "docs/media/skyuse-icon.png", "docs/media/skyuse-workflow.svg", "docs/media/skyuse-latency.svg", "docs/media/skyuse-listening.png",
     "docs/media/skyuse-input-test.png", "docs/media/skyuse-wake-check.png", "docs/media/skyuse-quick-wake.png",
     "docs/media/skyuse-companion-states.png", "docs/media/skyuse-nicknames.png", "docs/media/skyuse-live.png",
     "vendor/freefall/skyuse-runtime.json", "vendor/freefall/SKYUSE.md",

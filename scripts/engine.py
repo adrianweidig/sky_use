@@ -13,6 +13,7 @@ from risk import SYSTEM_APPS, category as risk_category, plan_warning
 from skydive_pipeline.motion import architecture, library
 from skydive_pipeline.native import stream_error
 from skydive_pipeline.gesture import Drag
+from skydive_pipeline import goal_evidence
 from skydive_pipeline.preview_target import ChangedTarget, MissingTarget
 from skydive_pipeline.feedback import GuardStop, OBSERVATIONS, OPTIONS as FEEDBACK_OPTIONS
 from skydive_pipeline.label_wait import LabelGate, LabelStop, validate_label
@@ -860,15 +861,18 @@ def verify_goal(region, timeout_ms):
     while True:
         for source in ("controls","ocr"):
             try:
-                raw={"targets":visible_controls(region)} if source=="controls" else native(source,**region)
+                raw=native(source,**region)
             except RuntimeError:
                 if source!="controls" or dll.sky_watch(0):raise
                 continue
-            hits=[t for t in raw["targets"] if norm(t["label"])==norm(task.success)]
-            if hits:break
-        frame=raw.get("frame",stats["frames"])
+            proof=goal_evidence.evaluate(task.success,raw,source,stats["frames"],
+                                         windows=True,region=region.get("region"))
+            if source=="controls" and proof.get("reason")=="incomplete" and not proof["matches"]:
+                continue  # An independent OCR pass may still confirm the label.
+            if proof["status"]!="not_observed":break
         ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
-        if hits or clock()>=deadline:break
+        if proof["status"]!="not_observed" or clock()>=deadline:break
+        frame=proof["frame"]
         timeout=max(0,deadline-clock())
         if live is None:
             if not _native_event(stats,frame,timeout):break
@@ -879,7 +883,7 @@ def verify_goal(region, timeout_ms):
         ensure(all(updated[k]==stats[k] for k in ("window","generation","bounds")),
                "Bildstrom gewechselt. Aktuellen Stand erneut prüfen.")
         stats=updated
-    return {"matched":len(hits)==1,"matches":len(hits),"source":source,"frame":frame}
+    return proof
 
 
 def preview(region, *, marks=False):
@@ -979,6 +983,8 @@ def _request(req, *, observer=False):
         started=clock()
         after=number(req["after_frame"],0,2147483647,"after_frame") if "after_frame" in req else None
         result=observe(req.get("timeout_ms",30000),req.get("threshold",0),req.get("region"),after)
+        if req.get("verify_goal") and not result["timed_out"]:
+            observed=result["stream"]
         if visible and not result["timed_out"]:
             result.update(preview(req["region"],marks=True) if req.get("marks") else preview(req["region"]))
             if after is not None:
@@ -1006,8 +1012,9 @@ def _request(req, *, observer=False):
             notice("verify")
             try:
                 remaining=max(0,req.get("timeout_ms",30000)-1000*(clock()-started))
-                result["verification"]=verify_goal(region,remaining)
+                proof=verify_goal(region,remaining)
                 result["stream"]=describe()
+                result["verification"]=goal_evidence.bound(proof,observed,result["stream"],after or 0)
             finally:native("forget")
         return result
     if op=="pipeline":

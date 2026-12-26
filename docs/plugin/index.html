@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d19">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>SkyUse for Codex · Directory preview</title>
+  <meta name="description" content="Use SkyUse with Codex to read one desktop window, act with permission and verify a visible result. Review local requirements and data handling.">
+  <link rel="canonical" href="https://adrianweidig.github.io/sky_use/plugin/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://adrianweidig.github.io/sky_use/plugin/">
+  <meta property="og:title" content="SkyUse for Codex · Directory preview">
+  <meta property="og:description" content="Use SkyUse with Codex to read one desktop window, act with permission and verify a visible result. Review local requirements and data handling.">
+  <meta property="og:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-codex-review.png">
+  <meta property="og:image:alt" content="SkyUse verifying Saved in a local Codex plugin test">
+  <link rel="icon" type="image/png" href="../media/skyuse-mcp.png">
+  <link rel="stylesheet" href="plugin.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "@id": "https://adrianweidig.github.io/sky_use/plugin/#recording",
+    "name": "SkyUse and Codex in a practice window",
+    "description": "A local Codex CLI test on Linux X11 reads Draft, types Launch day and verifies Saved after one click. Five test tasks use local tools and three out-of-scope requests result in no calls.",
+    "thumbnailUrl": "https://adrianweidig.github.io/sky_use/media/skyuse-codex-review.png",
+    "uploadDate": "2026-12-26",
+    "contentUrl": "https://adrianweidig.github.io/sky_use/media/skyuse-codex-review.mp4",
+    "duration": "PT1M6S",
+    "inLanguage": "en",
+    "about": {
+      "@id": "https://adrianweidig.github.io/sky_use/#skyuse"
+    }
+  }
+  </script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../media/skyuse-mcp.png" alt="" width="42" height="42">SkyUse</a>
+    <nav aria-label="Plugin pages">
+      <a href="index.html" aria-current="page">Overview</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="support.html">Support</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="main" tabindex="-1">
+  <div class="hero">
+    <div>
+      <p class="eyebrow">Codex directory preview</p>
+      <h1>Choose a window.<br><em>Check the result.</em></h1>
+      <p class="intro">Ask Codex to read labels in one desktop window. With your permission, SkyUse can click a unique label, type one line or scroll, then check for the text you expect.</p>
+      <div class="actions">
+        <a class="primary" href="#setup">Check requirements</a>
+        <a href="privacy.html">How data is handled</a>
+      </div>
+    </div>
+    <figure id="recording" class="recording">
+      <video src="../media/skyuse-codex-review.mp4" poster="../media/skyuse-codex-review.png" width="1600" height="900" controls muted preload="metadata" playsinline aria-label="SkyUse and Codex in a practice window" aria-describedby="recording-caption"></video>
+      <figcaption>
+        <p id="recording-caption"><strong>From Draft to Saved</strong> SkyUse types “Launch day” in a GTK 3 practice note, clicks “Save note” and checks for “Saved”.</p>
+        <div class="links">
+          <a href="../media/skyuse-codex-review.mp4">Open MP4 · 66.05 s</a>
+          <a href="support.html#practice">Try the practice note</a>
+        </div>
+        <details>
+          <summary>How we recorded the test</summary>
+          <p>Codex CLI 0.174.0 ran in app-server mode with a local test catalog and SkyUse Core 4.5.0. The isolated Linux ARM64 desktop used X11 under Xvfb at 1600 × 900.</p>
+          <p>Mistral 5 Nano prepared the test plans locally. The run covered five positive cases and three local decisions to decline a request. It used no OpenAI model or credits.</p>
+        </details>
+      </figcaption>
+    </figure>
+  </div>
+  <section id="setup" class="setup">
+    <h2>Before you connect</h2>
+    <p>This page previews the proposed SkyUse directory profile for Codex. It does not confirm a directory listing.</p>
+    <ol class="steps" role="list">
+      <li>
+        <h3>Prepare this computer</h3>
+        <p>Install <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/core.md">SkyUse Core 4.5 or later in the 4.x series</a> separately. The plugin needs Node.js 18 or later and access to your desktop. SkyUse requires no login or API key.</p>
+      </li>
+      <li>
+        <h3>Choose what to share</h3>
+        <p>Open a window with non-sensitive content. Name the app and task. Start with observation only. Allow input separately on Windows, macOS or Linux X11. Wayland only supports <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/wayland.md">observation</a>.</p>
+      </li>
+      <li>
+        <h3>End the session</h3>
+        <p>Ask Codex to stop when it confirms the result. Press <kbd>Esc</kbd> to interrupt control. Check the app before repeating an action. A stop cannot undo input that has already reached it.</p>
+      </li>
+    </ol>
+  </section>
+  <section class="boundary">
+    <h2>What this profile shares</h2>
+    <p>SkyUse processes the window locally. Codex receives text and status information that may reach its provider. This profile exposes no image previews, memory, model or microphone tools. Other SkyUse distributions have their own features.</p>
+    <div class="links"><a href="support.html">Get support</a><a href="terms.html">Read the terms</a></div>
+  </section>
+</main>
+<footer>
+  <div class="wrap bar">
+    <p>SkyUse by <a href="https://github.com/adrianweidig">Adrian Weidig</a></p>
+    <div class="links">
+      <a href="https://github.com/adrianweidig/sky_use">Project on GitHub</a>
+      <a href="https://github.com/adrianweidig/sky_use/blob/main/SECURITY.md">Security policy</a>
+      <a href="#top">Back to top</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

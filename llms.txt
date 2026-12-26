@@ -24,6 +24,12 @@ For an image, call `skyuse_observe` separately with `preview=true` and a small `
 
 Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the visible result. For a `success_label`, call `skyuse_observe` with `verify_goal=true`. Inspect uncertain outcomes before retrying. After Esc or manual takeover, wait for a new instruction. End only your own session with `skyuse_stop`.
 
+## Can I try desktop automation without an install?
+
+Try the three browser exercises under Pages. The simulation makes no desktop or model calls. The separate practice note accepts real input from an installed agent. A Live question such as “Where is Save?” looks for an exact label in the selected area without activating the window or sending input.
+
+With SkyUse 4.6 or later, a fresh label check can return `verified`, `not_observed` or `uncertain`. Only the first confirms the requested visible result. A missing label does not justify repeating an action.
+
 ## MCP Registry
 
 Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
@@ -32,7 +38,7 @@ Install SkyUse on the desktop host before launching this bundle. The local MCPB 
 
 ## Windows click measurements
 
-On one Windows 11 ARM64 host, SkyUse MCP 4.4.0 completed 14/14 paired clicks and follow-up reads faster than Codex Windows Computer Use (`@oai/sky` 26.1218.51550). The medians were 153.0 ms and 288.6 ms respectively, a 47.0% reduction and a Codex/SkyUse ratio of 1.89. The app confirmed 32/32 events including four text entries excluded from the timing comparison. Neither Anthropic Computer Use nor OpenAI Skydive participated. `skyuse benchmark` separately times local MCP startup and tool discovery without desktop access.
+On one Windows 11 ARM64 host, SkyUse MCP 4.4.0 completed 14/14 paired clicks and follow-up reads faster than Codex Windows Computer Use (`@oai/sky` 26.1218.51550). The medians were 153.0 ms and 288.6 ms respectively, a 47.0% reduction and a Codex/SkyUse ratio of 1.89. The slowest SkyUse click and read (190.9 ms) finished sooner than the fastest Codex Computer Use result (259.1 ms). Setup and agent thinking time were excluded. The app confirmed 32/32 events including four text entries excluded from the timing comparison. Neither Anthropic Computer Use nor OpenAI Skydive participated. `skyuse benchmark` separately times local MCP startup and tool discovery without desktop access.
 
 A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text check before every click. Both paths delivered 14/14 inputs. In a third test, `skyuse benchmark --decision` scored 8/12 by exact matching and 12/12 with local Nemotron on fixed bilingual text cases. Matching first achieved 12/12 with eight model calls. Compare paths within each experiment. The decision guide below links timings, raw data and offline checks.
 
@@ -79,6 +85,11 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Official SkyUse website](https://adrianweidig.github.io/sky_use/)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
+- [Codex desktop plugin preview and recorded local test](https://adrianweidig.github.io/sky_use/plugin/)
+- [Desktop plugin privacy](https://adrianweidig.github.io/sky_use/plugin/privacy.html)
+- [Set up the preview and run a test window](https://adrianweidig.github.io/sky_use/plugin/support.html)
+- [Desktop plugin terms](https://adrianweidig.github.io/sky_use/plugin/terms.html)
+- [Try three local tasks in the browser or open a practice note](https://adrianweidig.github.io/sky_use/practice.html)
 - [Hear 10 AI voices in 31 languages](https://adrianweidig.github.io/sky_use/voices.html)
 
 ## Install and update
@@ -98,6 +109,7 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 
 ## Connect clients and models
 
+- [SkyUse desktop plugin preview for Codex](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/codex-preview.md)
 - [Let one MCP host use one private app](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/local-mcp.md)
 - [Planner accounts and API access](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/account-issues.md)
 - [Local decision models in SkyUse](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/decision-issues.md)

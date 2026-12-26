@@ -11,6 +11,7 @@ from test_region_preview import PreviewBoundary, REGION, WINDOW, SESSION
 from portable_stream import Feed
 from skyportable import Desktop
 from skydive_pipeline import feedback
+from skydive_pipeline.task import Task
 
 
 ARGS = dict(session=SESSION, apply=True, plan=[dict(action="click", via="uia", target="Öffnen")],
@@ -216,7 +217,8 @@ class Receipts(unittest.TestCase):
         self.d.engine.live.wait=lambda *a, **k: dict(frame=4)
         data=self.fixture.codex("run",**opts)
         self.assertEqual(data["feedback"]["state"],"matched")
-        self.assertEqual(data["verification"],dict(matched=True,matches=1,source="controls",frame=4))
+        self.assertEqual(data["verification"],dict(matched=True,matches=1,source="controls",frame=4,status="verified"))
+        self.assertTrue(data["goal_reached"])
         self.assertNotIn("preview",data)
         self.assertNotIn("Done",json.dumps(data))
         self.assertEqual(len(self.d.input),1)
@@ -227,10 +229,20 @@ class Receipts(unittest.TestCase):
         self.d.start(window=WINDOW,goal="Check a caption",success_label="Done")
         opts=dict(session=SESSION,apply=True,plan=ARGS["plan"],goal_region=REGION)
         handler=self.fixture.registry["skyuse_run"]["handler"]
+        original=self.d.engine.native
+        def native(cmd,**args):
+            data=original(cmd,**args)
+            if cmd=="stats":
+                data["frames"]=current
+            return data
+        self.d.engine.native=native
         for expected,count,frame in (("not_found",0,4),("ambiguous",2,4),("unavailable",1,3),
                                      ("timeout",0,0),("unavailable",1,4)):
+            current=3
             before=len(self.d.input)
             def observed(*args,**kwargs):
+                nonlocal current
+                current=max(current,frame)
                 if expected=="unavailable" and frame>3:self.d.foreground=False
                 return dict(timed_out=not frame,stream=self.d.engine.describe(),_preview_jpeg="forbidden")
             with patch.object(self.d.engine,"observe",side_effect=observed), \
@@ -326,6 +338,68 @@ class Receipts(unittest.TestCase):
             self.assertTrue(data["check_effect_before_retry"])
             self.assertEqual(len(pictures),int(mode=="unchanged"))
         self.assertEqual(len(self.d.input),2)
+
+
+class GoalReceipts(unittest.TestCase):
+    legacy = dict(matched=True, matches=1, source="ocr", frame=4)
+
+    def receipt(self, proof, *, timed_out=False, head=3, reported=4, latest=4):
+        live = dict(window=WINDOW, generation=2, bounds=[0, 0, 640, 480], foreground=True, frames=3)
+        step = dict(applied=True, action="click", input_frame=3)
+        send = Mock(return_value=dict(steps=[step], stream=live.copy()))
+        check = Mock(return_value=dict(verification=proof, timed_out=timed_out,
+                                       stream=dict(live, frames=reported)))
+        state = Mock(side_effect=[live, dict(live, frames=head), dict(live, frames=latest)])
+        task = Task("Check a caption", None, success_label="Done")
+        result = task.receipt(feedback.run_with_feedback(
+            dict(apply=True, plan=ARGS["plan"], goal_region=REGION),
+            Mock(sky_watch=Mock(return_value=0)), state, send, None, check_goal=check))
+        send.assert_called_once_with(ARGS["plan"], True)
+        check.assert_called_once_with(dict(verify_goal=True, region=REGION, after_frame=3, timeout_ms=900))
+        self.assertEqual(result["steps"], [step])
+        self.assertNotIn("forbidden", json.dumps(result))
+        self.assertEqual(task.completed, result.get("goal_reached", False))
+        if not task.completed:
+            self.assertTrue(result["check_effect_before_retry"])
+        return result
+
+    def test_fresh_uncertainty_keeps_only_known_reasons_and_never_replays(self):
+        for count, reason, state in ((1, "low_confidence", "uncertain"), (2, "ambiguous", "ambiguous"),
+                                     (0, "incomplete", "uncertain"), (1, "forbidden", "uncertain"),
+                                     (1, {"detail": "forbidden"}, "uncertain")):
+            with self.subTest(reason=reason):
+                proof = dict(self.legacy, matched=False, matches=count, status="uncertain")
+                result = self.receipt(dict(proof, reason=reason, label="forbidden", diagnostic="forbidden"))
+                if reason in ("low_confidence", "ambiguous", "incomplete"):
+                    proof["reason"] = reason
+                self.assertEqual(result["verification"], proof)
+                self.assertEqual(result["feedback"]["state"], state)
+                self.assertNotIn("goal_reached", result)
+
+    def test_miss_and_legacy_success_keep_their_shape(self):
+        miss = dict(self.legacy, matched=False, matches=0, status="not_observed")
+        result = self.receipt(miss)
+        self.assertEqual(result["verification"], miss)
+        self.assertEqual(result["feedback"]["state"], "not_found")
+        self.assertNotIn("goal_reached", result)
+        result = self.receipt(dict(self.legacy, label="forbidden"))
+        self.assertEqual(result["verification"], self.legacy)
+        self.assertTrue(result["goal_reached"])
+
+    def test_timeout_contradictions_and_out_of_range_frames_keep_only_input(self):
+        proof = dict(self.legacy, status="verified")
+        for fields, timing in ((dict(status="uncertain"), {}), (dict(matched=False), {}),
+                               (dict(status="not_observed", matched=False), {}), (dict(status=None), {}),
+                               (dict(reason="forbidden"), {}), (dict(matches=True), {}),
+                               (dict(source="forbidden"), {}), (dict(frame=3), {}), (dict(frame=5), {}),
+                               ({}, dict(head=5, reported=5, latest=5)), ({}, dict(reported=5)),
+                               ({}, dict(timed_out=True))):
+            with self.subTest(fields=fields, timing=timing):
+                result = self.receipt(dict(proof, **fields), **timing)
+                state = "timeout" if timing.get("timed_out") else "unavailable"
+                self.assertEqual(result["feedback"]["state"], state)
+                self.assertNotIn("verification", result)
+                self.assertNotIn("goal_reached", result)
 
 
 class PortableFeedback(unittest.TestCase):

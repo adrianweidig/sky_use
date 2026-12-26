@@ -30,7 +30,7 @@ SKIP = {".git", ".venv", ".pytest_cache", "__pycache__", "build", "dist", "node_
 GROUPS = {
     "Install and update": "getting-started core distribution updates windows-setup mac-release-issues",
     "Use SkyUse": "studio studio.it skydive control learning sessions memory guide-references vision-marks browser",
-    "Connect clients and models": "mcp-clients local-mcp provider-issues account-issues decision-issues",
+    "Connect clients and models": "mcp-clients codex-preview local-mcp provider-issues account-issues decision-issues",
     "Voice and companion": "live live.de voices voices.de phone-link companion freefall-coverage",
     "Privacy and safety": "review security-review client-privacy-issues",
     "Measurements and costs": "self-benchmark decision-benchmark costs live-evidence validation-v4 benchmark-issues",
@@ -41,6 +41,11 @@ GROUPS = {
 }
 LABELS = {
     "index.html": "Official SkyUse website",
+    "practice.html": "Try three local tasks in the browser or open a practice note",
+    "plugin/index.html": "Codex desktop plugin preview and recorded local test",
+    "plugin/support.html": "Set up the preview and run a test window",
+    "plugin/terms.html": "Desktop plugin terms",
+    "plugin/privacy.html": "Desktop plugin privacy",
     "control.md": "Test and measure visual control (German)",
     "installation.md": "Install SkyUse on Windows",
     "studio.de.md": "SkyUse Studio",
@@ -389,6 +394,17 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
             "before retrying. After Esc or manual takeover, wait for a new instruction. "
             "End only your own session with `skyuse_stop`.", "",
         ]
+        if PAGES + "practice.html" in paths:
+            lines.extend([
+                "## Can I try desktop automation without an install?", "",
+                "Try the three browser exercises under Pages. The simulation makes no desktop "
+                "or model calls. The separate practice note accepts real input from an installed agent. "
+                "A Live question such as “Where is Save?” looks for an exact label in the selected area "
+                "without activating the window or sending input.", "",
+                "With SkyUse 4.6 or later, a fresh label check can return `verified`, `not_observed` or "
+                "`uncertain`. Only the first confirms the requested visible result. A missing label does "
+                "not justify repeating an action.", "",
+            ])
         if "docs/mcp-clients.md" in paths:
             lines.extend([
                 "## MCP Registry", "",
@@ -402,6 +418,8 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "On one Windows 11 ARM64 host, SkyUse MCP 4.4.0 completed 14/14 paired clicks and follow-up "
                 "reads faster than Codex Windows Computer Use (`@oai/sky` 26.1218.51550). The medians were "
                 "153.0 ms and 288.6 ms respectively, a 47.0% reduction and a Codex/SkyUse ratio of 1.89. "
+                "The slowest SkyUse click and read (190.9 ms) finished sooner than the fastest Codex "
+                "Computer Use result (259.1 ms). Setup and agent thinking time were excluded. "
                 "The app confirmed 32/32 events including four text entries excluded from the timing comparison. "
                 "Neither Anthropic Computer Use nor OpenAI Skydive participated. "
                 "`skyuse benchmark` separately times local MCP startup and tool discovery without desktop access.", "",

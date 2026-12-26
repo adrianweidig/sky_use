@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d19">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Support · SkyUse for Codex</title>
+  <meta name="description" content="Troubleshoot local SkyUse connections, get public help for ordinary bugs or privately report a security or data disclosure problem.">
+  <link rel="canonical" href="https://adrianweidig.github.io/sky_use/plugin/support.html">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://adrianweidig.github.io/sky_use/plugin/support.html">
+  <meta property="og:title" content="Support · SkyUse for Codex">
+  <meta property="og:description" content="Troubleshoot local SkyUse connections, get public help for ordinary bugs or privately report a security or data disclosure problem.">
+  <meta property="og:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-mcp.png">
+  <meta property="og:image:alt" content="SkyUse paper plane">
+  <link rel="icon" type="image/png" href="../media/skyuse-mcp.png">
+  <link rel="stylesheet" href="plugin.css">
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="index.html"><img src="../media/skyuse-mcp.png" alt="" width="42" height="42">SkyUse</a>
+    <nav aria-label="Plugin pages">
+      <a href="index.html">Overview</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="support.html" aria-current="page">Support</a>
+      <a href="terms.html">Terms</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="main" tabindex="-1">
+  <div class="page-title">
+    <p class="eyebrow">SkyUse · Codex directory preview</p>
+    <h1>Support</h1>
+    <p class="intro">Find help for the local SkyUse directory profile. If input is going to the wrong place, press <kbd>Esc</kbd> and check the app before you try again.</p>
+  </div>
+  <div class="layout">
+    <nav class="contents" aria-label="On this page">
+      <a href="#security">Private security reports</a>
+      <a href="#checks">Connection checks</a>
+      <a href="#practice">Practice window</a>
+      <a href="#issues">Public support</a>
+    </nav>
+    <div class="article">
+      <section id="security">
+        <h2>Report a security issue privately</h2>
+        <p>Use the private route if SkyUse acts beyond your permission, reads the wrong window, exposes private information or appears to have installed an untrusted build.</p>
+        <div class="actions">
+          <a class="primary" href="https://github.com/adrianweidig/sky_use/security/advisories/new">Report privately on GitHub</a>
+          <a href="https://github.com/adrianweidig/sky_use/blob/main/SECURITY.md">Reporting instructions</a>
+        </div>
+        <p>Use made-up examples even in a private report. If the form is unavailable, ask the maintainer for a private contact channel without posting the finding.</p>
+      </section>
+      <section id="checks">
+        <h2>Check the local connection</h2>
+        <dl>
+          <dt>SkyUse is unavailable</dt>
+          <dd>Check that <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/core.md">SkyUse Core 4.5 or later in the 4.x series</a> is installed for your user account and that Codex can run Node.js 18 or later on this computer. The plugin does not install either dependency. In a fresh conversation, ask Codex to check SkyUse status without looking up windows.</dd>
+          <dt>The window is missing</dt>
+          <dd>Open the app normally on the same desktop. A background process or tray icon may have no selectable window. Search by app name first. On Wayland, start an observation and choose a single window in the system dialog. To stop sharing, use the system indicator if the stop tool cannot confirm shutdown.</dd>
+          <dt>Input is unavailable</dt>
+          <dd>Check the <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/getting-started.md#platforms">desktop permissions</a>. A read-only session stays read-only. End it before requesting control. If another session holds control, leave it running. <a href="https://github.com/adrianweidig/sky_use/blob/main/docs/wayland.md">Wayland supports observation only</a>.</dd>
+          <dt>The label was unclear or the session expired</dt>
+          <dd>Check what changed before retrying. Ask for the exact visible label and avoid repeated clicks. After 120 seconds of inactivity, start a new session for the intended window.</dd>
+        </dl>
+      </section>
+      <section id="practice">
+        <h2>Try a practice window</h2>
+        <p>Use the same note as in the <a href="index.html#recording">recorded test</a>. Download and inspect the script for your platform, then run the command from its folder. Closing the window clears the note.</p>
+        <dl class="commands">
+          <dt><a href="https://github.com/adrianweidig/sky_use/blob/main/test/directory_note_windows.py">Windows practice note</a></dt>
+          <dd>Use Python 3.13 with Tk and the Python launcher.
+            <code>py -3.13 -I -B directory_note_windows.py --events</code>
+          </dd>
+          <dt><a href="https://github.com/adrianweidig/sky_use/blob/main/test/directory_note_linux.py">Linux X11 practice note</a></dt>
+          <dd>Use system Python with GTK 3. On Debian, the note needs <code>python3-gi</code> and <code>gir1.2-gtk-3.0</code>. SkyUse needs <code>tesseract-ocr</code> and <code>tesseract-ocr-eng</code> for English text recognition.
+            <code>/usr/bin/python3 -I -B directory_note_linux.py --events</code>
+          </dd>
+          <dt><a href="https://github.com/adrianweidig/sky_use/blob/main/test/directory_note_macos.py">macOS practice note</a></dt>
+          <dd>Use the Python interpreter from SkyUse Core for PyObjC and AppKit. This command assumes the default installation folder.
+            <code>"$HOME/Library/Application Support/SkyUse/pipeline-venv/bin/python" -I -B directory_note_macos.py --events</code>
+          </dd>
+        </dl>
+        <p>Ask Codex to use SkyUse to read <strong>Draft</strong> in <strong>SkyUse Practice Note</strong> and stop. For a separate control test, focus the empty <strong>Message</strong> field. Allow SkyUse to type <strong>Launch day</strong>, click <strong>Save note</strong> once, verify <strong>Saved</strong> and stop.</p>
+        <p>Check the last line in your terminal. The optional <code>--events</code> flag reports only the character count and two checks on standard error. Expect <code>chars</code> to be <strong>10</strong> and both <code>match</code> and <code>saved</code> to be <strong>true</strong>. A saved note with different text will fail the match check.</p>
+      </section>
+      <section id="issues">
+        <h2>Ask for help in public</h2>
+        <p>For a non-sensitive question or bug, <a href="https://github.com/adrianweidig/sky_use/issues">search existing issues</a> or <a href="https://github.com/adrianweidig/sky_use/issues/new/choose">open a public issue</a> for project author <a href="https://github.com/adrianweidig">Adrian Weidig</a>. GitHub may ask you to sign in. SkyUse has no separate account.</p>
+        <p>Include your operating system, CPU architecture, SkyUse and Codex versions, access mode, expected result and a few steps using a practice window. A short error code is often enough.</p>
+        <p class="note"><strong>Keep private details out.</strong> Omit screenshots, recordings, logs, window and session identifiers, personal text, credentials and keys. Read the <a href="privacy.html#web">support privacy notice</a> before posting.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap bar">
+    <p>SkyUse by <a href="https://github.com/adrianweidig">Adrian Weidig</a></p>
+    <div class="links">
+      <a href="https://github.com/adrianweidig/sky_use">Project on GitHub</a>
+      <a href="https://github.com/adrianweidig/sky_use/blob/main/SECURITY.md">Security policy</a>
+      <a href="#top">Back to top</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

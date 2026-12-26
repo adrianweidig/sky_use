@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090c16">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; object-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'">
-  <meta name="description" content="Automate Windows, macOS and Linux with a local MCP server for Codex, Claude Code, Cline, VS Code and Hermes. See SkyUse in action and verify the benchmarks.">
+  <meta name="description" content="Try SkyUse, a local alternative to OpenAI Skydive on macOS, Windows and Linux. See how its MCP server beat Codex Computer Use in 14 Windows click tests.">
   <link rel="canonical" href="https://adrianweidig.github.io/sky_use/">
   <link rel="alternate" type="text/plain" title="SkyUse for agents" href="llms.txt">
   <meta name="robots" content="index,follow,max-image-preview:large">
@@ -27,7 +27,9 @@
     "sameAs": "https://github.com/adrianweidig/sky_use",
     "url": "https://adrianweidig.github.io/sky_use/",
     "description": "SkyUse is a local Model Context Protocol server and desktop app. Read a window, control authorized apps and check the visible result. Wayland supports observation only.",
-    "featureList": ["Local MCP server over stdio", "Window observation and input verification", "Local OCR", "Optional speech control", "Optional SQLite memory"],
+    "featureList": ["Local MCP server over stdio", "Window observation and input verification", "Local OCR", "Optional speech control", "Optional SQLite memory", "Read-only questions about visible labels"],
+    "softwareHelp": {"@type": "CreativeWork", "url": "https://adrianweidig.github.io/sky_use/practice.html"},
+    "subjectOf": {"@id": "https://adrianweidig.github.io/sky_use/plugin/#recording"},
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": ["macOS", "Windows", "Linux"],
     "inLanguage": ["en", "de", "fr", "it", "es", "pt", "zh"],
@@ -81,12 +83,13 @@
 <section class="hero wrap">
   <div class="intro">
     <a class="version" href="https://github.com/adrianweidig/sky_use/releases/tag/v4.5.0"><i></i> SkyUse Studio <span>v4.5.0</span> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
-    <h1><span data-t="headline">Give your desktop</span> <em data-t="punch">a goal.</em></h1>
+    <h1><span data-t="headline">Automate your desktop</span> <em data-t="punch">locally.</em></h1>
     <a class="claim" data-t="claim" href="https://github.com/adrianweidig/sky_use/blob/main/docs/skydive.md">The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux</a>
-    <p data-t="sub">Choose a window, give a task and watch the result. Use your voice in Studio or let your coding agent work through a local MCP server.</p>
-    <a class="proof-link" data-t="quickProof" href="#clicks">47% lower median latency than Codex Computer Use in 14 Windows click pairs.</a>
+    <p data-t="sub">Choose your own model and MCP agent. Pick a window and let SkyUse click, type and check the result.</p>
+    <a class="proof-link" data-t="quickProof" href="#clicks">SkyUse 4.4.0 was faster than Codex Computer Use in all 14 paired Windows tests. Median time for a click and follow-up read was 47% lower.</a>
     <div class="cta">
       <a class="primary" href="https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-4.5.0.pyz"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#down"/></svg><span data-t="download">Download setup</span></a>
+      <a class="with-icon" data-t="tryPractice" data-page="practice.html" href="practice.html">Try in your browser</a>
       <a class="with-icon" href="#install"><span data-t="requirements">Setup guide</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
     </div>
     <small data-t="reqLine">Python 3.13 with Tk · Windows, macOS and Linux</small>
@@ -218,6 +221,7 @@
 <footer class="wrap">
   <div class="about"><a class="brand" href="#top"><img src="media/skyuse-icon.png" width="32" height="32" alt="">SkyUse</a><p data-t="scope">SkyUse is an independent desktop app with an optional Freefall runtime.</p></div>
   <div class="rows">
+    <a data-t="codexPreview" href="plugin/">Codex plugin preview</a>
     <a data-t="compareLink" href="https://github.com/adrianweidig/sky_use/blob/main/docs/skydive.md">Compare with Skydive</a>
     <a data-t="sourceReview" href="https://github.com/adrianweidig/sky_use/blob/main/docs/review.md">Review the source</a>
     <a data-t="license" href="https://github.com/adrianweidig/sky_use/blob/main/LICENSE">Public license</a>

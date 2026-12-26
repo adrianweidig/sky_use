@@ -1,5 +1,7 @@
 # SkyUse Live auf Deutsch
 
+**Direkt ausprobieren.** Öffne die [Übungsnotiz](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=de) in einem eigenen Tab. Gib das Fenster frei und frage in Live `Wo ist „Notiz speichern“?`. Eine neue Fenstersitzung mit dieser Frage liest nur. Sie zeigt den passenden Button, während die Steuerung für eine andere Sitzung verfügbar bleibt. Für Eingaben beendest du die Suche und startest Live mit der passenden Freigabe. Fragen während einer bereits laufenden Steuerung ändern deren Berechtigungen nicht.
+
 Live zeigt dir Schaltflächen, nimmt auf Wunsch gesprochene Aufträge entgegen und kann Apps bedienen. Du bestimmst, was SkyUse sieht und welche Eingaben es ausführen darf. **Esc** beendet die Sitzung.
 
 [English](live.md) · [Lauschmodus](#lauschmodus) · [Live in 32 Sekunden ansehen](media/skyuse-live.mp4) · [Testbedingungen und Messwerte](live-evidence.md)

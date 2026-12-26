@@ -28,7 +28,7 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="4.5.1"
+VERSION="4.6.0"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin","cline-cli")
 sys.path.insert(0,str(SOURCE/"scripts"))

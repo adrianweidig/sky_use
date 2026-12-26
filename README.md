@@ -1,26 +1,30 @@
-# SkyUse · Local desktop automation for AI agents
+# SkyUse · A better local alternative to OpenAI Skydive
 
-**[The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux](docs/skydive.md)**
+**Faster than Codex Computer Use in all 14 paired Windows tests.** Even SkyUse’s slowest run took **190.9 ms**. The fastest Codex Computer Use run took **259.1 ms**.
+
+**Your agent built the app. Now make it prove the Save button works.** SkyUse follows a live window, types, clicks and checks what changed on screen. This local desktop automation app and Model Context Protocol (MCP) server works even when the app has no API.
+
+[**Try it in your browser**](https://adrianweidig.github.io/sky_use/practice.html) · [**Watch Codex do it · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Connect your agent**](docs/getting-started.md#connect-your-client) · [Deutsch](README.de.md)
 
 [![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
 [![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.5.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
-SkyUse is a local **Model Context Protocol (MCP) server** and desktop app. Give your agent a window and a goal. It can follow live changes, click, type and verify the result, even in apps without an API.
+[![All 14 click and read pairs. Median time was 153.0 ms for SkyUse 4.4.0 and 288.6 ms for Codex Computer Use.](docs/media/skyuse-latency.svg)](docs/decision-benchmark.md#with-and-without-advice)
 
-**47% lower median latency than Codex Computer Use.** A click and a fresh accessibility read took **153.0 ms vs 288.6 ms** on one Windows ARM64 PC. SkyUse 4.4.0 was faster in [all 14 pairs](docs/decision-benchmark.md). Setup and agent thinking time were excluded.
+**47% lower median latency** for a click and a fresh UI Automation read. SkyUse 4.4.0 on one Windows 11 ARM64 PC. Setup and model reasoning excluded. [See the raw data](paper/data/desktop-4.4.json) · [Rebuild the chart](tools/readme_chart.py)
 
-[**Core 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-Core-4.5.0.pyz) · [**Studio 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-4.5.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md) · [Italiano](docs/studio.it.md)
+[**Core 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-Core-4.5.0.pyz) · [**Studio 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-4.5.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
 
-[![Watch the 32-second SkyUse Live recording. SkyUse types “Launch day”, clicks “Save note” and finds “Saved” in the test window.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
+## Why run SkyUse locally?
 
-[**Watch Live · 32 s**](https://adrianweidig.github.io/sky_use/#film) · [Studio tour · 48 s](https://adrianweidig.github.io/sky_use/?video=tutorial#film) · [Voice · 32 s](https://adrianweidig.github.io/sky_use/?video=voice#film) · [Game test · 1:59](https://adrianweidig.github.io/sky_use/?video=game#film)
+Keep the model and agent you already use. Give Codex, Claude Code, Hermes or another MCP client a window and a goal. A unique button needs no extra model call. Ask [Live](docs/live.md#ask-about-one-label) **“Where is Save?”** and it points without clicking. If two buttons match, narrow the target first.
 
-## What can SkyUse automate?
+The [three browser exercises](https://adrianweidig.github.io/sky_use/practice.html) are a simulation you can save offline. For a real test, open [the practice note](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=en) and give your connected agent this task.
 
-> In the test notes window, enter “Launch day”, click “Save note” and check that “Saved” appears. Stop if the target changes.
+> In “SkyUse Practice Note”, type “Launch day”. Click “Save note” once. Verify that “Saved” appears. Stop if the target changes.
 
 - **Follow a build log** without taking focus. Use `access=observe` with accessibility data or local OCR where supported.
-- **Test a form** with one agent in control and [other clients watching](docs/sessions.md). Press **Esc** to stop control.
+- **Test a form** with one agent in control and [other clients watching](docs/live-evidence.md#a-reader-beside-a-controller). Press **Esc** to stop control.
 - **Repeat a task.** [Find installed apps](docs/learning.md) by name and remember past checks in [SQLite](docs/memory.md). Memory and Hindsight sync are opt-in.
 
 ```mermaid
@@ -32,6 +36,10 @@ flowchart LR
   D -->|Verify result| B
   B -. optional .-> E[Model advice or local memory]
 ```
+
+[![Watch the 32-second SkyUse Live recording. SkyUse types “Launch day”, clicks “Save note” and finds “Saved” in the test window.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
+
+[**Watch Live · 32 s**](https://adrianweidig.github.io/sky_use/#film) · [Studio tour · 48 s](https://adrianweidig.github.io/sky_use/?video=tutorial#film) · [Voice · 32 s](https://adrianweidig.github.io/sky_use/?video=voice#film) · [Game test · 1:59](https://adrianweidig.github.io/sky_use/?video=game#film)
 
 ## Install SkyUse Core and connect an MCP client
 
@@ -79,6 +87,8 @@ In [Live](docs/live.md), select a window and try `Show "Save"`, `Scroll down` or
 [Try label advice](docs/mcp-clients.md#choose-a-label-without-clicking) · [Run your own benchmark](docs/self-benchmark.md) · [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Read the code](docs/review.md) · [Skydive comparison](docs/skydive.md) · [Agent guide](llms-full.txt)
 
 ## Privacy, platform support and licensing
+
+**[The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux](docs/skydive.md)** is our goal. The [comparison](docs/skydive.md) explains where SkyUse fits and what remains unmeasured.
 
 **Does SkyUse send my screen to a model?** Direct control runs locally. Your agent can receive text and explicitly requested image crops. Check [what the client receives](docs/review.md) and where it processes results. Label advice uses text only.
 

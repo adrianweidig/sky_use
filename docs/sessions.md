@@ -37,6 +37,24 @@ A late `skyuse_stop` can return `already_ended=true` after a safety stop. This c
 
 On Windows, stopping a session also interrupts a blocked connection, read or write. If a client leaves a reply unread, SkyUse closes that session after five seconds. The timer starts once the reply is ready. It places no time limit on model inference or the task itself. An interrupted reply can mean the action already happened. Check the visible result before retrying.
 
+### Check a visible result
+
+Suppose the controller above set `success_label` to `Saved` and the last applied step returned `input_frame=42`. Call `skyuse_observe` with that controller’s session and frame number. Replace both sample values. A reader uses its own stream and can omit `after_frame` for a first check.
+
+```json
+{"session":"0123456789abcdef01234567","verify_goal":true,"after_frame":42,"timeout_ms":1500}
+```
+
+| `verification.status` | What you can report |
+|---|---|
+| `verified` | One exact label matched. This confirms the visible text. Check the saved content separately if needed. |
+| `not_observed` | The check found no match in the selected area. The app may still be updating. |
+| `uncertain` | Check `verification.reason`. For `ambiguous`, narrow `region` to the intended status line. A partial scan or a stale frame also leaves the result open. |
+
+If `timed_out=true`, no newer frame was confirmed. Check the window again without repeating the input. A previous `stream.task.goal_reached` can remain true after the label disappears.
+
+An authorized `skyuse_run` with `goal_region` can return the same `verification` fields after input. For example, a single weak OCR match can have `matches=1`, `matched=false` and `status=uncertain`. If the check is uncertain, times out or is unavailable, keep the receipt for the applied step and use `skyuse_observe` to check again. Do not send the step again.
+
 ### Ask for local advice without taking focus
 
 An observer can pass a short text observation to a [local decision model](models.md) while its window stays in the background. Call `skyuse_observe` with the reader's own session and both fields below.

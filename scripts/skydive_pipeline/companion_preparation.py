@@ -7,6 +7,7 @@ from time import monotonic
 from skyuse_pilot import Halt
 
 from .anchors import normalized
+from .live_questions import lookup
 from .local_commands import parse
 
 
@@ -47,7 +48,7 @@ class VoiceDraft:
         self.expires = 0.
 
     def offer(self, live, transcript):
-        from .companion_live import _GUIDE, locate, printable, spoken
+        from .companion_live import locate, spoken
 
         if self.requested:
             self.discard()
@@ -58,10 +59,9 @@ class VoiceDraft:
             task = spoken(transcript)
             if not task:
                 return
-            guide = _GUIDE.fullmatch(task)
-            if guide:
-                label = next(token for token in guide.groups() if token).strip()
-                if not printable(label, 120):
+            label = lookup(task)
+            if label is not None:
+                if not label:
                     return
                 plan = None
             else:

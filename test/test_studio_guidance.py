@@ -134,6 +134,21 @@ class LivePolicyTests(unittest.TestCase):
         data.update(args)
         return live_plan(**data)
 
+    def test_questions_only_offer_local_guidance_even_with_prior_control_settings(self):
+        from skydive_pipeline.studio_live import live_request
+        with english():
+            for text in ('Full access. Where is "Save"?', 'Wo ist Speichern?', 'Is Saved visible?'):
+                with self.subTest(text=text):
+                    self.assertEqual(live_request(text), (False, text))
+                    plan = self.plan(text=text, full_access=True, activate=True, apply=True,
+                                     provider="vllm:test", decider="skyuse", watch="Check the target")
+                    for flag in ("--apply", "--full-access", "--provider", "--watch", "--activate", "--report-owner"):
+                        self.assertNotIn(flag, plan.args)
+                    self.assertEqual(plan.args[plan.args.index("--decider") + 1], "local")
+                    self.assertIn("Guidance only", plan.disclosure)
+                    self.assertIn(text, plan.args)
+            self.assertEqual(live_request('Full access. Type "hello"'), (True, 'Type "hello"'))
+
     def test_personal_wake_never_enables_a_microphone_or_applies_input_by_itself(self):
         from skydive_pipeline.live_voice import Voice
         from skyuse_live import arguments
