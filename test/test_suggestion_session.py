@@ -1,4 +1,5 @@
 """Text-only suggestions in both session workers. No display, devices or model."""
+from io import BytesIO
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -11,6 +12,8 @@ from test_transfer import engine_fixture
 import skyportable
 from portable_stream import Feed, Frame, Window
 from skydive_pipeline.task import Task
+from skydive_pipeline.text_choice import choose as actual_choice
+from skydive_pipeline.transport import systemone_format
 
 
 class SuggestionSession(unittest.TestCase):
@@ -53,7 +56,8 @@ class SuggestionSession(unittest.TestCase):
 
     def test_background_readers_get_only_advice_under_the_session_lock(self):
         for worker in (self.windows, self.portable):
-            def choose(endpoint, goal, question, labels, *, keys):
+            def choose(endpoint, goal, question, labels, *, keys, guard):
+                self.assertTrue(callable(guard))
                 self.assertEqual(goal, self.choice["goal"])
                 self.assertTrue(worker.task.inference.locked())
                 if labels[:-1] == self.choice["labels"]:
@@ -133,6 +137,51 @@ class SuggestionSession(unittest.TestCase):
             worker.task.suggest.assert_called_once()
             self.choose.assert_called_once()
             self.assertFalse(worker.task.inference.locked())
+
+    def test_stop_during_cold_schema_discovery_prevents_the_text_post(self):
+        # Keep the actual transport, mock only the network boundary.
+        for worker in (self.windows, self.portable):
+            systemone_format.cache_clear()
+            self.addCleanup(systemone_format.cache_clear)
+            endpoint = worker.task.settings.decision
+            endpoint.token_env, endpoint.timeout_s = None, 1
+            received = []
+
+            def schema(request, timeout):
+                received.append(request.get_method())
+                self.assertEqual(request.full_url, endpoint.url + "/openapi.json")
+                self.assertIsNone(request.data)
+                if worker is self.windows:
+                    worker.dll.sky_watch.return_value = 1
+                else:
+                    worker.dll.close("Esc")
+                return BytesIO(b'{"components":{"schemas":{"QuestionSpec":{"properties":{"choices":{}}}}}}')
+
+            self.choose.side_effect = actual_choice
+            with patch("urllib.request.build_opener") as build:
+                build.return_value.open.side_effect = schema
+                with self.assertRaises((ValueError, RuntimeError)):
+                    self.ask(worker)
+            self.assertEqual(received, ["GET"])
+            self.assertFalse(worker.task.inference.locked())
+
+    def test_stop_while_preparing_decide_sends_no_request(self):
+        worker = self.windows
+        endpoint = worker.task.settings.decision
+        endpoint.protocol, endpoint.token_env, endpoint.timeout_s = "decide", None, 1
+        self.choose.side_effect = actual_choice
+        opener = Mock()
+
+        def create_opener(*args):
+            worker.dll.sky_watch.return_value = 1
+            return opener
+
+        with patch("urllib.request.build_opener", side_effect=create_opener) as factory:
+            with self.assertRaisesRegex(ValueError, "Stopp"):
+                self.ask(worker)
+            factory.assert_called_once()
+            opener.open.assert_not_called()
+        self.assertFalse(worker.task.inference.locked())
 
     def test_changed_target_after_last_guard_discards_result(self):
         for worker in (self.windows, self.portable):

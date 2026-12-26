@@ -10,7 +10,7 @@ import selection as study
 from check_semantic import bench, fingerprint, require, unique
 
 ARCHIVE = HERE / "spanish.json"
-SHA = "3c8010ae9dec4daf98be5e8853b4189cb6f40ae956912be2a5d0b008e8706d02"
+SHA = "28207878c37374cba9e378209e6b99524ce66360de5c0ec76d6e447ce531dbe9"
 TRANSFER = "081cb0b6229efaa82407caa2d5d5d9f7437f912a2256c9fbde16f521e75a28b7"
 
 

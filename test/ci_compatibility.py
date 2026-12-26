@@ -132,7 +132,7 @@ def check_headless(python: Path, companion: Path, run):
                "desktop_actions", "desktop_commands", "desktop_source", "live_desktop", "pilot_whole",
                "local_navigation", "live_scroll", "mcp_profiles", "mcpb", "studio_agents", "self_benchmark", "core_profile",
                "decision_benchmark", "paired_checks", "check_advice", "check_semantic",
-               "label_choice", "suggestion_client", "suggestion_session",
+               "label_choice", "suggestion_client", "suggestion_session", "observer_facts",
                "listen_worker", "live_voice", "local_discovery", "local_speech_output",
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
                "studio_protected", "studio_voice", "studio_tutorial_listen", "overlay_follow",

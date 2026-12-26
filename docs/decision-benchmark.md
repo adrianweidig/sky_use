@@ -43,9 +43,9 @@ Both model routes recommended a pointer trail when a Spanish user asked for slow
 
 ## Rechecking an answer
 
-The optional [`suggest` field](mcp-clients.md#choose-a-label-without-clicking) in SkyUse 4.5 tries exact text first. It rechecks a positive model answer below 0.90 with the labels in a different order. A contradiction returns no recommendation. The [Spanish example](../paper/v45/spanish.json) that motivated the rule now ended in abstention after two requests, taking 265.5 ms. This was a targeted regression check.
+The optional [`suggest` field](mcp-clients.md#choose-a-label-without-clicking) in SkyUse 4.5 tries exact text first. It rechecks a positive model answer below 0.90 with the labels in a different order. A contradiction returns no recommendation. The [Spanish example](../paper/v45/spanish.json) that motivated the rule now ended in abstention after two requests, taking 291.5 ms. This was a targeted regression check.
 
-In [twelve different English and German tasks](../paper/v45/README.md), each shown three ways, `suggest` matched all **72/72** expected outcomes in a median of **78.25 ms**. Asking on every case scored 72/72 in 85.93 ms. The two paths sent 54 and 72 requests respectively. Exact matching scored 48/72 without a model. No positive score on the new set triggered the extra question. The test does not establish that rechecking improves general accuracy. These figures measure label selection, excluding screen access and input.
+In [twelve different English and German tasks](../paper/v45/README.md), each shown three ways, `suggest` matched all **72/72** expected outcomes in a median of **112.54 ms**. Asking on every case scored 72/72 in 118.84 ms. The two paths sent 54 and 72 requests respectively. A separate chat job was active on the host. Exact matching scored 48/72 without a model. No positive score on the new set triggered the extra question. The test does not establish that rechecking improves general accuracy. These figures measure label selection, excluding screen access and input.
 
 ## Multiple requests
 

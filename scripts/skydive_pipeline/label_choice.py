@@ -69,7 +69,7 @@ def suggest(task, request, *, guard):
     def query(order):
         nonlocal calls
         guard()
-        answer = task.call(choose, endpoint, goal, QUESTION, [*order, NONE], keys=keys)
+        answer = task.call(choose, endpoint, goal, QUESTION, [*order, NONE], keys=keys, guard=guard)
         calls += 1
         raw = keys[answer["choice_index"]]
         scores = dict(zip(keys, answer["probabilities"], strict=True))

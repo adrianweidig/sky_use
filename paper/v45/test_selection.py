@@ -44,10 +44,10 @@ class Selection(unittest.TestCase):
         self.assertEqual((result["trials"], result["rechecks"], result["errors"]), (288, [], []))
         expected = {
             # Actions, abstentions, missed targets, requests, median and nearest-rank p95.
-            "exact": (18, 30, 24, 0, 0.0046, 0.0104),
-            "model": (42, 30, 0, 72, 85.92565, 100.7293),
-            "hybrid": (42, 30, 0, 54, 78.6377, 96.728),
-            "suggest": (42, 30, 0, 54, 78.2479, 100.7059),
+            "exact": (18, 30, 24, 0, 0.0063, 0.0276),
+            "model": (42, 30, 0, 72, 118.84095, 174.9803),
+            "hybrid": (42, 30, 0, 54, 116.7101, 168.4614),
+            "suggest": (42, 30, 0, 54, 112.5374, 161.8227),
         }
         self.assertEqual(set(result["routes"]), set(expected))
         for name, values in expected.items():

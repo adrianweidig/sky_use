@@ -947,7 +947,7 @@ def _text_advice(req, stream, observer):
         if "suggest" in req:
             advice = task.suggest(req["suggest"], guard=lambda: check(native("stats")))
         else:
-            advice = task.assess_text(req["facts"], req["assess"])
+            advice = task.assess_text(req["facts"], req["assess"], guard=lambda: check(native("stats")))
         latest = describe()
         check(latest)
     return advice, latest

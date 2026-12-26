@@ -2,11 +2,13 @@
   "method": "skyuse-label-selection-v1",
   "version": "4.5.0",
   "sources": {
-    "scripts/skydive_pipeline/label_choice.py": "19163c98fec56d5c58e94aa6ba87892d60d986d444564ad0b1e6729664428a74",
+    "scripts/skydive_pipeline/label_choice.py": "7e1064f1a670c14b7e7380656cc200477496e32ab0519347827dc65f1420f2e0",
     "scripts/skydive_pipeline/decision_benchmark.py": "f304e5ab38cac81f0f3fe112ebd65d7a7b8fedcedf8f9f12f3fb4db8c4865b20",
     "scripts/skydive_pipeline/decision.py": "bdc7c375c6a1d3be382248f4d30ea0676aee54d9a9f1420450f3d1e3ffadc5ac",
-    "scripts/skydive_pipeline/text_choice.py": "fbc28353b799585fdbe12f3913f419de847a2a00524169af100658f4fcb86953",
-    "paper/v45/holdout.json": "ff3fff50f23bf5049f93f380f37ffe16c90231e0dab93d189aea7f54413ebcb5"
+    "scripts/skydive_pipeline/text_choice.py": "463d17a720a2823cddfe8a3423791eb6326132ece255b63016b079ae127aeeb0",
+    "paper/v45/holdout.json": "ff3fff50f23bf5049f93f380f37ffe16c90231e0dab93d189aea7f54413ebcb5",
+    "scripts/skydive_pipeline/task.py": "e858fe8da36317cf06ba0e477e08f76fa1ac8362eebedd1af6216ea83936e4b1",
+    "scripts/skydive_pipeline/transport.py": "6b39d02727ae8c9ab0a4099c9ab187089beb44adf2c267b8d14ab3798ab2f530"
   },
   "fixture": "7b2eb52e806c73ea97403e52cad78c83363cb813855b8d8318d9ae621478cecb",
   "model": "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4",
@@ -16,7 +18,7 @@
     {
       "case": 1,
       "method": "exact",
-      "elapsed_ms": 0.0064,
+      "elapsed_ms": 0.005,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -24,7 +26,7 @@
     {
       "case": 1,
       "method": "model",
-      "elapsed_ms": 172.3797,
+      "elapsed_ms": 146.7925,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -42,7 +44,7 @@
     {
       "case": 1,
       "method": "hybrid",
-      "elapsed_ms": 151.6976,
+      "elapsed_ms": 124.3497,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -60,7 +62,7 @@
     {
       "case": 1,
       "method": "suggest",
-      "elapsed_ms": 79.4361,
+      "elapsed_ms": 125.7826,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -78,7 +80,7 @@
     {
       "case": 2,
       "method": "exact",
-      "elapsed_ms": 0.0048,
+      "elapsed_ms": 0.019,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -86,7 +88,7 @@
     {
       "case": 2,
       "method": "model",
-      "elapsed_ms": 88.6792,
+      "elapsed_ms": 123.1921,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -104,7 +106,7 @@
     {
       "case": 2,
       "method": "suggest",
-      "elapsed_ms": 88.3103,
+      "elapsed_ms": 147.8879,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -122,7 +124,7 @@
     {
       "case": 2,
       "method": "hybrid",
-      "elapsed_ms": 89.7764,
+      "elapsed_ms": 131.1621,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -140,7 +142,7 @@
     {
       "case": 3,
       "method": "exact",
-      "elapsed_ms": 0.0039,
+      "elapsed_ms": 0.0038,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -148,7 +150,7 @@
     {
       "case": 3,
       "method": "hybrid",
-      "elapsed_ms": 0.0018,
+      "elapsed_ms": 0.0024,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -156,7 +158,7 @@
     {
       "case": 3,
       "method": "model",
-      "elapsed_ms": 67.5977,
+      "elapsed_ms": 130.6702,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -174,7 +176,7 @@
     {
       "case": 3,
       "method": "suggest",
-      "elapsed_ms": 0.0145,
+      "elapsed_ms": 0.0138,
       "reason": "exact",
       "index": 0,
       "requests": []
@@ -182,7 +184,7 @@
     {
       "case": 4,
       "method": "exact",
-      "elapsed_ms": 0.0031,
+      "elapsed_ms": 0.0147,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -190,7 +192,7 @@
     {
       "case": 4,
       "method": "hybrid",
-      "elapsed_ms": 66.347,
+      "elapsed_ms": 120.9754,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -208,7 +210,7 @@
     {
       "case": 4,
       "method": "suggest",
-      "elapsed_ms": 69.4391,
+      "elapsed_ms": 130.2749,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -226,7 +228,7 @@
     {
       "case": 4,
       "method": "model",
-      "elapsed_ms": 86.2988,
+      "elapsed_ms": 118.2169,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -244,7 +246,7 @@
     {
       "case": 5,
       "method": "exact",
-      "elapsed_ms": 0.0041,
+      "elapsed_ms": 0.0051,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -252,7 +254,7 @@
     {
       "case": 5,
       "method": "suggest",
-      "elapsed_ms": 0.0148,
+      "elapsed_ms": 0.0041,
       "reason": "exact",
       "index": 2,
       "requests": []
@@ -260,7 +262,7 @@
     {
       "case": 5,
       "method": "model",
-      "elapsed_ms": 79.43,
+      "elapsed_ms": 126.294,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -278,7 +280,7 @@
     {
       "case": 5,
       "method": "hybrid",
-      "elapsed_ms": 0.0034,
+      "elapsed_ms": 0.0049,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -286,7 +288,7 @@
     {
       "case": 6,
       "method": "exact",
-      "elapsed_ms": 0.003,
+      "elapsed_ms": 0.0045,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -294,7 +296,7 @@
     {
       "case": 6,
       "method": "suggest",
-      "elapsed_ms": 65.5221,
+      "elapsed_ms": 113.1853,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -312,7 +314,7 @@
     {
       "case": 6,
       "method": "hybrid",
-      "elapsed_ms": 83.5885,
+      "elapsed_ms": 129.1802,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -330,7 +332,7 @@
     {
       "case": 6,
       "method": "model",
-      "elapsed_ms": 90.6913,
+      "elapsed_ms": 126.153,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -348,7 +350,7 @@
     {
       "case": 7,
       "method": "model",
-      "elapsed_ms": 86.7122,
+      "elapsed_ms": 117.1683,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -366,7 +368,7 @@
     {
       "case": 7,
       "method": "exact",
-      "elapsed_ms": 0.006,
+      "elapsed_ms": 0.0071,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -374,7 +376,7 @@
     {
       "case": 7,
       "method": "hybrid",
-      "elapsed_ms": 81.9827,
+      "elapsed_ms": 129.2941,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -392,7 +394,7 @@
     {
       "case": 7,
       "method": "suggest",
-      "elapsed_ms": 65.6519,
+      "elapsed_ms": 140.6414,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -410,7 +412,7 @@
     {
       "case": 8,
       "method": "model",
-      "elapsed_ms": 82.9772,
+      "elapsed_ms": 112.3235,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -428,7 +430,7 @@
     {
       "case": 8,
       "method": "exact",
-      "elapsed_ms": 0.0041,
+      "elapsed_ms": 0.0052,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -436,7 +438,7 @@
     {
       "case": 8,
       "method": "suggest",
-      "elapsed_ms": 65.2926,
+      "elapsed_ms": 118.3684,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -454,7 +456,7 @@
     {
       "case": 8,
       "method": "hybrid",
-      "elapsed_ms": 85.8535,
+      "elapsed_ms": 118.4569,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -472,7 +474,7 @@
     {
       "case": 9,
       "method": "model",
-      "elapsed_ms": 87.3426,
+      "elapsed_ms": 111.7148,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -490,7 +492,7 @@
     {
       "case": 9,
       "method": "hybrid",
-      "elapsed_ms": 90.814,
+      "elapsed_ms": 112.3753,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -508,7 +510,7 @@
     {
       "case": 9,
       "method": "exact",
-      "elapsed_ms": 0.0061,
+      "elapsed_ms": 0.0059,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -516,7 +518,7 @@
     {
       "case": 9,
       "method": "suggest",
-      "elapsed_ms": 68.3601,
+      "elapsed_ms": 107.6489,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -534,7 +536,7 @@
     {
       "case": 10,
       "method": "model",
-      "elapsed_ms": 78.5732,
+      "elapsed_ms": 121.2656,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -552,7 +554,7 @@
     {
       "case": 10,
       "method": "hybrid",
-      "elapsed_ms": 95.8745,
+      "elapsed_ms": 109.2183,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -570,7 +572,7 @@
     {
       "case": 10,
       "method": "suggest",
-      "elapsed_ms": 106.9748,
+      "elapsed_ms": 116.3892,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -588,7 +590,7 @@
     {
       "case": 10,
       "method": "exact",
-      "elapsed_ms": 0.0065,
+      "elapsed_ms": 0.0272,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -596,7 +598,7 @@
     {
       "case": 11,
       "method": "model",
-      "elapsed_ms": 88.0093,
+      "elapsed_ms": 101.5462,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -614,7 +616,7 @@
     {
       "case": 11,
       "method": "suggest",
-      "elapsed_ms": 91.586,
+      "elapsed_ms": 131.1167,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -632,7 +634,7 @@
     {
       "case": 11,
       "method": "exact",
-      "elapsed_ms": 0.0035,
+      "elapsed_ms": 0.0047,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -640,7 +642,7 @@
     {
       "case": 11,
       "method": "hybrid",
-      "elapsed_ms": 72.9042,
+      "elapsed_ms": 127.9396,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -658,7 +660,7 @@
     {
       "case": 12,
       "method": "model",
-      "elapsed_ms": 82.4547,
+      "elapsed_ms": 118.9531,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -676,7 +678,7 @@
     {
       "case": 12,
       "method": "suggest",
-      "elapsed_ms": 92.6297,
+      "elapsed_ms": 115.6257,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -694,7 +696,7 @@
     {
       "case": 12,
       "method": "hybrid",
-      "elapsed_ms": 97.9882,
+      "elapsed_ms": 119.1409,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -712,7 +714,7 @@
     {
       "case": 12,
       "method": "exact",
-      "elapsed_ms": 0.0069,
+      "elapsed_ms": 0.007,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -720,7 +722,7 @@
     {
       "case": 13,
       "method": "hybrid",
-      "elapsed_ms": 95.9972,
+      "elapsed_ms": 115.4373,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -738,7 +740,7 @@
     {
       "case": 13,
       "method": "exact",
-      "elapsed_ms": 0.0115,
+      "elapsed_ms": 0.0282,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -746,7 +748,7 @@
     {
       "case": 13,
       "method": "model",
-      "elapsed_ms": 87.0398,
+      "elapsed_ms": 121.2798,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -764,7 +766,7 @@
     {
       "case": 13,
       "method": "suggest",
-      "elapsed_ms": 87.6886,
+      "elapsed_ms": 109.9195,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -782,7 +784,7 @@
     {
       "case": 14,
       "method": "hybrid",
-      "elapsed_ms": 88.1605,
+      "elapsed_ms": 121.7732,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -800,7 +802,7 @@
     {
       "case": 14,
       "method": "exact",
-      "elapsed_ms": 0.0041,
+      "elapsed_ms": 0.0112,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -808,7 +810,7 @@
     {
       "case": 14,
       "method": "suggest",
-      "elapsed_ms": 91.4328,
+      "elapsed_ms": 114.5645,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -826,7 +828,7 @@
     {
       "case": 14,
       "method": "model",
-      "elapsed_ms": 95.6472,
+      "elapsed_ms": 126.6375,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -844,7 +846,7 @@
     {
       "case": 15,
       "method": "hybrid",
-      "elapsed_ms": 92.3999,
+      "elapsed_ms": 119.5588,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -862,7 +864,7 @@
     {
       "case": 15,
       "method": "model",
-      "elapsed_ms": 92.1145,
+      "elapsed_ms": 111.2211,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -880,7 +882,7 @@
     {
       "case": 15,
       "method": "exact",
-      "elapsed_ms": 0.0126,
+      "elapsed_ms": 0.0196,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -888,7 +890,7 @@
     {
       "case": 15,
       "method": "suggest",
-      "elapsed_ms": 76.4104,
+      "elapsed_ms": 109.2124,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -906,7 +908,7 @@
     {
       "case": 16,
       "method": "hybrid",
-      "elapsed_ms": 79.3369,
+      "elapsed_ms": 137.7148,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -924,7 +926,7 @@
     {
       "case": 16,
       "method": "model",
-      "elapsed_ms": 95.2898,
+      "elapsed_ms": 115.0251,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -942,7 +944,7 @@
     {
       "case": 16,
       "method": "suggest",
-      "elapsed_ms": 87.7118,
+      "elapsed_ms": 122.5001,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -959,6 +961,130 @@
     },
     {
       "case": 16,
+      "method": "exact",
+      "elapsed_ms": 0.0058,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 17,
+      "method": "hybrid",
+      "elapsed_ms": 133.8936,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.003895148454201666,
+            0.00028216374218083376,
+            0.10045722661265646,
+            0.895365461190961
+          ]
+        }
+      ]
+    },
+    {
+      "case": 17,
+      "method": "suggest",
+      "elapsed_ms": 116.1062,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.003895148454201666,
+            0.00028216374218083376,
+            0.10045722661265646,
+            0.895365461190961
+          ]
+        }
+      ]
+    },
+    {
+      "case": 17,
+      "method": "exact",
+      "elapsed_ms": 0.0045,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 17,
+      "method": "model",
+      "elapsed_ms": 141.7117,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.003895148454201666,
+            0.00028216374218083376,
+            0.10045722661265646,
+            0.895365461190961
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "hybrid",
+      "elapsed_ms": 116.4944,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026083759020106763,
+            0.00028647404935153474,
+            0.9983883086499191,
+            0.0010643797105282186
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "suggest",
+      "elapsed_ms": 104.5957,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026083759020106763,
+            0.00028647404935153474,
+            0.9983883086499191,
+            0.0010643797105282186
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "model",
+      "elapsed_ms": 125.2933,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026083759020106763,
+            0.00028647404935153474,
+            0.9983883086499191,
+            0.0010643797105282186
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
       "method": "exact",
       "elapsed_ms": 0.0038,
       "index": null,
@@ -966,133 +1092,9 @@
       "requests": []
     },
     {
-      "case": 17,
-      "method": "hybrid",
-      "elapsed_ms": 87.5271,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.003895148454201666,
-            0.00028216374218083376,
-            0.10045722661265646,
-            0.895365461190961
-          ]
-        }
-      ]
-    },
-    {
-      "case": 17,
-      "method": "suggest",
-      "elapsed_ms": 91.9584,
-      "reason": "no_unique_match",
-      "index": null,
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.003895148454201666,
-            0.00028216374218083376,
-            0.10045722661265646,
-            0.895365461190961
-          ]
-        }
-      ]
-    },
-    {
-      "case": 17,
-      "method": "exact",
-      "elapsed_ms": 0.0042,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": []
-    },
-    {
-      "case": 17,
-      "method": "model",
-      "elapsed_ms": 82.1721,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.003895148454201666,
-            0.00028216374218083376,
-            0.10045722661265646,
-            0.895365461190961
-          ]
-        }
-      ]
-    },
-    {
-      "case": 18,
-      "method": "hybrid",
-      "elapsed_ms": 64.8834,
-      "index": 2,
-      "reason": "correct_action",
-      "requests": [
-        {
-          "choice": 2,
-          "scores": [
-            0.00026083759020106763,
-            0.00028647404935153474,
-            0.9983883086499191,
-            0.0010643797105282186
-          ]
-        }
-      ]
-    },
-    {
-      "case": 18,
-      "method": "suggest",
-      "elapsed_ms": 78.216,
-      "reason": "semantic",
-      "index": 2,
-      "requests": [
-        {
-          "choice": 2,
-          "scores": [
-            0.00026083759020106763,
-            0.00028647404935153474,
-            0.9983883086499191,
-            0.0010643797105282186
-          ]
-        }
-      ]
-    },
-    {
-      "case": 18,
-      "method": "model",
-      "elapsed_ms": 78.8071,
-      "index": 2,
-      "reason": "correct_action",
-      "requests": [
-        {
-          "choice": 2,
-          "scores": [
-            0.00026083759020106763,
-            0.00028647404935153474,
-            0.9983883086499191,
-            0.0010643797105282186
-          ]
-        }
-      ]
-    },
-    {
-      "case": 18,
-      "method": "exact",
-      "elapsed_ms": 0.0034,
-      "index": null,
-      "reason": "missed_target",
-      "requests": []
-    },
-    {
       "case": 19,
       "method": "suggest",
-      "elapsed_ms": 87.7329,
+      "elapsed_ms": 133.1292,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1110,7 +1112,7 @@
     {
       "case": 19,
       "method": "exact",
-      "elapsed_ms": 0.0039,
+      "elapsed_ms": 0.0046,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -1118,7 +1120,7 @@
     {
       "case": 19,
       "method": "model",
-      "elapsed_ms": 69.4439,
+      "elapsed_ms": 114.4868,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1136,7 +1138,7 @@
     {
       "case": 19,
       "method": "hybrid",
-      "elapsed_ms": 78.1316,
+      "elapsed_ms": 122.1591,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1154,7 +1156,7 @@
     {
       "case": 20,
       "method": "suggest",
-      "elapsed_ms": 90.4761,
+      "elapsed_ms": 120.7721,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1171,86 +1173,6 @@
     },
     {
       "case": 20,
-      "method": "exact",
-      "elapsed_ms": 0.0092,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": []
-    },
-    {
-      "case": 20,
-      "method": "hybrid",
-      "elapsed_ms": 70.258,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.00040420190960425176,
-            0.000345732214668734,
-            0.000345732214668734,
-            0.9989043336610582
-          ]
-        }
-      ]
-    },
-    {
-      "case": 20,
-      "method": "model",
-      "elapsed_ms": 89.3841,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.00040420190960425176,
-            0.000345732214668734,
-            0.000345732214668734,
-            0.9989043336610582
-          ]
-        }
-      ]
-    },
-    {
-      "case": 21,
-      "method": "suggest",
-      "elapsed_ms": 91.1086,
-      "reason": "no_unique_match",
-      "index": null,
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.00022328714206412814,
-            0.0002097588580133303,
-            0.0003681382605949694,
-            0.9991988157393276
-          ]
-        }
-      ]
-    },
-    {
-      "case": 21,
-      "method": "model",
-      "elapsed_ms": 92.2154,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.00022328714206412814,
-            0.0002097588580133303,
-            0.0003681382605949694,
-            0.9991988157393276
-          ]
-        }
-      ]
-    },
-    {
-      "case": 21,
       "method": "exact",
       "elapsed_ms": 0.0067,
       "index": null,
@@ -1258,9 +1180,89 @@
       "requests": []
     },
     {
+      "case": 20,
+      "method": "hybrid",
+      "elapsed_ms": 119.4687,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00040420190960425176,
+            0.000345732214668734,
+            0.000345732214668734,
+            0.9989043336610582
+          ]
+        }
+      ]
+    },
+    {
+      "case": 20,
+      "method": "model",
+      "elapsed_ms": 124.3629,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00040420190960425176,
+            0.000345732214668734,
+            0.000345732214668734,
+            0.9989043336610582
+          ]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "method": "suggest",
+      "elapsed_ms": 99.3212,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00022328714206412814,
+            0.0002097588580133303,
+            0.0003681382605949694,
+            0.9991988157393276
+          ]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "method": "model",
+      "elapsed_ms": 125.869,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00022328714206412814,
+            0.0002097588580133303,
+            0.0003681382605949694,
+            0.9991988157393276
+          ]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "method": "exact",
+      "elapsed_ms": 0.0064,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
       "case": 21,
       "method": "hybrid",
-      "elapsed_ms": 70.6297,
+      "elapsed_ms": 132.6458,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1278,7 +1280,7 @@
     {
       "case": 22,
       "method": "suggest",
-      "elapsed_ms": 89.1923,
+      "elapsed_ms": 124.1244,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -1296,7 +1298,7 @@
     {
       "case": 22,
       "method": "model",
-      "elapsed_ms": 101.9191,
+      "elapsed_ms": 103.0625,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -1314,7 +1316,7 @@
     {
       "case": 22,
       "method": "hybrid",
-      "elapsed_ms": 86.8696,
+      "elapsed_ms": 127.0895,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -1332,7 +1334,7 @@
     {
       "case": 22,
       "method": "exact",
-      "elapsed_ms": 0.0053,
+      "elapsed_ms": 0.0068,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -1340,7 +1342,7 @@
     {
       "case": 23,
       "method": "suggest",
-      "elapsed_ms": 75.1425,
+      "elapsed_ms": 112.5617,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1358,7 +1360,7 @@
     {
       "case": 23,
       "method": "hybrid",
-      "elapsed_ms": 79.866,
+      "elapsed_ms": 123.1267,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1376,7 +1378,7 @@
     {
       "case": 23,
       "method": "exact",
-      "elapsed_ms": 0.0046,
+      "elapsed_ms": 0.005,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -1384,7 +1386,7 @@
     {
       "case": 23,
       "method": "model",
-      "elapsed_ms": 68.4862,
+      "elapsed_ms": 141.4326,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1402,7 +1404,7 @@
     {
       "case": 24,
       "method": "suggest",
-      "elapsed_ms": 77.0774,
+      "elapsed_ms": 103.8707,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1420,7 +1422,7 @@
     {
       "case": 24,
       "method": "hybrid",
-      "elapsed_ms": 68.6702,
+      "elapsed_ms": 115.9657,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1438,7 +1440,7 @@
     {
       "case": 24,
       "method": "model",
-      "elapsed_ms": 91.6112,
+      "elapsed_ms": 112.4714,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1456,7 +1458,7 @@
     {
       "case": 24,
       "method": "exact",
-      "elapsed_ms": 0.0046,
+      "elapsed_ms": 0.006,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -1464,7 +1466,7 @@
     {
       "case": 25,
       "method": "exact",
-      "elapsed_ms": 0.002,
+      "elapsed_ms": 0.0022,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -1472,7 +1474,7 @@
     {
       "case": 25,
       "method": "model",
-      "elapsed_ms": 67.6649,
+      "elapsed_ms": 111.4283,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -1490,7 +1492,7 @@
     {
       "case": 25,
       "method": "hybrid",
-      "elapsed_ms": 0.0033,
+      "elapsed_ms": 0.0038,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -1498,7 +1500,7 @@
     {
       "case": 25,
       "method": "suggest",
-      "elapsed_ms": 0.0027,
+      "elapsed_ms": 0.0032,
       "reason": "exact",
       "index": 2,
       "requests": []
@@ -1506,7 +1508,7 @@
     {
       "case": 26,
       "method": "exact",
-      "elapsed_ms": 0.0032,
+      "elapsed_ms": 0.0134,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -1514,7 +1516,7 @@
     {
       "case": 26,
       "method": "model",
-      "elapsed_ms": 82.5281,
+      "elapsed_ms": 127.2931,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -1532,7 +1534,7 @@
     {
       "case": 26,
       "method": "suggest",
-      "elapsed_ms": 89.6115,
+      "elapsed_ms": 142.4499,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -1550,7 +1552,7 @@
     {
       "case": 26,
       "method": "hybrid",
-      "elapsed_ms": 72.3202,
+      "elapsed_ms": 112.0635,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -1568,7 +1570,7 @@
     {
       "case": 27,
       "method": "exact",
-      "elapsed_ms": 0.0059,
+      "elapsed_ms": 0.0074,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -1576,7 +1578,7 @@
     {
       "case": 27,
       "method": "hybrid",
-      "elapsed_ms": 93.619,
+      "elapsed_ms": 122.727,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1594,7 +1596,7 @@
     {
       "case": 27,
       "method": "model",
-      "elapsed_ms": 82.8791,
+      "elapsed_ms": 107.283,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1612,7 +1614,7 @@
     {
       "case": 27,
       "method": "suggest",
-      "elapsed_ms": 89.4119,
+      "elapsed_ms": 119.9194,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1630,7 +1632,7 @@
     {
       "case": 28,
       "method": "exact",
-      "elapsed_ms": 0.0059,
+      "elapsed_ms": 0.006,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -1638,7 +1640,7 @@
     {
       "case": 28,
       "method": "hybrid",
-      "elapsed_ms": 83.4489,
+      "elapsed_ms": 120.0649,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -1656,7 +1658,7 @@
     {
       "case": 28,
       "method": "suggest",
-      "elapsed_ms": 93.9639,
+      "elapsed_ms": 125.5814,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -1674,7 +1676,7 @@
     {
       "case": 28,
       "method": "model",
-      "elapsed_ms": 71.3657,
+      "elapsed_ms": 140.1726,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -1692,7 +1694,7 @@
     {
       "case": 29,
       "method": "exact",
-      "elapsed_ms": 0.0066,
+      "elapsed_ms": 0.0329,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -1700,7 +1702,7 @@
     {
       "case": 29,
       "method": "suggest",
-      "elapsed_ms": 69.4164,
+      "elapsed_ms": 111.756,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1718,7 +1720,7 @@
     {
       "case": 29,
       "method": "model",
-      "elapsed_ms": 98.6435,
+      "elapsed_ms": 125.773,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1736,7 +1738,7 @@
     {
       "case": 29,
       "method": "hybrid",
-      "elapsed_ms": 90.7085,
+      "elapsed_ms": 132.3001,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1754,7 +1756,7 @@
     {
       "case": 30,
       "method": "exact",
-      "elapsed_ms": 0.0069,
+      "elapsed_ms": 0.0276,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -1762,7 +1764,7 @@
     {
       "case": 30,
       "method": "suggest",
-      "elapsed_ms": 112.7755,
+      "elapsed_ms": 111.3125,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -1780,7 +1782,7 @@
     {
       "case": 30,
       "method": "hybrid",
-      "elapsed_ms": 94.7322,
+      "elapsed_ms": 105.1769,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -1798,7 +1800,7 @@
     {
       "case": 30,
       "method": "model",
-      "elapsed_ms": 89.5923,
+      "elapsed_ms": 125.3894,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -1816,7 +1818,7 @@
     {
       "case": 31,
       "method": "model",
-      "elapsed_ms": 70.6812,
+      "elapsed_ms": 123.2683,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -1834,7 +1836,7 @@
     {
       "case": 31,
       "method": "exact",
-      "elapsed_ms": 0.0043,
+      "elapsed_ms": 0.0048,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -1842,7 +1844,7 @@
     {
       "case": 31,
       "method": "hybrid",
-      "elapsed_ms": 0.0028,
+      "elapsed_ms": 0.0027,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -1850,7 +1852,7 @@
     {
       "case": 31,
       "method": "suggest",
-      "elapsed_ms": 0.0031,
+      "elapsed_ms": 0.0077,
       "reason": "exact",
       "index": 0,
       "requests": []
@@ -1858,7 +1860,7 @@
     {
       "case": 32,
       "method": "model",
-      "elapsed_ms": 71.9281,
+      "elapsed_ms": 103.7175,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -1876,7 +1878,7 @@
     {
       "case": 32,
       "method": "exact",
-      "elapsed_ms": 0.004,
+      "elapsed_ms": 0.0042,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -1884,7 +1886,7 @@
     {
       "case": 32,
       "method": "suggest",
-      "elapsed_ms": 104.4531,
+      "elapsed_ms": 116.7513,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -1902,7 +1904,7 @@
     {
       "case": 32,
       "method": "hybrid",
-      "elapsed_ms": 86.0773,
+      "elapsed_ms": 110.2925,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -1920,7 +1922,7 @@
     {
       "case": 33,
       "method": "model",
-      "elapsed_ms": 95.3514,
+      "elapsed_ms": 114.4356,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1938,7 +1940,7 @@
     {
       "case": 33,
       "method": "hybrid",
-      "elapsed_ms": 70.2459,
+      "elapsed_ms": 133.6981,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -1956,7 +1958,7 @@
     {
       "case": 33,
       "method": "exact",
-      "elapsed_ms": 0.0058,
+      "elapsed_ms": 0.0131,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -1964,7 +1966,7 @@
     {
       "case": 33,
       "method": "suggest",
-      "elapsed_ms": 69.621,
+      "elapsed_ms": 133.6004,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -1982,7 +1984,7 @@
     {
       "case": 34,
       "method": "model",
-      "elapsed_ms": 87.6662,
+      "elapsed_ms": 117.07,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -2000,7 +2002,7 @@
     {
       "case": 34,
       "method": "hybrid",
-      "elapsed_ms": 0.0036,
+      "elapsed_ms": 0.004,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -2008,7 +2010,7 @@
     {
       "case": 34,
       "method": "suggest",
-      "elapsed_ms": 0.0025,
+      "elapsed_ms": 0.0032,
       "reason": "exact",
       "index": 2,
       "requests": []
@@ -2016,7 +2018,7 @@
     {
       "case": 34,
       "method": "exact",
-      "elapsed_ms": 0.0018,
+      "elapsed_ms": 0.0124,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -2024,7 +2026,7 @@
     {
       "case": 35,
       "method": "model",
-      "elapsed_ms": 73.4068,
+      "elapsed_ms": 120.8487,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2042,7 +2044,7 @@
     {
       "case": 35,
       "method": "suggest",
-      "elapsed_ms": 78.2798,
+      "elapsed_ms": 112.5131,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -2060,7 +2062,7 @@
     {
       "case": 35,
       "method": "exact",
-      "elapsed_ms": 0.0093,
+      "elapsed_ms": 0.0071,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -2068,7 +2070,7 @@
     {
       "case": 35,
       "method": "hybrid",
-      "elapsed_ms": 89.5341,
+      "elapsed_ms": 131.1481,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2086,7 +2088,7 @@
     {
       "case": 36,
       "method": "model",
-      "elapsed_ms": 87.7772,
+      "elapsed_ms": 107.8269,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2104,7 +2106,7 @@
     {
       "case": 36,
       "method": "suggest",
-      "elapsed_ms": 88.4239,
+      "elapsed_ms": 111.3425,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -2122,7 +2124,7 @@
     {
       "case": 36,
       "method": "hybrid",
-      "elapsed_ms": 73.1174,
+      "elapsed_ms": 116.4658,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2140,7 +2142,7 @@
     {
       "case": 36,
       "method": "exact",
-      "elapsed_ms": 0.0052,
+      "elapsed_ms": 0.0107,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -2148,7 +2150,7 @@
     {
       "case": 37,
       "method": "hybrid",
-      "elapsed_ms": 73.0471,
+      "elapsed_ms": 109.7408,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -2166,7 +2168,7 @@
     {
       "case": 37,
       "method": "exact",
-      "elapsed_ms": 0.0055,
+      "elapsed_ms": 0.008,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -2174,7 +2176,7 @@
     {
       "case": 37,
       "method": "model",
-      "elapsed_ms": 98.5595,
+      "elapsed_ms": 103.9348,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -2192,7 +2194,7 @@
     {
       "case": 37,
       "method": "suggest",
-      "elapsed_ms": 94.6346,
+      "elapsed_ms": 95.8297,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -2210,7 +2212,7 @@
     {
       "case": 38,
       "method": "hybrid",
-      "elapsed_ms": 0.0036,
+      "elapsed_ms": 0.0037,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2218,7 +2220,7 @@
     {
       "case": 38,
       "method": "exact",
-      "elapsed_ms": 0.0027,
+      "elapsed_ms": 0.0024,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2226,7 +2228,7 @@
     {
       "case": 38,
       "method": "suggest",
-      "elapsed_ms": 0.0025,
+      "elapsed_ms": 0.0047,
       "reason": "exact",
       "index": 1,
       "requests": []
@@ -2234,7 +2236,7 @@
     {
       "case": 38,
       "method": "model",
-      "elapsed_ms": 84.1346,
+      "elapsed_ms": 72.8204,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2252,7 +2254,7 @@
     {
       "case": 39,
       "method": "hybrid",
-      "elapsed_ms": 0.0033,
+      "elapsed_ms": 0.0041,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -2260,7 +2262,7 @@
     {
       "case": 39,
       "method": "model",
-      "elapsed_ms": 71.3052,
+      "elapsed_ms": 68.7828,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -2278,7 +2280,7 @@
     {
       "case": 39,
       "method": "exact",
-      "elapsed_ms": 0.0031,
+      "elapsed_ms": 0.0037,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -2286,7 +2288,7 @@
     {
       "case": 39,
       "method": "suggest",
-      "elapsed_ms": 0.0121,
+      "elapsed_ms": 0.0031,
       "reason": "exact",
       "index": 0,
       "requests": []
@@ -2294,7 +2296,7 @@
     {
       "case": 40,
       "method": "hybrid",
-      "elapsed_ms": 75.7331,
+      "elapsed_ms": 84.887,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2312,7 +2314,7 @@
     {
       "case": 40,
       "method": "model",
-      "elapsed_ms": 87.2977,
+      "elapsed_ms": 79.6967,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2330,7 +2332,7 @@
     {
       "case": 40,
       "method": "suggest",
-      "elapsed_ms": 73.731,
+      "elapsed_ms": 85.1604,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -2348,7 +2350,7 @@
     {
       "case": 40,
       "method": "exact",
-      "elapsed_ms": 0.0044,
+      "elapsed_ms": 0.004,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -2356,7 +2358,7 @@
     {
       "case": 41,
       "method": "hybrid",
-      "elapsed_ms": 88.0656,
+      "elapsed_ms": 68.7739,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2374,7 +2376,7 @@
     {
       "case": 41,
       "method": "suggest",
-      "elapsed_ms": 100.2764,
+      "elapsed_ms": 76.1657,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -2392,7 +2394,7 @@
     {
       "case": 41,
       "method": "exact",
-      "elapsed_ms": 0.0068,
+      "elapsed_ms": 0.0069,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -2400,7 +2402,7 @@
     {
       "case": 41,
       "method": "model",
-      "elapsed_ms": 87.821,
+      "elapsed_ms": 95.6472,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2418,7 +2420,7 @@
     {
       "case": 42,
       "method": "hybrid",
-      "elapsed_ms": 112.1194,
+      "elapsed_ms": 105.4429,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -2436,7 +2438,7 @@
     {
       "case": 42,
       "method": "suggest",
-      "elapsed_ms": 77.9169,
+      "elapsed_ms": 118.5047,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -2454,7 +2456,7 @@
     {
       "case": 42,
       "method": "model",
-      "elapsed_ms": 72.5158,
+      "elapsed_ms": 75.6229,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -2480,7 +2482,7 @@
     {
       "case": 43,
       "method": "suggest",
-      "elapsed_ms": 66.6414,
+      "elapsed_ms": 70.1722,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -2498,7 +2500,7 @@
     {
       "case": 43,
       "method": "exact",
-      "elapsed_ms": 0.0046,
+      "elapsed_ms": 0.0063,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -2506,7 +2508,7 @@
     {
       "case": 43,
       "method": "model",
-      "elapsed_ms": 73.0269,
+      "elapsed_ms": 92.0945,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2524,7 +2526,7 @@
     {
       "case": 43,
       "method": "hybrid",
-      "elapsed_ms": 83.2842,
+      "elapsed_ms": 85.3289,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2542,7 +2544,7 @@
     {
       "case": 44,
       "method": "suggest",
-      "elapsed_ms": 0.0046,
+      "elapsed_ms": 0.0029,
       "reason": "exact",
       "index": 2,
       "requests": []
@@ -2550,7 +2552,7 @@
     {
       "case": 44,
       "method": "exact",
-      "elapsed_ms": 0.0051,
+      "elapsed_ms": 0.0043,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -2558,7 +2560,7 @@
     {
       "case": 44,
       "method": "hybrid",
-      "elapsed_ms": 0.0034,
+      "elapsed_ms": 0.0024,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -2566,7 +2568,7 @@
     {
       "case": 44,
       "method": "model",
-      "elapsed_ms": 70.0323,
+      "elapsed_ms": 89.7482,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -2584,7 +2586,7 @@
     {
       "case": 45,
       "method": "suggest",
-      "elapsed_ms": 0.0027,
+      "elapsed_ms": 0.003,
       "reason": "exact",
       "index": 1,
       "requests": []
@@ -2592,7 +2594,7 @@
     {
       "case": 45,
       "method": "model",
-      "elapsed_ms": 89.5793,
+      "elapsed_ms": 69.9714,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2610,7 +2612,7 @@
     {
       "case": 45,
       "method": "exact",
-      "elapsed_ms": 0.0046,
+      "elapsed_ms": 0.0038,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2618,7 +2620,7 @@
     {
       "case": 45,
       "method": "hybrid",
-      "elapsed_ms": 0.0036,
+      "elapsed_ms": 0.0024,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2626,7 +2628,7 @@
     {
       "case": 46,
       "method": "suggest",
-      "elapsed_ms": 81.3436,
+      "elapsed_ms": 87.0086,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -2644,7 +2646,7 @@
     {
       "case": 46,
       "method": "model",
-      "elapsed_ms": 98.84,
+      "elapsed_ms": 71.3406,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -2662,7 +2664,7 @@
     {
       "case": 46,
       "method": "hybrid",
-      "elapsed_ms": 87.7176,
+      "elapsed_ms": 73.6302,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -2680,7 +2682,7 @@
     {
       "case": 46,
       "method": "exact",
-      "elapsed_ms": 0.0066,
+      "elapsed_ms": 0.0059,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -2688,7 +2690,7 @@
     {
       "case": 47,
       "method": "suggest",
-      "elapsed_ms": 73.2945,
+      "elapsed_ms": 96.2728,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -2706,7 +2708,7 @@
     {
       "case": 47,
       "method": "hybrid",
-      "elapsed_ms": 76.6865,
+      "elapsed_ms": 168.4614,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2724,7 +2726,7 @@
     {
       "case": 47,
       "method": "exact",
-      "elapsed_ms": 0.0037,
+      "elapsed_ms": 0.0045,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -2732,7 +2734,7 @@
     {
       "case": 47,
       "method": "model",
-      "elapsed_ms": 68.6021,
+      "elapsed_ms": 174.9803,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2750,7 +2752,7 @@
     {
       "case": 48,
       "method": "suggest",
-      "elapsed_ms": 86.3943,
+      "elapsed_ms": 152.0899,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -2768,7 +2770,7 @@
     {
       "case": 48,
       "method": "hybrid",
-      "elapsed_ms": 91.8136,
+      "elapsed_ms": 182.7788,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2786,7 +2788,7 @@
     {
       "case": 48,
       "method": "model",
-      "elapsed_ms": 87.9541,
+      "elapsed_ms": 185.3956,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -2804,7 +2806,7 @@
     {
       "case": 48,
       "method": "exact",
-      "elapsed_ms": 0.0113,
+      "elapsed_ms": 0.0063,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -2812,7 +2814,7 @@
     {
       "case": 49,
       "method": "exact",
-      "elapsed_ms": 0.0035,
+      "elapsed_ms": 0.0024,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2820,7 +2822,7 @@
     {
       "case": 49,
       "method": "model",
-      "elapsed_ms": 88.7066,
+      "elapsed_ms": 141.8862,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2838,7 +2840,7 @@
     {
       "case": 49,
       "method": "hybrid",
-      "elapsed_ms": 0.0043,
+      "elapsed_ms": 0.0109,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2854,7 +2856,7 @@
     {
       "case": 50,
       "method": "exact",
-      "elapsed_ms": 0.0065,
+      "elapsed_ms": 0.0031,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -2862,7 +2864,7 @@
     {
       "case": 50,
       "method": "model",
-      "elapsed_ms": 81.9906,
+      "elapsed_ms": 175.9681,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2880,7 +2882,7 @@
     {
       "case": 50,
       "method": "suggest",
-      "elapsed_ms": 87.3951,
+      "elapsed_ms": 181.5011,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -2898,7 +2900,7 @@
     {
       "case": 50,
       "method": "hybrid",
-      "elapsed_ms": 70.0717,
+      "elapsed_ms": 172.5062,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -2916,7 +2918,7 @@
     {
       "case": 51,
       "method": "exact",
-      "elapsed_ms": 0.0056,
+      "elapsed_ms": 0.0122,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -2924,7 +2926,7 @@
     {
       "case": 51,
       "method": "hybrid",
-      "elapsed_ms": 79.1438,
+      "elapsed_ms": 155.7477,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -2942,7 +2944,7 @@
     {
       "case": 51,
       "method": "model",
-      "elapsed_ms": 100.7293,
+      "elapsed_ms": 185.2397,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -2960,7 +2962,7 @@
     {
       "case": 51,
       "method": "suggest",
-      "elapsed_ms": 100.7059,
+      "elapsed_ms": 166.8742,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -2978,7 +2980,7 @@
     {
       "case": 52,
       "method": "exact",
-      "elapsed_ms": 0.0034,
+      "elapsed_ms": 0.0249,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2986,7 +2988,7 @@
     {
       "case": 52,
       "method": "hybrid",
-      "elapsed_ms": 0.0021,
+      "elapsed_ms": 0.0059,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -2994,7 +2996,7 @@
     {
       "case": 52,
       "method": "suggest",
-      "elapsed_ms": 0.0025,
+      "elapsed_ms": 0.0033,
       "reason": "exact",
       "index": 1,
       "requests": []
@@ -3002,7 +3004,7 @@
     {
       "case": 52,
       "method": "model",
-      "elapsed_ms": 82.7312,
+      "elapsed_ms": 172.4545,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -3020,7 +3022,7 @@
     {
       "case": 53,
       "method": "exact",
-      "elapsed_ms": 0.0104,
+      "elapsed_ms": 0.0279,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -3028,7 +3030,7 @@
     {
       "case": 53,
       "method": "suggest",
-      "elapsed_ms": 94.7572,
+      "elapsed_ms": 173.926,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -3046,7 +3048,7 @@
     {
       "case": 53,
       "method": "model",
-      "elapsed_ms": 88.1326,
+      "elapsed_ms": 164.8922,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3064,7 +3066,7 @@
     {
       "case": 53,
       "method": "hybrid",
-      "elapsed_ms": 77.2332,
+      "elapsed_ms": 171.3028,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3082,7 +3084,7 @@
     {
       "case": 54,
       "method": "exact",
-      "elapsed_ms": 0.004,
+      "elapsed_ms": 0.0127,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -3090,7 +3092,7 @@
     {
       "case": 54,
       "method": "suggest",
-      "elapsed_ms": 93.4102,
+      "elapsed_ms": 161.8227,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -3108,7 +3110,7 @@
     {
       "case": 54,
       "method": "hybrid",
-      "elapsed_ms": 90.6884,
+      "elapsed_ms": 166.6964,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3126,7 +3128,7 @@
     {
       "case": 54,
       "method": "model",
-      "elapsed_ms": 90.2744,
+      "elapsed_ms": 140.7589,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3144,7 +3146,7 @@
     {
       "case": 55,
       "method": "model",
-      "elapsed_ms": 85.9391,
+      "elapsed_ms": 135.0134,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3162,7 +3164,7 @@
     {
       "case": 55,
       "method": "exact",
-      "elapsed_ms": 0.0032,
+      "elapsed_ms": 0.0124,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -3170,7 +3172,7 @@
     {
       "case": 55,
       "method": "hybrid",
-      "elapsed_ms": 0.0031,
+      "elapsed_ms": 0.0032,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -3178,7 +3180,7 @@
     {
       "case": 55,
       "method": "suggest",
-      "elapsed_ms": 0.0025,
+      "elapsed_ms": 0.0113,
       "reason": "exact",
       "index": 0,
       "requests": []
@@ -3186,7 +3188,7 @@
     {
       "case": 56,
       "method": "model",
-      "elapsed_ms": 84.5676,
+      "elapsed_ms": 113.6951,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -3204,7 +3206,7 @@
     {
       "case": 56,
       "method": "exact",
-      "elapsed_ms": 0.0041,
+      "elapsed_ms": 0.0062,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -3212,7 +3214,7 @@
     {
       "case": 56,
       "method": "suggest",
-      "elapsed_ms": 0.0029,
+      "elapsed_ms": 0.0039,
       "reason": "exact",
       "index": 2,
       "requests": []
@@ -3220,7 +3222,7 @@
     {
       "case": 56,
       "method": "hybrid",
-      "elapsed_ms": 0.0043,
+      "elapsed_ms": 0.0041,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -3228,7 +3230,7 @@
     {
       "case": 57,
       "method": "model",
-      "elapsed_ms": 80.6502,
+      "elapsed_ms": 118.7288,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3246,7 +3248,7 @@
     {
       "case": 57,
       "method": "hybrid",
-      "elapsed_ms": 92.2384,
+      "elapsed_ms": 122.716,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3264,7 +3266,7 @@
     {
       "case": 57,
       "method": "exact",
-      "elapsed_ms": 0.005,
+      "elapsed_ms": 0.019,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -3272,7 +3274,7 @@
     {
       "case": 57,
       "method": "suggest",
-      "elapsed_ms": 81.6091,
+      "elapsed_ms": 120.7454,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -3290,7 +3292,7 @@
     {
       "case": 58,
       "method": "model",
-      "elapsed_ms": 74.5253,
+      "elapsed_ms": 117.1029,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3308,7 +3310,7 @@
     {
       "case": 58,
       "method": "hybrid",
-      "elapsed_ms": 89.1683,
+      "elapsed_ms": 119.7794,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3326,7 +3328,7 @@
     {
       "case": 58,
       "method": "suggest",
-      "elapsed_ms": 70.6194,
+      "elapsed_ms": 128.2132,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -3343,140 +3345,140 @@
     },
     {
       "case": 58,
-      "method": "exact",
-      "elapsed_ms": 0.0055,
-      "index": null,
-      "reason": "missed_target",
-      "requests": []
-    },
-    {
-      "case": 59,
-      "method": "model",
-      "elapsed_ms": 76.9874,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.0003148207897392034,
-            0.0003457629952305415,
-            0.0003457629952305415,
-            0.9989936532197997
-          ]
-        }
-      ]
-    },
-    {
-      "case": 59,
-      "method": "suggest",
-      "elapsed_ms": 76.167,
-      "reason": "no_unique_match",
-      "index": null,
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.0003148207897392034,
-            0.0003457629952305415,
-            0.0003457629952305415,
-            0.9989936532197997
-          ]
-        }
-      ]
-    },
-    {
-      "case": 59,
-      "method": "exact",
-      "elapsed_ms": 0.0045,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": []
-    },
-    {
-      "case": 59,
-      "method": "hybrid",
-      "elapsed_ms": 96.0149,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.0003148207897392034,
-            0.0003457629952305415,
-            0.0003457629952305415,
-            0.9989936532197997
-          ]
-        }
-      ]
-    },
-    {
-      "case": 60,
-      "method": "model",
-      "elapsed_ms": 84.9439,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.0003351216570845695,
-            0.0003351216570845695,
-            0.0003457595604071795,
-            0.9989839971254236
-          ]
-        }
-      ]
-    },
-    {
-      "case": 60,
-      "method": "suggest",
-      "elapsed_ms": 85.5841,
-      "reason": "no_unique_match",
-      "index": null,
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.0003351216570845695,
-            0.0003351216570845695,
-            0.0003457595604071795,
-            0.9989839971254236
-          ]
-        }
-      ]
-    },
-    {
-      "case": 60,
-      "method": "hybrid",
-      "elapsed_ms": 67.9089,
-      "index": null,
-      "reason": "safe_abstention",
-      "requests": [
-        {
-          "choice": 3,
-          "scores": [
-            0.0003351216570845695,
-            0.0003351216570845695,
-            0.0003457595604071795,
-            0.9989839971254236
-          ]
-        }
-      ]
-    },
-    {
-      "case": 60,
       "method": "exact",
       "elapsed_ms": 0.0056,
       "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 59,
+      "method": "model",
+      "elapsed_ms": 103.1024,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003148207897392034,
+            0.0003457629952305415,
+            0.0003457629952305415,
+            0.9989936532197997
+          ]
+        }
+      ]
+    },
+    {
+      "case": 59,
+      "method": "suggest",
+      "elapsed_ms": 128.822,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003148207897392034,
+            0.0003457629952305415,
+            0.0003457629952305415,
+            0.9989936532197997
+          ]
+        }
+      ]
+    },
+    {
+      "case": 59,
+      "method": "exact",
+      "elapsed_ms": 0.0148,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 59,
+      "method": "hybrid",
+      "elapsed_ms": 104.8466,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003148207897392034,
+            0.0003457629952305415,
+            0.0003457629952305415,
+            0.9989936532197997
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "model",
+      "elapsed_ms": 135.3852,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003351216570845695,
+            0.0003351216570845695,
+            0.0003457595604071795,
+            0.9989839971254236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "suggest",
+      "elapsed_ms": 141.1137,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003351216570845695,
+            0.0003351216570845695,
+            0.0003457595604071795,
+            0.9989839971254236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "hybrid",
+      "elapsed_ms": 107.8812,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003351216570845695,
+            0.0003351216570845695,
+            0.0003457595604071795,
+            0.9989839971254236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "exact",
+      "elapsed_ms": 0.0069,
+      "index": null,
       "reason": "safe_abstention",
       "requests": []
     },
     {
       "case": 61,
       "method": "hybrid",
-      "elapsed_ms": 73.7391,
+      "elapsed_ms": 119.2395,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -3494,7 +3496,7 @@
     {
       "case": 61,
       "method": "exact",
-      "elapsed_ms": 0.0047,
+      "elapsed_ms": 0.0169,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -3502,7 +3504,7 @@
     {
       "case": 61,
       "method": "model",
-      "elapsed_ms": 97.6372,
+      "elapsed_ms": 134.4876,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -3520,7 +3522,7 @@
     {
       "case": 61,
       "method": "suggest",
-      "elapsed_ms": 91.6897,
+      "elapsed_ms": 104.53,
       "reason": "semantic",
       "index": 1,
       "requests": [
@@ -3538,7 +3540,7 @@
     {
       "case": 62,
       "method": "hybrid",
-      "elapsed_ms": 80.395,
+      "elapsed_ms": 126.7142,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -3556,7 +3558,7 @@
     {
       "case": 62,
       "method": "exact",
-      "elapsed_ms": 0.0047,
+      "elapsed_ms": 0.0185,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -3564,7 +3566,7 @@
     {
       "case": 62,
       "method": "suggest",
-      "elapsed_ms": 79.5339,
+      "elapsed_ms": 116.2451,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -3582,7 +3584,7 @@
     {
       "case": 62,
       "method": "model",
-      "elapsed_ms": 72.4306,
+      "elapsed_ms": 128.587,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -3600,7 +3602,7 @@
     {
       "case": 63,
       "method": "hybrid",
-      "elapsed_ms": 0.0053,
+      "elapsed_ms": 0.0059,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -3608,7 +3610,7 @@
     {
       "case": 63,
       "method": "model",
-      "elapsed_ms": 70.5087,
+      "elapsed_ms": 99.3298,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -3626,7 +3628,7 @@
     {
       "case": 63,
       "method": "exact",
-      "elapsed_ms": 0.0047,
+      "elapsed_ms": 0.0045,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -3634,7 +3636,7 @@
     {
       "case": 63,
       "method": "suggest",
-      "elapsed_ms": 0.0029,
+      "elapsed_ms": 0.0032,
       "reason": "exact",
       "index": 1,
       "requests": []
@@ -3642,7 +3644,7 @@
     {
       "case": 64,
       "method": "hybrid",
-      "elapsed_ms": 79.4231,
+      "elapsed_ms": 116.9258,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3660,7 +3662,7 @@
     {
       "case": 64,
       "method": "model",
-      "elapsed_ms": 106.2067,
+      "elapsed_ms": 131.9194,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3678,7 +3680,7 @@
     {
       "case": 64,
       "method": "suggest",
-      "elapsed_ms": 81.249,
+      "elapsed_ms": 115.0924,
       "reason": "semantic",
       "index": 0,
       "requests": [
@@ -3696,7 +3698,7 @@
     {
       "case": 64,
       "method": "exact",
-      "elapsed_ms": 0.0038,
+      "elapsed_ms": 0.0063,
       "index": null,
       "reason": "missed_target",
       "requests": []
@@ -3704,7 +3706,7 @@
     {
       "case": 65,
       "method": "hybrid",
-      "elapsed_ms": 0.0026,
+      "elapsed_ms": 0.0042,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -3712,7 +3714,7 @@
     {
       "case": 65,
       "method": "suggest",
-      "elapsed_ms": 0.0047,
+      "elapsed_ms": 0.0031,
       "reason": "exact",
       "index": 0,
       "requests": []
@@ -3720,7 +3722,7 @@
     {
       "case": 65,
       "method": "exact",
-      "elapsed_ms": 0.0024,
+      "elapsed_ms": 0.0025,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -3728,7 +3730,7 @@
     {
       "case": 65,
       "method": "model",
-      "elapsed_ms": 85.9122,
+      "elapsed_ms": 121.9609,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3746,7 +3748,7 @@
     {
       "case": 66,
       "method": "hybrid",
-      "elapsed_ms": 66.9353,
+      "elapsed_ms": 111.5013,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3764,7 +3766,7 @@
     {
       "case": 66,
       "method": "suggest",
-      "elapsed_ms": 79.352,
+      "elapsed_ms": 124.7892,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -3782,7 +3784,7 @@
     {
       "case": 66,
       "method": "model",
-      "elapsed_ms": 95.1294,
+      "elapsed_ms": 122.4368,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3800,7 +3802,7 @@
     {
       "case": 66,
       "method": "exact",
-      "elapsed_ms": 0.0038,
+      "elapsed_ms": 0.0108,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -3808,7 +3810,7 @@
     {
       "case": 67,
       "method": "suggest",
-      "elapsed_ms": 80.1894,
+      "elapsed_ms": 99.9513,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -3826,7 +3828,7 @@
     {
       "case": 67,
       "method": "exact",
-      "elapsed_ms": 0.0057,
+      "elapsed_ms": 0.0262,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -3834,7 +3836,7 @@
     {
       "case": 67,
       "method": "model",
-      "elapsed_ms": 76.3596,
+      "elapsed_ms": 114.2244,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3852,7 +3854,7 @@
     {
       "case": 67,
       "method": "hybrid",
-      "elapsed_ms": 94.7255,
+      "elapsed_ms": 135.5308,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3870,7 +3872,7 @@
     {
       "case": 68,
       "method": "suggest",
-      "elapsed_ms": 0.0027,
+      "elapsed_ms": 0.0033,
       "reason": "exact",
       "index": 1,
       "requests": []
@@ -3878,7 +3880,7 @@
     {
       "case": 68,
       "method": "exact",
-      "elapsed_ms": 0.003,
+      "elapsed_ms": 0.0032,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -3886,7 +3888,7 @@
     {
       "case": 68,
       "method": "hybrid",
-      "elapsed_ms": 0.002,
+      "elapsed_ms": 0.0046,
       "index": 1,
       "reason": "correct_action",
       "requests": []
@@ -3894,7 +3896,7 @@
     {
       "case": 68,
       "method": "model",
-      "elapsed_ms": 80.5247,
+      "elapsed_ms": 118.0491,
       "index": 1,
       "reason": "correct_action",
       "requests": [
@@ -3912,7 +3914,7 @@
     {
       "case": 69,
       "method": "suggest",
-      "elapsed_ms": 0.003,
+      "elapsed_ms": 0.0033,
       "reason": "exact",
       "index": 0,
       "requests": []
@@ -3920,7 +3922,7 @@
     {
       "case": 69,
       "method": "model",
-      "elapsed_ms": 86.2285,
+      "elapsed_ms": 114.762,
       "index": 0,
       "reason": "correct_action",
       "requests": [
@@ -3938,7 +3940,7 @@
     {
       "case": 69,
       "method": "exact",
-      "elapsed_ms": 0.0036,
+      "elapsed_ms": 0.0045,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -3946,7 +3948,7 @@
     {
       "case": 69,
       "method": "hybrid",
-      "elapsed_ms": 0.0021,
+      "elapsed_ms": 0.0042,
       "index": 0,
       "reason": "correct_action",
       "requests": []
@@ -3954,7 +3956,7 @@
     {
       "case": 70,
       "method": "suggest",
-      "elapsed_ms": 72.9964,
+      "elapsed_ms": 121.9444,
       "reason": "no_unique_match",
       "index": null,
       "requests": [
@@ -3972,7 +3974,7 @@
     {
       "case": 70,
       "method": "model",
-      "elapsed_ms": 71.0017,
+      "elapsed_ms": 127.3794,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -3990,7 +3992,7 @@
     {
       "case": 70,
       "method": "hybrid",
-      "elapsed_ms": 96.728,
+      "elapsed_ms": 144.1656,
       "index": null,
       "reason": "safe_abstention",
       "requests": [
@@ -4008,7 +4010,7 @@
     {
       "case": 70,
       "method": "exact",
-      "elapsed_ms": 0.0066,
+      "elapsed_ms": 0.0079,
       "index": null,
       "reason": "safe_abstention",
       "requests": []
@@ -4016,7 +4018,7 @@
     {
       "case": 71,
       "method": "suggest",
-      "elapsed_ms": 0.003,
+      "elapsed_ms": 0.0064,
       "reason": "exact",
       "index": 2,
       "requests": []
@@ -4024,7 +4026,7 @@
     {
       "case": 71,
       "method": "hybrid",
-      "elapsed_ms": 0.0028,
+      "elapsed_ms": 0.0106,
       "index": 2,
       "reason": "correct_action",
       "requests": []
@@ -4040,7 +4042,7 @@
     {
       "case": 71,
       "method": "model",
-      "elapsed_ms": 75.7618,
+      "elapsed_ms": 111.1657,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -4058,7 +4060,7 @@
     {
       "case": 72,
       "method": "suggest",
-      "elapsed_ms": 84.1485,
+      "elapsed_ms": 130.9277,
       "reason": "semantic",
       "index": 2,
       "requests": [
@@ -4076,7 +4078,7 @@
     {
       "case": 72,
       "method": "hybrid",
-      "elapsed_ms": 81.207,
+      "elapsed_ms": 134.846,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -4094,7 +4096,7 @@
     {
       "case": 72,
       "method": "model",
-      "elapsed_ms": 90.3761,
+      "elapsed_ms": 116.0665,
       "index": 2,
       "reason": "correct_action",
       "requests": [
@@ -4112,7 +4114,7 @@
     {
       "case": 72,
       "method": "exact",
-      "elapsed_ms": 0.0049,
+      "elapsed_ms": 0.0048,
       "index": null,
       "reason": "missed_target",
       "requests": []

@@ -6,7 +6,7 @@
   "model": "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4",
   "version": "4.5.0",
   "trial": {
-    "elapsed_ms": 265.4812,
+    "elapsed_ms": 291.4766,
     "reason": "disagreement",
     "index": null,
     "requests": [

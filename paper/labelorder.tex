@@ -9,19 +9,19 @@ A Spanish request asked for slower pointer movement. The available controls chan
 We fixed eight new goals in seven languages and rotated each set of three labels through all positions. The English instruction and fourth option to decline stayed fixed. Each method saw 168 presentations of 56 translations. Exact matching scored 105/168. Asking the model every time and asking only on a miss both scored 167/168. The same Spanish presentation caused both errors. Trying the literal label first saved 42 of 168 requests.
 
 \topic{A selective second question}
-For SkyUse 4.5.0 we retained the exact match, confidence and margin checks. After a positive model answer below 0.90, we rotate the labels one position and ask again. Both answers must identify the same label. The additional cutoff was chosen after seeing the Spanish error. Repeating that case yielded the original recommendation and then a refusal with a score of 0.851. The new route declined in 265.5\,ms. This is a regression test on a known failure.
+For SkyUse 4.5.0 we retained the exact match, confidence and margin checks. After a positive model answer below 0.90, we rotate the labels one position and ask again. Both answers must identify the same label. The additional cutoff was chosen after seeing the Spanish error. Repeating that case yielded the original recommendation and then a refusal with a score of 0.851. The new route declined in 291.5\,ms. This is a regression test on a known failure.
 
 \topic{A separate set of goals}
-We fixed a second set of twelve tasks in English and German and tested all three rotations. Six translations used an exact label, eight used a paraphrase, six had no match and four had competing matches. Each of the 24 method orders occurred three times. The request service and host were unchanged. We retained the first model call of 172.4\,ms.
+We fixed a second set of twelve tasks in English and German and tested all three rotations. Six translations used an exact label, eight used a paraphrase, six had no match and four had competing matches. Each of the 24 method orders occurred three times. The same host also ran a chat job. We retained the first model call of 146.8\,ms.
 
 \art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
 \toprule
 Route & Correct / 72 & Calls & Rechecks & Median (ms) & p95 (ms)\\
 \midrule
-Literal label & 48 & 0 & 0 & 0.005 & 0.010\\
-Model on every case & 72 & 72 & 0 & 85.93 & 100.73\\
-Literal first & 72 & 54 & 0 & 78.64 & 96.73\\
-Literal first with recheck & 72 & 54 & 0 & 78.25 & 100.71\\
+Literal label & 48 & 0 & 0 & 0.006 & 0.028\\
+Model on every case & 72 & 72 & 0 & 118.84 & 174.98\\
+Literal first & 72 & 54 & 0 & 116.71 & 168.46\\
+Literal first with recheck & 72 & 54 & 0 & 112.54 & 161.82\\
 \bottomrule
 \end{tabular*}}
 \capline{Table I1}{Selection time with local Nemotron 3.5 Decision 8B NVFP4. Correct includes declining all 30 presentations without a unique target. No capture, application input or agent deliberation was timed.}

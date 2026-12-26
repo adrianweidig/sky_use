@@ -129,7 +129,7 @@ def _chat_answers(response,questions):
         raise ValueError("Die Modellantwort enthält keine gültige, vollständige Auswahl.") from None
 
 
-def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict, *, compact=False):
+def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict, *, compact=False, guard=None):
     if endpoint is None:
         raise ValueError("Für diese Funktion ist kein passender Dienst verbunden.")
     if route not in ("/v1/systemone", "/v1/chat/completions"):
@@ -163,8 +163,12 @@ def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict, *, comp
     request = urllib.request.Request(_origin(endpoint) + route,
         json.dumps({**payload, "model": endpoint.model}, allow_nan=False).encode(), headers)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    # A cold service can spend seconds negotiating its schema above. Recheck
+    # the session at the data boundary, after discovery and credential lookup.
+    assert_current(endpoint)
+    if guard is not None:
+        guard()
     try:
-        assert_current(endpoint)
         with opener.open(request, timeout=endpoint.timeout_s) as response:
             result=json.load(response,object_pairs_hook=_unique)
             assert_current(endpoint)
@@ -174,7 +178,7 @@ def post(endpoint: Endpoint | CustomDecision, route: str, payload: dict, *, comp
                 return compact_vision.decode(result, questions)
             return _chat_answers(result,questions) if questions is not None else result
     except urllib.error.HTTPError as exc:
-        if isinstance(endpoint,CustomDecision):
+        if guard is not None or isinstance(endpoint,CustomDecision):
             raise RuntimeError(f"Modellserver meldet HTTP {exc.code}. Zugang und Protokoll prüfen.") from None
         detail = ""
         try:

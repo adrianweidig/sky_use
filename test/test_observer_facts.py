@@ -24,7 +24,9 @@ class LocalAdvice(unittest.TestCase):
 
     def test_worker_may_allow_explicit_facts_only(self):
         response = self.engine.request(self.req, observer=True)
-        self.engine.task.assess_text.assert_called_once_with(self.req["facts"], self.req["assess"])
+        guard = self.engine.task.assess_text.call_args.kwargs["guard"]
+        self.assertTrue(callable(guard))
+        self.engine.task.assess_text.assert_called_once_with(self.req["facts"], self.req["assess"], guard=guard)
         self.assertTrue(response["assessment"]["advisory"])
         self.assertFalse(response["stream"]["foreground"])
         self.assertNotIn("preview", response)
@@ -44,10 +46,10 @@ class LocalAdvice(unittest.TestCase):
     def test_stop_lock_and_replacement_discard_inflight_advice(self):
         for field, value in (("window", "77.78"), ("generation", 9), ("bounds", [1, 2, 4, 8])):
             with self.subTest(field=field):
-                self.engine.task.assess_text.side_effect = lambda *_: self.state.update({field:value})
+                self.engine.task.assess_text.side_effect = lambda *_, **kw: self.state.update({field:value})
                 with self.assertRaisesRegex(ValueError, "Bildstrom"):
                     self.engine.request(self.req, observer=True)
-        self.engine.task.assess_text.side_effect = lambda *_: self.desktop.update(desktop="locked")
+        self.engine.task.assess_text.side_effect = lambda *_, **kw: self.desktop.update(desktop="locked")
         with self.assertRaisesRegex(ValueError, "Stopp"):
             self.engine.request(self.req, observer=True)
         self.desktop["desktop"] = "interactive"

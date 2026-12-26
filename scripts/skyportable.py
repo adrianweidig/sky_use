@@ -418,7 +418,7 @@ class Desktop:
             with task.inference:
                 text_state()
                 opinion = (task.suggest(opts["suggest"], guard=text_state) if suggest else
-                           task.assess_text(opts["facts"], opts["assess"]))
+                           task.assess_text(opts["facts"], opts["assess"], guard=text_state))
                 result["stream"] = text_state()
                 result["suggestion" if suggest else "assessment"] = opinion
         elif "assess" in opts or "assessments" in opts:

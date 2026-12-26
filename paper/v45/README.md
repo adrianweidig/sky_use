@@ -12,10 +12,10 @@ The [schedule](selection.py) interleaved 72 presentations and used each of the 2
 
 | Method | Correct / 72 | Matching labels / 42 | Correct abstentions / 30 | Model requests | Median ms |
 |---|---:|---:|---:|---:|---:|
-| Exact match only | 48 | 18 | 30 | 0 | 0.0046 |
-| Ask the model every time | 72 | 42 | 30 | 72 | 85.92565 |
-| Exact match, then one request on a miss | 72 | 42 | 30 | 54 | 78.6377 |
-| SkyUse `Task.suggest` | 72 | 42 | 30 | 54 | 78.2479 |
+| Exact match only | 48 | 18 | 30 | 0 | 0.0063 |
+| Ask the model every time | 72 | 42 | 30 | 72 | 118.84095 |
+| Exact match, then one request on a miss | 72 | 42 | 30 | 54 | 116.7101 |
+| SkyUse `Task.suggest` | 72 | 42 | 30 | 54 | 112.5374 |
 
 Exact matching missed all 24 paraphrase presentations. No method recommended an incorrect label. Matching first avoided 18 requests because one quarter of these presentations had an exact match.
 
@@ -31,7 +31,7 @@ An agent can explicitly pass `suggest` with a goal and two to eight labels to [`
 
 In [4.4.0 case 103](../v44/README.md#one-wrong-recommendation), the goal was to slow the pointer. The available controls changed its trail, size or color. Both model methods recommended *Rastro del puntero* (pointer trail).
 
-In the [4.5.0 replay](spanish.json), the first request again favored pointer trail (0.7052). After rotation the model chose *No unique match* (0.8510). [`Task.suggest`](../../scripts/skydive_pipeline/task.py) returned `index: null` with reason `disagreement`. The decision took **265.4812 ms** including both requests. This known case is outside the table.
+In the [4.5.0 replay](spanish.json), the first request again favored pointer trail (0.7052). After rotation the model chose *No unique match* (0.8510). [`Task.suggest`](../../scripts/skydive_pipeline/task.py) returned `index: null` with reason `disagreement`. The decision took **291.4766 ms** including both requests. This known case is outside the table.
 
 ## Reproduce the analysis offline
 
@@ -46,6 +46,8 @@ The [first script](selection.py) checks the workload and [recorded trials](windo
 
 ## Limits
 
-The study called `Task.suggest` directly without a live session, screen capture or input. Timings cover label selection, including the first model call (**172.3797 ms**). They exclude agent reasoning and desktop interaction. Repeated prompts, caching and host load can affect them.
+The study called `Task.suggest` directly without a live session, screen capture or input. Timings cover label selection, including the first model call (**146.7925 ms**). They exclude agent reasoning and desktop interaction. Repeated prompts, caching and host load can affect them. A separate local chat job was active at the start and end of this run. The decision queue was empty when checked before the run.
+
+The [first development run](https://github.com/adrianweidig/sky_use/tree/b61d94a79b97bcede618d8f5ec9ae6342d42c616/paper/v45) used the same items before a change to the final pre-send check. Its median suggestion time was 78.25 ms. All 288 outcomes were identical across runs. Different load and code revisions preclude attributing the timing difference to that check.
 
 The 72 presentations share 12 underlying goals. The rule was fixed before the new goals were disclosed. This project measurement had no formal preregistration or independent review.

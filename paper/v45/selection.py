@@ -21,13 +21,15 @@ from skydive_pipeline import label_choice
 METHODS = (*bench.METHODS, "suggest")
 ORDERS = tuple(permutations(METHODS))
 LOCK = {
-    "scripts/skydive_pipeline/label_choice.py": "19163c98fec56d5c58e94aa6ba87892d60d986d444564ad0b1e6729664428a74",
+    "scripts/skydive_pipeline/label_choice.py": "7e1064f1a670c14b7e7380656cc200477496e32ab0519347827dc65f1420f2e0",
     "scripts/skydive_pipeline/decision_benchmark.py": "f304e5ab38cac81f0f3fe112ebd65d7a7b8fedcedf8f9f12f3fb4db8c4865b20",
     "scripts/skydive_pipeline/decision.py": "bdc7c375c6a1d3be382248f4d30ea0676aee54d9a9f1420450f3d1e3ffadc5ac",
-    "scripts/skydive_pipeline/text_choice.py": "fbc28353b799585fdbe12f3913f419de847a2a00524169af100658f4fcb86953",
-    "paper/v45/holdout.json": "ff3fff50f23bf5049f93f380f37ffe16c90231e0dab93d189aea7f54413ebcb5"
+    "scripts/skydive_pipeline/text_choice.py": "463d17a720a2823cddfe8a3423791eb6326132ece255b63016b079ae127aeeb0",
+    "paper/v45/holdout.json": "ff3fff50f23bf5049f93f380f37ffe16c90231e0dab93d189aea7f54413ebcb5",
+    "scripts/skydive_pipeline/task.py": "e858fe8da36317cf06ba0e477e08f76fa1ac8362eebedd1af6216ea83936e4b1",
+    "scripts/skydive_pipeline/transport.py": "6b39d02727ae8c9ab0a4099c9ab187089beb44adf2c267b8d14ab3798ab2f530"
 }
-REPORT = "18e89324415cee136162b943edb225a56a42935685fb9d7b32bf02e76a9ae18f"
+REPORT = "8555822c2e675183fb7dc629beb858a4bcd98732f49d2638e9d81033990fd137"
 PROTOCOL = "skyuse-label-selection-v1"
 RAW = HERE / "windows-selection.json"
 
