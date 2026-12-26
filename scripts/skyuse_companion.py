@@ -16,7 +16,7 @@ import tomllib
 FLAGS = ["-I", "-B", "-X", "utf8"]
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 FREEFALL = ("run", "serve", "doctor", "local-model", "notes", "references", "routines", "models", "replay", "bench", "speech-model", "update")
-ACTIONS = ("status", "capabilities", "benchmark", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
+ACTIONS = ("status", "capabilities", "benchmark", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "diagnostics", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
 TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -162,7 +162,8 @@ asyncio.run(main())
     cfg["tools"] = tools
     write(marker, tag.encode())
     write(manifest(home), (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode())
-    print(f"SkyUse + Freefall {cfg['version']} · {len(tools)} additional MCP tools. Reopen your agent.", flush=True)
+    from skydive_pipeline import __version__
+    print(f"SkyUse {__version__} + Freefall {cfg['version']} · {len(tools)} additional MCP tools. Reopen your agent.", flush=True)
     return cfg
 
 
@@ -198,11 +199,13 @@ def setup(home, args):
     opts = p.parse_args(args)
     if opts.decision and opts.operation != "status":
         p.error("--decision requires status")
+    from skydive_pipeline import __version__
     from skyuse_profiles import core_only
     if core_only(home):
         if opts.operation != "status":
             p.error("Install the Studio profile to use the optional companion.")
-        info = dict(enabled=False, profile="core", tools=[], local_stt=False,
+        info = dict(skyuse_version=__version__, profile="core", freefall_version=None,
+                    freefall_revision=None, enabled=False, tools=[], local_stt=False,
                     capture_started=False, model_started=False)
         if opts.decision:
             info["decision"] = decision_status()
@@ -219,7 +222,12 @@ def setup(home, args):
         print("Freefall tools disabled for new sessions. Saved preferences and data are unchanged.")
     else:
         cfg = ready(home)
-        info = dict(enabled=bool(cfg), version=options(home)[0]["version"],
+        # Older companion clients read "version" as the bundled Freefall version.
+        # Studio and new consumers use the two named fields, even when disabled.
+        version = options(home)[0]["version"]
+        revision = json.loads((source_dir(home) / "skyuse-runtime.json").read_bytes())["revision"]
+        info = dict(skyuse_version=__version__, profile="studio", freefall_version=version,
+                    freefall_revision=revision, enabled=bool(cfg), version=version,
                     tools=[t["name"] for t in cfg["tools"]] if cfg else [],
                     local_stt=bool(cfg and cfg.get("local_stt")),
                     capture_started=False, model_started=False)
@@ -274,11 +282,18 @@ def command(home, action, args):
         if action != "--version" and core:
             print("SkyUse Core: " + ", ".join(sorted(CORE_ACTIONS)))
         elif action != "--version":
-            print("Commands: status, capabilities, benchmark, studio, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, config, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, app, freefall.")
+            print("Commands: status, capabilities, benchmark, studio, diagnostics, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, config, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, app, freefall.")
             print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
         return 0
     if core and action not in CORE_ACTIONS:
         raise ValueError("This command needs SkyUse Studio. Install the Studio or Voice profile to add it.")
+    if action == "diagnostics":
+        from skydive_pipeline.live_diagnostics import report
+        parser = argparse.ArgumentParser(prog="skyuse diagnostics", allow_abbrev=False,
+                                         description="Read local Studio Live timings and error codes.")
+        parser.parse_args(args)
+        print(report() or "No Live diagnostics saved.")
+        return 0
     if action == "benchmark":
         if "--decision" in args:
             from skydive_pipeline.decision_benchmark import cli

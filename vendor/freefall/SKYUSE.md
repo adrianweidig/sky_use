@@ -1,6 +1,6 @@
 # Freefall source in SkyUse
 
-[Freefall](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209) 0.3.1, © 2026 Freefall contributors, is redistributed under the accompanying [MIT license](LICENSE). SkyUse is an independent integration. The [upstream README](README.md) and release workflow definitions here describe the upstream project. The upstream update command checks or downloads Freefall releases. Use the [SkyUse installer](../../docs/getting-started.md) to update SkyUse.
+[Freefall](https://github.com/walidboulanouar/freefall/tree/23c2f77a6c980ef8a0a006e224c8325723bce5bb) 0.3.2, © 2026 Freefall contributors, is redistributed under the accompanying [MIT license](LICENSE). SkyUse is an independent integration. The [upstream README](README.md) and release workflow definitions here describe the upstream project. The upstream update command checks or downloads Freefall releases. Use the [SkyUse installer](../../docs/getting-started.md) to update SkyUse.
 
 The snapshot includes all application, client, protocol, test, build and benchmark sources. Only text fixtures required by the upstream tests are needed from the website and CI definitions. The original sponsor artwork, marketing images, site deployment metadata, ownership files and unrelated repository workflows are not part of the installed runtime.
 
@@ -13,3 +13,5 @@ From the SkyUse root, verify with `python benchmarks/freefall_manifest.py --upst
 The Windows test fixture opts into the same per-monitor DPI handling as the capture client. This keeps resize assertions in physical pixels at fractional display scaling.
 
 On Unix, a control socket path of 104 bytes or more moves to a short, owner-only directory in /tmp. The server, MCP and brain_ctl share this rule. Task data stays in the user profile. The launcher distinguishes socket errors from occupied ports and watches the parent pipe without holding Python's buffered stdin lock at shutdown.
+
+The v0.3.2 maintenance release is the reproducible baseline. SkyUse retains changes from the previous [development snapshot](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209) and the existing integration. The release and that snapshot branched at [88520b2](https://github.com/walidboulanouar/freefall/commit/88520b21c6afdb85ad616d3486ca6cf988a40eeb). The local patch preserves per-field focus checks and also requires confirmation when an unnamed payment target already has a high risk score.

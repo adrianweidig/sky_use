@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.7.0",
+  "version": "4.7.1",
   "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -49,6 +49,7 @@
     "vendor/freefall/LICENSE",
     "vendor/freefall/BENCHMARKS.md",
     "vendor/freefall/docs/release-notes/v0.3.1.md",
+    "vendor/freefall/docs/release-notes/v0.3.2.md",
     "vendor/freefall/scripts/bench_*.py",
     "vendor/freefall/scripts/ci/requirements-tools.txt",
     "vendor/freefall/scripts/ci/tools.sh",

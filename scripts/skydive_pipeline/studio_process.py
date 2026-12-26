@@ -168,6 +168,10 @@ class Runner:
             env["SKYUSE_STUDIO_WRAPPER"] = "1"
         env.update(FREEFALL_CONFIRMATIONS="true", FREEFALL_RISK_CHECK="mutating",
                    FREEFALL_POINTER="off", FREEFALL_STT="off", FREEFALL_GROUNDER="")
+        self.trace = None
+        if self.live and args[0] in ("listen", "live"):
+            from .live_diagnostics import Trace
+            self.trace = Trace(args)
         try:
             self.proc = subprocess.Popen(command(args), env=env, **launch)
             if os.name == "nt":
@@ -178,6 +182,8 @@ class Runner:
                     self.proc.wait()
                     raise
         except Exception:
+            if self.trace:
+                self.trace.mark("start_failed")
             if self.tty is not None:
                 os.close(self.tty)
             raise
@@ -185,6 +191,8 @@ class Runner:
             if slave is not None:
                 os.close(slave)
         self.readers = []
+        if self.trace:
+            self.trace.mark("process_started")
         for stream, kind in ((self.proc.stdout, "out"), (self.proc.stderr, "err")):
             if stream is not None:
                 reader = threading.Thread(target=self._read, args=(stream, kind), daemon=True)
@@ -243,7 +251,10 @@ class Runner:
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         with stream:
             while data := stream.read(4096):
-                self.events.put((kind, decoder.decode(data)))
+                chunk = decoder.decode(data)
+                self.events.put((kind, chunk))
+                if kind == "out" and self.trace:
+                    self.trace.feed(chunk)
             if tail := decoder.decode(b"", final=True):
                 self.events.put((kind, tail))
 
@@ -255,6 +266,8 @@ class Runner:
             self._stop_done.wait(6)
         for reader in self.readers:
             reader.join(1)
+        if self.trace:
+            self.trace.finish(code, self.stopping)
         if self.tty is not None:
             os.close(self.tty)
             self.tty = None

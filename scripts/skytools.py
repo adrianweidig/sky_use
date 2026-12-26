@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="4.7.0"
+VERSION="4.7.1"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -587,20 +587,21 @@ def main():
     sys.path.insert(0,str(ROOT))
     if sys.platform=="win32":
         from skyuse_indicator import watch
-        stop_watch=watch()
+        from skyuse_stdio import CHILD, connect
+        if CHILD in sys.argv[1:]:
+            # The long-lived parent already owns the preference watcher.
+            return serve_stdio()
+        connection=connect(ROOT.parent) if __name__=="__main__" else None
+        stop_watch=watch(connection.retire_outdated) if connection is not None else watch()
         try:
-            serve_stdio()
+            serve_stdio(connection)
         finally:
             stop_watch()
         return
     serve_stdio()
 
 
-def serve_stdio():
-    connection=None
-    if sys.platform=="win32" and __name__=="__main__":
-        from skyuse_stdio import connect
-        connection=connect(ROOT.parent)
+def serve_stdio(connection=None):
     try:
         _serve_messages(connection)
     finally:

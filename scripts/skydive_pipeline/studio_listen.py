@@ -11,7 +11,7 @@ from . import studio_heard
 from .live_voice import Voice
 from .microphone import valid_device_key
 from .studio_i18n import language, tr
-from .studio_live import decision_notice, feedback, quick_prompt, speech_status, status_text
+from .studio_live import decision_notice, feedback, quick_prompt, show_feedback, speech_status, status_text, wake_wait
 from .studio_theme import BASE, BLUE, FIELD, GREEN, MUTED, PINK, TEXT, WARN, Button
 
 
@@ -140,6 +140,9 @@ class _ListenBar(tk.Toplevel):
 
     def show(self, text, color, mic):
         # A state icon, never a sample of the user's audio.
+        if getattr(self, "_shown", None) == (text, color, mic):
+            return
+        self._shown = text, color, mic
         t, d = self.listener.s.t, self.listener.s.d
         room = max(d(110), d(372 - 60 - 16) - self.end.winfo_reqwidth())
         size = 13 if t.f(13, True).measure(text) <= room else 11
@@ -178,6 +181,7 @@ class Listener:
         self.running_voice = None
         self.result = {}
         self.draft = self.tail = self.last_feedback = ""
+        self.voice_feedback = False
 
     def render(self):
         from .studio_listen_fields import Profile
@@ -473,6 +477,7 @@ class Listener:
         self.running_voice = None
         self.running_personal = False
         self.tail = self.last_feedback = ""
+        self.voice_feedback = False
         self.full.set(False)
         self.s.live.device = None
         self.s.live.device_key = self.s.live.device_name = ""
@@ -553,7 +558,9 @@ class Listener:
         mic = status == "listening" and payload.get("mic") is True
         if status == "listening":
             label = speech_status(payload, (self.running_voice or self.s.live.voice).word) or tr("Warte auf das Aktivierungswort", "Waiting for wake phrase")
-            color = GREEN if mic else BLUE
+            color = GREEN if mic and not wake_wait(payload) else BLUE
+            if payload.get("voice_notice") == "speech_unavailable":
+                color = WARN
         elif status == "draft":
             label = tr("Entwurf in Studio", "Draft in Studio")
         self.state.configure(text=label, fg=color)
@@ -563,10 +570,8 @@ class Listener:
         if payload.get("reason") == "unsupported_request":
             message = tr("Für diesen Auftrag nutze Live mit einem Planer.",
                          "For this request, use Live with a planner.")
-        if message and message != self.last_feedback:
-            self.s.note(message, WARN if color == WARN or payload.get("voice_notice") else BLUE)
-            self.last_feedback = message
-        elif status == "working":
+        show_feedback(self, payload, color, message)
+        if status == "working" and not message:
             self.last_feedback = ""
 
     def ended(self, result):

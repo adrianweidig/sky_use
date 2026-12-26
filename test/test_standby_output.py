@@ -159,6 +159,9 @@ class Standby(unittest.IsolatedAsyncioTestCase):
         self.sink.close.assert_called_once()
 
     async def test_underflow_after_first_audible_frame_fails_without_retry(self):
+        from skydive_pipeline import audio_health
+        faults = []
+        self.enterContext(audio_health.reporting(faults.append))
         self.underflow = True
         async with speech.ready_reply(self.reply) as handle:
             self.assertTrue(await speech.listen_with_reply(handle, self.match, True))
@@ -166,6 +169,7 @@ class Standby(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await asyncio.wait_for(speech.play_reply(handle), 2))
             self.assertFalse(await speech.play_reply(handle))
         self.assertEqual([frame for frame in self.frames if any(frame)], [self.reply.pcm[:256]])
+        self.assertEqual(faults, ["output_underflow"])
         self.stream.assert_called_once()
         self.sink.close.assert_called_once()
 

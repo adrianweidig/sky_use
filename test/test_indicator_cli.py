@@ -148,6 +148,22 @@ class IndicatorCommands(unittest.TestCase):
                 threads[0].join(1)
         self.assertFalse(threads[0].is_alive())
 
+    def test_one_existing_watcher_can_retire_workers_with_badge_off(self):
+        class Limited:
+            count = 0
+
+            def wait(self, _):
+                self.count += 1
+
+            def is_set(self):
+                return self.count >= 4
+
+        idle = Mock()
+        with patch.object(cli, "time", SimpleNamespace(monotonic=iter([10, 10, 11, 14, 15, 15]).__next__)):
+            cli._observe(Limited(), idle)
+        self.assertEqual(idle.call_count, 2)
+        self.ui.standby.assert_not_called()
+
     def test_duplicate_show_does_not_launch_a_second_host(self):
         self.owned.set()
         with patch.object(subprocess, "Popen", side_effect=AssertionError):

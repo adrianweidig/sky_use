@@ -69,6 +69,24 @@ def local_environment():
         "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "LANG", "LC_CTYPE", "LC_ALL",
     )
     env = {key: os.environ[key] for key in allowed if key in os.environ}
+    if os.name == "nt":
+        # ctypes.util.find_library reads os.environ["PATH"] on Windows. The
+        # sounddevice import needs that key before it can load its own DLL.
+        # Do not inherit the user's executable search path or a blank entry.
+        import ctypes
+        from ctypes import wintypes
+        get_system = ctypes.WinDLL("kernel32", winmode=0x800).GetSystemDirectoryW
+        get_system.argtypes = [wintypes.LPWSTR, wintypes.UINT]
+        get_system.restype = wintypes.UINT
+        directory = ctypes.create_unicode_buffer(32768)
+        if not 0 < get_system(directory, len(directory)) < len(directory):
+            raise ValueError("The Windows system directory is unavailable.")
+        env["PATH"] = directory.value
+        # Verify app shortcuts in the shared Windows Start menu as well as
+        # the user's menu. Never put either directory on the search path.
+        common = os.environ.get("PROGRAMDATA", "")
+        if os.path.isabs(common) and not common.startswith(("\\", "/")):
+            env["PROGRAMDATA"] = common
     env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     return env
 

@@ -77,17 +77,19 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
         return None
     finished = threading.Event()
     position = 0
+    underflow = False
     duration = min(timeout, len(pcm) / (2 * rate) + 2)
     deadline = monotonic() + duration if standby is None else None
 
     def write(out, frames, _time, status):
-        nonlocal position
+        nonlocal position, underflow
         size = frames * 2
         if (standby is not None and not position and not cancelled.is_set()
                 and standby.idle(status.output_underflow)):
             out[:] = bytes(size)
             return
         if cancelled.is_set() or status.output_underflow:
+            underflow = bool(status.output_underflow)
             out[:] = bytes(size)
             raise sd.CallbackAbort
         chunk = pcm[position:position + size]
@@ -96,6 +98,9 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
         if position == len(pcm):
             raise sd.CallbackStop
 
+    # Only update a local flag on the audio thread. The event loop sends
+    # the fixed indication after playback or device-open has returned.
+    cancelled.failure = "output_open_failed"
     stream = sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16", latency="low",
                                 prime_output_buffers_using_stream_callback=True,
                                 callback=write, finished_callback=finished.set, **options)
@@ -103,6 +108,7 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
         if cancelled.is_set() or (deadline is not None and monotonic() >= deadline):
             return False
         stream.start()
+        cancelled.failure = "output_timeout"
         while not cancelled.is_set():
             if deadline is None:
                 if standby.trigger.is_set():
@@ -112,9 +118,12 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
             if deadline is not None and monotonic() >= deadline:
                 return False
             if finished.wait(.04 if deadline is None else .01):
+                cancelled.failure = "output_underflow" if underflow else "output_disconnected"
                 return position == len(pcm) and not cancelled.is_set()
         return False
     finally:
+        if underflow:
+            cancelled.failure = "output_underflow"
         if not finished.is_set():
             with suppress(Exception):
                 stream.abort()

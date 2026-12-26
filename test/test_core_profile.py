@@ -57,6 +57,14 @@ class CoreProfile(unittest.TestCase):
             self.assertTrue({"skyuse_memory", "skyuse_windows", "skyuse_run", "skyuse_stop"} <= set(names))
             self.assertNotIn("skyuse_demo", names)
             self.assertEqual(len(names), 11 if os.name == "nt" else 10)
+            status = json.loads(subprocess.check_output(
+                [*flags, home / "scripts/skyuse_companion.py", "companion", "status"],
+                timeout=15, cwd=home))
+            self.assertEqual(status["skyuse_version"], json.loads((ROOT / "package.json").read_bytes())["version"])
+            self.assertEqual(status["profile"], "core")
+            self.assertIsNone(status["freefall_version"])
+            self.assertIsNone(status["freefall_revision"])
+            self.assertFalse(status["enabled"] or status["capture_started"] or status["model_started"])
             failure = subprocess.run([*flags, home / "bootstrap.py", "install", "--profile", "voice"],
                                      cwd=home, capture_output=True, timeout=15)
             self.assertEqual(failure.returncode, 2)

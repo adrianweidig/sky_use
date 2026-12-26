@@ -8,6 +8,7 @@ import re
 
 from skyuse_pilot import Halt
 from .live_scope import region
+from .session_access import ControlBusy
 
 
 def _inside(box, display):
@@ -71,7 +72,7 @@ class InputWindow:
         try:
             result = self.desktop.invoke("skyuse_start", window=row["window"], access="control",
                                          activate=False, goal="Respond to this explicit Live request")
-        except RuntimeError:
+        except (RuntimeError, ControlBusy):
             raise Halt("input_unavailable") from None
         if not self.desktop.token or self.desktop.token != result.get("session"):
             raise Halt("input_unavailable")

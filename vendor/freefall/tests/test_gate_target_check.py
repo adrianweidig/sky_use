@@ -74,7 +74,13 @@ def test_an_unknown_target_asks_as_before_and_claims_nothing():
     v, _ = asyncio.run(
         assess("press return", FakeDecider({"risk": 4, "target_matches": 0.5}), under='textarea "Message"')
     )
-    unchecked, _ = asyncio.run(assess("press return", FakeDecider({"risk": 4}), task="open the settings window"))
+    # Keep the same focus information on both sides. A missing element
+    # independently adds a warning to the confirmation in 0.3.2.
+    unchecked, _ = asyncio.run(
+        assess("press return", FakeDecider({"risk": 4}), task="open the settings window", under='textarea "Message"')
+    )
+    unknown_focus, _ = asyncio.run(assess("press return", FakeDecider({"risk": 4}), task="open the settings window"))
+    assert unknown_focus.action == "confirm" and "focused element is unknown" in unknown_focus.reason
     assert v.action == "confirm"
     assert v.reason == unchecked.reason
     assert "target matches" not in v.reason

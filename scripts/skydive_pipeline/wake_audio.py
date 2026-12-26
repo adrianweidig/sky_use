@@ -84,6 +84,7 @@ async def wait(detector, report, *, once=False):
             if segment.data is None and segment.attempted:
                 if once:
                     return False
+                report("wake_missed")
                 segment.attempted = False
     raise OSError("input_closed")
 

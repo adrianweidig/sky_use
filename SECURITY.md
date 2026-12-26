@@ -6,6 +6,8 @@ Please keep real screenshots, recordings, cookies, credentials, window handles, 
 
 Use [ordinary issues](https://github.com/adrianweidig/sky_use/issues/new/choose) for non-sensitive bugs. For a finding that affects the original Freefall code, use [the upstream project's private reporting instructions](https://github.com/walidboulanouar/freefall/security/policy). Never send personal data to either project to demonstrate a bug.
 
+For Live failures, [read the local diagnostic codes](docs/live.md#when-live-goes-quiet-or-stops). The reports can reveal when a session ran and which permissions were active. Share only the minimal relevant codes. You can turn off storage and clear previous sessions in **Details → Live diagnostics**.
+
 ## Scope
 
 Reports for the current stable release and `main` are welcome. The project has no guaranteed response time or commercial support contract. Report model hosting, billing and account problems to the provider concerned. SkyUse consumes configured services. It does not own those accounts.

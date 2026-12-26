@@ -12,6 +12,8 @@ class ExportBoundaries(unittest.TestCase):
                      "old.sqlite3.bak", "skyuse.db-wal", "data/managed-install.json",
                      "learning/apps.json", "decision.json", "plugins/../outside", "logs/usage.log",
                      "SkyUse/live-voice.json", "tmp/.live-voice-child.tmp",
+                     "SkyUse/diagnostics/live-20260101-152400-945012-abcdef012345.json",
+                     "SkyUse/diagnostics/.live-inprogress", "diagnostics/live.off",
                      "SkyUse/voice-words.json", "tmp/.voice-words-current",
                      "SkyUse/studio-recognizer.json", "SkyUse/.studio-recognizer-unsaved",
                      "SkyUse/studio-planner.json", "SkyUse/.studio-planner-unsaved",

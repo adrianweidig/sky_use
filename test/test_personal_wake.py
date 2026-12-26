@@ -224,7 +224,7 @@ class PersonalWake(unittest.TestCase):
         self.frames = [LOUD] + [QUIET]*60 + PHRASE*3
         self.detector.matches.side_effect = (False, True)
         self.assertTrue(asyncio.run(audio.wait(self.detector, notices.append)))
-        self.assertEqual(notices, ["listening"])
+        self.assertEqual(notices, ["listening", "wake_missed"])
         self.assertEqual(self.detector.matches.call_count, 2)
         self.assertEqual(self.reads, 61 + len(PHRASE) + 9 + 4)
         self.assertEqual(self.order, ["open", "closed"])

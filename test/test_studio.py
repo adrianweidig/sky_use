@@ -373,6 +373,75 @@ class FakeSession:
         self.finish({},130)
 
 
+class InstallationDetailsTests(unittest.TestCase):
+    def setUp(self):
+        from skydive_pipeline import studio_i18n
+        self.addCleanup(studio_i18n.set_language, studio_i18n.language())
+        self.language = studio_i18n.set_language
+        self.language("en")
+
+    def test_explicit_versions_and_readiness_in_every_language(self):
+        data = dict(enabled=True, profile="studio", skyuse_version="9.8.7", freefall_version="1.2.3",
+                    version="0.0.0", freefall_revision="a" * 40, tools=["private fixture"])
+        for code, ready in (("de", "Einsatzbereit"), ("en", "Ready"), ("es", "Listo"), ("fr", "Prêt"),
+                            ("it", "Pronto"), ("pt", "Pronto"), ("zh", "已就绪")):
+            with self.subTest(language=code):
+                self.language(code)
+                self.assertEqual(studio.installation_rows(data),
+                                 (("SkyUse Studio", "9.8.7", ready, True), ("Freefall", "1.2.3", ready, True)))
+
+    def test_legacy_version_belongs_to_freefall_and_is_not_an_activation_signal(self):
+        from skydive_pipeline import __version__
+        rows = studio.installation_rows(dict(enabled=False, version="1.2.3"))
+        self.assertEqual(rows[0], ("SkyUse Studio", __version__, "Ready", True))
+        self.assertEqual(rows[1], ("Freefall", "1.2.3", "Not enabled", False))
+        core = studio.installation_rows(dict(enabled=False, profile="core"))
+        self.assertEqual(core[0], ("SkyUse Core", __version__, "Ready", True))
+        self.assertEqual(core[1], ("Freefall", "", "Not included in SkyUse Core", False))
+
+    def test_malformed_data_never_supplies_a_status_or_an_arbitrary_label(self):
+        for payload in (None, {}, {"enabled": 1}, {"enabled": True, "profile": "core"},
+                        {"enabled": False, "profile": "other"}):
+            self.assertEqual(studio.installation_rows(payload), ())
+        rows = studio.installation_rows(dict(enabled=True, skyuse_version="1.2.3\nprivate fixture",
+                                             freefall_version="private fixture", version="1.2.3"))
+        self.assertNotIn("private fixture", str(rows))
+        self.assertEqual(rows[1][1], "")
+
+    @unittest.skipIf(studio.tk is None, "Tk bindings unavailable")
+    def test_only_a_successful_status_gets_an_overview_and_voice_stays_out_of_the_log(self):
+        app = studio.Studio.__new__(studio.Studio)
+        app.root, app.platform, app.page = Mock(), "win32", "task"
+        app.job, app.closing = None, False
+        app.preview_planner = app.saved_planner = None
+        app.planner_invalid = app.planner_missing = False
+        app.note, app.render, app.set_busy, app.activate = Mock(), Mock(), Mock(), Mock()
+        app.listener, app.live = Mock(), Mock()
+        app.runner = FakeSession
+        app.refresh()
+        app.job.finish(dict(enabled=True, version="1.2.3"))
+        app.poll()
+        self.assertTrue(app.installation_checked)
+        app.run(["windows"], "fixture", Mock())
+        app.job.finish(dict(enabled=True, version="1.2.3", text="Bearer privatefixture"))
+        app.poll()
+        self.assertFalse(app.installation_checked)
+        self.assertIn("1.2.3", app.log)
+        self.assertNotIn("privatefixture", app.log)
+        app.refresh()
+        app.job.finish(dict(enabled=True, version="1.2.3", error="failed"), code=1)
+        app.poll()
+        self.assertFalse(app.installation_checked)
+        for command in ("live", "listen", "dictate"):
+            app.run([command], "fixture", Mock())
+            app.job.events.put(("out", "private fixture"))
+            app.job.events.put(("err", "another private fixture"))
+            app.poll()
+            self.assertEqual(app.log, "")
+            self.assertFalse(app.installation_checked)
+            app.job = None
+
+
 @unittest.skipUnless(sys.platform=="linux" and os.environ.get("SKYUSE_STUDIO_TEST_DISPLAY")=="1",
                      "GUI tests require an isolated Xvfb display")
 class StudioTests(unittest.TestCase):
@@ -409,6 +478,30 @@ class StudioTests(unittest.TestCase):
         self.assertFalse(self.errors,self.errors)
         self.assertIsNone(self.app.job)
         self.assertIsNone(self.app.search_after)
+
+    def test_details_show_named_versions_and_toggle_the_existing_redacted_output(self):
+        app = self.app
+        app.refresh()
+        self.finish(dict(enabled=True, profile="studio", skyuse_version="9.8.7", freefall_version="1.2.3",
+                         freefall_revision="a"*40, tools=["fixture tool"]))
+        app.details.invoke()
+        self.root.update()
+        top, = [w for w in self.root.winfo_children() if isinstance(w, studio.tk.Toplevel)]
+        box, = [w for w in top.winfo_children() if isinstance(w, studio.tk.Text)]
+        views = [button for row in top.winfo_children() for button in row.winfo_children()
+                 if isinstance(button, studio.Button) and button.kind == "segment"]
+        self.assertEqual(len(views), 2)
+        shown = box.get("1.0", "end-1c")
+        for value in ("SkyUse Studio", "9.8.7", "Freefall", "1.2.3"):
+            self.assertIn(value, shown)
+        self.assertNotIn("fixture tool", shown)
+        self.assertNotIn("freefall_revision", shown)
+        views[1].invoke()
+        self.assertEqual(box.get("1.0","end-1c"), app.log)
+        self.assertEqual(str(box["state"]), "disabled")
+        views[0].invoke()
+        self.assertEqual(box.get("1.0","end-1c"), shown)
+        top.destroy()
 
     def select_item(self, item=ITEM):
         app = self.app

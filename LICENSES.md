@@ -8,7 +8,7 @@ Required Notice: Copyright 2026 SkyUse contributors (https://github.com/adrianwe
 
 The project website includes [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope), copyright 2018 The Manrope Project Authors, under the [SIL Open Font License 1.1](docs/site/OFL-Manrope.txt). It is served from the repository.
 
-SkyUse includes [Freefall 0.3.1](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209), copyright © 2026 Freefall contributors, under the [MIT license](vendor/freefall/LICENSE). The source and runtime distributions retain the complete copyright and permission notice. See the [integration notes](docs/freefall-coverage.md). This notice applies to Freefall. It does not change the license of SkyUse or third-party models, services or dependencies.
+SkyUse includes [Freefall 0.3.2](https://github.com/walidboulanouar/freefall/tree/23c2f77a6c980ef8a0a006e224c8325723bce5bb), copyright © 2026 Freefall contributors, under the [MIT license](vendor/freefall/LICENSE). The source and runtime distributions retain the complete copyright and permission notice. See the [integration notes](docs/freefall-coverage.md). This notice applies to Freefall. It does not change the license of SkyUse or third-party models, services or dependencies.
 
 The optional companion has its own [Python dependencies](vendor/freefall/pyproject.toml) and the native clients have a [Cargo lockfile](vendor/freefall/clients/Cargo.lock). Their upstream licenses apply. Weights and access to provider accounts are separate. Python packages are installed by the user's package manager.
 

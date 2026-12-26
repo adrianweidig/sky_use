@@ -152,6 +152,50 @@ class LiveBarTests(unittest.TestCase):
         self.assertEqual(bar.heard_row.entry.get(), "")
         self.assertNotIn("late", str(self.live.result))
 
+    def test_failed_reply_keeps_private_heard_row_until_the_real_end(self):
+        screen = dict(WINDOW, window="monitor-1234567890abcdef", kind="monitor")
+        self.live.bind(screen, (960, 600), (0, 0, 960, 600))
+        bar = self.start(activate=False, mic=True)
+        self.live.receive('{"event":"heard","text":"Local test phrase"}\n')
+        self.event("listening", mic=True, mic_stage="quiet", awaiting_command=False,
+                   voice_notice="speech_unavailable", mode="guide", frames=12, requests=0, applied=0)
+        self.assertEqual(bar.status["text"], "No reply · repeat wake phrase")
+        self.assertEqual(bar.heard_row.entry.get(), "")
+        self.assertTrue(bar.heard_row.hidden)
+        self.assertTrue(self.live.mic.get())
+        self.assertFalse(self.live.apply.get() or self.live.full.get())
+        self.assertIn("Guidance only", self.live.counters["text"])
+        self.assertIn("No follow-up was recorded", self.s.status["text"])
+        bar.restore.invoke()
+        self.root.update()
+        row = self.live.heard_row
+        self.assertTrue(row.hidden)
+        row.toggle()
+        self.assertEqual(row.entry.get(), "Local test phrase")
+        self.event("listening", mic=True, mic_stage="listening", awaiting_command=True, voice_notice="output_fallback")
+        self.assertEqual(self.live.state["text"], "Tone · speak now")
+        self.assertEqual(row.entry.get(), "Local test phrase")
+        self.job.followup.assert_not_called()
+        self.job.stop.assert_not_called()
+        self.event("stopped", outcome="stopped", reason="time_limit", frames=12, requests=0, applied=0)
+        self.finish()
+        self.assertEqual(row._latest, "")
+        self.assertNotIn("Local test phrase", self.s.log + str(self.live.result) + self.s.status["text"])
+        self.assertEqual(self.live.state["text"], "Live ended · no input permission")
+        self.assertIn("All Live permissions reset", self.live.counters["text"])
+        self.assertIn("Requests 0", self.live.counters["text"])
+        self.assertIn("timed out", self.s.status["text"])
+
+    def test_confirmed_question_uses_only_the_grants_in_the_plan(self):
+        self.live.text.set('Where is "Save"?')
+        bar = self.start(activate=True, apply=True)
+        args = self.runner.call_args.args[0]
+        self.assertFalse(any(flag in args for flag in ("--apply", "--activate", "--full-access")))
+        self.assertFalse(self.live.activate.get() or self.live.apply.get() or self.live.full.get())
+        self.event("ready", mode="drive")
+        self.assertIn("Guidance only", self.live.counters["text"])
+        self.assertTrue(bar.active())
+
     def test_idle_control_cannot_start_or_grant_anything(self):
         self.assertFalse(self.live.compact.get())
         self.s.ask.return_value = False
@@ -325,6 +369,10 @@ class LiveBarTests(unittest.TestCase):
                     self.event(status, mic=status == "listening")
                     self.assertGreaterEqual(bar.status.winfo_width(), bar.status.winfo_reqwidth(), status)
                     self.assertGreater(bar.entry.winfo_width(), self.s.d(180), status)
+                for notice in ("speech_unavailable", "wake_missed", "output_fallback"):
+                    self.event("listening", mic=True, mic_stage="listening", voice_notice=notice,
+                               awaiting_command=notice == "output_fallback")
+                    self.assertGreaterEqual(bar.status.winfo_width(), bar.status.winfo_reqwidth(), notice)
 
 
 if __name__ == "__main__":

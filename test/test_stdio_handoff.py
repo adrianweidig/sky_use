@@ -95,6 +95,37 @@ class Handoff(unittest.TestCase):
     def test_child_cannot_create_a_chain_of_servers(self):
         with patch.object(sys,"platform","win32"),patch.object(sys,"argv",["test",bridge.CHILD]):
             self.assertIsNone(bridge.connect(self.home))
+            with patch("skyuse_indicator.watch",side_effect=AssertionError), patch.object(skytools,"serve_stdio") as run:
+                skytools.main()
+            run.assert_called_once_with()
+
+    def test_idle_maintenance_preserves_the_connection_and_never_replays_a_call(self):
+        self.install(2)
+        self.assertEqual(self.exchange("tools/call")["result"][0],2)
+        child=self.connection.process
+        self.connection.retire_outdated()
+        self.assertIsNone(child.poll())
+        self.install(3)
+        # A request already holds this lock from the first write through the
+        # last byte of the reply. The periodic check must never wait for it.
+        with self.connection._io:
+            self.connection.retire_outdated()
+        for marker in (bridge.session_access.UPDATE_EVENT,bridge.session_access.CONTROL_EVENT,
+                       bridge.session_access.OBSERVERS_EVENT,bridge.session_access.VOICE_EVENT):
+            self.active.side_effect=lambda name: name==marker
+            self.connection.retire_outdated()
+            self.assertIsNone(child.poll())
+        self.active.side_effect=None
+        self.entry.write_text("# interrupted installer",encoding="ascii")
+        self.connection.retire_outdated()
+        self.assertIsNone(child.poll())
+        self.install(4)
+        with patch.object(subprocess,"Popen",side_effect=AssertionError):
+            self.connection.retire_outdated()
+        self.assertEqual(child.poll(),0)
+        self.assertIsNone(self.connection.process)
+        self.assertEqual(self.exchange("tools/list")["result"][0],4)
+        self.assertEqual((self.home/"counts.txt").read_text().splitlines(),["tools/call","tools/list"])
 
     def test_host_forwards_the_already_buffered_next_request_once(self):
         self.install(2)

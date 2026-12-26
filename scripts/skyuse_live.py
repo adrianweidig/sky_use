@@ -155,6 +155,11 @@ def main(argv=None):
                 opts.region = [0, 0, *target["bounds"][2:]]
             live_scope.region(opts.region, target["bounds"][2:], whole=bool(opts.screen or opts.whole_window))
             live = Live(desktop, opts, target, emit, config=config, watch=watch)
+            if opts.mic and not opts.personal_wake:
+                # Match voice-only startup. Personal wake waits for the
+                # acoustic match before loading the command recognizer.
+                from freefall.audio import local_speech
+                local_speech.preload(opts.stt)
             result = asyncio.run(live.run())
     except (KeyboardInterrupt, asyncio.CancelledError):
         reason = "interrupted"

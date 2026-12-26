@@ -81,6 +81,24 @@ During a microphone session, **Last heard** shows the latest recognized phrase, 
 
 **Hide** conceals the text until you choose **Show**. **Clear** removes the current text. Neither changes microphone access or deletes a draft. Stopping clears the line. When sharing a monitor or the entire desktop, the text starts hidden because anything you reveal can appear in the shared image.
 
+### When Live goes quiet or stops
+
+Open **Details → Live diagnostics** or run `skyuse diagnostics` after a crash. The newest session comes first. The first column counts milliseconds from launch. The number in parentheses is the gap since the preceding event. A long wait for a wake phrase can simply mean silence.
+
+| Last event | What to check |
+|---|---|
+| `mic_disabled` or `microphone_busy` | Enable **Listen** for this session or close your other recording. |
+| `input_open_failed`, `input_overflow` or `input_disconnected` | Check the selected microphone and OS permission. Incomplete requests are discarded. |
+| `wake_missed` | SkyUse detected a signal. Test the wake phrase on its own with the selected microphone. |
+| `wake_match` → `output_ok` → `waiting_command` | Wait for the prompt to speak, then say your request. |
+| `synthesis_failed` → `output_fallback` | A short tone replaces the spoken acknowledgment for the session. Preview the selected voice afterward. |
+| `standby_failed` or `output_failed` → `rearm_required` | SkyUse discarded the turn. Check the speaker and repeat the wake phrase. |
+| `transcribing` → `recognized` | Check **Last heard** before stopping. |
+| `full_access_required` or `input_unavailable` | Check this session's permissions and whether another client owns input. Saving a planner grants no input rights. |
+| `missing_result` | The process exited without reporting a final result. Check the last steps and the target app before retrying. |
+
+By default Studio keeps up to six local Live reports in the `diagnostics` folder under SkyUse's per-user state directory. Each contains the start time, SkyUse version, mode, permission levels, elapsed times and fixed status codes. Long sessions keep the start and the last 144 entries. The reports exclude recordings, transcripts, screenshots, window titles, paths and model output. Nothing is uploaded. Turn off recording or delete the reports in **Live diagnostics**. If you request help, share just the relevant steps and omit the date and time.
+
 ## Quick wake
 
 Use **Live → Voice only → Teach phrase** if you prefer to say a short name, hear a reply and then speak. Choose a distinctive phrase of two or three syllables. To say the name and request in a single sentence, use standard recognition.

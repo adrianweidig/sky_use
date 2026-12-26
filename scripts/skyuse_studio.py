@@ -105,7 +105,7 @@ REASONS = {
 
 
 def safe_log(raw):
-    """Keep the last diagnostics in memory. Never write Studio logs to disk."""
+    """Keep raw Studio output in memory only. Live timings use a separate code allowlist."""
     value = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", raw)
     value = re.sub(r"""(?i)(bearer|api[_-]?key|token|password)["'\s:=]+[^\s,;]+""", r"\1 •••", value)
     return re.sub(r"\b(?:sk-|ghp_)[a-zA-Z0-9_-]{8,}", "•••", value)[-16000:]
@@ -113,6 +113,33 @@ def safe_log(raw):
 
 def shortened(text, size=60):
     return text if len(text) <= size else text[:size-1] + "…"
+
+
+def installation_rows(data):
+    """Only show the two product versions and installation state in the overview."""
+    from skydive_pipeline import __version__
+
+    def version(value):
+        if (isinstance(value, str) and len(value) <= 48
+                and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc)[0-9]+|[-+][A-Za-z0-9.-]+)?", value)):
+            return value
+        return ""
+
+    if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+        return ()
+    profile = data.get("profile", "studio")
+    if profile not in ("core", "studio") or (profile == "core" and data["enabled"]):
+        return ()
+    skyuse = "SkyUse Core" if profile == "core" else "SkyUse Studio"
+    skyuse_version = version(data.get("skyuse_version")) or __version__
+    # Older companions reported only the bundled Freefall version under 'version'.
+    freefall_version = version(data.get("freefall_version", data.get("version")))
+    ready = tr("Einsatzbereit", "Ready")
+    state = ready if data["enabled"] else tr("Nicht aktiviert", "Not enabled")
+    if profile == "core":
+        state = tr("In SkyUse Core nicht enthalten", "Not included in SkyUse Core")
+    return ((skyuse, skyuse_version, ready, True),
+            ("Freefall", freefall_version, state, data["enabled"]))
 
 
 def pilot_status(result, mode):
@@ -152,6 +179,7 @@ class Studio:
         self.target, self.size, self.region = {}, (), ()
         self.companion, self.catalog, self.found, self.mac = {}, {}, [], {}
         self.job, self.closing, self.draft, self.editor, self.log = None, False, "", None, ""
+        self.installation_checked = False
         self.server_dialog = None
         self.preferred_speech = studio_recognizer.load()
         self.provider, self.decider = tk.StringVar(root), tk.StringVar(root, "local")
@@ -1343,6 +1371,8 @@ class Studio:
                 self.render()
                 self.note(tr("Menüleisten-App geprüft. Öffne sie für die native Steuerung ab macOS 14."))
             self.run(["app","status"],tr("Mac-App prüfen"),check_mac)
+        # The automatic Mac app check is part of this installation check.
+        self.installation_checked = True
 
     def install(self, local=False):
         if self.job:
@@ -1400,6 +1430,7 @@ class Studio:
             return
         self.callback, self.label = callback, label
         self.operation = "speech-model" if tuple(args[:2]) == ("freefall", "speech-model") else args[0]
+        self.installation_checked = False
         self.parts, self.log = {"out":"","err":""}, ""
         self.set_busy(True)
         message = label+" …"
@@ -1477,11 +1508,14 @@ class Studio:
         if self.operation == "live":
             payload = self.live.result
             self.live.ended(payload)
+            if stopped:
+                self.live.finished(dict(payload, reason="user_stop"))
+                return
         elif self.operation == "listen":
             payload = self.listener.result
             self.listener.ended(payload)
             if stopped:
-                self.note(tr("Mikrofon aus", "Microphone off"))
+                self.listener.finished(payload)
             elif code or payload.get("outcome") != "stopped":
                 message = payload.get("reason")
                 if message in ("dictation_model", "dictation_microphone", "dictation_failed", "companion_required"):
@@ -1570,25 +1604,131 @@ class Studio:
             return
         self.callback(payload)
 
+    def show_diagnostics(self, parent):
+        from skydive_pipeline import live_diagnostics
+
+        title = tr("Live-Diagnose", "Live diagnostics")
+        d = self.d
+        restore_grab = parent.grab_current() is parent
+        top = modal(parent, title)
+        if not restore_grab:
+            # Leave Stop accessible while a command is running.
+            top.grab_release()
+        else:
+            def restore(event):
+                if event.widget is top and parent.winfo_exists():
+                    parent.grab_set()
+            top.bind("<Destroy>", restore)
+
+        explanation = tr(
+            "Die Diagnose speichert für die letzten sechs Live-Sitzungen nur Ortszeiten, Dauer, "
+            "Schritte und Fehlercodes auf diesem Gerät. Sie speichert weder Sprache noch Audio "
+            "oder Texte und lädt nichts hoch.",
+            "Diagnostics only save local times, durations, stages and error codes for the last six "
+            "Live sessions on this device. No speech, audio or text is saved. Nothing is uploaded.")
+        tk.Label(top, text=explanation, font=self.t.f(13), fg=MUTED, bg=BASE, justify="left",
+                 wraplength=d(590)).pack(anchor="w", padx=d(16), pady=(d(14), d(6)))
+
+        def refresh():
+            save.active = live_diagnostics.enabled()
+            save.draw()
+            report = live_diagnostics.report()
+            clear.set_enabled(bool(report))
+            box.configure(state="normal")
+            box.delete("1.0", "end")
+            box.insert("1.0", report or tr("Keine Live-Diagnosen gespeichert.", "No Live diagnostics saved."))
+            box.configure(state="disabled")
+
+        def toggle():
+            if not live_diagnostics.set_enabled(not save.active):
+                messagebox.showerror(title, tr("Einstellung konnte nicht gespeichert werden.",
+                                              "Could not save this setting."), parent=top)
+            refresh()
+
+        def delete():
+            prompt = tr("Alle gespeicherten Live-Diagnosen löschen?", "Clear all saved Live diagnostics?")
+            if messagebox.askyesno(title, prompt, default="no", parent=top):
+                if not live_diagnostics.clear():
+                    messagebox.showerror(title, tr("Live-Diagnosen konnten nicht gelöscht werden.",
+                                                  "Could not clear Live diagnostics."), parent=top)
+                refresh()
+
+        save = Button(top, self.t, tr("Diagnosen lokal speichern", "Save diagnostics locally"),
+                      toggle, kind="check", height=32)
+        save.pack(anchor="w", padx=d(16))
+        actions = tk.Frame(top, bg=BASE)
+        actions.pack(side="bottom", fill="x", padx=d(16), pady=(0, d(14)))
+        Button(actions, self.t, tr("Aktualisieren"), refresh).pack(side="left")
+        clear = Button(actions, self.t, tr("Löschen"), delete, kind="danger")
+        clear.pack(side="left", padx=d(8))
+        Button(actions, self.t, tr("Schließen"), top.destroy).pack(side="right")
+        body = tk.Frame(top, bg=FIELD)
+        body.pack(fill="both", expand=True, padx=d(16), pady=d(12))
+        scroll = ttk.Scrollbar(body)
+        scroll.pack(side="right", fill="y")
+        box = tk.Text(body, font=self.t.f(13), bg=FIELD, fg=TEXT, wrap="word", height=16, width=80,
+                      padx=d(12), pady=d(10), relief="flat", highlightthickness=0, yscrollcommand=scroll.set)
+        scroll.configure(command=box.yview)
+        box.pack(fill="both", expand=True)
+        refresh()
+        center(top, self.root)
+        box.focus_set()
+        return top
+
     def show_log(self):
         top = modal(self.root,tr("Letzte Ausgabe"))
         box = tk.Text(top, font=self.t.f(13), bg=FIELD, fg=TEXT, wrap="word", height=20, width=80,
                       padx=self.d(16),pady=self.d(12),relief="flat",highlightthickness=0)
         box.pack(fill="both",expand=True,padx=self.d(15),pady=self.d(15))
+        line = tk.Frame(top,bg=BASE)
+        line.pack(pady=(0,self.d(14)))
         current = self.job
-        def display():
+        views = []
+        def display(technical=False):
             if self.job is not current and self.job is not None:
                 return
+            rows = installation_rows(self.companion) if self.installation_checked and not self.job else ()
+            if rows and not views:
+                title = tr("Systemprüfung", "System check")
+                top.title(title+" · SkyUse")
+                box.tag_configure("product", font=self.t.f(17,True), spacing1=self.d(10), spacing3=self.d(5))
+                box.tag_configure("ready", foreground=GREEN)
+                box.tag_configure("inactive", foreground=MUTED)
+                for detail, label in ((False,title), (True,tr("Technische Ausgabe", "Technical output"))):
+                    button = Button(line,self.t,label,lambda value=detail:display(value),kind="segment",height=34)
+                    button.pack(side="left",padx=self.d(4))
+                    views.append(button)
+            for index, button in enumerate(views):
+                button.active = index == technical
+                button.draw()
             box.configure(state="normal")
             box.delete("1.0","end")
-            box.insert("1.0",self.log or tr("Keine Ausgabe verfügbar."))
-            box.see("end")
+            if rows and not technical:
+                box.configure(height=10)
+                for name, version, status, ready in rows:
+                    box.insert("end", (name + "   " + version).rstrip() + "\n", "product")
+                    box.insert("end", status + "\n\n", "ready" if ready else "inactive")
+                box.see("1.0")
+            else:
+                box.configure(height=20)
+                box.insert("1.0",self.log or tr("Keine Ausgabe verfügbar."))
+                box.see("end")
             box.configure(state="disabled")
             if current is not None and current is self.job:
                 self.root.after(350, lambda: display() if top.winfo_exists() else None)
         display()
-        line = tk.Frame(top,bg=BASE)
-        line.pack(pady=(0,self.d(14)))
+        diagnostics = None
+
+        def open_diagnostics():
+            nonlocal diagnostics
+            if diagnostics is None or not diagnostics.winfo_exists():
+                diagnostics = self.show_diagnostics(top)
+            else:
+                diagnostics.lift()
+                diagnostics.focus_set()
+
+        Button(line, self.t, tr("Live-Diagnose", "Live diagnostics"), open_diagnostics,
+               kind="link", height=34).pack(side="left", padx=self.d(6))
         Button(line,self.t,tr("Schließen"),top.destroy).pack(side="right")
         if self.job:
             top.grab_release()

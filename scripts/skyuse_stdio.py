@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import threading
 
 from skydive_pipeline import session_access
 
@@ -32,6 +33,7 @@ class Connection:
         self.loaded = self._generation()
         self.local = True
         self.process = None
+        self._io = threading.Lock()
 
     def _generation(self):
         st = self.receipt.lstat()
@@ -51,6 +53,10 @@ class Connection:
             raise ValueError("Uncommitted SkyUse installation")
 
     def close(self):
+        with self._io:
+            self._close_worker()
+
+    def _close_worker(self):
         proc = self.process
         if proc is None:
             return
@@ -67,9 +73,31 @@ class Connection:
             proc.stdout.close()
         self.process = None
 
+    def retire_outdated(self):
+        """Release only this connection's idle worker after a committed update."""
+        if self.process is None or not self._io.acquire(blocking=False):
+            return
+        try:
+            generation = self._generation()
+            if self.process is None or generation == self.loaded:
+                return
+            self._verify(generation)
+            if any(session_access.event_exists(name) for name in (
+                session_access.UPDATE_EVENT, session_access.CONTROL_EVENT,
+                session_access.OBSERVERS_EVENT, session_access.VOICE_EVENT,
+            )):
+                return
+            # EOF retires the old worker. The agent's pipe stays open and no
+            # replacement is started until the next complete request arrives.
+            self._close_worker()
+        except (OSError,ValueError,RecursionError,subprocess.SubprocessError):
+            return  # The request path independently validates a future switch.
+        finally:
+            self._io.release()
+
     def _switch(self,generation):
         self._verify(generation)
-        self.close()
+        self._close_worker()
         if self.process is not None:
             raise OSError("Previous worker has not finished")
         self.process = subprocess.Popen(
@@ -80,6 +108,10 @@ class Connection:
 
     def forward(self,raw,identifier):
         """Return one encoded reply, or None for the original in-process host."""
+        with self._io:
+            return self._forward(raw,identifier)
+
+    def _forward(self,raw,identifier):
         sent = False
         try:
             generation = self._generation()
@@ -106,7 +138,7 @@ class Connection:
             return reply
         except (OSError,ValueError,RecursionError,subprocess.SubprocessError):
             if sent:
-                self.close()
+                self._close_worker()
             # No fallback to the old implementation or replay after a write.
             text = ("Antwort unterbrochen. Wirkung prüfen. Keine Eingabe wurde wiederholt." if sent else
                     "Aktualisierung noch nicht verfügbar. Kein Auftrag gesendet. Installation prüfen.")

@@ -228,9 +228,45 @@ def status_text(status):
     }.get(status)
 
 
+def wake_wait(payload):
+    """Keep the wait stable across recognition and reopening between attempts."""
+    stage = payload.get("mic_stage")
+    return (payload.get("awaiting_command") is not True
+            and (stage in ("listening", "quiet", "speech", "transcribing")
+                 or stage in (None, "", "opening") and bool(payload.get("voice_notice"))))
+
+
+def voice_prompt(payload):
+    """Short indicator and local explanation. No transcript or custom wake phrase."""
+    notice = payload.get("voice_notice")
+    if (not notice or payload.get("outcome")
+            or payload.get("status") in ("error", "stopped", "paused", "working", "verified")):
+        return None
+    if notice == "output_fallback":
+        # A cue alone does not mean the microphone has reopened yet.
+        if (payload.get("awaiting_command") is True and payload.get("mic") is True
+                and payload.get("mic_stage") in ("quiet", "listening")):
+            return (tr("Signal · jetzt sprechen", "Tone · speak now"),
+                    tr("Ein Ton ersetzt die Antwort. Sag jetzt deinen Auftrag.",
+                       "A tone replaced the reply. Say your request now."))
+    elif wake_wait(payload):
+        if notice == "speech_unavailable":
+            return (tr("Kein Ton · Wort wiederholen", "No reply · repeat wake phrase"),
+                    tr("Kein Antwortton. Kein Folgeauftrag aufgenommen. Wiederhole das Aktivierungswort.",
+                       "Reply failed. No follow-up was recorded. Say the wake phrase again."))
+        if notice == "wake_missed":
+            return (tr("Aktivierungswort nicht erkannt", "Wake phrase not recognized"),
+                    tr("Sprache gehört. Sag das Aktivierungswort erneut.",
+                       "Speech detected. Say the wake phrase again."))
+    return None
+
+
 def speech_status(payload, word):
     stage = payload.get("mic_stage")
-    if payload.get("awaiting_command") is not True and stage in ("quiet", "listening", "speech", "transcribing"):
+    prompt = voice_prompt(payload)
+    if prompt:
+        return prompt[0]
+    if wake_wait(payload):
         return tr("Warte auf das Aktivierungswort", "Waiting for wake phrase")
     if stage == "speech":
         return tr("Ich höre dich", "Hearing you")
@@ -239,9 +275,9 @@ def speech_status(payload, word):
     if stage in ("warming", "transcribing"):
         return (tr("Sprachmodell lädt", "Loading speech model") if stage == "warming"
                 else tr("Verarbeite Sprache", "Transcribing speech"))
-    if stage in ("awake", "opening") and payload.get("awaiting_command") is True and not payload.get("mic"):
-        return tr("Starte Mikrofon", "Starting microphone")
     if payload.get("awaiting_command") is True:
+        if payload.get("mic") is not True:
+            return tr("Starte Mikrofon", "Starting microphone")
         return tr("Jetzt den Auftrag sagen", "Speak your command now")
     if stage == "opening":
         return tr("Starte Mikrofon", "Starting microphone")
@@ -254,6 +290,9 @@ def decision_notice():
 
 
 def feedback(payload):
+    prompt = voice_prompt(payload)
+    if prompt:
+        return prompt[1]
     reasons = {
         "app_check_unavailable": tr("Lokale Prüfung nicht verfügbar. App unverändert. Prüfe die Verbindung.",
                                     "Local check unavailable. No app action taken. Check Connection."),
@@ -302,8 +341,8 @@ def feedback(payload):
         "command_expired": tr("Zeit abgelaufen. Wiederhole das Aktivierungswort.",
                               "Time is up. Say the wake phrase again."),
         "wake_missing": tr("Beginne mit dem Aktivierungswort.", "Start with your wake phrase."),
-        "speech_unavailable": tr("Stimme nicht verfügbar. Prüfe die Sprachausgabe.",
-                                 "Voice unavailable. Check speech output."),
+        "speech_unavailable": tr("Sitzung beendet. Sprachausgabe ausgefallen. Prüfe Stimme und Lautsprecher.",
+                                 "Session ended. Speech output failed. Check the voice and speakers."),
         "wake_profile_unavailable": tr("Das Klangmuster ist nicht verfügbar. Lerne das Wort erneut ein.",
                                        "The sound pattern is unavailable. Teach the phrase again."),
         "echo_ignored": tr("Echo verworfen. Wiederhole das Aktivierungswort.",
@@ -311,7 +350,28 @@ def feedback(payload):
         "no_speech": tr("Noch nichts gehört. Prüfe das gewählte Mikrofon.",
                         "No speech yet. Check the selected microphone."),
     }
-    return reasons.get(str(payload.get("voice_notice"))) or reasons.get(str(payload.get("reason")))
+    notice = payload.get("voice_notice")
+    if notice != "speech_unavailable" and not payload.get("outcome"):
+        message = reasons.get(str(notice))
+        if message:
+            return message
+    return reasons.get(str(payload.get("reason")))
+
+
+def show_feedback(view, payload, color, message):
+    """Expire a voice hint on the next turn without erasing a newer user-facing note."""
+    if message:
+        if message != view.last_feedback:
+            notice = payload.get("voice_notice")
+            warning = color == WARN or notice and notice not in ("output_fallback", "wake_missed")
+            view.s.note(message, WARN if warning else BLUE)
+        view.last_feedback = message
+        view.voice_feedback = bool(payload.get("voice_notice"))
+    elif view.voice_feedback:
+        status = getattr(view.s, "status", None)
+        if status is not None and status["text"] == view.last_feedback:
+            view.s.note("")
+        view.last_feedback, view.voice_feedback = "", False
 
 
 class Live:
@@ -337,6 +397,7 @@ class Live:
         self.device = None
         self.device_key = self.device_name = ""
         self.last_feedback = ""
+        self.voice_feedback = False
         self.ready = self.pending = self.paused = self.listening = False
         self.sent_text = ""
         self.tail = ""
@@ -741,6 +802,11 @@ class Live:
                 self.bar.status.configure(text=tr("Auftrag prüfen", "Check the request"), fg=WARN)
             return "break"
         if s.ask(tr("Live starten?", "Start Live?"), plan.disclosure):
+            if question:
+                # The confirmed question plan explicitly drops all input grants.
+                for flag in (self.activate, self.apply, self.full):
+                    flag.set(False)
+                self.scope_hint()
             s.run(plan.args, tr("Live-Begleitung", "Live guidance"), self.finished)
             if s.job:
                 self.text.set("")
@@ -778,7 +844,7 @@ class Live:
                 self.result = studio_heard.summary(payload)
                 self.tail = ""
                 return
-            if payload.get("event") != "live":
+            if payload.get("event") != "live" or not self.s.job or self.s.job.stopping:
                 continue
             status = payload.get("status")
             label = status_text(status) if isinstance(status, str) else None
@@ -788,11 +854,15 @@ class Live:
                                            or not self.s.job.grant_focus(payload.get("owner"))):
                 self.s.stop()
                 return
+            mic = self.mic.get()
+            if not mic:
+                # The event stream may report progress, never grant microphone access.
+                payload.pop("voice_notice", None)
+                if status == "listening":
+                    label = status_text("ready")
             self.paused = status == "paused"
-            self.waiting = (status in ("listening", "ready", "idle")
-                            and payload.get("awaiting_command") is not True
-                            and payload.get("mic_stage") in ("quiet", "listening", "speech", "transcribing"))
-            self.listening = (payload.get("mic") is True
+            self.waiting = mic and status not in ("paused", "working", "busy", "activating") and wake_wait(payload)
+            self.listening = (mic and payload.get("mic") is True
                               and status not in ("stopped", "error", "working", "paused"))
             self.ready = (status not in ("stopped", "error", "activating", "working", "busy")
                           and (not self.paused or self.activate.get()))
@@ -808,26 +878,29 @@ class Live:
             self.action.set_enabled(self.ready and not self.pending and not self.s.job.stopping)
             color = WARN if status in ("error", "ambiguous", "unverified", "needs_input", "paused") else GREEN
             if status in ("listening", "ready", "idle", "tracking", "searching", "found", "applied", "guided",
-                          "unverified", "needs_input", "ambiguous") and self.mic.get():
+                          "unverified", "needs_input", "ambiguous") and mic:
                 detail = speech_status(payload, self.voice.word)
-                if detail and (status in ("listening", "ready", "idle") or payload.get("awaiting_command")
-                               or payload.get("mic_stage") in ("speech", "speaking", "transcribing", "warming")):
-                    label, color = detail, BLUE if not self.listening else GREEN
+                # Background recognition must not briefly replace an outstanding
+                # result or a request for clarification on every speech sample.
+                if detail and (status in ("listening", "ready", "idle") or payload.get("awaiting_command") is True
+                               or voice_prompt(payload)
+                               or payload.get("mic_stage") in ("speaking", "warming")):
+                    label, color = detail, BLUE if self.waiting or not self.listening else GREEN
+                    if payload.get("voice_notice") == "speech_unavailable":
+                        color = WARN
             self.state.configure(text=label, fg=color)
             message = feedback(payload)
-            if message and message != self.last_feedback:
-                self.s.note(message, WARN if color == WARN or payload.get("voice_notice") else BLUE)
-                self.last_feedback = message
-            elif status == "working":
-                self.last_feedback = ""
-                self.s.note(tr("Auftrag wird geprüft", "Checking the request"))
+            if not message and status == "working":
+                message = tr("Auftrag wird geprüft", "Checking the request")
+            show_feedback(self, payload, color, message)
             def count(key):
                 value = payload.get(key)
                 return str(value) if type(value) is int and 0 <= value < 10**8 else "–"
-            mode = tr("Steuerung", "Control") if payload.get("mode") == "drive" else tr("Hinweise", "Guidance")
+            mode = (tr("Eingaben erlaubt", "Input allowed") if self.apply.get() and payload.get("mode") == "drive"
+                    else tr("Nur Hinweise", "Guidance only"))
             parts = [mode, tr("Bilder ", "Frames ") + count("frames"),
                      tr("Aufträge ", "Requests ") + count("requests"), tr("Eingaben ", "Inputs ") + count("applied")]
-            if payload.get("mic") is True and not self.waiting:
+            if self.listening and not self.waiting:
                 parts.append(tr("Mikrofon an", "Mic on"))
             if self.watch:
                 advice = {"WAIT": tr("Warten", "Wait"), "REPLAN": tr("Neu planen", "Replan"),
@@ -840,9 +913,12 @@ class Live:
                 self.bar.refresh()
 
     def ended(self, result):
+        allowed = self.apply.get()
         self.reset()
         self.s.render()
-        self.state.configure(text=tr("Live ist aus", "Live is off"), fg=TEXT)
+        title = (tr("Live beendet · mit Eingaberecht", "Live ended · input was allowed") if allowed else
+                 tr("Live beendet · ohne Eingaberecht", "Live ended · no input permission"))
+        self.state.configure(text=title, fg=TEXT)
         message = tr("Alle Live-Freigaben zurückgesetzt.", "All Live permissions reset.")
         stats = [result.get(key) for key in ("frames", "requests", "applied")]
         if all(type(n) is int and 0 <= n < 10**8 for n in stats):
@@ -854,8 +930,13 @@ class Live:
         if result.get("effect_unknown") or result.get("check_effect_before_retry"):
             self.s.note(tr("Live beendet. Prüfe das Ergebnis, bevor du den Auftrag wiederholst.",
                            "Live ended. Check the result before repeating the request."), WARN)
-        elif result.get("reason") == "manual_stop":
+        elif result.get("reason") in ("speech_unavailable", "wake_profile_unavailable"):
+            self.s.note(feedback(result), WARN)
+        elif result.get("reason") in ("manual_stop", "user_stop"):
             self.s.note(tr("Manuell gestoppt. Überprüfe das Fenster vor dem nächsten Start.",
                            "Stopped manually. Check the window before restarting."), WARN)
+        elif result.get("reason") == "time_limit":
+            self.s.note(tr("Die Sitzungszeit ist abgelaufen. Bei Bedarf neu starten.",
+                           "The session timed out. Start again if needed."))
         else:
             self.s.note(tr("Live-Sitzung beendet.", "Live session ended."))

@@ -97,6 +97,17 @@ def _echo(text):
     return "jasir" if words in ("yasir", "jassir", "yessir") else words
 
 
+def _attention(volume):
+    """Short, volume-limited local cue if synthesis failed before playback."""
+    import math
+    import struct
+    from .speech_cache import Reply
+    rate, length = 44100, 5292
+    samples = (round(65 * volume * min(1., i / 240, (length - 1 - i) / 240)
+                     * math.sin(2 * math.pi * 740 * i / rate)) for i in range(length))
+    return Reply(struct.pack(f"<{length}h", *samples), rate)
+
+
 class Speech:
     def __init__(self, owner):
         self.live = owner
@@ -109,6 +120,15 @@ class Speech:
         self.echo = ""
         self.detector = self.reply = None
         self.warmed = False
+        self._fallback = self._on_demand = False
+
+    @property
+    def studio(self):
+        return getattr(self.live.opts, "studio_heard", False) is True
+
+    def _mark(self, code):
+        if self.studio:
+            self.live.emit({"event": "voice_diagnostic", "code": code})
 
     def event(self):
         if not self.live.opts.mic:
@@ -116,6 +136,14 @@ class Speech:
         return {"mic_stage": self.stage, "awaiting_command": self.armed, "voice_notice": self.notice}
 
     def progress(self, stage):
+        if stage == "wake_missed":
+            # A completed phrase, never an intermediate syllable or silence.
+            if self.studio:
+                self._mark(stage)
+                if self.notice != stage:
+                    self.notice = stage
+                    self.live.announce()
+            return
         if stage == "speech" and self.deadline is not None:
             # The response window limits the start of speech, not recognition latency.
             self.deadline.reschedule(None)
@@ -159,6 +187,7 @@ class Speech:
         except Exception:
             ok = False
             self.notice = "speech_unavailable"
+        self._mark("output_ok" if ok else "output_failed")
         self.live.check()
         # Do not let a short loudspeaker tail trigger the next utterance.
         await asyncio.sleep(.12)
@@ -179,36 +208,72 @@ class Speech:
         if synthetic:
             self.progress("warming")
         self.live.check()
-        reply = await prepare_reply(self.voice.acknowledgment(lang), self.voice, lang)
+        self._mark("cue_prepare")
+        try:
+            reply = await prepare_reply(self.voice.acknowledgment(lang), self.voice, lang)
+        except Exception:
+            if not (synthetic and self.studio):
+                raise
+            reply = None
         self.live.check()
         if synthetic and reply is None:
-            raise Halt("speech_unavailable")
+            self._mark("synthesis_failed")
+            if not self.studio:
+                raise Halt("speech_unavailable")
+            reply = _attention(self.voice.volume)
+            self._fallback = True
         self.reply = reply
-        if synthetic:
+        self._mark("cue_ready" if reply is not None else "cue_uncached")
+        if synthetic and self.stage == "warming":
             self.progress("opening")
 
     async def _wake(self):
         """No STT, foreground query or command text before an acoustic match."""
         from skyuse_pilot import Halt
-        from . import standby_output, wake_audio
-        from .local_speech_output import listen_with_reply, ready_reply
-
-        live, opts = self.live, self.live.opts
-        answer = self.voice.acknowledgment(opts.lang)
+        from . import wake_audio
+        from .neural_catalog import alias
         self.progress("opening")
+        early = None
         if self.detector is None:
             try:
                 detector = wake_audio.load(self.voice.word)
             except (OSError, ValueError, ImportError):
                 raise Halt("wake_profile_unavailable") from None
-            await self._prepare_cue(personal=True)
-            self.detector = detector
+            if self.studio and self.voice.mode != "off" and alias(self.voice.name):
+                # The enrolled detector can start while the local cue warms.
+                # It closes its single input stream on a hit. No command
+                # recognition or foreground access until the cue succeeds.
+                early = asyncio.create_task(wake_audio.wait(detector, self.progress))
+        try:
+            if self.detector is None:
+                await self._prepare_cue(personal=True)
+                self.detector = detector
+            await self._match(early)
+        finally:
+            if early is not None:
+                early.cancel()
+                await asyncio.gather(early, return_exceptions=True)
+
+    async def _match(self, early):
+        from skyuse_pilot import Halt
+        from . import standby_output, wake_audio
+        from .local_speech_output import listen_with_reply, ready_reply
+        live, opts = self.live, self.live.opts
+        answer = self.voice.acknowledgment(opts.lang)
+
+        async def detect():
+            if early is not None:
+                return await early
+            return await wake_audio.wait(self.detector, self.progress)
+
         live.check()
         try:
-            async with ready_reply(self.reply) as pending:
+            async with ready_reply(None if self._on_demand else self.reply) as pending:
+                if self._on_demand:
+                    pending = self.reply
                 live.check()
                 try:
-                    matched = await listen_with_reply(pending, wake_audio.wait, self.detector, self.progress)
+                    matched = await listen_with_reply(pending, detect)
                 except standby_output.Unavailable:
                     raise
                 except Exception:
@@ -222,7 +287,10 @@ class Speech:
                 if not await self.say(answer, prepared=pending):
                     # Never collect the next utterance if an expected cue failed.
                     raise Halt("speech_unavailable")
+                if self._fallback:
+                    self.notice = "output_fallback"
         except standby_output.Unavailable:
+            self._mark("standby_failed")
             raise Halt("speech_unavailable") from None
         live.check()
         if not self.warmed:
@@ -238,13 +306,35 @@ class Speech:
         self.echo = self.notice = ""
         if end:
             self.detector = self.reply = None
+            self._on_demand = self._fallback = False
 
     async def hear(self):
-        if getattr(self.live.opts, "personal_wake", False) is True:
-            from .microphone import quick_capture
-            with quick_capture():
-                return await self._turn()
-        return await self._turn()
+        from .audio_health import reporting
+        with reporting(self._mark if self.studio else None):
+            return await self._hear()
+
+    async def _hear(self):
+        from skyuse_pilot import Halt
+        try:
+            if getattr(self.live.opts, "personal_wake", False) is True:
+                from .microphone import quick_capture
+                with quick_capture():
+                    return await self._turn()
+            return await self._turn()
+        except Halt as exc:
+            if str(exc) != "speech_unavailable" or not self.studio:
+                raise
+            # A failed cue never authorizes the next utterance. Keep Studio
+            # available for a NEW activation and avoid the failed standby.
+            self.live.check()
+            self.live.voice_draft = None
+            self.armed, self.stage, self.queued = False, "", None
+            self._on_demand, self.notice = True, "speech_unavailable"
+            self._mark("rearm_required")
+            self.live.announce()
+            await asyncio.sleep(.25)
+            self.live.check()
+            return None
 
     async def _turn(self):
         from skyuse_dictate import DictationError, MicrophoneSession, microphone_status, transcribe
@@ -283,10 +373,13 @@ class Speech:
                         else:
                             raw = await transcribe(opts.stt)
             except TimeoutError:
+                self._mark("expired_before_speech")
                 self.notice = "command_expired"
                 return None
             except DictationError as e:
                 reason = str(e)
+                if reason in ("dictation_timeout", "dictation_empty", "dictation_failed", "dictation_model"):
+                    self._mark(reason)
                 if reason == "dictation_cancelled":
                     raise Halt("voice_stop") from None
                 if reason not in ("dictation_empty", "dictation_timeout"):
@@ -310,8 +403,10 @@ class Speech:
             if kind == "wake" and not self.armed:
                 self.notice = ""
                 ok = await self.say(self.voice.acknowledgment(opts.lang), prepared=self.reply)
-                if self.reply is not None and not ok:
+                if not ok and (self.studio or self.reply is not None):
                     raise Halt("speech_unavailable")
+                if self._fallback:
+                    self.notice = "output_fallback"
                 self.armed = True
                 self.progress("awake")
                 continue
@@ -324,5 +419,6 @@ class Speech:
             if self.armed and echo and _echo(task) == echo:
                 self.notice = "echo_ignored"
                 return None
+            self._mark("command_detected")
             return task
         return None

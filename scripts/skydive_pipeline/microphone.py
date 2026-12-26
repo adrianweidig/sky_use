@@ -128,10 +128,22 @@ async def _device_pcm(device, rate, key):
 async def pcm16(rate):
     """Use Freefall's normal source, or a pinned device at its native rate."""
     from .audio_route import device_thread
-    with device_thread():
-        async with aclosing(_source(rate)) as source:
-            async for chunk in source:
-                yield chunk
+    from . import audio_health
+    received = False
+    try:
+        with device_thread():
+            async with aclosing(_source(rate)) as source:
+                async for chunk in source:
+                    received = True
+                    yield chunk
+    except Exception as error:
+        if audio_health.library_failure(error):
+            audio_health.mark("audio_library_failed")
+        elif type(error) is RuntimeError and error.args == ("input interrupted",):
+            audio_health.mark("input_overflow")
+        else:
+            audio_health.mark("input_disconnected" if received else "input_open_failed")
+        raise
 
 
 async def _source(rate):

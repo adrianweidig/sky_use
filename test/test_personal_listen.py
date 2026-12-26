@@ -199,6 +199,85 @@ class PersonalListen(unittest.TestCase):
         self.foreground.assert_not_called()
         self.assertFalse(any(e["awaiting_command"] for e in self.events))
 
+    def studio_speech(self):
+        opts = cli.arguments(["--mic", "--stt", MODEL, "--lang", "de", "--personal-wake",
+                              "--wake-word", WORD, "--acknowledgement", CUE, "--speak", "ack",
+                              "--voice-name", NEURAL_VOICE])
+        opts.studio_heard = True
+        self.streams = iter([(b"hit",), (b"hit",)])
+        self.commands = iter(["Öffne TestSentinel"])
+        return self.listener(opts, self.events.append).speech
+
+    def test_studio_cold_wake_listens_during_synthesis_and_waits_for_cue(self):
+        speech = self.studio_speech()
+
+        async def warming(*args):
+            await asyncio.sleep(0)
+            self.assertEqual(self.trace, ["open", "hit", "close"])
+            self.preload.assert_not_called()
+            self.read.assert_not_awaited()
+            return self.handle
+
+        self.prepare.side_effect = warming
+        self.assertEqual(asyncio.run(speech.hear()), "Öffne TestSentinel")
+        self.assertEqual(self.trace, ["open", "hit", "close", "play", "preload", "stt"])
+        self.assertEqual([e["event"] for e in self.events].count("heard"), 1)
+        self.foreground.assert_not_called()
+
+    def test_studio_failed_ack_discards_turn_and_demands_new_wake(self):
+        speech = self.studio_speech()
+        self.play.side_effect = [False, True]
+
+        async def retry():
+            self.assertIsNone(await speech.hear())
+            self.assertEqual(speech.notice, "speech_unavailable")
+            self.assertFalse(speech.armed)
+            self.assertEqual(self.play.await_count, 1)
+            self.preload.assert_not_called()
+            self.read.assert_not_awaited()
+            self.foreground.assert_not_called()
+            self.assertEqual(await speech.hear(), "Öffne TestSentinel")
+
+        asyncio.run(retry())
+        self.assertEqual([e["event"] for e in self.events].count("wake_match"), 2)
+        self.assertEqual(self.trace, ["open", "hit", "close"] * 2 + ["preload", "stt"])
+        self.assertEqual(self.play.await_count, 2)
+        self.execute.assert_not_called()
+
+    def test_studio_synthesis_failure_uses_one_short_signal_before_stt(self):
+        from skydive_pipeline import speech_cache
+        speech = self.studio_speech()
+        self.prepare.return_value = None
+        # No physical playback or permanent standby in this simulation.
+        with patch.object(local_speech_output, "ready_reply", side_effect=lambda reply: nullcontext(reply)):
+            self.assertEqual(asyncio.run(speech.hear()), "Öffne TestSentinel")
+        (cue,) = self.play.await_args.args
+        self.assertIsInstance(cue, speech_cache.Reply)
+        self.assertEqual(len(cue.pcm), 2 * cue.rate * 120 // 1000)
+        self.assertTrue(any(cue.pcm))
+        self.assertEqual(self.play.await_count, 1)
+        self.assertTrue(any(e.get("voice_notice") == "output_fallback"
+                            and e.get("awaiting_command") for e in self.events))
+        self.assertEqual(self.trace, ["open", "hit", "close", "play", "preload", "stt"])
+
+    def test_studio_stop_while_priming_closes_early_capture(self):
+        speech = self.studio_speech()
+        self.streams = iter([(b"disconnect",)])
+
+        async def warming(*args):
+            await asyncio.sleep(0)
+            self.assertEqual(self.trace, ["open"])
+            raise asyncio.CancelledError
+
+        self.prepare.side_effect = warming
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(speech.hear())
+        self.assertEqual(self.trace, ["open", "close"])
+        self.assertIsNone(speech.detector)
+        self.play.assert_not_awaited()
+        self.preload.assert_not_called()
+        self.read.assert_not_awaited()
+
     def test_unavailable_cache_uses_the_same_cue_once(self):
         self.prepare.return_value = None
         self.assertEqual(self.listen([(b"hit",)], ["Stopp!"], "voice_stop"), 0)

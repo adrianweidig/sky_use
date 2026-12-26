@@ -65,6 +65,24 @@ Während einer Mikrofonsitzung zeigt **Zuletzt gehört** den jüngsten erkannten
 
 **Ausblenden** verbirgt den Wortlaut bis zum Klick auf **Anzeigen**. **Leeren** entfernt den aktuellen Wortlaut. Beides lässt die Mikrofonfreigabe und einen vorhandenen Entwurf unverändert. Beim Stopp wird die Anzeige geleert. Bei einem geteilten Monitor oder dem gesamten Desktop bleibt der Text zunächst verborgen, weil er sonst im geteilten Bild erscheinen kann.
 
+### Wenn Live still bleibt oder abbricht
+
+Öffne **Details → Live-Diagnose**. Die neueste Sitzung steht oben. Du kannst dieselbe Ansicht mit `skyuse diagnostics` auslesen, auch nach einem Absturz. Links steht die Zeit seit dem Start in Millisekunden. In Klammern steht der Abstand zum vorigen Ereignis. Ein langer Abstand beim Warten auf das Aktivierungswort kann einfach Stille sein.
+
+| Letzter Schritt | Was du prüfen kannst |
+|---|---|
+| `mic_disabled` oder `microphone_busy` | Aktiviere **Zuhören** für die Sitzung oder beende deine andere Aufnahme. |
+| `input_open_failed`, `input_overflow` oder `input_disconnected` | Prüfe das gewählte Mikrofon und die Systemfreigabe. Ein unvollständiger Auftrag wird verworfen. |
+| `wake_missed` | SkyUse hat ein Signal erkannt. Teste das Wort allein am ausgewählten Mikrofon. |
+| `wake_match` → `output_ok` → `waiting_command` | Warte auf die Aufforderung zum Sprechen. Sage jetzt den Auftrag. |
+| `synthesis_failed` → `output_fallback` | Ein kurzer Ton ersetzt die gesprochene Antwort für diese Sitzung. Prüfe danach die Stimme über **Vorhören**. |
+| `standby_failed` oder `output_failed` → `rearm_required` | Keine Folgeaufnahme. Prüfe den Lautsprecher und wiederhole das Aktivierungswort. |
+| `transcribing` → `recognized` | Die Erkennung hat Text geliefert. Prüfe **Zuletzt gehört** vor dem Stopp. |
+| `full_access_required` oder `input_unavailable` | Prüfe die Freigabe und ob ein anderer Client die Steuerung belegt. Ein gespeicherter Planer erteilt keine Eingaberechte. |
+| `missing_result` | Der Prozess endete ohne Abschlussmeldung. Prüfe die letzten Schritte und den Zustand der App, bevor du den Auftrag erneut erteilst. |
+
+Studio speichert standardmäßig die Startzeit, die SkyUse-Version, Betriebsart, Freigabestufen, Zeitabstände und feste Statuscodes für bis zu sechs Live-Sitzungen im lokalen SkyUse-Ordner unter `diagnostics`. Bei langen Sitzungen bleiben der Start und die letzten 144 Einträge erhalten. Die Diagnose enthält weder Aufnahmen noch Transkripte, Bildschirmbilder, Fenstertitel, Dateipfade oder Modellantworten. Es erfolgt kein Upload. Unter **Live-Diagnose** kannst du die Speicherung ausschalten oder die Berichte löschen. Wenn du Hilfe brauchst, genügen meist die letzten betreffenden Schritte ohne Datum und Uhrzeit.
+
 ## Schnellstart
 
 Für ein kurzes Aktivierungswort mit anschließender Antwort öffnest du **Live → Nur Stimme → Wort lernen**. Wähle am besten einen markanten Namen mit zwei oder drei Silben. Wenn du Name und Auftrag in einem Satz sprechen möchtest, verwende die normale Spracherkennung.

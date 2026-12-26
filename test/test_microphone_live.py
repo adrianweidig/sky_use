@@ -335,6 +335,9 @@ class LiveMicrophone(unittest.IsolatedAsyncioTestCase):
         self.decode.assert_not_awaited()
 
     async def test_selected_input_overflow_discards_entire_utterance(self):
+        from skydive_pipeline import audio_health
+        faults = []
+        self.enterContext(audio_health.reporting(faults.append))
         self.select_input()
         manager = self.sd.RawInputStream.return_value
         stream = manager.__enter__.return_value
@@ -342,6 +345,7 @@ class LiveMicrophone(unittest.IsolatedAsyncioTestCase):
         stream.read.return_value = (bytes(2646), True)
         with self.assertRaisesRegex(dictate.DictationError, "^dictation_microphone$"):
             await dictate.transcribe("parakeet:v3")
+        self.assertEqual(faults, ["input_overflow"])
         self.sd.RawInputStream.assert_called_once_with(device=4, samplerate=44100, channels=1,
                                                        dtype="int16", blocksize=1323)
         manager.__exit__.assert_called_once()

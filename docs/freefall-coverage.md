@@ -1,6 +1,8 @@
 # Freefall inside SkyUse
 
-SkyUse includes the [Freefall 0.3.1 source tree at 3e3ff81](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209) under the [Freefall contributors' MIT license](../vendor/freefall/LICENSE). Its Python planner, native clients and protocol remain available alongside SkyUse's original window controls. Run `skyuse companion install` to enable it after installing SkyUse. For on-device speech on Python 3.12 or 3.13, use `skyuse companion install --local-stt`. Model weights and hosted accounts are separate.
+SkyUse includes the [Freefall 0.3.2 source tree at 23c2f77](https://github.com/walidboulanouar/freefall/tree/23c2f77a6c980ef8a0a006e224c8325723bce5bb) under the [Freefall contributors' MIT license](../vendor/freefall/LICENSE). Its Python planner, native clients and protocol remain available alongside SkyUse's original window controls. Run `skyuse companion install` to enable it after installing SkyUse. For on-device speech on Python 3.12 or 3.13, use `skyuse companion install --local-stt`. Model weights and hosted accounts are separate.
+
+The [0.3.2 maintenance release](https://github.com/walidboulanouar/freefall/releases/tag/v0.3.2) adds confirmation checks for payment and permission dialogs, keyboard focus changes and clicks when the target is unknown. We combined these changes with the [existing client fixes](https://github.com/walidboulanouar/freefall/tree/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209). The historical pull request ledger below keeps its original base and dates. Use the [pin](../tools/freefall/pin.json) for the current upstream baseline and the [integration notes](../vendor/freefall/SKYUSE.md) for SkyUse changes.
 
 ## Choose a way to work
 
@@ -52,7 +54,7 @@ Use the [installed launchers](getting-started.md) from their own directory. Each
 | `freefall client --fake --mode dry-run --text hi` | In a second terminal, connects to the selected local server on port 8765. Check for `ok=true`. Press Ctrl+C in the first terminal when done. |
 | `freefall stop` | Linux stop request. On Windows, press Esc twice. |
 
-These are compatible with the [upstream Linux entry points](https://github.com/walidboulanouar/freefall/blob/3e3ff81aa4eb66c88b6e5cfe7e66a194e7bd8209/clients/linux/packaging/AppRun) with one deliberate difference. A normal one-shot run creates a private connection even if another service is listening on port 8765. Use `client` or an explicit `--brain ws://127.0.0.1:8765/v1/session` to attach to a server you control. The aliases leave the native client's consent and mode restrictions in place. On macOS use `skyuse app client` for the Swift client.
+These are compatible with the [upstream Linux entry points](https://github.com/walidboulanouar/freefall/blob/23c2f77a6c980ef8a0a006e224c8325723bce5bb/clients/linux/packaging/AppRun) with one deliberate difference. A normal one-shot run creates a private connection even if another service is listening on port 8765. Use `client` or an explicit `--brain ws://127.0.0.1:8765/v1/session` to attach to a server you control. The aliases leave the native client's consent and mode restrictions in place. On macOS use `skyuse app client` for the Swift client.
 
 ## Capability map
 
@@ -96,7 +98,7 @@ The [safety gate](../vendor/freefall/src/freefall/safety) checks actions, destin
 
 ## Scope of the source comparison
 
-The pinned tree has 854 tracked paths. This snapshot carries 810 of them, including all upstream files in `src/` (112), `app/` (223), `clients/` (122), `protocol/` (2), `scripts/` (16) and `benchmarks/` (20). It retains 286 of the 302 files in `tests/`. Sixteen optional voice recordings are [excluded from redistribution](../LICENSES.md). The remaining omissions are promotional assets, site deployment metadata and repository administration. Website text and build definitions used as test fixtures are included. The [provenance check](../benchmarks/freefall_manifest.py) compares the snapshot with the pinned checkout. The release packaging targets in the [upstream changelog](../vendor/freefall/docs/release-notes/v0.3.1.md) are distinct from SkyUse's own installers.
+The pinned tree has 812 tracked paths. This snapshot carries 768 of them, including all upstream files in `src/` (113), `app/` (218), `clients/` (120), `protocol/` (2), `scripts/` (16) and `benchmarks/` (15). It retains 255 of the 271 files in `tests/`. Sixteen optional voice recordings are [excluded from redistribution](../LICENSES.md). The remaining omissions are promotional assets, site deployment metadata and repository administration. Website text and build definitions used as test fixtures are included. The [provenance check](../benchmarks/freefall_manifest.py) compares the snapshot with the pinned checkout. The release packaging targets in the [upstream changelog](../vendor/freefall/docs/release-notes/v0.3.2.md) are distinct from SkyUse's own installers.
 
 The [Mac integration tests](../test/test_mac_app.py) exercise source staging, interpreter binding, app selection, fixture paths and failure handling with mocked native tools. The [hosted compatibility workflow](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml) exercises Swift compilation and ad-hoc signing. Permission prompts, live microphone sessions and background input still need a physical Mac.
 

@@ -88,7 +88,8 @@ class CompanionTests(unittest.TestCase):
         self.exe.touch()  # Registration check only. The test substitutes its own Python.
         self.scripts = self.home / "scripts"
         self.scripts.mkdir()
-        for name in ("skytools.py", "skyuse_companion.py"):
+        # A core-only installation deliberately omits the optional bridge.
+        for name in ("skytools.py", "skyuse_companion.py", "skyuse_freefall_mcp.py"):
             shutil.copyfile(SCRIPTS / name, self.scripts / name)
 
     def register(self, **overrides):

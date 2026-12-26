@@ -133,7 +133,7 @@ def check_headless(python: Path, companion: Path, run):
                "local_navigation", "live_scroll", "mcp_profiles", "mcpb", "studio_agents", "self_benchmark", "core_profile",
                "decision_benchmark", "paired_checks", "check_advice", "check_semantic",
                "label_choice", "suggestion_client", "suggestion_session", "observer_facts",
-               "listen_worker", "live_voice", "local_discovery", "local_speech_output",
+               "listen_worker", "live_voice", "live_diagnostics", "local_discovery", "local_speech_output",
                "studio_checks", "studio_discovery", "studio_listen", "studio_picker_scope",
                "studio_protected", "studio_voice", "studio_tutorial_listen", "studio_heard", "overlay_follow",
                "language_packs", "studio_input_menu", "studio_meter", "local_languages",
@@ -253,6 +253,10 @@ def main():
         check_headless(python, companion, run)
         status = json.loads(run([launcher, "companion", "status"]))
         assert status["enabled"] and set(status["tools"]) == FREEFALL
+        pinned = json.loads((ROOT / "tools/freefall/pin.json").read_bytes())
+        assert status["skyuse_version"] == features["version"] and status["profile"] == "studio"
+        assert status["version"] == status["freefall_version"] == pinned["version"]
+        assert status["freefall_revision"] == pinned["revision"]
         assert not any(status[key] for key in ("local_stt", "capture_started", "model_started"))
         detail = json.loads(run([launcher, "companion", "status", "--decision"]))
         assert detail == {**status, "decision": {"state": "missing"}}

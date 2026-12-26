@@ -16,7 +16,7 @@ except ImportError as exc:
     raise unittest.SkipTest("Tk unavailable") from exc
 
 import skyuse_listen
-from skydive_pipeline import live_voice, studio_i18n, studio_listen as ui
+from skydive_pipeline import live_voice, studio_i18n, studio_listen as ui, studio_live
 
 
 VOICE = live_voice.Voice(word="Aurora", answer="I'm listening.", mode="ack", wait=8)
@@ -90,6 +90,85 @@ class Flag:
         self.value = value
 
 
+class LiveVoiceTests(unittest.TestCase):
+    """Only Studio's event consumer, with in-memory UI and a synthetic child."""
+
+    def setUp(self):
+        self.addCleanup(studio_i18n.set_language, studio_i18n.language())
+        studio_i18n.set_language("en")
+        status = {"text": ""}
+        self.s = s = SimpleNamespace(root=object(), page="live", platform="win32", job=Mock(stopping=False),
+                                     stop=Mock(), render=Mock(), status=status,
+                                     note=Mock(side_effect=lambda text, *_: status.update(text=text)))
+        with patch.object(tk, "BooleanVar", side_effect=lambda *a, **k: Flag(k.get("value", False))), \
+             patch.object(tk, "StringVar", return_value=Flag("")), patch.object(live_voice, "load", return_value=VOICE):
+            self.live = live = studio_live.Live(s)
+        live.action, live.state, live.counters, live.phone_button = Mock(), Mock(), Mock(), Mock()
+        live.mic.set(True)
+
+    def send(self, stage, notice, *, armed=False, mic=True, mode="guide", status="listening"):
+        self.live.receive(json.dumps(dict(event="live", status=status, mic_stage=stage,
+                                          mic=mic, awaiting_command=armed, voice_notice=notice,
+                                          mode=mode, frames=12, requests=0, applied=0)) + "\n")
+        return self.live.state.configure.call_args.kwargs["text"]
+
+    def test_failed_reply_keeps_session_and_cannot_grant_input(self):
+        live, s = self.live, self.s
+        for stage in ("opening", "listening", "quiet", "speech", "transcribing"):
+            label = self.send(stage, "speech_unavailable", mic=stage not in ("opening", "transcribing"), mode="drive")
+            self.assertEqual(label, "No reply · repeat wake phrase")
+            self.assertTrue(live.waiting)
+            self.assertFalse(live.apply.get() or live.full.get() or live.activate.get())
+            self.assertIn("Guidance only", live.counters.configure.call_args.kwargs["text"])
+        s.note.assert_called_once()
+        self.assertIn("No follow-up was recorded", s.status["text"])
+        self.assertTrue(live.ready and live.mic.get())
+        self.assertFalse(live.result)
+        s.stop.assert_not_called()
+        s.job.followup.assert_not_called()
+        self.assertEqual(self.send("listening", ""), "Waiting for wake phrase")
+        self.assertEqual(s.status["text"], "")
+
+    def test_tone_does_not_prompt_before_input_is_ready_and_stop_keeps_priority(self):
+        live, s = self.live, self.s
+        live.apply.set(True)
+        self.assertEqual(self.send("quiet", "output_fallback"), "Waiting for wake phrase")
+        self.assertEqual(self.send("opening", "output_fallback", armed=True, mic=False), "Starting microphone")
+        self.assertEqual(self.send("listening", "output_fallback", armed=True, mode="drive"), "Tone · speak now")
+        self.assertIn("Input allowed", live.counters.configure.call_args.kwargs["text"])
+        self.assertIn("tone", s.status["text"])
+        s.note("Newer feedback")
+        self.assertEqual(self.send("speech", "output_fallback", armed=True), "Hearing you")
+        self.assertEqual(s.status["text"], "Newer feedback")
+        s.job.stopping = True
+        self.send("quiet", "wake_missed")
+        self.assertEqual(s.status["text"], "Newer feedback")
+        live.receive('{"event":"live","status":"stopped","reason":"user_stop","voice_notice":"wake_missed"}\n')
+        self.assertNotIn("voice_notice", live.result)
+        live.ended(live.result)
+        self.assertEqual(live.state.configure.call_args.kwargs["text"], "Live ended · input was allowed")
+        self.assertFalse(live.mic.get() or live.apply.get())
+
+    def test_microphone_and_control_are_never_inferred_from_an_event(self):
+        self.live.mic.set(False)
+        label = self.send("listening", "output_fallback", armed=True, mode="drive")
+        self.assertEqual(label, "Ready for a request")
+        counters = self.live.counters.configure.call_args.kwargs["text"]
+        self.assertIn("Guidance only", counters)
+        self.assertNotIn("Mic on", counters)
+        self.assertFalse(self.live.mic.get() or self.live.listening or self.live.apply.get())
+        self.s.note.assert_not_called()
+
+    def test_waiting_does_not_flash_over_an_unresolved_request(self):
+        for stage in ("quiet", "speech", "transcribing", "listening"):
+            label = self.send(stage, "", status="needs_input", mic=stage != "transcribing")
+            self.assertEqual(label, "Check the target window")
+            self.assertTrue(self.live.waiting)
+            self.assertNotIn("Mic on", self.live.counters.configure.call_args.kwargs["text"])
+        label = self.send("listening", "output_fallback", status="needs_input", armed=True)
+        self.assertEqual(label, "Tone · speak now")
+
+
 class ListenerTests(unittest.TestCase):
     def setUp(self):
         self.addCleanup(studio_i18n.set_language, studio_i18n.language())
@@ -129,6 +208,23 @@ class ListenerTests(unittest.TestCase):
         self.s.run.assert_not_called()
         self.assertIsNone(p.bar)
         self.assertIn("microphone stays off", self.s.note.call_args.args[0])
+
+    def test_recoverable_voice_notices_never_become_commands(self):
+        p = self.listener
+        p.submit()
+        for notice, armed, label in (("wake_missed", False, "Wake phrase not recognized"),
+                                      ("speech_unavailable", False, "No reply · repeat wake phrase"),
+                                      ("output_fallback", True, "Tone · speak now")):
+            p.receive(event("listening", mic=True, mic_stage="listening", voice_notice=notice, awaiting_command=armed))
+            self.assertEqual(self.bar.show.call_args.args[0], label)
+            self.assertEqual(p.state.configure.call_args.kwargs["text"], label)
+            self.assertNotIn(VOICE.word, str(self.s.note.mock_calls) + str(self.bar.mock_calls))
+            self.assertFalse(p.result or p.draft or p.full.get() or p.authorized)
+        self.s.stop.assert_not_called()
+        self.job.followup.assert_not_called()
+        p.receive(event("error", outcome="error", reason="speech_unavailable", voice_notice="wake_missed"))
+        self.assertIn("Session ended", ui.feedback(p.result))
+        self.assertNotIn("wake phrase", ui.feedback(p.result))
 
     def test_no_second_launch_and_no_overwrite_on_failed_restart(self):
         p = self.listener

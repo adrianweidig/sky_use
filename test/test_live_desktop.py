@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import skyuse_live as cli
 from skydive_pipeline import companion_live as mod, companion_overlay, desktop_source, live_control, live_scope
 from skydive_pipeline.companion_guide import Guide
+from skydive_pipeline.session_access import BUSY, ControlBusy
 
 
 SCREEN = "monitor-abcdef0123456789"
@@ -302,6 +303,25 @@ class Turns(DesktopCase, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.events[-1]["reason"], "input_unavailable")
         self.assertIsNone(live.controller)
         self.assertFalse(self.window.calls("skyuse_run") or self.window.calls("skyuse_stop"))
+
+    async def test_monitor_survives_control_busy_on_spoken_app_request(self):
+        live = self.live(screen=True, grant=True, extra=("--mic", "--stt", "parakeet:v3"))
+
+        def occupied(method, **args):
+            if method == "skyuse_start":
+                # The in-process Windows backend raises instead of returning an error dict.
+                raise ControlBusy(BUSY)
+            return self.window._invoke(method, **args)
+
+        self.window.invoke.side_effect = occupied
+        self.assertTrue(live.inbox.claim_voice())
+        await live.accept("mic", "Öffne Outlook")
+        self.assertEqual((live.status, self.events[-1]["reason"]), ("needs_input", "input_unavailable"))
+        self.assertEqual(len(self.window.calls("skyuse_start")), 1)
+        self.assertFalse(any(self.window.calls(op) for op in ("skyuse_apps", "skyuse_run", "skyuse_stop")))
+        self.assertIsNone(live.controller)
+        self.assertFalse(live.inbox.active)
+        self.assertEqual(live.state()["window"], SCREEN)
 
     async def test_lost_lease_between_binding_and_dispatch_cancels_input(self):
         live = self.live(screen=True, grant=True)

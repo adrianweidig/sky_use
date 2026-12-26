@@ -1480,9 +1480,12 @@ public final class Executor {
                 if out.ok { out.cursor = center }
                 return out
             }
+            // AXDelivery proves the exact field and process. Never substitute
+            // an app-wide focused element after a failed insertion.
             var out = typeIntoElement(text, pid: pid, mapping: mapping, focus: focus, axOnly: axOnly,
                                       sameField: focused, axInsert: { self.axType(text, field: AXTextField(node), planned: []) },
-                                      clickCenter: { atCenter(.click(x: 0, y: 0, button: .left, count: 1)) })
+                                      clickCenter: { atCenter(.click(x: 0, y: 0, button: .left, count: 1)) },
+                                      fieldFocus: { AXSearch.fieldFocus(node, app: app) })
             if out.ok { out.cursor = center }
             return out
         default:
@@ -1584,32 +1587,56 @@ public final class Executor {
     static let axFocusFailed = ExecOutcome(ok: false, error: "ax_focus_failed", via: "none",
                                            observed: ["detail": "the requested field could not be verified"])
 
+    static let focusLeftFieldRefusal = ExecOutcome(
+        ok: false, error: "stale_target", via: "none",
+        observed: ["detail": "focus is in a sheet, dialog or menu outside the field; nothing was typed"])
+
+    /// Key events go to whatever has focus. `fieldFocus` says where that is
+    /// (`FocusGuard.fieldFocus`). In a sheet, dialog or menu outside the
+    /// field (a modal dialog that kept focus on its default button while AX
+    /// focus on the field behind it was accepted) nothing is typed
+    /// (`stale_target`). In another ordinary window of the app the field is
+    /// clicked once to bring its window forward, then checked again.
     func typeIntoElement(_ text: String, pid: pid_t, mapping: Mapping?, focus: () -> Bool, axOnly: Bool = false,
                          sameField: () -> Bool = { true },
-                         axInsert: () -> ExecOutcome?, clickCenter: () -> ExecOutcome) -> ExecOutcome {
+                         axInsert: () -> ExecOutcome?, clickCenter: () -> ExecOutcome,
+                         fieldFocus: () -> FocusGuard<AXContainer>.FieldFocus = { .inField }) -> ExecOutcome {
         if pid == ownPID { return refuseOwnInput([]) }
         if hasNeverTouch && (targetIsNeverTouch() || pidIsNeverTouch(pid)) {
             return ExecOutcome(ok: false, error: "never_touch_app", via: "none")
         }
         var clicked = false
         if !focus() {
+            // A modal can retain focus even if setting AXFocused succeeded.
+            if fieldFocus() == .blocked { return Self.focusLeftFieldRefusal }
             if axOnly { return Self.axFocusFailed }
             let c = clickCenter()
             guard c.ok else { return c }
             clicked = true
         }
-        guard sameField() else { return Self.axFocusFailed }
+        guard sameField() else { return fieldFocus() == .inField ? Self.axFocusFailed : Self.focusLeftFieldRefusal }
         if let out = axInsert() { return out }
         if mode == .drive && frontmostPID() != pid {
             if !clicked {
                 if axOnly { return Self.axFocusFailed }
+                if fieldFocus() == .blocked { return Self.focusLeftFieldRefusal }
                 let c = clickCenter()
                 guard c.ok else { return c }
+                clicked = true
             }
             guard waitFrontmost(pid) else {
                 return ExecOutcome(ok: false, error: "off_target_element", via: "none",
                                    observed: ["detail": "target app is not frontmost; keys would reach another app"])
             }
+        }
+        switch fieldFocus() {
+        case .inField: break
+        case .blocked: return Self.focusLeftFieldRefusal
+        case .otherWindow:
+            if clicked || axOnly { return Self.focusLeftFieldRefusal }
+            let c = clickCenter()
+            guard c.ok else { return c }
+            guard fieldFocus() == .inField else { return Self.focusLeftFieldRefusal }
         }
         guard sameField() else { return Self.axFocusFailed }
         let prevPreferAX = preferAX

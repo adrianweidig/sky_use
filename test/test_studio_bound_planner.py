@@ -37,6 +37,29 @@ def environment(args,target=EXAMPLE):
     return job_environment(args,target)
 
 
+class IsolatedVoiceTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows DLL lookup")
+    def test_isolated_live_can_find_audio_libraries_without_inheriting_user_path(self):
+        import subprocess
+        with patch.dict(os.environ, PATH=r"C:\untrusted-bin", HF_TOKEN="fixture",
+                        PROGRAMDATA=r"C:\ProgramData"):
+            env = environment(command("live"))
+        self.assertNotIn("HF_TOKEN", env)
+        self.assertNotIn("untrusted-bin", env["PATH"])
+        self.assertEqual(len(env["PATH"].split(os.pathsep)), 1)
+        self.assertTrue(Path(env["PATH"]).is_absolute())
+        self.assertTrue((Path(env["PATH"]) / "kernel32.dll").is_file())
+        from skydive_pipeline import app_inventory
+        with patch.dict(os.environ, env, clear=True):
+            self.assertIn(Path(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs"),
+                          list(app_inventory._menus()))
+        code = "import ctypes.util; ctypes.util.find_library('portaudio')"
+        if importlib.util.find_spec("sounddevice"):
+            code += "; import sounddevice"
+        subprocess.run([sys.executable, "-I", "-B", "-c", code], env=env,
+                       stdin=subprocess.DEVNULL, check=True, timeout=15)
+
+
 class PlannerPreferenceTests(unittest.TestCase):
     """No real profiles, child processes, network, model or display."""
 

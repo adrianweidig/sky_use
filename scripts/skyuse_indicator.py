@@ -64,9 +64,10 @@ def _save(enabled):
         temp.unlink(missing_ok=True)
 
 
-def _observe(done):
+def _observe(done, on_idle=None):
     # Never load the renderer for a host with no explicit opt-in.
     active = False
+    next_idle = 0.0
     try:
         while not done.is_set():
             try:
@@ -77,6 +78,9 @@ def _observe(done):
                 from indicator import standby
                 standby(enabled)
                 active = enabled
+            if on_idle is not None and time.monotonic() >= next_idle:
+                next_idle = time.monotonic() + 5.0
+                on_idle()
             done.wait(POLL)
     except (ImportError, OSError, RuntimeError):
         return  # the optional renderer must never disrupt the MCP transport
@@ -85,12 +89,12 @@ def _observe(done):
             standby(False)
 
 
-def watch():
+def watch(on_idle=None):
     """Start once per long-lived host. Call the returned stop function in finally."""
     if sys.platform != "win32":
         return lambda: None
     done = threading.Event()
-    threading.Thread(target=_observe, args=(done,), name="SkyUse badge preference", daemon=True).start()
+    threading.Thread(target=_observe, args=(done, on_idle), name="SkyUse badge preference", daemon=True).start()
     return done.set
 
 

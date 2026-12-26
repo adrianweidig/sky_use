@@ -175,6 +175,7 @@ def _unix(text, voice, ui, cancelled):
 class _SpeechStop(threading.Event):
     """Signal the worker and any running inference owned by this request."""
     run_options = None
+    failure = None
 
     def set(self):
         super().set()
@@ -186,7 +187,9 @@ class _SpeechStop(threading.Event):
 
 async def _exclusive(operation, *, standby=False):
     """Never queue a stale answer behind a busy voice."""
+    from . import audio_health
     if not _PLAYING.acquire(blocking=False):
+        audio_health.mark("output_busy")
         return False
     cancelled, done = _SpeechStop(), asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -196,7 +199,11 @@ async def _exclusive(operation, *, standby=False):
         nonlocal success
         try:
             success = operation(cancelled)
-        except Exception:
+        except Exception as error:
+            if audio_health.library_failure(error):
+                cancelled.failure = "audio_library_failed"
+            elif cancelled.failure is None:
+                cancelled.failure = "output_worker_failed"
             success = False
         finally:
             # A tardy driver keeps the lock until it really exits.
@@ -211,8 +218,11 @@ async def _exclusive(operation, *, standby=False):
         return False
     try:
         await asyncio.wait_for(done.wait(), timeout=None if standby else _TIMEOUT + 1)
+        if not success and cancelled.failure:
+            audio_health.mark(cancelled.failure)
         return success
     except TimeoutError:
+        audio_health.mark("output_timeout")
         return False
     finally:
         cancelled.set()
