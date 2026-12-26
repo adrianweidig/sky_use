@@ -52,9 +52,9 @@
     "tests/fixtures/voice/silence.wav"
   ],
   "base_sha256": "b419b33caba9eb5170a37568e408c30c644709464f292565f78fb6787cdda2df",
-  "snapshot_sha256": "a5541b7b60aa5d8b9e0588cec97298b4b94825c991ce10d2d0aae917fcbd3f5e",
-  "patch_sha256": "ad9db7ff9e678da1ac682e6ba90d94b8b4cfd57c82f4a1c4efa24ceaa114a7e6",
-  "runtime_sha256": "2b339d47b9075c8716248ecc6fa487f911f28b4a2de66b026f01b2ce5177094f",
+  "snapshot_sha256": "9cb4c82d14588173cb9e0471871498e82da6c901ebf3be629808b95e336264d7",
+  "patch_sha256": "997ec6faf2cdc3d53d67fd3b3bd5d030d837909468c03cfeaccba919e7b0554d",
+  "runtime_sha256": "22bf1a4e1248a5cf2d08064f3381c6dae3edf9bd54a9f18e2bc1b903f4fecf46",
   "patched": [
     "BENCHMARKS.md",
     "LICENSE-Dexter",
@@ -217,6 +217,7 @@
     "app/Tests/FreefallClientTests/QuietStreamTests.swift",
     "app/Tests/FreefallClientTests/RegionSelectionClientTests.swift",
     "app/Tests/FreefallClientTests/RestingLabelTests.swift",
+    "app/Tests/FreefallClientTests/ReturnFocusRecheckTests.swift",
     "app/Tests/FreefallClientTests/RoutineSessionTests.swift",
     "app/Tests/FreefallClientTests/SecureFieldMaskTests.swift",
     "app/Tests/FreefallClientTests/SelectionContextTests.swift",

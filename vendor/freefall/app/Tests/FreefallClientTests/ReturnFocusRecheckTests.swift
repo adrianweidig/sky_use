@@ -130,7 +130,10 @@ import Testing
         // Focus with the field: the key fallback types.
         let typed = e.typeIntoElement("Jev", pid: 42, mapping: nil, focus: { true }, axInsert: { nil },
                                       clickCenter: { ExecOutcome(ok: true, via: "x") }, fieldFocus: { .inField })
-        #expect(typed.ok && poster.log.contains { $0.0.kind == .unicode && $0.0.text == "Jev" })
+        #expect(typed.ok)
+        // The key fallback now posts one Unicode event per character.
+        let keys = poster.log.filter { $0.0.kind == .unicode }
+        #expect(keys.map(\.0.text) == ["J", "e", "v"])
     }
 
     /// Focus in another ordinary window of the app: one click at the field
@@ -142,7 +145,9 @@ import Testing
         let typed = e.typeIntoElement("Jev", pid: 42, mapping: nil, focus: { true }, axInsert: { nil },
                                       clickCenter: { clicks += 1; return ExecOutcome(ok: true, via: "x") },
                                       fieldFocus: { answers.removeFirst() })
-        #expect(typed.ok && clicks == 1 && poster.log.contains { $0.0.kind == .unicode && $0.0.text == "Jev" })
+        #expect(typed.ok && clicks == 1)
+        let keys = poster.log.filter { $0.0.kind == .unicode }
+        #expect(keys.map(\.0.text) == ["J", "e", "v"])
         // Still elsewhere after the click: nothing typed, no second click.
         let (e2, poster2) = driveExecutor()
         clicks = 0
