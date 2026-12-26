@@ -77,6 +77,8 @@ class LanguageTests(unittest.TestCase):
         app = Mock(job=None, page="task", nav={}, language_buttons=[Mock()], _languages=None)
         app.change_language.side_effect = lambda code: studio.Studio.change_language(app, code)
         app.render.side_effect = lambda: studio.Studio.render(app)
+        app.reconnect.face.measure.return_value = 84
+        app.d.side_effect = lambda pixels: pixels * 2
         app.panel.winfo_children.return_value = []
         draft = 'Apri Sky Notes\nClicca su "Avanti"'
         app.editor.get.return_value = draft
@@ -94,6 +96,8 @@ class LanguageTests(unittest.TestCase):
         switch()
         self.assertEqual(i18n.language(), "en")
         self.assertEqual(app.draft, draft)
+        app.reconnect.face.measure.assert_called_once_with(i18n.tr("Verbindung"))
+        app.reconnect.configure.assert_called_once_with(width=124)
         app.task_page.assert_called_once_with()
 
     def test_invalid_or_unsafe_files_are_never_followed(self):
