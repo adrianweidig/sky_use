@@ -7,13 +7,13 @@
 [**Im Browser ausprobieren**](https://adrianweidig.github.io/sky_use/practice.html?lang=de) · [**Echter Codex-Test · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Agent verbinden**](docs/getting-started.md#connect-your-client) · [English](README.md)
 
 [![Aktuelle Version](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Plattformtests](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · gelistet](https://img.shields.io/badge/MCP_Registry-gelistet-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · gelistet](https://img.shields.io/badge/MCP_Registry-gelistet-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.1) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
-[![SkyUse 4.4.0 und Codex Computer Use in 14 Messpaaren. Klick und Auslesen im Median in 153,0 statt 288,6 Millisekunden.](docs/media/skyuse-latency.svg)](docs/decision-benchmark.md#with-and-without-advice)
+[![SkyUse 4.4.0 und Codex Computer Use in 14 Messpaaren. Klick und Auslesen im Median in 153,0 statt 288,6 Millisekunden.](docs/media/skyuse-latency.svg)](https://adrianweidig.github.io/sky_use/benchmarks/de.html#click)
 
-**47 % weniger Zeit im Median** für einen Klick und das erneute Auslesen per UI Automation. SkyUse brauchte **153,0 ms** und Codex Computer Use **288,6 ms**. SkyUse 4.4.0 auf einem Windows-11-PC mit ARM64, ohne Einrichtung und Denkzeit. [Alle Messwerte](paper/data/desktop-4.4.json) · [Grafik nachrechnen](tools/readme_chart.py)
+**47 % weniger Zeit im Median** für einen Klick und das erneute Auslesen per UI Automation. SkyUse brauchte **153,0 ms** und Codex Computer Use **288,6 ms**. SkyUse 4.4.0 auf einem Windows-11-PC mit ARM64, ohne Einrichtung und Denkzeit. [**Alle 14 Paare vergleichen**](https://adrianweidig.github.io/sky_use/benchmarks/de.html#click) · [Rohdaten](paper/data/desktop-4.4.json) · [Grafik nachrechnen](tools/readme_chart.py)
 
-[**Core 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-Core-4.6.0.pyz) · [**Studio 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-4.6.0.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt)
+[**Core 4.6.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-Core-4.6.1.pyz) · [**Studio 4.6.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-4.6.1.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt)
 
 ## Warum SkyUse lokal nutzen?
 
@@ -49,8 +49,8 @@ flowchart LR
 
 | Plattform | Core installieren |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.0.pyz install` |
-| macOS oder Linux | `python3.13 SkyUse-Core-4.6.0.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.1.pyz install` |
+| macOS oder Linux | `python3.13 SkyUse-Core-4.6.1.pyz install` |
 
 Falls das Terminal `skyuse` nicht findet, verwende den [vollständigen Pfad](docs/getting-started.md#installed-launcher).
 
@@ -79,10 +79,11 @@ Wähle in [Live](docs/live.de.md) ein Fenster und probiere „Scroll nach unten�
 
 | Frage | Ergebnis |
 |---|---|
-| [Jeden Klick vom Modell prüfen lassen?](docs/decision-benchmark.md#with-and-without-advice) | Separater Test mit 14 Paaren. **204,8 ms** direkt und **402,9 ms** mit Nemotron. Alle Klicks kamen an. |
+| [Jeden Klick vom Modell prüfen lassen?](https://adrianweidig.github.io/sky_use/benchmarks/de.html#advice) | Separater Test mit 14 Paaren. **204,8 ms** direkt und **402,9 ms** mit Nemotron. Alle Klicks kamen an. |
 | [Wann hilft ein Modell?](paper/v44/README.md) | 8 Textaufgaben in 7 Sprachen mit je 3 Anordnungen. **105/168** beim Wortvergleich, **167/168** mit Nemotron. Wer zuerst vergleicht, spart bei gleichem Ergebnis **25 % der Anfragen**. |
 | [Acht Fragen gleichzeitig?](docs/performance.md#acht-entscheidungen-auf-einmal) | **834 → 600 ms** bis zu allen acht Antworten in 20 Messpaaren. Die erste Einzelantwort kam früher. |
 | [Kann SkyUse eine Schaltfläche vorschlagen, ohne zu klicken?](paper/v45/README.md) | In 72 deutschen und englischen Fällen lag der exakte Vergleich **48-mal** richtig, der Vorschlag von SkyUse 4.5 **72-mal** bei **54 Modellanfragen**. |
+| [Wie schnell versteht Live eine gesprochene Rückfrage?](https://adrianweidig.github.io/sky_use/benchmarks/de.html#speech) | Ab dem letzten Laut brauchte der Lesemodus im Median **883 ms** gegenüber **996 ms** bei nachgelagerter Erkennung. Alle 24 synthetischen Paare waren schneller. Beide Verfahren trafen **22/24** Beschriftungen. |
 
 `skyuse benchmark` misst den Start und die Werkzeugerkennung über MCP. `skyuse benchmark --decision` vergleicht drei Auswahlverfahren mit einem kompatiblen lokalen Modell. Beide Tests laufen ohne Desktop-Eingaben.
 

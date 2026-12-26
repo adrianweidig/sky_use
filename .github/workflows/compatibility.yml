@@ -59,6 +59,8 @@ jobs:
           python -I -B -S -X utf8 paper/v45/selection.py
           python -I -B -S -X utf8 paper/v45/regression.py
           python -I -B -S -X utf8 tools/readme_chart.py
+          python -I -B -S -X utf8 test/test_benchmark_data.py -v
+          python -I -B -S -X utf8 test/test_benchmark_page.py -v
           python -I -B -S -X utf8 test/test_practice.py -v
           python -I -B -S -X utf8 test/test_codex_linux.py -v
           python -I -B -S -X utf8 test/test_codex_package.py -v

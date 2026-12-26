@@ -27,6 +27,10 @@
       link.href = docs + file;
     }
     for (const link of all('a[data-page]')) {
+      if (link.dataset.page === "benchmarks/") {
+        link.href = locale === "de" ? "benchmarks/de.html" : "benchmarks/";
+        continue;
+      }
       const url = new URL(link.dataset.page, location.href);
       url.searchParams.set("lang", locale);
       link.href = url.href;

@@ -2,7 +2,7 @@
 
 **Use direct controls for a unique label.** A model can add value when an instruction describes an outcome in different words. In the example *“Ich möchte die Liste von A bis Z sehen”*, the visible label was *“Aufsteigend sortieren”*. A literal match missed it. A local text model selected it. Neither answer grants permission to click.
 
-[Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Seven languages](#seven-languages) · [Rechecking an answer](#rechecking-an-answer) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
+[Explore all 52 pairs](https://adrianweidig.github.io/sky_use/benchmarks/) · [Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Seven languages](#seven-languages) · [Rechecking an answer](#rechecking-an-answer) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
 
 ## With and without advice
 
@@ -23,7 +23,7 @@ From a checkout, run `python -I -B tools/readme_chart.py` to recompute the range
 
 **Two SkyUse paths.** Both checked for a unique target. In ABBA order, B also waited for a newer frame and called `skyuse_observe` with a proposed step and a text description of the visible choices. Only an `ACT` recommendation let the test continue to the already authorized click. The model received text, never an image. The extra observation took 199.405 ms at the median, **including** 192.75 ms in the decision call. The first decision took 658.8 ms and remains in the sample. In seven additional read-only checks with a missing target, the model returned `SAFETY_BLOCK` seven times. Those checks could never send input, so they cannot tell us how many mistakes the model prevented.
 
-[Two-tool data](../paper/data/desktop-4.4.json) · [Two-path data](../benchmarks/results/windows-advice-4.4.json) · [Panel](../test/desktop_panel.py) · [Measurement script](../benchmarks/windows_decisions.py)
+[With and without advice](https://adrianweidig.github.io/sky_use/benchmarks/#advice) · [Two-tool data](../paper/data/desktop-4.4.json) · [Two-path data](../benchmarks/results/windows-advice-4.4.json) · [Panel](../test/desktop_panel.py) · [Measurement script](../benchmarks/windows_decisions.py)
 
 ## Choosing labels
 
@@ -71,6 +71,14 @@ python -I -B -S paper/v45/regression.py
 ```
 
 Use `python -I -B paper/paired_checks.py --release 4.4.0 --require-source-commit` with [the original commit](https://github.com/adrianweidig/sky_use/commit/e7f4bb19aa067e451f44dffd2cf17d71b023403b) in local Git history for a strict check of all five measured files. Archives without Git still support data and checksum validation. Read the separate source status printed to standard error.
+
+### Rebuild the interactive tables
+
+In a checkout that includes [the table generator](../tools/benchmark_page.py), run `python -I -B -S tools/benchmark_page.py --check`. The [data reader](../tools/benchmark_data.py) uses the desktop and advice checkers, then pairs the speech runs by voice, language, prompt and audio digest. The generator reconstructs both language pages offline. Use `--write` after intentional changes to the presentation. The [companion test](../test/test_benchmark_data.py) also checks Table J1 of the [paper](../paper/main.pdf) against the recordings.
+
+The browser shows one test at a time. Each of the 52 rows keeps its original pair number and two measured times. A circle marks the first path and a square the second. The distance between them shows the difference within that pair. The median of those differences can differ from the difference between the two overall medians. Changing the sort order moves whole rows. Each test has a zero baseline and its own time scale. Repeated tasks on one PC do not measure variation across users or machines.
+
+The pages use static HTML tables with small inline SVG marks. They show every value with scripting disabled. With scripting enabled, the three links select a test and the order control rearranges at most 24 rows. The mobile view retains both numeric columns. The optional [browser test](../test/test_benchmark_page.py) uses Playwright with `SKYUSE_PRACTICE_BROWSER=msedge` or `chromium` and blocks the network.
 
 ## Measure your own setup
 

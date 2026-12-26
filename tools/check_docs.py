@@ -42,6 +42,8 @@ GROUPS = {
 LABELS = {
     "index.html": "Official SkyUse website",
     "practice.html": "Try three local tasks in the browser or open a practice note",
+    "benchmarks/index.html": "Explore paired timings for Codex Computer Use, decision models and spoken questions",
+    "benchmarks/de.html": "Messpaare zu Klicks, Modellentscheidungen und Spracherkennung vergleichen",
     "plugin/index.html": "Codex desktop plugin preview and recorded local test",
     "plugin/support.html": "Set up the preview and run a test window",
     "plugin/terms.html": "Desktop plugin terms",
@@ -109,7 +111,7 @@ AGENT_GUIDES = {
     "docs/decision-benchmark.md": "Compare runs with and without an optional decision model",
     "paper/data/desktop-4.4.json": EXTRAS["paper/data/desktop-4.4.json"],
     "paper/paired_checks.py": EXTRAS["paper/paired_checks.py"],
-    "docs/live-evidence.md": "Reproduce the 32-second recording on an isolated Linux test desktop",
+    "docs/live-evidence.md": "Replay spoken questions and reproduce the 32-second Live recording on an isolated Linux test desktop",
     "docs/benchmark-issues.md": "Read the benchmark methods and distinguish the first answer from the complete set",
 }
 
@@ -386,6 +388,10 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
             "a short `goal` and 2 to 8 approved `labels`. Keep secrets out. Exact matches need no model. "
             "Other goals can use one local text and choice service. A conflicting second answer yields "
             "`suggestion.index=null`. The zero-based index never confirms visibility or grants permission.", "",
+            "For a Windows label, call `skyuse_inspect` with `match` and a small window-relative `region`. "
+            "Choose `ocr=false` for controls only or `ocr=true` for local text recognition. In 4.6.1 and later, "
+            "a read-only default search can return `fallback=uia_timeout` for an exact line in that same crop. "
+            "This result has no click target.", "",
             "For an image, call `skyuse_observe` separately with `preview=true` and a small "
             "`region=[x,y,width,height]` in window pixels. Only share a crop the user authorized for the client "
             "and any model provider.", "",
@@ -412,12 +418,21 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "`uncertain`. Only the first confirms the requested visible result. A missing label does "
                 "not justify repeating an action.", "",
             ])
+        if "docs/live-evidence.md" in paths:
+            lines.extend([
+                "## How fast are spoken questions?", "",
+                "In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time from the "
+                "last audible block to the decoded task from 996 to 883 ms. Both paths recovered 22 of 24 "
+                "labels with the same parser. Wake detection, microphone hardware and screen lookup were "
+                "outside this measurement. [Reproduce the comparison]"
+                "(https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md#spoken-questions-after-the-wake-cue)", "",
+            ])
         if "docs/mcp-clients.md" in paths:
             lines.extend([
                 "## MCP Registry", "",
                 "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
                 "requires Node.js 18 or later. Keep tool approval enabled.", "",
-                "- [io.github.adrianweidig/skyuse 4.6.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0)", "",
+                "- [io.github.adrianweidig/skyuse 4.6.1](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.1)", "",
             ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([

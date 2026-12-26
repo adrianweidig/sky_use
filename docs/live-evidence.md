@@ -49,6 +49,8 @@ Look for `"question": "found"`, `"follow_up": "question_only"`, `"reader": "user
 
 ### What changed on one Windows 11 ARM64 PC
 
+[Compare the 24 timing pairs](https://adrianweidig.github.io/sky_use/benchmarks/#speech) and sort by the time saved per question.
+
 We replayed 24 synthetic utterances in each mode. The same 24 PCM hashes appeared in the same order. Each pair used the same voice, words and language. The reader returned a decoded task earlier in 24 of 24 pairs. The median of the individual savings was **119.7 ms**.
 
 | Median from the replay | Sequential | Reader |

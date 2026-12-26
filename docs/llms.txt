@@ -20,6 +20,8 @@ Call `skyuse_start` with the returned `window` ID, a short `goal` and a unique `
 
 Pass the returned `session` to subsequent calls. Use `skyuse_inspect` for labels. With SkyUse 4.5 or later, pass `suggest` to `skyuse_observe` for a text-only comparison of a short `goal` and 2 to 8 approved `labels`. Keep secrets out. Exact matches need no model. Other goals can use one local text and choice service. A conflicting second answer yields `suggestion.index=null`. The zero-based index never confirms visibility or grants permission.
 
+For a Windows label, call `skyuse_inspect` with `match` and a small window-relative `region`. Choose `ocr=false` for controls only or `ocr=true` for local text recognition. In 4.6.1 and later, a read-only default search can return `fallback=uia_timeout` for an exact line in that same crop. This result has no click target.
+
 For an image, call `skyuse_observe` separately with `preview=true` and a small `region=[x,y,width,height]` in window pixels. Only share a crop the user authorized for the client and any model provider.
 
 Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the visible result. For a `success_label`, call `skyuse_observe` with `verify_goal=true`. Inspect uncertain outcomes before retrying. After Esc or manual takeover, wait for a new instruction. End only your own session with `skyuse_stop`.
@@ -32,11 +34,15 @@ Try the three browser exercises under Pages. The simulation makes no desktop or 
 
 With SkyUse 4.6 or later, a fresh label check can return `verified`, `not_observed` or `uncertain`. Only the first confirms the requested visible result. A missing label does not justify repeating an action.
 
+## How fast are spoken questions?
+
+In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time from the last audible block to the decoded task from 996 to 883 ms. Both paths recovered 22 of 24 labels with the same parser. Wake detection, microphone hardware and screen lookup were outside this measurement. [Reproduce the comparison](https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md#spoken-questions-after-the-wake-cue)
+
 ## MCP Registry
 
 Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
 
-- [io.github.adrianweidig/skyuse 4.6.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0)
+- [io.github.adrianweidig/skyuse 4.6.1](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.1)
 
 ## Windows click measurements
 
@@ -79,12 +85,14 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Compare runs with and without an optional decision model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/decision-benchmark.md)
 - [Windows 4.4.0 click measurements and application receipts](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/data/desktop-4.4.json)
 - [Verify the paired Windows measurements offline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/paired_checks.py)
-- [Reproduce the 32-second recording on an isolated Linux test desktop](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live-evidence.md)
+- [Replay spoken questions and reproduce the 32-second Live recording on an isolated Linux test desktop](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live-evidence.md)
 - [Read the benchmark methods and distinguish the first answer from the complete set](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/benchmark-issues.md)
 
 ## Pages
 
 - [Official SkyUse website](https://adrianweidig.github.io/sky_use/)
+- [Explore paired timings for Codex Computer Use, decision models and spoken questions](https://adrianweidig.github.io/sky_use/benchmarks/)
+- [Messpaare zu Klicks, Modellentscheidungen und Spracherkennung vergleichen](https://adrianweidig.github.io/sky_use/benchmarks/de.html)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
 - [Codex desktop plugin preview and recorded local test](https://adrianweidig.github.io/sky_use/plugin/)
@@ -99,7 +107,7 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [SkyUse downloads](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/distribution.md)
 - [Check for SkyUse updates](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/updates.md)
 - [Windows · SkyUse Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
-- [SkyUse 4.6.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [SkyUse 4.6.1 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
 
 ## Use SkyUse
 

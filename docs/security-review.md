@@ -1,6 +1,17 @@
 # SkyUse security and privacy review
 
-**25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+**26 December 2026 · Selected changes through SkyUse 4.6.1**
+
+The SkyUse maintainers checked specific changes in each version below. The original review on 25 December covered selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+
+## Review of the 4.6.1 changes
+
+The [4.6.1 checks](https://github.com/adrianweidig/sky_use/tree/v4.6.1/test) cover two boundaries.
+
+- A confirmed Windows UI Automation timeout can trigger one local OCR search in a reader's existing subregion. No new capture permission, control reference or model request is created. The [tests](../test/test_reader_timeout.py) cover cancellation, locked desktops, partial results, stale frames and window changes. OCR can still misread a word. Review the [source selection rules](sessions.md).
+- Parakeet can prepare a transcript during the closing pause of a reader's spoken follow-up. [Cancellation, a late decoder, resumed speech and a quiet ending](../test/test_reader_speech.py) exercise the boundary. The reader receives no action permission. The [voice bridge](../test/test_live_speech_bridge.py) also checks the configured planner before an ordinary quoted Show session. Similar-sounding words remain a [measured limitation](live-evidence.md#spoken-questions-after-the-wake-cue).
+
+The [offline rehearsal](codex-preview.md#replay-the-codex-review-offline) adds an application-side event log. On Linux ARM64 the practice note saw no edits before the typing step and exactly one save event. The test also rejects extra output blocks on the preview connection and unexpected window metadata. No independent audit has been performed.
 
 ## Review of the 4.6.0 changes
 

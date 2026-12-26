@@ -7,6 +7,8 @@
 ## Pages
 
 - [Official SkyUse website](https://adrianweidig.github.io/sky_use/)
+- [Explore paired timings for Codex Computer Use, decision models and spoken questions](https://adrianweidig.github.io/sky_use/benchmarks/)
+- [Messpaare zu Klicks, Modellentscheidungen und Spracherkennung vergleichen](https://adrianweidig.github.io/sky_use/benchmarks/de.html)
 - [Freefall tracker · SkyUse](https://adrianweidig.github.io/sky_use/freefall.html)
 - [Wave 10 in Chrome (German video)](https://adrianweidig.github.io/sky_use/media/)
 - [Codex desktop plugin preview and recorded local test](https://adrianweidig.github.io/sky_use/plugin/)
@@ -23,7 +25,7 @@
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
 - [Windows · SkyUse Studio launcher](windows-setup.md)
-- [SkyUse 4.6.0 on macOS](mac-release-issues.md)
+- [SkyUse 4.6.1 on macOS](mac-release-issues.md)
 
 ## Use SkyUse
 
@@ -59,7 +61,7 @@
 
 ## Privacy and safety
 
-- [Review SkyUse 4.6.0](review.md)
+- [Review SkyUse 4.6.1](review.md)
 - [SkyUse security and privacy review](security-review.md)
 - [Who receives a native session?](client-privacy-issues.md)
 

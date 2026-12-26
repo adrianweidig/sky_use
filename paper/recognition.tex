@@ -1,0 +1,34 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 4.6.1\enspace / \enspace Spoken questions\enspace / \enspace Preprint draft}
+\chapterpage{J\quad SPOKEN QUESTIONS}{Recognizing speech during the closing pause}
+
+When a user asks where a control is, a recognizer can start before the silence that ends the question has elapsed. We tested whether this overlap reduces the time to a decoded request while keeping the same endpoint rule.
+
+\topic{A controlled replay}
+We synthesized two questions per language in English, French, German, Italian, Portuguese and Spanish with each of two Supertonic 3 voices. We paired the 24 recordings across two runs by the SHA-256 digest of the 16\,kHz samples. One Windows 11 ARM64 host replayed 30\,ms packets with a preloaded Parakeet v3 recognizer. The timer started at the end of the last 10\,ms block above $-45$\,dBFS and stopped when the armed listener returned a decoded task.
+
+Both paths waited for 850\,ms of silence. The sequential path then started recognition. A read-only session could start after 500\,ms of quiet, discarding provisional text if speech resumed. Only a completed question could use this result. The application received no partial instruction.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Voice & Pairs & Sequential & Overlap & Paired saving & Range of savings\\
+\midrule
+M5 & 12 & 1001.3 & 879.8 & 130.9 & 90.6--186.7\\
+F5 & 12 & 991.8 & 883.5 & 111.5 & 99.5--133.3\\
+Pooled & 24 & 995.7 & 882.7 & 119.7 & 90.6--186.7\\
+\bottomrule
+\end{tabular*}}
+\capline{Table J1}{Times in ms. The two paths show medians. Paired saving is the median of sequential time minus overlap time for each recording. The range gives the observed minimum and maximum.}
+
+The overlapping path finished earlier in all 24 pairs. The two overall medians differ by 113.0\,ms. Taking differences within recordings first gives 119.7\,ms. Median time to close the simulated recording was 882.6 and 882.3\,ms respectively. Little recognition work remained after the pause.
+
+\topic{Recognition errors and scope}
+Both paths recovered 22 of 24 target labels with the same parser. Both voices produced the French participle \emph{enregistré} in place of the requested label \emph{Enregistrer}. The parser was adapted after inspecting an Italian transcription. A separate French rephrasing exercise recovered five of eight labels. These examples cannot estimate accuracy for new speakers.
+
+The sequential run came first. Order, warm-up effects and load may influence the difference. We did not time wake detection, real microphones, spoken replies or the ensuing window search. These measurements do not establish end-to-end response time.
+
+\textbf{Reproduction.} Inspect the \href{https://adrianweidig.github.io/sky_use/benchmarks/\#speech}{24 pairs} or score the \href{https://github.com/adrianweidig/sky_use/tree/v4.6.1/benchmarks/results}{archived records} offline in the 4.6.1 checkout.\par
+\code{python -I -B benchmarks/spoken\_questions.py -{}-published}
+\clearpage
+\endgroup

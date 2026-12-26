@@ -7,13 +7,13 @@
 [**Try it in your browser**](https://adrianweidig.github.io/sky_use/practice.html) · [**Watch Codex do it · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Connect your agent**](docs/getting-started.md#connect-your-client) · [Deutsch](README.de.md)
 
 [![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.1) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
-[![All 14 click and read pairs. Median time was 153.0 ms for SkyUse 4.4.0 and 288.6 ms for Codex Computer Use.](docs/media/skyuse-latency.svg)](docs/decision-benchmark.md#with-and-without-advice)
+[![All 14 click and read pairs. Median time was 153.0 ms for SkyUse 4.4.0 and 288.6 ms for Codex Computer Use.](docs/media/skyuse-latency.svg)](https://adrianweidig.github.io/sky_use/benchmarks/#click)
 
-**47% lower median latency** for a click and a fresh UI Automation read. SkyUse took **153.0 ms** and Codex Computer Use took **288.6 ms**. SkyUse 4.4.0 on one Windows 11 ARM64 PC. Setup and model reasoning excluded. [See the raw data](paper/data/desktop-4.4.json) · [Rebuild the chart](tools/readme_chart.py)
+**47% lower median latency** for a click and a fresh UI Automation read. SkyUse took **153.0 ms** and Codex Computer Use took **288.6 ms**. SkyUse 4.4.0 on one Windows 11 ARM64 PC. Setup and model reasoning excluded. [**Explore all 14 pairs**](https://adrianweidig.github.io/sky_use/benchmarks/#click) · [Raw data](paper/data/desktop-4.4.json) · [Rebuild the chart](tools/readme_chart.py)
 
-[**Core 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-Core-4.6.0.pyz) · [**Studio 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-4.6.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
+[**Core 4.6.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-Core-4.6.1.pyz) · [**Studio 4.6.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-4.6.1.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
 
 ## Why run SkyUse locally?
 
@@ -49,8 +49,8 @@ flowchart LR
 
 | Platform | Install Core |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.0.pyz install` |
-| macOS or Linux | `python3.13 SkyUse-Core-4.6.0.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.1.pyz install` |
+| macOS or Linux | `python3.13 SkyUse-Core-4.6.1.pyz install` |
 
 If `skyuse` is missing from your PATH, use the [full launcher path](docs/getting-started.md#installed-launcher).
 
@@ -79,10 +79,11 @@ In [Live](docs/live.md), select a window and try `Show "Save"`, `Scroll down` or
 
 | Question | Result |
 |---|---|
-| [Add a model to every click?](docs/decision-benchmark.md#with-and-without-advice) | In a separate 14-pair run, **204.8 ms** direct and **402.9 ms** with Nemotron advice. Both delivered every click. |
+| [Add a model to every click?](https://adrianweidig.github.io/sky_use/benchmarks/#advice) | In a separate 14-pair run, **204.8 ms** direct and **402.9 ms** with Nemotron advice. Both delivered every click. |
 | [When does a model help?](paper/v44/README.md) | Across 8 text tasks, 7 languages and 3 label orders, exact matching scored **105/168**. Nemotron scored **167/168**. Matching first saved **25% of calls** with the same error. |
 | [Ask eight questions at once?](docs/benchmark-issues.md#eight-text-decisions) | **834 → 600 ms** until all eight answers arrived. The first serial answer was faster. 20 paired rounds. |
 | [Can SkyUse suggest a label without clicking?](paper/v45/README.md) | Across 72 English and German cases, exact matching scored **48/72**. SkyUse 4.5 suggestions scored **72/72** with **54 calls**. |
+| [Do spoken questions feel faster?](https://adrianweidig.github.io/sky_use/benchmarks/#speech) | After the last sound, a Live reader had the request ready in **883 ms** vs **996 ms** with sequential recognition. All 24 synthetic pairs were faster. Both routes recovered **22/24** labels. |
 
 `skyuse benchmark` measures MCP startup and discovery. `skyuse benchmark --decision` compares three label-selection methods with a compatible local model. Neither sends desktop input.
 

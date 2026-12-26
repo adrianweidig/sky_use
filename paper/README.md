@@ -1,6 +1,6 @@
 # Freshness and control in a Windows desktop agent
 
-**26 December 2026 · SkyUse through 4.5.0** · [Full paper](main.pdf) · [Study inputs and how to repeat the checks](../docs/decision-benchmark.md) · [Review the source](../docs/review.md)
+**26 December 2026 · SkyUse through 4.6.1** · [Full paper](main.pdf) · [Study inputs and how to repeat the checks](../docs/decision-benchmark.md) · [Review the source](../docs/review.md)
 
 The original study and the new experiments share a host. They remain separate estimates. This is a working paper based on project measurements. Independent replication and external review are outstanding.
 
@@ -12,6 +12,7 @@ The original study and the new experiments share a host. They remain separate es
 | H | When is a model useful? | A hybrid route scored 12/12 on fixed text cases with eight model calls. Matching alone scored 8/12. | `python -I -B -S benchmarks/check_semantic.py` |
 | [I](v44/README.md) | Does label order matter? | 8 tasks in 7 languages and 3 orders. Both model routes made the same wrong choice in 1/168 trials. | `python -I -B -S paper/v44/transfer.py` |
 | [I, follow-up](v45/README.md) | Does the new route ask twice? | No second request on 72 new examples. A separate replay of the known error declined after two calls. | `python -I -B -S paper/v45/selection.py` and `python -I -B -S paper/v45/regression.py` |
+| [J](../docs/live-evidence.md#spoken-questions-after-the-wake-cue) | Can recognition start during the closing pause? | [24 synthetic pairs](https://adrianweidig.github.io/sky_use/benchmarks/#speech). From 995.7 to 882.7 ms at the median. Both paths recovered 22/24 labels. | `python -I -B -S benchmarks/spoken_questions.py --published` |
 
 For a strict check of the [4.4.0 replication code](https://github.com/adrianweidig/sky_use/tree/e7f4bb19aa067e451f44dffd2cf17d71b023403b), use `python -I -B paper/reproduce.py --check --require-source-commit` from a checkout with that commit. Without Git history, the default check still verifies data, the five recorded source hashes and the reported results. It prints a separate source verification notice. No history is downloaded.
 
