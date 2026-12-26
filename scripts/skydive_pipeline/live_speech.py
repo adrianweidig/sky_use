@@ -120,6 +120,8 @@ class Speech:
         self.echo = ""
         self.detector = self.reply = None
         self.warmed = False
+        self.worker = None
+        self._worker_attempted = False
         self._fallback = self._on_demand = False
 
     @property
@@ -179,7 +181,15 @@ class Speech:
         self.progress("speaking")
         self.live.check()
         try:
-            ok = await play_reply(prepared) if prepared is not None else await speak(text, self.voice, self.live.opts.lang)
+            from .neural_catalog import alias
+            if prepared is not None:
+                ok = await play_reply(prepared)
+            elif self.worker and alias(self.voice.name):
+                reply = await self.worker.render(text, self.voice, self.live.opts.lang)
+                self.live.check()
+                ok = reply is not None and await play_reply(reply)
+            else:
+                ok = await speak(text, self.voice, self.live.opts.lang)
             if ok:
                 self.echo = _echo(text)
             else:
@@ -210,7 +220,8 @@ class Speech:
         self.live.check()
         self._mark("cue_prepare")
         try:
-            reply = await prepare_reply(self.voice.acknowledgment(lang), self.voice, lang)
+            prepare = self.worker.render if self.worker and synthetic else prepare_reply
+            reply = await prepare(self.voice.acknowledgment(lang), self.voice, lang)
         except Exception:
             if not (synthetic and self.studio):
                 raise
@@ -295,16 +306,34 @@ class Speech:
         live.check()
         if not self.warmed:
             # Load the command recognizer in parallel with the command itself.
-            from freefall.audio import local_speech
-            local_speech.preload(opts.stt)
+            if self.worker:
+                try:
+                    await self.worker.preload(opts.stt)
+                except Exception:
+                    self._drop_worker()
+                live.check()
+            if self.worker is None:
+                from freefall.audio import local_speech
+                local_speech.preload(opts.stt)
+            self._mark("model_preload")
             self.warmed = True
         self.armed = True
         self.progress("awake")
+
+    def _drop_worker(self):
+        self._mark("speech_worker_lost")
+        self.worker.close()
+        self.worker = self.session.worker = None
+        self.warmed = False
 
     def clear(self, *, end=True):
         self.stage, self.armed, self.queued, self.deadline = "", False, None, None
         self.echo = self.notice = ""
         if end:
+            if self.worker:
+                self.worker.close()
+                self.worker = self.session.worker = None
+                self.warmed = False
             self.detector = self.reply = None
             self._on_demand = self._fallback = False
 
@@ -342,6 +371,21 @@ class Speech:
         opts, live = self.live.opts, self.live
         if self.session is None:
             self.session = MicrophoneSession()
+            # Only after the input lease. The question reader can overlap
+            # speculative decodes and keeps its existing cancellation path.
+            if (getattr(opts, "isolated_audio", False) and self.studio and opts.personal_wake
+                    and not self._worker_attempted
+                    and not (opts.stt == "parakeet:v3" and getattr(live, "reader", False))):
+                self._worker_attempted = True
+                from .speech_compute import Worker
+                try:
+                    self.worker = self.session.worker = Worker()
+                except (OSError, ValueError, RuntimeError):
+                    self._mark("speech_worker_unavailable")
+                else:
+                    self._mark("speech_worker_started")
+        elif self.worker and self.worker.process is None:
+            self._drop_worker()
         if self.queued:
             message, self.queued = self.queued, None
             await self.say(message)
@@ -355,6 +399,7 @@ class Speech:
             await self._prepare_cue()
         for _ in range(1 if self.armed else 2):
             try:
+                live.check()
                 self.progress("opening")
                 self.session.wait_start = self.voice.wait if self.armed else None
                 self.session.standby = not self.armed and getattr(live, "continuous_wait", False) is True
@@ -365,6 +410,7 @@ class Speech:
                             from .companion_preparation import VoiceDraft
                             draft = VoiceDraft()
                             raw = await transcribe(opts.stt, on_partial=lambda text: draft.offer(live, text))
+                            live.check()
                             live.voice_draft = draft.final(raw)
                         elif self.armed and getattr(live, "reader", False) is True:
                             # Only a follow-up after the wake cue in a dedicated,
@@ -378,6 +424,15 @@ class Speech:
                 return None
             except DictationError as e:
                 reason = str(e)
+                if reason == "dictation_failed" and self.worker and self.worker.process is None:
+                    # The utterance is lost. Never retry a stale command or
+                    # authorize a fresh one without another acoustic match.
+                    self._drop_worker()
+                    self._mark("dictation_failed")
+                    self._mark("rearm_required")
+                    self.armed, self.notice = False, "no_speech"
+                    self.live.announce()
+                    return None
                 if reason in ("dictation_timeout", "dictation_empty", "dictation_failed", "dictation_model"):
                     self._mark(reason)
                 if reason == "dictation_cancelled":
@@ -388,6 +443,9 @@ class Speech:
                 return None
             finally:
                 self.deadline = None
+            # A native stop can arrive while a recognizer is unwinding,
+            # before task cancellation reaches this coroutine.
+            live.check()
             if (getattr(opts, "studio_heard", False) is True and type(raw) is str
                     and 0 < len(raw) <= 1024 and raw.isprintable() and raw.strip()):
                 # A one-time Studio notification, separate from progress,

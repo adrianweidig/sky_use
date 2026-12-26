@@ -234,6 +234,11 @@ def configure(opts):
     voice = Voice.from_options(opts)
     opts.studio_heard = (os.environ.pop("SKYUSE_STUDIO_HEARD", "") == "1"
                          and opts.mic and getattr(opts, "stdio", False) is True)
+    # The isolated worker has a minimal environment. A custom installation
+    # must keep using its own model root in this process.
+    opts.isolated_audio = bool(sys.platform == "win32" and opts.studio_heard
+                               and getattr(opts, "personal_wake", False)
+                               and not os.environ.get("FREEFALL_MODELS_DIR"))
     device, key = getattr(opts, "mic_device", None), getattr(opts, "mic_device_key", None)
     if device is not None or key is not None:
         if (not opts.mic or type(device) is not int or not 0 <= device <= 999999

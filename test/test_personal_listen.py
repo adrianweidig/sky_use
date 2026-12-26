@@ -9,7 +9,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import skyuse_dictate as dictate
@@ -207,6 +207,86 @@ class PersonalListen(unittest.TestCase):
         self.streams = iter([(b"hit",), (b"hit",)])
         self.commands = iter(["Öffne TestSentinel"])
         return self.listener(opts, self.events.append).speech
+
+    def test_stop_during_warm_prevents_fallback_and_command_capture(self):
+        speech = self.studio_speech()
+        speech.live.opts.isolated_audio = True
+
+        async def stopped(spec):
+            speech.live.inbox.stop("manual_stop")
+            raise OSError
+
+        compute = Mock(render=AsyncMock(return_value=self.handle), preload=AsyncMock(side_effect=stopped))
+        with patch("skydive_pipeline.speech_compute.Worker", return_value=compute):
+            with self.assertRaisesRegex(cli.Halt, "^manual_stop$"):
+                asyncio.run(speech.hear())
+        self.assertFalse(speech.armed)
+        self.preload.assert_not_called()
+        self.read.assert_not_awaited()
+        compute.close.assert_called_once()
+
+    def test_stop_while_decoding_suppresses_late_studio_text(self):
+        speech = self.studio_speech()
+        self.commands = iter(["esc"])
+        with self.assertRaisesRegex(cli.Halt, "^manual_stop$"):
+            asyncio.run(speech.hear())
+        self.assertFalse(any(m["event"] == "heard" for m in self.events))
+        self.execute.assert_not_called()
+
+    def test_worker_starts_after_opt_in_preloads_after_play_and_is_reused(self):
+        speech = self.studio_speech()
+        speech.live.opts.isolated_audio = True
+        self.commands = iter(["Öffne TestSentinel", "Öffne Beispiel"])
+        compute = Mock(render=AsyncMock(return_value=self.handle),
+                       preload=AsyncMock(side_effect=lambda _: self.trace.append("warm")))
+
+        async def turns():
+            self.assertEqual(await speech.hear(), "Öffne TestSentinel")
+            self.assertIs(speech.session.worker, compute)
+            self.assertEqual(await speech.hear(), "Öffne Beispiel")
+            speech.clear()
+            self.assertIsNone(speech.session.worker)
+
+        with patch("skydive_pipeline.speech_compute.Worker", return_value=compute) as start:
+            asyncio.run(turns())
+        self.assertEqual(self.trace, ["open", "hit", "close", "play", "warm", "stt",
+                                      "open", "hit", "close", "play", "stt"])
+        start.assert_called_once()
+        compute.render.assert_awaited_once()
+        compute.preload.assert_awaited_once_with(MODEL)
+        compute.close.assert_called_once()
+        self.preload.assert_not_called()
+        self.execute.assert_not_called()
+
+    def test_worker_loss_discards_recording_and_waits_for_a_new_match(self):
+        speech = self.studio_speech()
+        speech.live.opts.isolated_audio = True
+        compute = Mock(render=AsyncMock(return_value=self.handle), preload=AsyncMock())
+        self.commands = iter(["Öffne TestSentinel"])
+
+        async def interrupted(spec):
+            compute.process = None
+            raise dictate.DictationError("dictation_failed")
+
+        async def turns():
+            self.read.side_effect = interrupted
+            self.assertIsNone(await speech.hear())
+            self.assertFalse(speech.armed)
+            self.assertIsNone(speech.worker)
+            self.assertIsNone(speech.session.worker)
+            self.assertFalse(any(m["event"] == "heard" for m in self.events))
+            self.assertIn("rearm_required", [m.get("code") for m in self.events])
+            self.assertEqual(self.trace, ["open", "hit", "close", "play"])
+            self.read.side_effect = self.transcribe
+            self.assertEqual(await speech.hear(), "Öffne TestSentinel")
+            speech.clear()
+
+        with patch("skydive_pipeline.speech_compute.Worker", return_value=compute) as start:
+            asyncio.run(turns())
+        start.assert_called_once()
+        self.assertEqual(self.trace.count("hit"), 2)
+        self.assertEqual(sum(m["event"] == "heard" for m in self.events), 1)
+        self.execute.assert_not_called()
 
     def test_studio_cold_wake_listens_during_synthesis_and_waits_for_cue(self):
         speech = self.studio_speech()

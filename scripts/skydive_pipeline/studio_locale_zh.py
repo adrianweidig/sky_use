@@ -1,6 +1,8 @@
 """Studio messages for zh. Use studio_i18n.tr to select the active language."""
 
 MESSAGES = {
+    'Live ended without a result. Check what the app did before retrying.': '实时模式结束时未返回结果。重试前请检查应用已执行的操作。',
+    'Audio was incomplete. The request was discarded. Check your microphone.': '音频不完整，已丢弃该请求。请检查麦克风。',
     'Live diagnostics': 'Live 诊断',
     'Save diagnostics locally': '在本机保存诊断信息',
     'Diagnostics only save local times, durations, stages and error codes for the last six Live sessions on this device. No speech, audio or text is saved. Nothing is uploaded.': '仅在本机保存最近六次 Live 会话的本地时间、时长、阶段和错误代码。不保存语音、音频或文本。诊断信息不会上传。',

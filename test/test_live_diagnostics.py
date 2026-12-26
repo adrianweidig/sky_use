@@ -20,6 +20,41 @@ class Diagnostics(unittest.TestCase):
         self.args = ["live", "--stdio", "--mic", "--screen", "--personal-wake",
                      "--provider", self.secret, "--wake-word", self.secret]
 
+    def test_response_timing_crosses_tasks_but_not_turns(self):
+        from contextvars import copy_context
+        from skydive_pipeline import audio_health
+        events = []
+        with patch.object(audio_health, "monotonic", return_value=7.0):
+            for gap, expected in ((.09, "ack_within_250ms"), (.5, "ack_within_500ms"),
+                                  (.6, "ack_within_1s"), (1.25, "ack_over_1s")):
+                events.clear()
+                with audio_health.reporting(events.append):
+                    output = copy_context()
+                    copy_context().run(audio_health.mark, "acoustic_match")
+                    output.run(audio_health.playback_started, 7 + gap)
+                    output.run(audio_health.playback_started, 9.0)
+                self.assertEqual(events, ["acoustic_match", expected])
+                with audio_health.reporting(events.append):
+                    audio_health.playback_started(9.0)
+                self.assertEqual(len(events), 2)
+                self.assertIn(expected, diag._CODES)
+
+    def test_app_lookup_failures_do_not_identify_a_target_or_persist_advice(self):
+        trace = diag.Trace(self.args)
+        for reason in ("window_not_found", "app_not_found", "folder_unavailable",
+                       "choose_input_window", "outlook_unavailable"):
+            trace.feed(json.dumps(dict(event="live", status="needs_input", reason=reason,
+                                       target=self.secret)) + "\n")
+        raw = diag.report()
+        self.assertIn("draft_unavailable", raw)
+        self.assertNotIn("outlook", raw.lower())
+        self.assertNotIn(self.secret, raw)
+        self.assertNotIn("unknown_reason", raw)
+        hint = "local hint"
+        self.assertIn(hint, diag.report(explain=lambda rows: hint if rows[-1][-1] == "draft_unavailable" else ""))
+        self.assertNotIn(hint, trace.path.read_text("utf8"))
+        self.assertNotIn(hint, diag.report())
+
     def test_fragmented_messages_private_events_and_bad_data_never_persist(self):
         trace = diag.Trace(self.args)
         path = trace.path

@@ -104,6 +104,40 @@ REASONS = {
 }
 
 
+def diagnostic_hint(rows):
+    """Find a concrete cause in the last turn. A later success clears earlier warnings."""
+    from skydive_pipeline.studio_live import feedback
+    for _, *codes in reversed(rows):
+        if "missing_result" in codes and "studio_stop" not in codes:
+            return tr("Live endete ohne Ergebnis. Prüfe vor dem Wiederholen, was die App übernommen hat.",
+                      "Live ended without a result. Check what the app did before retrying.")
+        for code in reversed(codes):
+            if code in ("input_overflow", "input_short_block", "input_too_old"):
+                return tr("Ton unvollständig. Der Auftrag wurde verworfen. Prüfe dein Mikrofon.",
+                          "Audio was incomplete. The request was discarded. Check your microphone.")
+            if code in ("input_open_failed", "input_device_changed", "input_stalled", "input_disconnected"):
+                return tr(REASONS["dictation_microphone"])
+            if code in ("speech_unavailable", "standby_failed", "output_failed"):
+                return tr("Die Antwort war nicht hörbar. Prüfe Stimme und Lautsprecher.",
+                          "The reply could not play. Check the voice and speakers.")
+            if code == "wake_missed":
+                return tr("Aktivierungswort nicht erkannt", "Wake phrase not recognized")
+            if code == "microphone_busy":
+                return tr("Ein anderes SkyUse-Fenster hört bereits zu.", "Another SkyUse window is listening.")
+            if code in ("dictation_failed", "dictation_model", "focus_denied", "target_changed"):
+                return tr(REASONS[code])
+            if code in ("full_access_required", "input_unavailable", "app_check_unavailable",
+                        "app_check_unclear", "command_expired", "echo_ignored", "wake_profile_unavailable",
+                        "app_not_found", "ambiguous_target", "folder_unavailable", "ambiguous_window",
+                        "window_not_found", "window_outside_screen", "choose_input_window",
+                        "no_speech", "provide_a_planner_for_this_task", "unsupported_request"):
+                return feedback({"reason": code})
+            if code in ("acoustic_match", "wake_match", "output_ok", "recognized", "command_detected",
+                        "draft", "verified", "applied", "working", "guided", "found"):
+                return None
+    return None
+
+
 def safe_log(raw):
     """Keep raw Studio output in memory only. Live timings use a separate code allowlist."""
     value = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", raw)
@@ -1632,11 +1666,17 @@ class Studio:
         def refresh():
             save.active = live_diagnostics.enabled()
             save.draw()
-            report = live_diagnostics.report()
+            report = live_diagnostics.report(explain=diagnostic_hint)
             clear.set_enabled(bool(report))
             box.configure(state="normal")
             box.delete("1.0", "end")
             box.insert("1.0", report or tr("Keine Live-Diagnosen gespeichert.", "No Live diagnostics saved."))
+            for index, row in enumerate(report.splitlines(), start=1):
+                if row.startswith("→ "):
+                    box.tag_add("advice", f"{index}.0", f"{index}.end")
+                elif "   SkyUse " in row:
+                    box.tag_add("heading", f"{index}.0", f"{index}.end")
+            box.yview_moveto(0)
             box.configure(state="disabled")
 
         def toggle():
@@ -1668,6 +1708,8 @@ class Studio:
         scroll.pack(side="right", fill="y")
         box = tk.Text(body, font=self.t.f(13), bg=FIELD, fg=TEXT, wrap="word", height=16, width=80,
                       padx=d(12), pady=d(10), relief="flat", highlightthickness=0, yscrollcommand=scroll.set)
+        box.tag_configure("advice", foreground=WARN, spacing3=d(8), lmargin2=d(16))
+        box.tag_configure("heading", foreground=BLUE, font=self.t.f(13, True), spacing3=d(5))
         scroll.configure(command=box.yview)
         box.pack(fill="both", expand=True)
         refresh()

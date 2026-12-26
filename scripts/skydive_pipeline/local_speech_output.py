@@ -176,6 +176,7 @@ class _SpeechStop(threading.Event):
     """Signal the worker and any running inference owned by this request."""
     run_options = None
     failure = None
+    first_pcm = None
 
     def set(self):
         super().set()
@@ -218,6 +219,8 @@ async def _exclusive(operation, *, standby=False):
         return False
     try:
         await asyncio.wait_for(done.wait(), timeout=None if standby else _TIMEOUT + 1)
+        if success:
+            audio_health.playback_started(cancelled.first_pcm)
         if not success and cancelled.failure:
             audio_health.mark(cancelled.failure)
         return success

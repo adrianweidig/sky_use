@@ -351,6 +351,38 @@ class LiveMicrophone(unittest.IsolatedAsyncioTestCase):
         manager.__exit__.assert_called_once()
         self.decode.assert_not_awaited()
 
+    async def test_buffer_pressure_is_categorized_once_per_level_without_samples(self):
+        from skydive_pipeline import audio_health, live_diagnostics
+        faults = []
+        self.enterContext(audio_health.reporting(faults.append))
+        self.select_input()
+        stream = self.sd.RawInputStream.return_value.__enter__.return_value
+        stream.active = True
+        stream.read.return_value = (bytes(2646), False)
+        source = microphone.pcm16(16000)
+        try:
+            for frames in (1323, 5291, 5292, 8820, 13230, 5292, 26460, 39690):
+                stream.read_available = frames
+                self.assertEqual(len(await anext(source)), 960)
+        finally:
+            await source.aclose()
+        self.assertEqual(faults, ["input_buffer_120ms", "input_buffer_300ms", "input_buffer_600ms"])
+        for code in faults:
+            self.assertEqual(live_diagnostics._codes({"event": "voice_diagnostic", "code": code}), (code,))
+
+    async def test_a_short_block_is_distinct_from_a_driver_overflow(self):
+        from skydive_pipeline import audio_health
+        faults = []
+        self.enterContext(audio_health.reporting(faults.append))
+        self.select_input()
+        stream = self.sd.RawInputStream.return_value.__enter__.return_value
+        stream.active, stream.read_available = True, 1323
+        stream.read.return_value = (bytes(2644), False)
+        with self.assertRaisesRegex(dictate.DictationError, "^dictation_microphone$"):
+            await dictate.transcribe("parakeet:v3")
+        self.assertEqual(faults, ["input_short_block"])
+        self.decode.assert_not_awaited()
+
     async def test_backlog_cannot_force_a_truncated_command(self):
         self.select_input()
         manager = self.sd.RawInputStream.return_value

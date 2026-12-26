@@ -46,6 +46,18 @@ class DiagnosticViewTests(unittest.TestCase):
         find(actions, studio.Button, "Refresh").invoke()
         self.assertEqual(box.get("1.0", "end-1c"), data.report.return_value)
         self.assertEqual(str(box["state"]), "disabled")
+        # A later successful activation must not inherit an older error.
+        cause = data.report.call_args.kwargs["explain"]
+        rows = [[0, "mic_enabled"], [5, "wake_missed"], [12, "acoustic_match"], [25, "output_failed"]]
+        self.assertIn("Check the voice", cause(rows))
+        self.assertIsNone(cause(rows + [[50, "output_ok"]]))
+        self.assertIn("discarded", cause(rows + [[80, "input_short_block"], [81, "dictation_microphone"]]))
+        self.assertIn("full access", cause([[0, "recognized"], [10, "needs_input", "full_access_required"]]))
+        self.assertIsNone(cause([[0, "process_exit", "missing_result", "studio_stop"]]))
+        data.report.return_value = "2026-01-01 01:23:45   SkyUse 4.7.2\n→ " + cause(rows)
+        find(actions, studio.Button, "Refresh").invoke()
+        self.assertTrue(box.tag_ranges("heading"))
+        self.assertTrue(box.tag_ranges("advice"))
         save = find(dialog, studio.Button, "Save diagnostics locally")
         data.enabled.return_value = False
         save.invoke()

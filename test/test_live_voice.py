@@ -417,6 +417,17 @@ class VoiceOptions(unittest.TestCase):
             self.assertNotIn("FREEFALL_STT_CUSTOM_WORDS", os.environ)
             self.assertEqual(voice.decode_heard("jarvis", "Jarvis"), ("wake", ""))
 
+    def test_personal_studio_worker_respects_custom_recognizer_directory(self):
+        for directory in ("", "custom-models"):
+            opts = options()
+            opts.stdio = opts.personal_wake = True
+            with self.subTest(custom=bool(directory)), patch.object(sys, "platform", "win32"), patch.dict(
+                os.environ, {"SKYUSE_STUDIO_HEARD": "1", "FREEFALL_MODELS_DIR": directory}, clear=True
+            ):
+                voice.configure(opts)
+                self.assertEqual(opts.isolated_audio, not directory)
+                self.assertEqual(os.environ["FREEFALL_MODELS_DIR"], directory)
+
     def test_explicit_input_requires_both_session_arguments(self):
         parser = argparse.ArgumentParser(allow_abbrev=False)
         voice.add_arguments(parser)

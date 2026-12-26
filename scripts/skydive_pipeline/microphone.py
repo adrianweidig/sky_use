@@ -16,6 +16,13 @@ _INVALID_SAMPLE_RATE = -9997
 _quick = ContextVar("quick_capture", default=False)
 
 
+class _InputFault(RuntimeError):
+    """Keep translated driver messages out of the diagnostics channel."""
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
 @contextmanager
 def quick_capture():
     """Keep the optimization local to the acoustic wake and its command."""
@@ -75,6 +82,7 @@ async def _device_pcm(device, rate, key):
     """Pin one input without changing the process-wide sounddevice defaults."""
     import sounddevice as sd
     from freefall.audio.sources import CHUNK_MS, resample
+    from . import audio_health
 
     info = sd.query_devices(device, kind="input")
     index = info["index"]
@@ -88,7 +96,7 @@ async def _device_pcm(device, rate, key):
         except (KeyError, TypeError, ValueError, IndexError, OverflowError, sd.PortAudioError):
             raise RuntimeError("unavailable input") from None
         if current != key:
-            raise RuntimeError("unavailable input")
+            raise _InputFault("unavailable input", "input_device_changed")
     native = info["default_samplerate"]
     if not 8000 <= native <= 96000 or native != int(native):
         raise RuntimeError("unsupported input rate")
@@ -105,6 +113,9 @@ async def _device_pcm(device, rate, key):
     frames = native * CHUNK_MS // 1000
     if _quick.get():
         settings["latency"] = "low"
+    # Report only a new high-water band per stream. The duration includes the
+    # next block. Buffered audio is not evidence that the driver dropped data.
+    peak = 0
     with sd.RawInputStream(**settings, blocksize=frames) as stream:
         while True:
             # Only read data PortAudio reports as immediately available.
@@ -112,13 +123,23 @@ async def _device_pcm(device, rate, key):
             async with asyncio.timeout(2.5):
                 while (available := stream.read_available) < frames:
                     if not stream.active:
-                        raise RuntimeError("input stopped")
+                        raise _InputFault("input stopped", "input_disconnected")
                     await asyncio.sleep(.01)
-            if not stream.active or available > native * 2:
-                raise RuntimeError("input interrupted")
+            if not stream.active:
+                raise _InputFault("input interrupted", "input_disconnected")
+            if available > native * 2:
+                raise _InputFault("input interrupted", "input_too_old")
             data, overflow = stream.read(frames)
-            if overflow or len(data) != 2 * frames * settings["channels"]:
-                raise RuntimeError("input interrupted")
+            if overflow:
+                raise _InputFault("input interrupted", "input_overflow")
+            if len(data) != 2 * frames * settings["channels"]:
+                raise _InputFault("input interrupted", "input_short_block")
+            if peak < 600 and available * 1000 >= native * 120:
+                ms = available * 1000 // native
+                band = 600 if ms >= 600 else 300 if ms >= 300 else 120
+                if band > peak:
+                    peak = band
+                    audio_health.mark(f"input_buffer_{band}ms")
             pcm = mono(data) if settings["channels"] == 2 else bytes(data)
             yield resample(pcm, native, rate)
             if available >= 2 * frames:
@@ -139,8 +160,8 @@ async def pcm16(rate):
     except Exception as error:
         if audio_health.library_failure(error):
             audio_health.mark("audio_library_failed")
-        elif type(error) is RuntimeError and error.args == ("input interrupted",):
-            audio_health.mark("input_overflow")
+        elif isinstance(error, _InputFault):
+            audio_health.mark(error.code)
         else:
             audio_health.mark("input_disconnected" if received else "input_open_failed")
         raise
@@ -183,4 +204,4 @@ async def _source(rate):
     except TimeoutError:
         # A failed device stops the session. A complete window of silence
         # reaches the outer utterance timeout instead and may rearm in Live.
-        raise RuntimeError("input stalled") from None
+        raise _InputFault("input stalled", "input_stalled") from None

@@ -36,6 +36,8 @@ _CODES = frozenset("""
     permission_changed input_interrupted indicator_closed focus_denied microphone_busy
     capture_ended input_unavailable full_access_required input_ownership_lost
     unsupported_request invalid_request ambiguous_window voice_stop listener_unavailable
+    app_not_found ambiguous_target folder_unavailable draft_unavailable
+    window_not_found window_outside_screen choose_input_window
     desktop_unavailable keyboard_focus_unavailable target_not_in_foreground
     companion_required read_only_desktop wake_profile_unavailable local_decision_changed
     local_decision_required local_vision_required local_vision_unavailable
@@ -45,6 +47,10 @@ _CODES = frozenset("""
     folder_requested draft_requested draft_verified goal_verified invalid_local_sequence
     missing_local_condition invalid_local_preparation external_model_requires_allow_hosted
     audio_library_failed input_open_failed input_disconnected input_overflow
+    input_device_changed input_short_block input_too_old input_stalled
+    input_buffer_120ms input_buffer_300ms input_buffer_600ms
+    speech_worker_started speech_worker_unavailable speech_worker_lost
+    acoustic_match ack_within_250ms ack_within_500ms ack_within_1s ack_over_1s
     output_open_failed output_underflow output_timeout output_busy output_worker_failed output_disconnected
     app_check_unavailable app_check_unclear question_only no_scroll_context prepared_target_changed
     screen_guide_only invalid_label action_unconfirmed_check_effect
@@ -120,7 +126,7 @@ def _save(path, rows):
             temporary.unlink(missing_ok=True)
 
 
-def _read(path):
+def _read(path, explain=None):
     # Treat even a local file as untrusted. Never display arbitrary text or
     # terminal escapes from a renamed file, crash dump or corrupted record.
     _check_path(path)
@@ -146,16 +152,22 @@ def _read(path):
             raise ValueError
         result.append(f"{ms:>8} ms  (+{ms - before:>5})  " + "  ".join(codes))
         before = ms
+    # Explanations are generated in the current UI language after validating
+    # the complete session. Never write translated text to the report file.
+    if explain:
+        hint = explain(rows)
+        if hint:
+            result.insert(1, "→ " + hint)
     return "\n".join(result)
 
 
-def report() -> str:
+def report(*, explain=None) -> str:
     reports = []
     try:
         with _LOCK:
             for path in _files()[:_LIMIT]:
                 try:
-                    reports.append(_read(path))
+                    reports.append(_read(path, explain))
                 except _ERRORS:
                     continue
     except _ERRORS:
@@ -179,6 +191,8 @@ def _codes(event):
     values = []
     for field in ("status", "mic_stage", "voice_notice", "reason"):
         value = event.get(field)
+        if field == "reason" and value == "outlook_unavailable":
+            value = "draft_unavailable"
         if type(value) is str and value in _CODES:
             values.append(value)
         elif field == "reason" and value:

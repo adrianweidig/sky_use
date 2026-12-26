@@ -89,7 +89,12 @@ Open **Details → Live diagnostics** or run `skyuse diagnostics` after a crash.
 |---|---|
 | `mic_disabled` or `microphone_busy` | Enable **Listen** for this session or close your other recording. |
 | `input_open_failed`, `input_overflow` or `input_disconnected` | Check the selected microphone and OS permission. Incomplete requests are discarded. |
+| `input_device_changed` or `input_stalled` | Select the device again. SkyUse detected a device change or received no complete block for 2.5 seconds. |
+| `input_short_block` or `input_too_old` | An audio block was incomplete or more than two seconds old. SkyUse discarded the request. |
+| `input_buffer_120ms`, `input_buffer_300ms`, `input_buffer_600ms` | At least this much audio was waiting to be read. Use the highest band seen. A driver overflow is logged separately. |
 | `wake_missed` | SkyUse detected a signal. Test the wake phrase on its own with the selected microphone. |
+| `acoustic_match` → `ack_within_250ms`, `ack_within_500ms`, `ack_within_1s` or `ack_over_1s` | For a personal wake phrase, this measures the time from the acoustic match to the first reply buffer. The band appears after successful playback. Speakers and Bluetooth may add latency. |
+| `speech_worker_unavailable` or `speech_worker_lost` | The local speech process failed to start or was interrupted. If you see `rearm_required`, wait until ready and repeat the wake phrase. |
 | `wake_match` → `output_ok` → `waiting_command` | Wait for the prompt to speak, then say your request. |
 | `synthesis_failed` → `output_fallback` | A short tone replaces the spoken acknowledgment for the session. Preview the selected voice afterward. |
 | `standby_failed` or `output_failed` → `rearm_required` | SkyUse discarded the turn. Check the speaker and repeat the wake phrase. |

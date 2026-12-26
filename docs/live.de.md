@@ -73,7 +73,12 @@ Während einer Mikrofonsitzung zeigt **Zuletzt gehört** den jüngsten erkannten
 |---|---|
 | `mic_disabled` oder `microphone_busy` | Aktiviere **Zuhören** für die Sitzung oder beende deine andere Aufnahme. |
 | `input_open_failed`, `input_overflow` oder `input_disconnected` | Prüfe das gewählte Mikrofon und die Systemfreigabe. Ein unvollständiger Auftrag wird verworfen. |
+| `input_device_changed` oder `input_stalled` | Wähle das Gerät neu aus. SkyUse hat einen Gerätewechsel erkannt oder 2,5 Sekunden lang keinen vollständigen Block erhalten. |
+| `input_short_block` oder `input_too_old` | Der Ton war unvollständig oder mehr als zwei Sekunden alt. Der Auftrag wurde verworfen. |
+| `input_buffer_120ms`, `input_buffer_300ms`, `input_buffer_600ms` | So viel Ton stand mindestens zum Lesen bereit. Die höchste erreichte Stufe zählt. Einen Pufferüberlauf meldet der Treiber gesondert. |
 | `wake_missed` | SkyUse hat ein Signal erkannt. Teste das Wort allein am ausgewählten Mikrofon. |
+| `acoustic_match` → `ack_within_250ms`, `ack_within_500ms`, `ack_within_1s` oder `ack_over_1s` | Beim persönlichen Aktivierungswort misst SkyUse die Zeit vom Treffer bis zum ersten Antwortblock. Der Wert erscheint nach erfolgreicher Ausgabe. Lautsprecher und Bluetooth können weitere Zeit benötigen. |
+| `speech_worker_unavailable` oder `speech_worker_lost` | Der lokale Hilfsprozess konnte nicht starten oder wurde unterbrochen. Bei `rearm_required` warte auf die Bereitschaft und beginne erneut mit dem Aktivierungswort. |
 | `wake_match` → `output_ok` → `waiting_command` | Warte auf die Aufforderung zum Sprechen. Sage jetzt den Auftrag. |
 | `synthesis_failed` → `output_fallback` | Ein kurzer Ton ersetzt die gesprochene Antwort für diese Sitzung. Prüfe danach die Stimme über **Vorhören**. |
 | `standby_failed` oder `output_failed` → `rearm_required` | Keine Folgeaufnahme. Prüfe den Lautsprecher und wiederhole das Aktivierungswort. |

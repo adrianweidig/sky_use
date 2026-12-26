@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "skyuse",
-  "version": "4.7.1",
+  "version": "4.7.2",
   "description": "Read selected labels, act in a chosen desktop window and check the visible result.",
   "author": {
     "name": "SkyUse"
@@ -89,7 +89,7 @@
         "demo_recording_url": "https://adrianweidig.github.io/sky_use/media/skyuse-codex-review.mp4"
       },
       "publication": {
-        "release_notes": "This preview matches SkyUse 4.7.1. Codex can verify a visible result before retrying an action. Voice commands, local app launch and the optional planner belong to Studio. This plugin exposes only the scoped window tools and never starts the microphone.",
+        "release_notes": "This preview matches SkyUse 4.7.2. Codex can verify a visible result before retrying an action. Voice commands, local app launch and the optional planner belong to Studio. This plugin exposes only the scoped window tools and never starts the microphone.",
         "translations": {
           "de-DE": {
             "subtitle": "Fenster steuern",

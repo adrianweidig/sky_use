@@ -78,6 +78,8 @@ async def wait(detector, report, *, once=False):
             pcm = segment.feed(chunk, fast=True)
             if pcm is not None:
                 if pcm and detector.matches(pcm):
+                    from . import audio_health
+                    audio_health.mark("acoustic_match")
                     return True
                 if once and segment.data is None:
                     return False

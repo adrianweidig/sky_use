@@ -1,6 +1,8 @@
 """Studio messages for es. Use studio_i18n.tr to select the active language."""
 
 MESSAGES = {
+    'Live ended without a result. Check what the app did before retrying.': 'Live terminó sin resultado. Comprueba qué hizo la aplicación antes de repetir la acción.',
+    'Audio was incomplete. The request was discarded. Check your microphone.': 'Audio incompleto. La solicitud se descartó. Comprueba el micrófono.',
     'Live diagnostics': 'Diagnóstico de Live',
     'Save diagnostics locally': 'Guardar diagnósticos en este dispositivo',
     'Diagnostics only save local times, durations, stages and error codes for the last six Live sessions on this device. No speech, audio or text is saved. Nothing is uploaded.': 'Solo se guardan en este dispositivo las horas locales, duraciones, etapas y códigos de error de las últimas seis sesiones de Live. No se guardan voz, audio ni texto. Los diagnósticos no se envían.',

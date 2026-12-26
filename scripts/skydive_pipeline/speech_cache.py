@@ -94,6 +94,8 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
             raise sd.CallbackAbort
         chunk = pcm[position:position + size]
         out[:] = chunk.ljust(size, b"\0")
+        if not position:
+            cancelled.first_pcm = monotonic()
         position += len(chunk)
         if position == len(pcm):
             raise sd.CallbackStop

@@ -38,6 +38,7 @@ class MicrophoneSession:
     def __init__(self):
         self._active = False
         self._selection = self._recognizer = None
+        self.worker = None
         self.personal_words = ()
         self.wait_start: int | None = None
         self.standby = False
@@ -302,7 +303,13 @@ async def transcribe(stt, file=None, *, on_partial=None, reader_question=False):
     try:
         async with asyncio.timeout(RECOGNITION_SECONDS if file is None else None):
             raw = draft.confirmed if overlap and draft is not None else None
-            if raw is None:
+            if raw is None and session.worker is not None:
+                # Spelling preferences remain in the session. Only this
+                # completed utterance and its language hint cross the pipe.
+                from freefall.audio.vocab import canonical_spelling
+                decoded = await session.worker.transcribe(stt, pcm, rate, recognizer.language_hint)
+                raw = canonical_spelling(decoded, recognizer.custom_words)
+            elif raw is None:
                 raw = await recognizer.transcribe(pcm, rate)
     except Exception:
         raise DictationError("dictation_failed") from None
