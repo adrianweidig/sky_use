@@ -52,6 +52,49 @@ def _check_file(path, size):
     return st
 
 
+def _windows_sha256(data: bytes) -> str:
+    """Hash the exact buffer passed to ONNX with the Windows system provider."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    # BCryptHash takes an explicit ULONG length, including embedded NULs.
+    if not isinstance(data, bytes) or len(data) > 0xFFFFFFFF:
+        raise ValueError("Invalid asset buffer")
+    lib = c.WinDLL("bcrypt.dll", winmode=0x800)  # LOAD_LIBRARY_SEARCH_SYSTEM32
+    acquire = lib.BCryptOpenAlgorithmProvider
+    acquire.argtypes = (c.POINTER(w.HANDLE), w.LPCWSTR, w.LPCWSTR, w.ULONG)
+    acquire.restype = w.LONG
+    release = lib.BCryptCloseAlgorithmProvider
+    release.argtypes = (w.HANDLE, w.ULONG)
+    release.restype = w.LONG
+    compute = lib.BCryptHash
+    compute.argtypes = (w.HANDLE, c.c_void_p, w.ULONG, c.c_char_p, w.ULONG, c.c_void_p, w.ULONG)
+    compute.restype = w.LONG
+    handle = w.HANDLE()
+    if acquire(c.byref(handle), "SHA256", "Microsoft Primitive Provider", 0) != 0:
+        raise OSError("System SHA-256 provider unavailable")
+    try:
+        result = c.create_string_buffer(32)
+        if compute(handle, None, 0, data, len(data), result, len(result)) != 0:
+            raise OSError("System SHA-256 operation failed")
+        return result.raw.hex()
+    finally:
+        release(handle, 0)
+
+
+def _asset_sha256(data: bytes) -> str:
+    # The native provider cuts first-utterance setup on Windows ARM64.
+    # On a missing API, verify the very same bytes using the portable path.
+    if len(data) >= 1024 * 1024:
+        import sysconfig
+        if sysconfig.get_platform().casefold() == "win-arm64":
+            try:
+                return _windows_sha256(data)
+            except (AttributeError, OSError):
+                pass
+    return hashlib.sha256(data).hexdigest()
+
+
 def _read(path, size, digest):
     before = _check_file(path, size)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
@@ -59,7 +102,7 @@ def _read(path, size, digest):
         if not os.path.samestat(before, os.fstat(f.fileno())):
             raise ValueError("Changed voice asset")
         data = f.read(size + 1)
-    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+    if len(data) != size or _asset_sha256(data) != digest:
         raise ValueError("Voice asset verification failed")
     return data
 

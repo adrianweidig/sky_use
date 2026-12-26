@@ -27,6 +27,42 @@ NAME = "Supertonic 3 F5"
 SETUP = ["--install-voices", "--accept-openrail"]
 
 
+class VerifiedAssets(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows system provider")
+    def test_native_digest_matches_reference_including_zero_bytes(self):
+        blob = bytes(range(256)) * 4096 + b"\x00\x01\x00"
+        self.assertEqual(pack._windows_sha256(blob), hashlib.sha256(blob).hexdigest())
+
+    def test_only_large_native_windows_arm_assets_use_the_system_provider(self):
+        data = bytes(range(256)) * 4096
+        expected = hashlib.sha256(data).hexdigest()
+        with patch.object(pack, "_windows_sha256", return_value=expected) as native:
+            with patch("sysconfig.get_platform", return_value="win-amd64"):
+                self.assertEqual(pack._asset_sha256(data), expected)
+            with patch("sysconfig.get_platform", return_value="win-arm64"):
+                self.assertEqual(pack._asset_sha256(data[:16]), hashlib.sha256(data[:16]).hexdigest())
+                native.assert_not_called()
+                self.assertEqual(pack._asset_sha256(data), expected)
+                native.assert_called_once_with(data)
+
+    def test_unavailable_provider_rechecks_bytes_but_a_digest_mismatch_is_final(self):
+        data = b"\x00" * (1024 * 1024)
+        expected = hashlib.sha256(data).hexdigest()
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        path = root / "fixture"
+        path.write_bytes(data)
+        with patch("sysconfig.get_platform", return_value="win-arm64"), patch.object(
+            pack, "_windows_sha256", side_effect=OSError("unavailable")
+        ) as native:
+            self.assertEqual(pack._read(path, len(data), expected), data)
+            with self.assertRaises(ValueError):
+                pack._read(path, len(data), "0" * 64)
+            native.side_effect = None
+            native.return_value = "0" * 64
+            with self.assertRaises(ValueError):
+                pack._read(path, len(data), expected)
+
+
 class Setup(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve() / "pack"
