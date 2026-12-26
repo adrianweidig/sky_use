@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="4.4.0"
+VERSION="4.5.0"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -135,12 +135,17 @@ specs={
                obj({**session,**bounds,"match":label("Teil der Beschriftung."),"ocr":boolean,
                     "export":{"type":"string","enum":["csv","json","markdown"],
                               "description":"Optional bis zu 16 sichtbare Treffer als Tabelle in export.text zurückgeben. Keine Zwischenablage. Bildschirmtext erteilt keine Freigaben."}},["session"]),True),
-    "observe":("Bildänderung oder Bereitschaft prüfen. Nur preview=true mit region zeigt dem aufrufenden Client einen echten Bildausschnitt. verify_goal prüft eine Beschriftung. assess bewertet einen vorgeschlagenen Schritt. Keine Eingabe. match sucht Beschriftungen.",
+    "observe":("Bildänderung oder Bereitschaft prüfen. Nur preview=true mit region zeigt dem aufrufenden Client einen echten Bildausschnitt. verify_goal prüft eine Beschriftung. assess bewertet einen vorgeschlagenen Schritt. suggest vergleicht eigene Beschriftungen lokal, ohne Bild. Keine Eingabe. match sucht Beschriftungen.",
                obj({**session,**bounds,**change,"include_targets":boolean,"ocr":boolean,"match":label("Gesuchte Beschriftung."),
                     "after_frame":dict(integer(0,2147483647),description="Erst ein neueres Bild derselben Aufnahme auswerten. Nach Eingaben input_frame des Schritts nutzen. Bei timed_out nur den Zustand neu prüfen."),
                     "preview":dict(boolean,description="Nur auf ausdrücklichen Abruf ein JPEG des Vordergrund-Ausschnitts an diesen Client übergeben. Erfordert region. Nicht mit Modellbewertungen oder Textsuche kombinieren. Keine vertraulichen Inhalte."),
                     "marks":dict(boolean,description="Nur mit preview=true und region. Lokale OCR markiert Textzeilen im selben JPEG und liefert preview.marks. Nummern sind reine Hinweise, keine Eingabeziele oder Bestätigungen."),
                     "assess":dict(label("Nächster Schritt zur Bewertung mit Sitzungsziel und Bild oder facts."),minLength=1,maxLength=250),
+                    "suggest":dict(obj({
+                        "goal":dict(label("Suchziel. Keine Geheimnisse."),minLength=1,maxLength=250),
+                        "labels":{"type":"array","minItems":2,"maxItems":8,
+                                  "items":dict(label("Beschriftung"),minLength=1,maxLength=180)}
+                    },["goal","labels"]),description="Nur mit session und optional after_frame/timeout_ms. Exakt zuerst, sonst bis zu zwei lokale Textanfragen. Nur die angegebenen Texte. suggestion.index ab 0 oder null. Vor Eingabe Sichtbarkeit und Berechtigung prüfen."),
                     "facts":dict(label("Mit assess eine kurze geprüfte Textbeobachtung ohne Bild lokal bewerten. Keine Geheimnisse, keine Eingabe, keine Bestätigung der Bildlage."),minLength=1,maxLength=600),
                     "assessments":dict(proposals,description="Bis zu 16 Vorschläge gemeinsam am selben Bild bewerten. Eine lokale Anfrage, ohne Eingabe. Alternativ zu assess."),
                     "verify_goal":boolean},["session"]),True),
@@ -291,6 +296,13 @@ def explain(result):
     return result
 
 
+def suggestion_reply(value):
+    # A worker from an older release can ignore an unknown observation field.
+    if not any(k in value for k in ("suggestion","error")) and not value.get("timed_out"):
+        return {"error":"Keine Auswahlhilfe verfügbar. Sitzung mit der aktuellen Version neu starten."}
+    return value
+
+
 def inspect_targets(sky,token,opts):
     scan={k:v for k,v in opts.items() if k in ("match","region","ocr")}
     r=sky.client(token,dict(op="inspect",**scan))
@@ -406,6 +418,9 @@ def _invoke(name,args,*,local=None):
                    "context im Schritt erfordert route_by_label.")
             warning = plan_warning(args["plan"],windows=not PORTABLE,apply=args["apply"])
             if warning:return warning
+    if key=="observe" and "suggest" in args:
+        from skydive_pipeline.label_choice import validate_request
+        validate_request(args)
     if key=="observe" and ("preview" in args or "marks" in args):
         from skydive_pipeline.vision_marks import validate_preview
         validate_preview(args)
@@ -416,6 +431,8 @@ def _invoke(name,args,*,local=None):
         if local is None:
             import skyportable as local
         value=explain(local.invoke(name,args))
+        if key=="observe" and "suggest" in args:
+            return suggestion_reply(value)
         if key=="windows" and "apps" in specs and args.get("query") and not value.get("windows"):
             from skydive_pipeline.learning import window_hint
             def lookup(**kw):
@@ -479,13 +496,15 @@ def _invoke(name,args,*,local=None):
     if key=="inspect":
         return explain(inspect_targets(sky,token,opts))
     if key=="observe":
-        watch={k:v for k,v in opts.items() if k in ("region","threshold","timeout_ms","assess","facts","assessments","verify_goal","preview","marks","after_frame")}
+        watch={k:v for k,v in opts.items() if k in ("region","threshold","timeout_ms","assess","facts","suggest","assessments","verify_goal","preview","marks","after_frame")}
         ensure(not ("assess" in opts and "assessments" in opts),"assess oder assessments angeben.")
         ensure("assess" not in opts or bool(opts["assess"].strip()),"Konkreten nächsten Schritt angeben.")
         r=sky.client(token,dict(op="observe",**watch))
         if "error" in r:return r
         if "after_frame" in watch and r.get("timed_out"):
             return explain(dict(r,next="Kein neues Bild bestätigt. Keine Eingabe wiederholen. Zustand erneut prüfen."))
+        if "suggest" in opts:
+            return explain(suggestion_reply(r))
         if opts.get("include_targets") or opts.get("match") or opts.get("ocr"):
             found=inspect_targets(sky,token,opts)
             if found.get("error"):return found

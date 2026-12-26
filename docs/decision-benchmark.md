@@ -2,7 +2,7 @@
 
 **Use direct controls for a unique label.** A model can add value when an instruction describes an outcome in different words. In the example *“Ich möchte die Liste von A bis Z sehen”*, the visible label was *“Aufsteigend sortieren”*. A literal match missed it. A local text model selected it. Neither answer grants permission to click.
 
-[Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Seven languages](#seven-languages) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
+[Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Seven languages](#seven-languages) · [Rechecking an answer](#rechecking-an-answer) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
 
 ## With and without advice
 
@@ -41,6 +41,12 @@ A separate [4.4.0 supplement](../paper/v44/README.md) tested eight new tasks in 
 
 Both model routes recommended a pointer trail when a Spanish user asked for slower movement. The speed control was missing. The mistake occurred in one of the three arrangements and would have passed the confidence check. No input was sent. The [full scores](../paper/v44/windows-transfer.json) are available for inspection. These are repeated translations of eight meanings. They give no estimate of success on unseen applications.
 
+## Rechecking an answer
+
+The optional [`suggest` field](mcp-clients.md#choose-a-label-without-clicking) in SkyUse 4.5 tries exact text first. It rechecks a positive model answer below 0.90 with the labels in a different order. A contradiction returns no recommendation. The [Spanish example](../paper/v45/spanish.json) that motivated the rule now ended in abstention after two requests, taking 265.5 ms. This was a targeted regression check.
+
+In [twelve different English and German tasks](../paper/v45/README.md), each shown three ways, `suggest` matched all **72/72** expected outcomes in a median of **78.25 ms**. Asking on every case scored 72/72 in 85.93 ms. The two paths sent 54 and 72 requests respectively. Exact matching scored 48/72 without a model. No positive score on the new set triggered the extra question. The test does not establish that rechecking improves general accuracy. These figures measure label selection, excluding screen access and input.
+
 ## Multiple requests
 
 For eight **independent** questions, submitting them together cut the median time until the complete set from 833.7 to 599.6 ms in 20 paired rounds. The first usable serial answer arrived after 105.9 ms. Use a single request if one answer determines the next step. Do not send speculative clicks. [The separate 4.3.0 test](benchmark-issues.md#eight-text-decisions) includes both schedules and all raw rounds.
@@ -54,7 +60,11 @@ python -I -B paper/paired_checks.py --release 4.4.0
 python -I -B benchmarks/check_advice.py
 python -I -B -S benchmarks/check_semantic.py
 python -I -B -S paper/v44/transfer.py
+python -I -B -S paper/v45/selection.py
+python -I -B -S paper/v45/regression.py
 ```
+
+Use `python -I -B paper/paired_checks.py --release 4.4.0 --require-source-commit` with [the original commit](https://github.com/adrianweidig/sky_use/commit/e7f4bb19aa067e451f44dffd2cf17d71b023403b) in local Git history for a strict check of all five measured files. Archives without Git still support data and checksum validation. Read the separate source status printed to standard error.
 
 ## Measure your own setup
 

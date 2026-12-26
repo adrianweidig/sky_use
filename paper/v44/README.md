@@ -1,6 +1,6 @@
 # Which button matches the request?
 
-**SkyUse 4.4.0 · 26 December 2026 · Supplement to [Appendix H](../main.pdf)**
+**SkyUse 4.4.0 · 26 December 2026 · [Appendix I](../main.pdf) · [Follow-up in 4.5](../v45/README.md)**
 
 Eight everyday goals were translated into seven languages. For each translation, three labels changed places until each label had appeared first, second and third. One goal was to see a document before its last edit. The right button was **Version history**. An exact string comparison couldn't connect those words.
 

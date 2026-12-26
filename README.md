@@ -47,7 +47,7 @@ Choose **Install → Open Studio**, then **F1 → Insert example → Check**. Th
 | [When does a model help?](paper/v44/README.md) | Across 8 text tasks, 7 languages and 3 label orders, exact matching scored **105/168**. Nemotron scored **167/168**. Matching first saved **25% of calls** with the same error. |
 | [Ask eight questions at once?](docs/benchmark-issues.md#eight-text-decisions) | **834 → 600 ms** until all eight answers arrived. The first serial answer was faster. 20 paired rounds. |
 
-[Run your own benchmark](docs/self-benchmark.md) · [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Read the code](docs/review.md) · [Skydive comparison](docs/skydive.md) · [Agent guide](llms-full.txt)
+[Try label advice](docs/mcp-clients.md#choose-a-label-without-clicking) · [Run your own benchmark](docs/self-benchmark.md) · [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Read the code](docs/review.md) · [Skydive comparison](docs/skydive.md) · [Agent guide](llms-full.txt)
 
 SkyUse is [source-available](LICENSE) under PolyForm Noncommercial 1.0.0. Arrange [paid commercial use](COMMERCIAL.md) directly with the author.
 

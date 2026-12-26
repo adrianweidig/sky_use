@@ -13,7 +13,7 @@ _PIPELINE = """
 __init__ __main__ anchors app_inventory attached brand browser compact_vision
 config connection control control_context cursor_surface decision decision_benchmark desktop_source
 desktop_source_windows execution feedback frames gesture goal_route grounding
-indicator_activity inference label_wait learning live_scope local_commands
+indicator_activity inference label_choice label_wait learning live_scope local_commands
 mcp_profiles memory_hindsight memory_store memory_tasks motion motion_advisor
 motion_service native observer ownership pipeline planner pointer preview_target
 safety self_benchmark session_access session_end simulation steering target_export

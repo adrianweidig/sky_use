@@ -137,6 +137,10 @@ class Task:
             self.last_ms=self.caller.elapsed
         return result
 
+    def suggest(self, request, *, guard):
+        from .label_choice import suggest
+        return suggest(self, request, guard=guard)
+
     def assess_text(self,facts,next_action):
         """Explicit observations are untrusted data. Advice never authorizes input."""
         from .decision import MEANINGS, STATES, trusted_choice

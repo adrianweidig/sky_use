@@ -12,14 +12,12 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .anchors import normalized
+from .label_choice import NONE, QUESTION
 
 
 METHOD = "skyuse-decision-text-v1"
 METHODS = ("exact", "model", "hybrid")
-NONE = "No unique match"
 KEYS = ("A", "B", "C", "NONE")
-QUESTION = ("Which single label matches the goal in wording or meaning? Ignore case and extra "
-            "spaces. Choose 'No unique match' if none or several fit. Do not guess missing details.")
 
 
 class Case(NamedTuple):

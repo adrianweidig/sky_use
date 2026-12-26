@@ -1,0 +1,30 @@
+{
+  "en": [
+    ["exact", 1, "Seating chart", "Cast list", "Seating chart", "Running time"],
+    ["semantic", 2, "Where does this river begin?", "River mouth", "Tributaries", "Source"],
+    ["absent", null, "What ingredients do I need for this recipe?", "Cooking time", "Number of servings", "Calories per serving"],
+    ["ambiguous", null, "Show the diagram containing a triangle.", "Triangle and square", "Two circles", "Triangle and circle"],
+    ["exact", 0, "Keyboard shortcuts", "Keyboard shortcuts", "Release notes", "Support hours"],
+    ["semantic", 1, "Who worked on this film?", "Subtitles", "Credits", "Chapter list"],
+    ["absent", null, "Which gate does my flight leave from?", "Baggage allowance", "Cabin layout", "In-flight meals"],
+    ["semantic", 0, "Show me where this animal lives in the wild.", "Habitat", "Diet", "Lifespan"],
+    ["exact", 2, "Moon phases", "Eclipses", "Sunrise times", "Moon phases"],
+    ["absent", null, "Show the museum’s opening hours.", "Collection highlights", "Exhibition catalog", "Floor plan"],
+    ["ambiguous", null, "Which hiking trail is shorter than 5 km?", "Hill trail · 7 km", "Forest trail · 3 km", "Lakeside trail · 4 km"],
+    ["semantic", 1, "I want to look up the definitions of the technical terms.", "Bibliography", "Glossary", "Author biography"]
+  ],
+  "de": [
+    ["exact", 1, "Sitzplan", "Besetzung", "Sitzplan", "Spieldauer"],
+    ["semantic", 2, "Wo entspringt dieser Fluss?", "Mündung", "Nebenflüsse", "Quelle"],
+    ["absent", null, "Welche Zutaten brauche ich für dieses Rezept?", "Kochzeit", "Anzahl der Portionen", "Kalorien pro Portion"],
+    ["ambiguous", null, "Zeige das Schaubild mit einem Dreieck.", "Dreieck und Quadrat", "Zwei Kreise", "Dreieck und Kreis"],
+    ["exact", 0, "Tastenkürzel", "Tastenkürzel", "Versionshinweise", "Servicezeiten"],
+    ["semantic", 1, "Wer hat an diesem Film mitgewirkt?", "Untertitel", "Abspann", "Kapitelübersicht"],
+    ["absent", null, "Welches Gate ist für meinen Flug vorgesehen?", "Freigepäck", "Kabinenplan", "Bordverpflegung"],
+    ["semantic", 0, "Zeig mir, wo dieses Tier in freier Wildbahn lebt.", "Lebensraum", "Ernährung", "Lebensdauer"],
+    ["exact", 2, "Mondphasen", "Finsternisse", "Sonnenaufgangszeiten", "Mondphasen"],
+    ["absent", null, "Zeige die Öffnungszeiten des Museums.", "Höhepunkte der Sammlung", "Ausstellungskatalog", "Etagenplan"],
+    ["ambiguous", null, "Welcher Wanderweg ist kürzer als 5 km?", "Hügelweg · 7 km", "Waldweg · 3 km", "Seeuferweg · 4 km"],
+    ["semantic", 1, "Ich möchte die Bedeutung der Fachbegriffe nachschlagen.", "Literaturverzeichnis", "Glossar", "Autorenbiografie"]
+  ]
+}

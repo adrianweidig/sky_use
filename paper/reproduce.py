@@ -740,7 +740,13 @@ def figures(d):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check",action="store_true",help="Verify all generated files without writing.")
+    parser.add_argument("--require-source-commit", action="store_true",
+                        help="Require all five original 4.4.0 source files in local Git history.")
     args=parser.parse_args()
+    try:
+        desktop44 = paired_checks.results("4.4.0", require_source_commit=args.require_source_commit)
+    except ValueError as error:
+        parser.error(str(error))
     out=dict(desktop=desk_pairs(),visual=visual_receipts(),prompts=contexts(),sweep=load_sweep(),
              dial=read("dial"),prediction=read("prediction"),field=field_segments(),
              diagnostics=diagnostics(),platform=read("platform"),
@@ -756,7 +762,7 @@ def main():
     for mode in ("shared","compact"):
         out[mode]=read(mode)["series"]
     # Keep the new study independent of the historical tables and figures.
-    out["desktop44"] = paired_checks.report(read("desktop-4.4"), "4.4.0")
+    out["desktop44"] = desktop44
     generated={"summary.json":json.dumps(out,indent=2,default=paired_checks.as_number,allow_nan=False)+"\n",
                "measurements.tex":tables(out),"figures.tex":figures(out)}
     # Git on Windows can translate line endings. Hash the logical UTF-8 data.

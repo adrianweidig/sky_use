@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -121,6 +121,9 @@
     "paper/v44/*.md",
     "paper/v44/*.json",
     "paper/v44/*.py",
+    "paper/v45/*.md",
+    "paper/v45/*.json",
+    "paper/v45/*.py",
     "benchmarks/costs.py",
     "benchmarks/decision_concurrency.py",
     "benchmarks/windows_decisions.py",

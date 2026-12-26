@@ -1,4 +1,4 @@
-# Review SkyUse 4.4.0
+# Review SkyUse 4.5.0
 
 [GitHub source](https://github.com/adrianweidig/sky_use/tree/main) · [Raw copy of this guide](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/review.md) · [Security reporting](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md) · [License](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSE)
 
@@ -23,10 +23,12 @@ From the measured source revision, run these offline checks with Python 3.11 or 
 
 ```sh
 python -I -B paper/paired_checks.py --release 4.4.0
+python -I -B -S paper/v45/selection.py
+python -I -B -S paper/v45/regression.py
 python -I -B paper/reproduce.py --check
 ```
 
-The [paired checker](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/paired_checks.py) verifies the [recorded inputs](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/data/desktop-4.4.json) against the [checksum list](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/data.sha256). Inspect the [test panel](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/desktop_panel.py) and [SkyUse driver](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/desktop_sk.py) for how the observations were collected. The [reproduction script](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/reproduce.py) checks the published analysis.
+The [paired checker](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/paired_checks.py) verifies the [recorded inputs](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/data/desktop-4.4.json) against the [checksum list](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/data.sha256). Inspect the [test panel](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/desktop_panel.py) and [SkyUse driver](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/desktop_sk.py) for how the observations were collected. The [new label policy](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/skydive_pipeline/label_choice.py) has its own [4.5.0 evidence](../paper/v45/README.md). The click comparison still refers to 4.4.0. The [reproduction script](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/reproduce.py) checks the published analysis.
 
 Each measurement adds the click call to the following state read. On one Windows 11 ARM64 host, **SkyUse MCP 4.4.0** took less time in **14 of 14 pairs** against **Codex Windows Computer Use** (`@oai/sky` 26.1218.51550). The medians were **153.0 ms** and **288.6 ms** respectively. That is a 47.0% reduction, with a Codex/SkyUse ratio of 1.89. The app confirmed 32/32 events, including four text entries excluded from the click comparison. Setup and agent deliberation were excluded. Two blocks reused the same seven controls. Order and machine load may affect the result. Neither Anthropic Computer Use nor OpenAI Skydive participated.
 

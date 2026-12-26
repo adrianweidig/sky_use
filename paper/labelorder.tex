@@ -1,0 +1,34 @@
+\clearpage
+\begingroup
+\fancyfoot[L]{\footnotesize\sffamily\color{Muted}SkyUse 4.4 and 4.5\enspace / \enspace Label order\enspace / \enspace Preprint draft}
+\chapterpage{I\quad ORDER SENSITIVITY}{When the right control is missing}
+
+A Spanish request asked for slower pointer movement. The available controls changed size, colour or trail. Two orderings led the model to decline. With the trail control first, it recommended that control with a score of 0.705. The runner-up was the option to decline at 0.294. Both the score and the lead cleared the thresholds in Appendix~H.
+
+\topic{A transfer check}
+We fixed eight new goals in seven languages and rotated each set of three labels through all positions. The English instruction and fourth option to decline stayed fixed. Each method saw 168 presentations of 56 translations. Exact matching scored 105/168. Asking the model every time and asking only on a miss both scored 167/168. The same Spanish presentation caused both errors. Trying the literal label first saved 42 of 168 requests.
+
+\topic{A selective second question}
+For SkyUse 4.5.0 we retained the exact match, confidence and margin checks. After a positive model answer below 0.90, we rotate the labels one position and ask again. Both answers must identify the same label. The additional cutoff was chosen after seeing the Spanish error. Repeating that case yielded the original recommendation and then a refusal with a score of 0.851. The new route declined in 265.5\,ms. This is a regression test on a known failure.
+
+\topic{A separate set of goals}
+We fixed a second set of twelve tasks in English and German and tested all three rotations. Six translations used an exact label, eight used a paraphrase, six had no match and four had competing matches. Each of the 24 method orders occurred three times. The request service and host were unchanged. We retained the first model call of 172.4\,ms.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Route & Correct / 72 & Calls & Rechecks & Median (ms) & p95 (ms)\\
+\midrule
+Literal label & 48 & 0 & 0 & 0.005 & 0.010\\
+Model on every case & 72 & 72 & 0 & 85.93 & 100.73\\
+Literal first & 72 & 54 & 0 & 78.64 & 96.73\\
+Literal first with recheck & 72 & 54 & 0 & 78.25 & 100.71\\
+\bottomrule
+\end{tabular*}}
+\capline{Table I1}{Selection time with local Nemotron 3.5 Decision 8B NVFP4. Correct includes declining all 30 presentations without a unique target. No capture, application input or agent deliberation was timed.}
+
+All positive semantic answers on the new route scored above 0.98. The second question never fired on this set, so we cannot estimate its effect on novel errors. Scores need not be calibrated. A changed answer alone cannot establish an order effect. Related translations, repeated prompts, caching and the share of exact matches limit generalization.
+
+\topic{Reproduction}
+The \href{https://github.com/adrianweidig/sky_use/tree/main/paper/v44}{seven-language study} and \href{https://github.com/adrianweidig/sky_use/tree/main/paper/v45}{selection study} include cases, scores, timings and offline verifiers. Run \code{transfer.py}, \code{selection.py} and \code{regression.py} in their respective folders with Python 3.13.
+\clearpage
+\endgroup

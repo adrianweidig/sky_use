@@ -35,6 +35,7 @@ def check_contract(schemas):
     for field in ("parallel","stagger_ms","latency_target_ms"):
         assert start["properties"][field]==control[field]
     assert schemas["skyuse_observe"]["properties"]["assessments"]["maxItems"]==16
+    assert schemas["skyuse_observe"]["properties"]["suggest"]["properties"]["labels"]["maxItems"]==8
     assert start["properties"]["assessments"]["maxItems"]==16
     assert schemas["skyuse_observe"]["properties"]["preview"]["type"]=="boolean"
     if DECISION:
@@ -87,6 +88,36 @@ def assess_reader(client,token,status,facts,model):
     if not valid:
         raise RuntimeError(f"{type(client).__name__} · Lokale Textbewertung nicht bestätigt. "
                            "Entscheidungsdienst und Lesesitzung prüfen.")
+
+def check_suggestions(client,token,status):
+    # The goal and options here are synthetic, independent of the screen and session text.
+    frame=status["frames"]
+    labels=["Print preview","Version history","Word count"]
+    for exact,goal in ((True, "  VERSION  history "), (False, "Show this document before my last edit.")):
+        try:
+            answer=client.call("observe",session=token,after_frame=frame,timeout_ms=1700,
+                               suggest=dict(goal=goal,labels=labels))
+            stream=answer["stream"]
+            choice=answer["suggestion"]
+            calls=choice["model_calls"]
+            valid=(answer.get("timed_out") is False and "preview" not in answer and "error" not in answer
+                   and stream["window"]==status["window"] and stream["frames"]>frame
+                   and stream["access"]=="observe" and stream["read_only"] is True
+                   and stream["input"] is False and stream["foreground"] is False
+                   and stream["task"]["actions"]==0 and stream["task"]["model_calls"]==1+calls
+                   and choice["advisory"] is True and choice["verified"] is False
+                   and choice["source"]=="provided_text" and type(calls) is int
+                   and (calls==0 if exact else calls in (1,2))
+                   and (choice["index"]==1 if exact else choice["index"] in (1,None)))
+            frame=stream["frames"]
+        except Exception:
+            valid=False
+        if not valid:
+            raise RuntimeError("Lokale Beschriftungsauswahl oder Leseschutz nicht bestätigt.")
+        print(type(client).__name__, "exact" if exact else "semantic",
+              "matched" if choice["index"]==1 else "abstained",
+              "requests",calls,"ms",round(choice["elapsed_ms"],3),flush=True)
+
 
 class Codex:
     def __init__(self):
@@ -185,7 +216,7 @@ try:
     binding=None
     for client,label in [(h,"Hermes"),(c,"Codex")]:
         info=call(client,"status")
-        assert info.get("name")=="SkyUse" and info.get("version")=="4.4.0"
+        assert info.get("name")=="SkyUse" and info.get("version")=="4.5.0"
         assert info["model_management"]=="external" and "live_model_on_demand" not in info
         assert isinstance(info["models"]["decision"]["capabilities"],list)
         if DECISION:
@@ -233,6 +264,7 @@ try:
                     if status["task"]["model_calls"] or status["task"]["actions"]:
                         raise RuntimeError("Die Lesesitzung hat bereits Aktionen oder Modellaufrufe ausgeführt.")
                     assess_reader(client,token,status,facts[client],binding[0])
+                    check_suggestions(client,token,client.call("status",session=token))
                     continue
                 read=client.call("observe",session=token,after_frame=status["frames"],timeout_ms=1700)
                 assert read.get("stream",{}).get("frames",0)>status["frames"], read.get("error","No newer frame")

@@ -1,6 +1,6 @@
 # Freshness and control in a Windows desktop agent
 
-**26 December 2026 · SkyUse 4.4.0** · [Full paper](main.pdf) · [Study inputs and how to repeat the checks](../docs/decision-benchmark.md) · [Review the source](../docs/review.md)
+**26 December 2026 · SkyUse through 4.5.0** · [Full paper](main.pdf) · [Study inputs and how to repeat the checks](../docs/decision-benchmark.md) · [Review the source](../docs/review.md)
 
 The original study and the new experiments share a host. They remain separate estimates. This is a working paper based on project measurements. Independent replication and external review are outstanding.
 
@@ -10,7 +10,10 @@ The original study and the new experiments share a host. They remain separate es
 | F | When does parallelism help? | Eight answers in 599.6 ms vs 833.7 ms serially, with a higher delay for the first answer. Separate speech checks count word and activation errors. | [Request schedules](../docs/benchmark-issues.md#eight-text-decisions) · [Speech scoring](v42/score_commands.py) |
 | G | What does an extra check cost? | A separate 14-pair experiment took 204.8 ms direct and 402.9 ms with a local text assessment. | `python -I -B benchmarks/check_advice.py` |
 | H | When is a model useful? | A hybrid route scored 12/12 on fixed text cases with eight model calls. Matching alone scored 8/12. | `python -I -B -S benchmarks/check_semantic.py` |
-| [Supplement to H](v44/README.md) | Does label order matter? | 8 tasks in 7 languages and 3 orders. Both model routes made the same wrong choice in 1/168 trials. | `python -I -B -S paper/v44/transfer.py` |
+| [I](v44/README.md) | Does label order matter? | 8 tasks in 7 languages and 3 orders. Both model routes made the same wrong choice in 1/168 trials. | `python -I -B -S paper/v44/transfer.py` |
+| [I, follow-up](v45/README.md) | Does the new route ask twice? | No second request on 72 new examples. A separate replay of the known error declined after two calls. | `python -I -B -S paper/v45/selection.py` and `python -I -B -S paper/v45/regression.py` |
+
+For a strict check of the [4.4.0 replication code](https://github.com/adrianweidig/sky_use/tree/e7f4bb19aa067e451f44dffd2cf17d71b023403b), use `python -I -B paper/reproduce.py --check --require-source-commit` from a checkout with that commit. Without Git history, the default check still verifies data, the five recorded source hashes and the reported results. It prints a separate source verification notice. No history is downloaded.
 
 These commands analyze the records offline. The original source files, machine assumptions and limitations are listed in the [reproduction guide](../docs/decision-benchmark.md#check-the-records-offline). The full paper includes exploratory cases where timeouts, occlusion and changing observations make the proposed action unusable.
 

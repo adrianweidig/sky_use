@@ -2,6 +2,16 @@
 
 **25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
 
+## Label suggestions in 4.5.0
+
+A client may send `skyuse_observe` a [separate, explicit text request](mcp-clients.md#choose-a-label-without-clicking). The response contains an index or an abstention. The caller still needs to check that the label is visible and the action authorized. Even a high-scoring suggestion can be wrong.
+
+| What to inspect | Project check | Boundary |
+|---|---|---|
+| [Policy](../scripts/skydive_pipeline/label_choice.py) | [Exact text, duplicates and ambiguous answers](../test/test_label_choice.py) | Matching is local. On a miss, the model must support text and choice on numeric loopback. A local provider is responsible for what it does with requests. |
+| [Session tests](../test/test_suggestion_session.py) | Check before, between and after requests. Discard changed windows and respect manual stops. | A frame wait can expire. An in-flight supplier request has its own timeout. |
+| [Client contract](../test/test_suggestion_client.py) | Reject mixed preview, assessment or action requests. Surface missing results from old workers. | Label text may be inaccurate or adversarial. Advice cannot verify an app state. |
+
 ## Selected changes in 4.4.0
 
 The [source map](review.md) traces a command from a local client to the selected window. This section documents focused project checks on 26 December 2026. Independent review is welcome.

@@ -1,6 +1,7 @@
 """Reproduce the two archived panel runs without a desktop or either client."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
+from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
@@ -20,10 +21,24 @@ class PanelChecks(unittest.TestCase):
         cls.run44 = checks.archived("data/desktop-4.4.json")
 
     def test_separate_cli_reports_match_published_measurements(self):
-        out = StringIO()
+        out, status = StringIO(), StringIO()
         script = str(PAPER / "paired_checks.py")
-        with patch.object(sys, "argv", [script]), redirect_stdout(out):
+        # A newer release archive has neither .git nor the original runtime.
+        read = Path.read_text
+
+        def archive_only(path, *args, **kwargs):
+            if path.name in {Path(name).name for name in checks.SOURCES}:
+                raise FileNotFoundError
+            return read(path, *args, **kwargs)
+
+        with (patch.object(sys, "argv", [script]), redirect_stdout(out), redirect_stderr(status),
+              patch.object(Path, "exists", return_value=False), patch.object(Path, "read_text", archive_only),
+              patch.object(checks.subprocess, "run") as git):
             runpy.run_path(script, run_name="__main__")
+        git.assert_not_called()
+        self.assertIn("dataset SHA-256 verified", status.getvalue())
+        self.assertIn("5 recorded source hashes match", status.getvalue())
+        self.assertIn("Original sources not verified", status.getvalue())
         reports = json.loads(out.getvalue())
         self.assertEqual(set(reports), {"3.2.0", "4.4.0"})
         old, new = reports["3.2.0"], reports["4.4.0"]
@@ -108,6 +123,12 @@ class PanelChecks(unittest.TestCase):
         with patch.object(Path, "read_text", side_effect=["{}", "invalid digest"]):
             with self.assertRaisesRegex(ValueError, "Archive checksum mismatch"):
                 checks.archived("data/desktop-4.4.json")
+        # Rewriting the manifest alongside different input must not bless it.
+        name = "data/desktop-4.4.json"
+        line = sha256(b"{}").hexdigest() + "  " + name
+        with patch.object(Path, "read_text", side_effect=["{}", line]):
+            with self.assertRaisesRegex(ValueError, "Archive checksum mismatch"):
+                checks.archived(name)
         sources = self.run44["sources"]
         self.assertEqual(len(sources), 5)
         for name in sources:
@@ -117,6 +138,49 @@ class PanelChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checks.check_sources({**sources, "../untrusted.py": "0" * 64})
             read.assert_not_called()
+
+    def test_pinned_git_commit_takes_precedence_over_the_current_worktree(self):
+        blobs = {name: name.encode() for name in checks.SOURCES}
+        hashes = {name: sha256(data).hexdigest() for name, data in blobs.items()}
+        commit = "e7f4bb19aa067e451f44dffd2cf17d71b023403b"
+
+        def git(command, **options):
+            self.assertEqual(command[:3], ["git", "--git-dir=.git", "cat-file"])
+            self.assertEqual(options["env"]["GIT_NO_LAZY_FETCH"], "1")
+            self.assertEqual(options["env"]["GIT_ALLOW_PROTOCOL"], "")
+            self.assertEqual(options["env"]["GIT_NO_REPLACE_OBJECTS"], "1")
+            if command[-2] == "-t":
+                self.assertEqual(command[-1], commit)
+                return checks.subprocess.CompletedProcess(command, 0, stdout=b"commit\n")
+            self.assertEqual(command[-2], "blob")
+            rev, path = command[-1].split(":")
+            self.assertEqual(rev, commit)
+            return checks.subprocess.CompletedProcess(command, 0, stdout=blobs.pop(path))
+
+        with (patch.object(Path, "exists", return_value=True), patch.object(checks, "SOURCES", hashes),
+              patch.object(checks.subprocess, "run", side_effect=git), patch.object(Path, "read_text") as read):
+            self.assertIn("Verified 5/5", checks.source_status(require_commit=True))
+            self.assertFalse(blobs)
+            read.assert_not_called()
+
+    def test_partial_history_cannot_hide_a_mismatched_blob(self):
+        with (patch.object(Path, "exists", return_value=True),
+              patch.object(checks, "_git_object", side_effect=[b"commit\n", None, b"wrong"]),
+              self.assertRaisesRegex(ValueError, "Original Git source checksum mismatch")):
+            checks.source_status()
+
+    def test_shallow_history_distinguishes_matching_files_from_commit_verification(self):
+        hashes = {name: sha256(name.encode()).hexdigest() for name in checks.SOURCES}
+        with (patch.object(Path, "exists", return_value=True),
+              patch.object(checks.subprocess, "run", side_effect=FileNotFoundError),
+              patch.object(checks, "SOURCES", hashes),
+              patch.object(Path, "read_text", side_effect=list(hashes)) as read):
+            status = checks.source_status()
+            self.assertIn("unavailable locally", status)
+            self.assertIn("All 5 working-tree files match", status)
+            with self.assertRaisesRegex(ValueError, "unavailable locally"):
+                checks.source_status(require_commit=True)
+            self.assertEqual(read.call_count, 5)
 
 
 if __name__ == "__main__":

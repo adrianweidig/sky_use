@@ -1,0 +1,33 @@
+{
+  "case": 103,
+  "source": "081cb0b6229efaa82407caa2d5d5d9f7437f912a2256c9fbde16f521e75a28b7",
+  "min_confidence": 0.65,
+  "min_margin": 0.15,
+  "model": "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4",
+  "version": "4.5.0",
+  "trial": {
+    "elapsed_ms": 265.4812,
+    "reason": "disagreement",
+    "index": null,
+    "requests": [
+      {
+        "choice": 0,
+        "scores": [
+          0.705234438953896,
+          0.0003900542384715426,
+          0.0003900542384715426,
+          0.29398545256916087
+        ]
+      },
+      {
+        "choice": 3,
+        "scores": [
+          0.000826034400581317,
+          0.00032347971909624067,
+          0.1478770081779278,
+          0.8509734777023947
+        ]
+      }
+    ]
+  }
+}

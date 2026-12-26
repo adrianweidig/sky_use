@@ -53,6 +53,28 @@ An inactive decision service is fine. If SkyUse is missing, check that the clien
 
 The Antigravity and Copilot profiles expose seven basic tool names. Other profiles let the client discover the installed tools. Review access in the client. A provider may receive tool results, including any [preview crop](vision-marks.md) you authorize. Use `access=observe` for reading. [Wayland](wayland.md) supports observation only. [Permissions and stopping](getting-started.md#delegate-a-task)
 
+## Choose a label without clicking
+
+In SkyUse 4.5 or later, pass a short goal and **two to eight approved labels** to `skyuse_observe`. Replace the sample session with the ID from `skyuse_start`. Read the labels in the selected window first. Keep private text out of the request.
+
+```json
+{
+  "session": "0123456789abcdef01234567",
+  "suggest": {
+    "goal": "Show me the document before my last edit.",
+    "labels": ["Print preview", "Version history", "Word count"]
+  }
+}
+```
+
+A `suggestion.index` of `1` points to **Version history**. Counting starts at zero. With `null`, pause and inspect the target. Each suggestion is advisory. It never proves a label is visible, grants permission or performs an action. Verify the current target and user authorization separately.
+
+1. With one exact match after folding case and spaces, SkyUse returns its position immediately. A duplicated target causes an abstention.
+2. On a miss with distinct labels, SkyUse can ask one existing [local text-choice model](models.md) on `127.0.0.1` or `::1`. Only the goal and options you supplied, the selection instruction and the option to abstain enter the decision request. There is no automatic forwarding of session text, screenshots or other labels.
+3. For an accepted positive model score below 0.90, SkyUse shifts every label by one position and asks again. A different label or a refusal ends in `null`. If the service is unavailable, the session stops or the window changes, check the returned state before proceeding.
+
+Use `suggest` only with `session` and optional `after_frame` and `timeout_ms`. The latter limits the frame wait. Model calls use the configured provider timeout. [Study and known failure](../paper/v45/README.md) · [Policy implementation](../scripts/skydive_pipeline/label_choice.py)
+
 ## Optional model setup
 
 **Local decisions.** To connect an existing image-capable Chat Completions server, replace `MODEL_ID` and the port. The first command saves the connection. The second uses synthetic examples. Open a new SkyUse session after changes. [Model protocols and limits](getting-started.md#optional-models)

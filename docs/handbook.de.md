@@ -52,6 +52,22 @@ Die Frage im Test war, ob ein Agent eine unbekannte Oberfläche auch über mehre
 
 `skyuse_status` zeigt unter `models.decision` Quelle, Bereitschaft, Modell-ID, Protokoll und Fähigkeiten. Ein neuer Dienst wird erst in einer neuen Sitzung verwendet. Eine eigene, bewusst eingerichtete Verbindung hat Vorrang. [Automatische Erkennung und eigener Endpunkt](models.md)
 
+## Beschriftungen vergleichen
+
+Ab SkyUse 4.5 kann ein Agent in einer laufenden Sitzung zwei bis acht freigegebene Beschriftungen vergleichen. Beispiel für `skyuse_observe` mit der eigenen Sitzungskennung
+
+```json
+{
+  "session": "0123456789abcdef01234567",
+  "suggest": {
+    "goal": "Wie sah das Dokument vor der letzten Änderung aus?",
+    "labels": ["Druckvorschau", "Versionsverlauf", "Wortanzahl"]
+  }
+}
+```
+
+Der Wert `suggestion.index = 1` verweist auf „Versionsverlauf“. Die Zählung beginnt bei null. Bei `null` gibt es keine Empfehlung. Ein exakter Treffer braucht kein Modell. Bei Bedarf fragt SkyUse den lokal verbundenen Dienst höchstens zweimal. Eine widersprüchliche Antwort führt zur Enthaltung. Die Auswahl löst keinen Klick aus. Sichtbarkeit und Freigabe müssen vor einer Eingabe geprüft werden. Keine vertraulichen Texte übergeben. [Messwerte und Grenzen](../paper/v45/README.md)
+
 ## In drei Schritten starten
 
 1. Entpacke das [ZIP der Version 4.4.0](https://github.com/adrianweidig/sky_use/releases/download/v4.4.0/SkyUse-4.4.0.zip) oder klone dieses Repository. Installiere Python ab 3.11. Für macOS und Linux sind außerdem Rust mit Cargo und die [Systempakete des jeweiligen Desktops](platforms.md) erforderlich.

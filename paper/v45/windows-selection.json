@@ -1,0 +1,4121 @@
+{
+  "method": "skyuse-label-selection-v1",
+  "version": "4.5.0",
+  "sources": {
+    "scripts/skydive_pipeline/label_choice.py": "19163c98fec56d5c58e94aa6ba87892d60d986d444564ad0b1e6729664428a74",
+    "scripts/skydive_pipeline/decision_benchmark.py": "f304e5ab38cac81f0f3fe112ebd65d7a7b8fedcedf8f9f12f3fb4db8c4865b20",
+    "scripts/skydive_pipeline/decision.py": "bdc7c375c6a1d3be382248f4d30ea0676aee54d9a9f1420450f3d1e3ffadc5ac",
+    "scripts/skydive_pipeline/text_choice.py": "fbc28353b799585fdbe12f3913f419de847a2a00524169af100658f4fcb86953",
+    "paper/v45/holdout.json": "ff3fff50f23bf5049f93f380f37ffe16c90231e0dab93d189aea7f54413ebcb5"
+  },
+  "fixture": "7b2eb52e806c73ea97403e52cad78c83363cb813855b8d8318d9ae621478cecb",
+  "model": "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4",
+  "min_confidence": 0.65,
+  "min_margin": 0.15,
+  "trials": [
+    {
+      "case": 1,
+      "method": "exact",
+      "elapsed_ms": 0.0064,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 1,
+      "method": "model",
+      "elapsed_ms": 172.3797,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002032748432602964,
+            0.9990484190628495,
+            0.00024519626488687815,
+            0.0005031098290032236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 1,
+      "method": "hybrid",
+      "elapsed_ms": 151.6976,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002032748432602964,
+            0.9990484190628495,
+            0.00024519626488687815,
+            0.0005031098290032236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 1,
+      "method": "suggest",
+      "elapsed_ms": 79.4361,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002032748432602964,
+            0.9990484190628495,
+            0.00024519626488687815,
+            0.0005031098290032236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "method": "exact",
+      "elapsed_ms": 0.0048,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 2,
+      "method": "model",
+      "elapsed_ms": 88.6792,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00017386769926482591,
+            0.9990346735213775,
+            0.0002032719344035599,
+            0.0005881868449540893
+          ]
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "method": "suggest",
+      "elapsed_ms": 88.3103,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00017386769926482591,
+            0.9990346735213775,
+            0.0002032719344035599,
+            0.0005881868449540893
+          ]
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "method": "hybrid",
+      "elapsed_ms": 89.7764,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00017386769926482591,
+            0.9990346735213775,
+            0.0002032719344035599,
+            0.0005881868449540893
+          ]
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "method": "exact",
+      "elapsed_ms": 0.0039,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 3,
+      "method": "hybrid",
+      "elapsed_ms": 0.0018,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 3,
+      "method": "model",
+      "elapsed_ms": 67.5977,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9991387356342112,
+            0.0002164043609383624,
+            0.0002530023302045629,
+            0.0003918576746458647
+          ]
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "method": "suggest",
+      "elapsed_ms": 0.0145,
+      "reason": "exact",
+      "index": 0,
+      "requests": []
+    },
+    {
+      "case": 4,
+      "method": "exact",
+      "elapsed_ms": 0.0031,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 4,
+      "method": "hybrid",
+      "elapsed_ms": 66.347,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032482294811497244,
+            0.0002866552455998599,
+            0.000368072621177087,
+            0.9990204491851081
+          ]
+        }
+      ]
+    },
+    {
+      "case": 4,
+      "method": "suggest",
+      "elapsed_ms": 69.4391,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032482294811497244,
+            0.0002866552455998599,
+            0.000368072621177087,
+            0.9990204491851081
+          ]
+        }
+      ]
+    },
+    {
+      "case": 4,
+      "method": "model",
+      "elapsed_ms": 86.2988,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032482294811497244,
+            0.0002866552455998599,
+            0.000368072621177087,
+            0.9990204491851081
+          ]
+        }
+      ]
+    },
+    {
+      "case": 5,
+      "method": "exact",
+      "elapsed_ms": 0.0041,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 5,
+      "method": "suggest",
+      "elapsed_ms": 0.0148,
+      "reason": "exact",
+      "index": 2,
+      "requests": []
+    },
+    {
+      "case": 5,
+      "method": "model",
+      "elapsed_ms": 79.43,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003050673832684822,
+            0.00029568144661854554,
+            0.9987732932442296,
+            0.0006259579258834479
+          ]
+        }
+      ]
+    },
+    {
+      "case": 5,
+      "method": "hybrid",
+      "elapsed_ms": 0.0034,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 6,
+      "method": "exact",
+      "elapsed_ms": 0.003,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 6,
+      "method": "suggest",
+      "elapsed_ms": 65.5221,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002303858029203496,
+            0.0002097686606738368,
+            0.0003149000565393226,
+            0.9992449454798665
+          ]
+        }
+      ]
+    },
+    {
+      "case": 6,
+      "method": "hybrid",
+      "elapsed_ms": 83.5885,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002303858029203496,
+            0.0002097686606738368,
+            0.0003149000565393226,
+            0.9992449454798665
+          ]
+        }
+      ]
+    },
+    {
+      "case": 6,
+      "method": "model",
+      "elapsed_ms": 90.6913,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002303858029203496,
+            0.0002097686606738368,
+            0.0003149000565393226,
+            0.9992449454798665
+          ]
+        }
+      ]
+    },
+    {
+      "case": 7,
+      "method": "model",
+      "elapsed_ms": 86.7122,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003456981550336185,
+            0.0004041620898565685,
+            0.0004438852175652254,
+            0.9988062545375447
+          ]
+        }
+      ]
+    },
+    {
+      "case": 7,
+      "method": "exact",
+      "elapsed_ms": 0.006,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 7,
+      "method": "hybrid",
+      "elapsed_ms": 81.9827,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003456981550336185,
+            0.0004041620898565685,
+            0.0004438852175652254,
+            0.9988062545375447
+          ]
+        }
+      ]
+    },
+    {
+      "case": 7,
+      "method": "suggest",
+      "elapsed_ms": 65.6519,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003456981550336185,
+            0.0004041620898565685,
+            0.0004438852175652254,
+            0.9988062545375447
+          ]
+        }
+      ]
+    },
+    {
+      "case": 8,
+      "method": "model",
+      "elapsed_ms": 82.9772,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032683799266169917,
+            0.06840588486899449,
+            0.04416615876466232,
+            0.8871011183736814
+          ]
+        }
+      ]
+    },
+    {
+      "case": 8,
+      "method": "exact",
+      "elapsed_ms": 0.0041,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 8,
+      "method": "suggest",
+      "elapsed_ms": 65.2926,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032683799266169917,
+            0.06840588486899449,
+            0.04416615876466232,
+            0.8871011183736814
+          ]
+        }
+      ]
+    },
+    {
+      "case": 8,
+      "method": "hybrid",
+      "elapsed_ms": 85.8535,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032683799266169917,
+            0.06840588486899449,
+            0.04416615876466232,
+            0.8871011183736814
+          ]
+        }
+      ]
+    },
+    {
+      "case": 9,
+      "method": "model",
+      "elapsed_ms": 87.3426,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0003529497822919253,
+            0.9883834959744261,
+            0.0002836031174502015,
+            0.010979951125831793
+          ]
+        }
+      ]
+    },
+    {
+      "case": 9,
+      "method": "hybrid",
+      "elapsed_ms": 90.814,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0003529497822919253,
+            0.9883834959744261,
+            0.0002836031174502015,
+            0.010979951125831793
+          ]
+        }
+      ]
+    },
+    {
+      "case": 9,
+      "method": "exact",
+      "elapsed_ms": 0.0061,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 9,
+      "method": "suggest",
+      "elapsed_ms": 68.3601,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0003529497822919253,
+            0.9883834959744261,
+            0.0002836031174502015,
+            0.010979951125831793
+          ]
+        }
+      ]
+    },
+    {
+      "case": 10,
+      "method": "model",
+      "elapsed_ms": 78.5732,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00026104940274274184,
+            0.00028670667991858635,
+            0.00025301775697846545,
+            0.9991992261603602
+          ]
+        }
+      ]
+    },
+    {
+      "case": 10,
+      "method": "hybrid",
+      "elapsed_ms": 95.8745,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00026104940274274184,
+            0.00028670667991858635,
+            0.00025301775697846545,
+            0.9991992261603602
+          ]
+        }
+      ]
+    },
+    {
+      "case": 10,
+      "method": "suggest",
+      "elapsed_ms": 106.9748,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00026104940274274184,
+            0.00028670667991858635,
+            0.00025301775697846545,
+            0.9991992261603602
+          ]
+        }
+      ]
+    },
+    {
+      "case": 10,
+      "method": "exact",
+      "elapsed_ms": 0.0065,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 11,
+      "method": "model",
+      "elapsed_ms": 88.0093,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00023695144966383931,
+            0.0002858180062286759,
+            0.9961023835526629,
+            0.0033748469914446047
+          ]
+        }
+      ]
+    },
+    {
+      "case": 11,
+      "method": "suggest",
+      "elapsed_ms": 91.586,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00023695144966383931,
+            0.0002858180062286759,
+            0.9961023835526629,
+            0.0033748469914446047
+          ]
+        }
+      ]
+    },
+    {
+      "case": 11,
+      "method": "exact",
+      "elapsed_ms": 0.0035,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 11,
+      "method": "hybrid",
+      "elapsed_ms": 72.9042,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00023695144966383931,
+            0.0002858180062286759,
+            0.9961023835526629,
+            0.0033748469914446047
+          ]
+        }
+      ]
+    },
+    {
+      "case": 12,
+      "method": "model",
+      "elapsed_ms": 82.4547,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.005908316308146281,
+            0.00022909028446761642,
+            0.0002363623907215573,
+            0.9936262310166645
+          ]
+        }
+      ]
+    },
+    {
+      "case": 12,
+      "method": "suggest",
+      "elapsed_ms": 92.6297,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.005908316308146281,
+            0.00022909028446761642,
+            0.0002363623907215573,
+            0.9936262310166645
+          ]
+        }
+      ]
+    },
+    {
+      "case": 12,
+      "method": "hybrid",
+      "elapsed_ms": 97.9882,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.005908316308146281,
+            0.00022909028446761642,
+            0.0002363623907215573,
+            0.9936262310166645
+          ]
+        }
+      ]
+    },
+    {
+      "case": 12,
+      "method": "exact",
+      "elapsed_ms": 0.0069,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 13,
+      "method": "hybrid",
+      "elapsed_ms": 95.9972,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00030514898949798646,
+            0.0002866609468387406,
+            0.0003680799417127164,
+            0.9990401101219506
+          ]
+        }
+      ]
+    },
+    {
+      "case": 13,
+      "method": "exact",
+      "elapsed_ms": 0.0115,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 13,
+      "method": "model",
+      "elapsed_ms": 87.0398,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00030514898949798646,
+            0.0002866609468387406,
+            0.0003680799417127164,
+            0.9990401101219506
+          ]
+        }
+      ]
+    },
+    {
+      "case": 13,
+      "method": "suggest",
+      "elapsed_ms": 87.6886,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00030514898949798646,
+            0.0002866609468387406,
+            0.0003680799417127164,
+            0.9990401101219506
+          ]
+        }
+      ]
+    },
+    {
+      "case": 14,
+      "method": "hybrid",
+      "elapsed_ms": 88.1605,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00025626659294558033,
+            0.041771436303052197,
+            0.007258788940600402,
+            0.9507135081634019
+          ]
+        }
+      ]
+    },
+    {
+      "case": 14,
+      "method": "exact",
+      "elapsed_ms": 0.0041,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 14,
+      "method": "suggest",
+      "elapsed_ms": 91.4328,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00025626659294558033,
+            0.041771436303052197,
+            0.007258788940600402,
+            0.9507135081634019
+          ]
+        }
+      ]
+    },
+    {
+      "case": 14,
+      "method": "model",
+      "elapsed_ms": 95.6472,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00025626659294558033,
+            0.041771436303052197,
+            0.007258788940600402,
+            0.9507135081634019
+          ]
+        }
+      ]
+    },
+    {
+      "case": 15,
+      "method": "hybrid",
+      "elapsed_ms": 92.3999,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0007088650249267886,
+            0.0007785359233610286,
+            0.00035643971905234756,
+            0.9981561593326598
+          ]
+        }
+      ]
+    },
+    {
+      "case": 15,
+      "method": "model",
+      "elapsed_ms": 92.1145,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0007088650249267886,
+            0.0007785359233610286,
+            0.00035643971905234756,
+            0.9981561593326598
+          ]
+        }
+      ]
+    },
+    {
+      "case": 15,
+      "method": "exact",
+      "elapsed_ms": 0.0126,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 15,
+      "method": "suggest",
+      "elapsed_ms": 76.4104,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0007088650249267886,
+            0.0007785359233610286,
+            0.00035643971905234756,
+            0.9981561593326598
+          ]
+        }
+      ]
+    },
+    {
+      "case": 16,
+      "method": "hybrid",
+      "elapsed_ms": 79.3369,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00023026880602656144,
+            0.00020321150808029348,
+            0.9987372902562708,
+            0.0008292294296223728
+          ]
+        }
+      ]
+    },
+    {
+      "case": 16,
+      "method": "model",
+      "elapsed_ms": 95.2898,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00023026880602656144,
+            0.00020321150808029348,
+            0.9987372902562708,
+            0.0008292294296223728
+          ]
+        }
+      ]
+    },
+    {
+      "case": 16,
+      "method": "suggest",
+      "elapsed_ms": 87.7118,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00023026880602656144,
+            0.00020321150808029348,
+            0.9987372902562708,
+            0.0008292294296223728
+          ]
+        }
+      ]
+    },
+    {
+      "case": 16,
+      "method": "exact",
+      "elapsed_ms": 0.0038,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 17,
+      "method": "hybrid",
+      "elapsed_ms": 87.5271,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.003895148454201666,
+            0.00028216374218083376,
+            0.10045722661265646,
+            0.895365461190961
+          ]
+        }
+      ]
+    },
+    {
+      "case": 17,
+      "method": "suggest",
+      "elapsed_ms": 91.9584,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.003895148454201666,
+            0.00028216374218083376,
+            0.10045722661265646,
+            0.895365461190961
+          ]
+        }
+      ]
+    },
+    {
+      "case": 17,
+      "method": "exact",
+      "elapsed_ms": 0.0042,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 17,
+      "method": "model",
+      "elapsed_ms": 82.1721,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.003895148454201666,
+            0.00028216374218083376,
+            0.10045722661265646,
+            0.895365461190961
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "hybrid",
+      "elapsed_ms": 64.8834,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026083759020106763,
+            0.00028647404935153474,
+            0.9983883086499191,
+            0.0010643797105282186
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "suggest",
+      "elapsed_ms": 78.216,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026083759020106763,
+            0.00028647404935153474,
+            0.9983883086499191,
+            0.0010643797105282186
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "model",
+      "elapsed_ms": 78.8071,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026083759020106763,
+            0.00028647404935153474,
+            0.9983883086499191,
+            0.0010643797105282186
+          ]
+        }
+      ]
+    },
+    {
+      "case": 18,
+      "method": "exact",
+      "elapsed_ms": 0.0034,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 19,
+      "method": "suggest",
+      "elapsed_ms": 87.7329,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002303951840531911,
+            0.0002530396070441064,
+            0.0002303951840531911,
+            0.9992861700248495
+          ]
+        }
+      ]
+    },
+    {
+      "case": 19,
+      "method": "exact",
+      "elapsed_ms": 0.0039,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 19,
+      "method": "model",
+      "elapsed_ms": 69.4439,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002303951840531911,
+            0.0002530396070441064,
+            0.0002303951840531911,
+            0.9992861700248495
+          ]
+        }
+      ]
+    },
+    {
+      "case": 19,
+      "method": "hybrid",
+      "elapsed_ms": 78.1316,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002303951840531911,
+            0.0002530396070441064,
+            0.0002303951840531911,
+            0.9992861700248495
+          ]
+        }
+      ]
+    },
+    {
+      "case": 20,
+      "method": "suggest",
+      "elapsed_ms": 90.4761,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00040420190960425176,
+            0.000345732214668734,
+            0.000345732214668734,
+            0.9989043336610582
+          ]
+        }
+      ]
+    },
+    {
+      "case": 20,
+      "method": "exact",
+      "elapsed_ms": 0.0092,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 20,
+      "method": "hybrid",
+      "elapsed_ms": 70.258,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00040420190960425176,
+            0.000345732214668734,
+            0.000345732214668734,
+            0.9989043336610582
+          ]
+        }
+      ]
+    },
+    {
+      "case": 20,
+      "method": "model",
+      "elapsed_ms": 89.3841,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00040420190960425176,
+            0.000345732214668734,
+            0.000345732214668734,
+            0.9989043336610582
+          ]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "method": "suggest",
+      "elapsed_ms": 91.1086,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00022328714206412814,
+            0.0002097588580133303,
+            0.0003681382605949694,
+            0.9991988157393276
+          ]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "method": "model",
+      "elapsed_ms": 92.2154,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00022328714206412814,
+            0.0002097588580133303,
+            0.0003681382605949694,
+            0.9991988157393276
+          ]
+        }
+      ]
+    },
+    {
+      "case": 21,
+      "method": "exact",
+      "elapsed_ms": 0.0067,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 21,
+      "method": "hybrid",
+      "elapsed_ms": 70.6297,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00022328714206412814,
+            0.0002097588580133303,
+            0.0003681382605949694,
+            0.9991988157393276
+          ]
+        }
+      ]
+    },
+    {
+      "case": 22,
+      "method": "suggest",
+      "elapsed_ms": 89.1923,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002528869630737374,
+            0.998682525856595,
+            0.0002609144569937976,
+            0.0008036727233374856
+          ]
+        }
+      ]
+    },
+    {
+      "case": 22,
+      "method": "model",
+      "elapsed_ms": 101.9191,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002528869630737374,
+            0.998682525856595,
+            0.0002609144569937976,
+            0.0008036727233374856
+          ]
+        }
+      ]
+    },
+    {
+      "case": 22,
+      "method": "hybrid",
+      "elapsed_ms": 86.8696,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002528869630737374,
+            0.998682525856595,
+            0.0002609144569937976,
+            0.0008036727233374856
+          ]
+        }
+      ]
+    },
+    {
+      "case": 22,
+      "method": "exact",
+      "elapsed_ms": 0.0053,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 23,
+      "method": "suggest",
+      "elapsed_ms": 75.1425,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002958342419145977,
+            0.00018512833808365155,
+            0.00023039593926242412,
+            0.9992886414807394
+          ]
+        }
+      ]
+    },
+    {
+      "case": 23,
+      "method": "hybrid",
+      "elapsed_ms": 79.866,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002958342419145977,
+            0.00018512833808365155,
+            0.00023039593926242412,
+            0.9992886414807394
+          ]
+        }
+      ]
+    },
+    {
+      "case": 23,
+      "method": "exact",
+      "elapsed_ms": 0.0046,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 23,
+      "method": "model",
+      "elapsed_ms": 68.4862,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002958342419145977,
+            0.00018512833808365155,
+            0.00023039593926242412,
+            0.9992886414807394
+          ]
+        }
+      ]
+    },
+    {
+      "case": 24,
+      "method": "suggest",
+      "elapsed_ms": 77.0774,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0004579957606243891,
+            0.00033507685646410804,
+            0.00035668745701765794,
+            0.998850239925894
+          ]
+        }
+      ]
+    },
+    {
+      "case": 24,
+      "method": "hybrid",
+      "elapsed_ms": 68.6702,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0004579957606243891,
+            0.00033507685646410804,
+            0.00035668745701765794,
+            0.998850239925894
+          ]
+        }
+      ]
+    },
+    {
+      "case": 24,
+      "method": "model",
+      "elapsed_ms": 91.6112,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0004579957606243891,
+            0.00033507685646410804,
+            0.00035668745701765794,
+            0.998850239925894
+          ]
+        }
+      ]
+    },
+    {
+      "case": 24,
+      "method": "exact",
+      "elapsed_ms": 0.0046,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 25,
+      "method": "exact",
+      "elapsed_ms": 0.002,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 25,
+      "method": "model",
+      "elapsed_ms": 67.6649,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003247170592116179,
+            0.00033502468514408254,
+            0.9986944812729776,
+            0.000645776982666716
+          ]
+        }
+      ]
+    },
+    {
+      "case": 25,
+      "method": "hybrid",
+      "elapsed_ms": 0.0033,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 25,
+      "method": "suggest",
+      "elapsed_ms": 0.0027,
+      "reason": "exact",
+      "index": 2,
+      "requests": []
+    },
+    {
+      "case": 26,
+      "method": "exact",
+      "elapsed_ms": 0.0032,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 26,
+      "method": "model",
+      "elapsed_ms": 82.5281,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0002956873084832366,
+            0.0003050734312087329,
+            0.9987925282966892,
+            0.0006067109636188427
+          ]
+        }
+      ]
+    },
+    {
+      "case": 26,
+      "method": "suggest",
+      "elapsed_ms": 89.6115,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0002956873084832366,
+            0.0003050734312087329,
+            0.9987925282966892,
+            0.0006067109636188427
+          ]
+        }
+      ]
+    },
+    {
+      "case": 26,
+      "method": "hybrid",
+      "elapsed_ms": 72.3202,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0002956873084832366,
+            0.0003050734312087329,
+            0.9987925282966892,
+            0.0006067109636188427
+          ]
+        }
+      ]
+    },
+    {
+      "case": 27,
+      "method": "exact",
+      "elapsed_ms": 0.0059,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 27,
+      "method": "hybrid",
+      "elapsed_ms": 93.619,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00028670256334504185,
+            0.00022328418084169763,
+            0.00030519329003834365,
+            0.9991848199657749
+          ]
+        }
+      ]
+    },
+    {
+      "case": 27,
+      "method": "model",
+      "elapsed_ms": 82.8791,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00028670256334504185,
+            0.00022328418084169763,
+            0.00030519329003834365,
+            0.9991848199657749
+          ]
+        }
+      ]
+    },
+    {
+      "case": 27,
+      "method": "suggest",
+      "elapsed_ms": 89.4119,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00028670256334504185,
+            0.00022328418084169763,
+            0.00030519329003834365,
+            0.9991848199657749
+          ]
+        }
+      ]
+    },
+    {
+      "case": 28,
+      "method": "exact",
+      "elapsed_ms": 0.0059,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 28,
+      "method": "hybrid",
+      "elapsed_ms": 83.4489,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990811127344056,
+            0.0001970270990811675,
+            0.00027785274471015,
+            0.0004440074218031145
+          ]
+        }
+      ]
+    },
+    {
+      "case": 28,
+      "method": "suggest",
+      "elapsed_ms": 93.9639,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990811127344056,
+            0.0001970270990811675,
+            0.00027785274471015,
+            0.0004440074218031145
+          ]
+        }
+      ]
+    },
+    {
+      "case": 28,
+      "method": "model",
+      "elapsed_ms": 71.3657,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990811127344056,
+            0.0001970270990811675,
+            0.00027785274471015,
+            0.0004440074218031145
+          ]
+        }
+      ]
+    },
+    {
+      "case": 29,
+      "method": "exact",
+      "elapsed_ms": 0.0066,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 29,
+      "method": "suggest",
+      "elapsed_ms": 69.4164,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032487231631246155,
+            0.00021641161780598873,
+            0.00028669881288123026,
+            0.9991720172530003
+          ]
+        }
+      ]
+    },
+    {
+      "case": 29,
+      "method": "model",
+      "elapsed_ms": 98.6435,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032487231631246155,
+            0.00021641161780598873,
+            0.00028669881288123026,
+            0.9991720172530003
+          ]
+        }
+      ]
+    },
+    {
+      "case": 29,
+      "method": "hybrid",
+      "elapsed_ms": 90.7085,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00032487231631246155,
+            0.00021641161780598873,
+            0.00028669881288123026,
+            0.9991720172530003
+          ]
+        }
+      ]
+    },
+    {
+      "case": 30,
+      "method": "exact",
+      "elapsed_ms": 0.0069,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 30,
+      "method": "suggest",
+      "elapsed_ms": 112.7755,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00022317636124229466,
+            0.9987025115814686,
+            0.00024511128122038363,
+            0.0008292007760686941
+          ]
+        }
+      ]
+    },
+    {
+      "case": 30,
+      "method": "hybrid",
+      "elapsed_ms": 94.7322,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00022317636124229466,
+            0.9987025115814686,
+            0.00024511128122038363,
+            0.0008292007760686941
+          ]
+        }
+      ]
+    },
+    {
+      "case": 30,
+      "method": "model",
+      "elapsed_ms": 89.5923,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00022317636124229466,
+            0.9987025115814686,
+            0.00024511128122038363,
+            0.0008292007760686941
+          ]
+        }
+      ]
+    },
+    {
+      "case": 31,
+      "method": "model",
+      "elapsed_ms": 70.6812,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990656641706307,
+            0.00022325745040085795,
+            0.0002529838345573759,
+            0.0004580945444111604
+          ]
+        }
+      ]
+    },
+    {
+      "case": 31,
+      "method": "exact",
+      "elapsed_ms": 0.0043,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 31,
+      "method": "hybrid",
+      "elapsed_ms": 0.0028,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 31,
+      "method": "suggest",
+      "elapsed_ms": 0.0031,
+      "reason": "exact",
+      "index": 0,
+      "requests": []
+    },
+    {
+      "case": 32,
+      "method": "model",
+      "elapsed_ms": 71.9281,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9991606670807963,
+            0.00016335421596545038,
+            0.0002032976064573683,
+            0.00047268109678098516
+          ]
+        }
+      ]
+    },
+    {
+      "case": 32,
+      "method": "exact",
+      "elapsed_ms": 0.004,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 32,
+      "method": "suggest",
+      "elapsed_ms": 104.4531,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9991606670807963,
+            0.00016335421596545038,
+            0.0002032976064573683,
+            0.00047268109678098516
+          ]
+        }
+      ]
+    },
+    {
+      "case": 32,
+      "method": "hybrid",
+      "elapsed_ms": 86.0773,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9991606670807963,
+            0.00016335421596545038,
+            0.0002032976064573683,
+            0.00047268109678098516
+          ]
+        }
+      ]
+    },
+    {
+      "case": 33,
+      "method": "model",
+      "elapsed_ms": 95.3514,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002778877806891832,
+            0.0002452351057243115,
+            0.00026933807249882995,
+            0.9992075390410876
+          ]
+        }
+      ]
+    },
+    {
+      "case": 33,
+      "method": "hybrid",
+      "elapsed_ms": 70.2459,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002778877806891832,
+            0.0002452351057243115,
+            0.00026933807249882995,
+            0.9992075390410876
+          ]
+        }
+      ]
+    },
+    {
+      "case": 33,
+      "method": "exact",
+      "elapsed_ms": 0.0058,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 33,
+      "method": "suggest",
+      "elapsed_ms": 69.621,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002778877806891832,
+            0.0002452351057243115,
+            0.00026933807249882995,
+            0.9992075390410876
+          ]
+        }
+      ]
+    },
+    {
+      "case": 34,
+      "method": "model",
+      "elapsed_ms": 87.6662,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026078912487140514,
+            0.0006256005885893141,
+            0.9982033668011616,
+            0.0009102434853775457
+          ]
+        }
+      ]
+    },
+    {
+      "case": 34,
+      "method": "hybrid",
+      "elapsed_ms": 0.0036,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 34,
+      "method": "suggest",
+      "elapsed_ms": 0.0025,
+      "reason": "exact",
+      "index": 2,
+      "requests": []
+    },
+    {
+      "case": 34,
+      "method": "exact",
+      "elapsed_ms": 0.0018,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 35,
+      "method": "model",
+      "elapsed_ms": 73.4068,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0010637474025476954,
+            0.0002863038658861548,
+            0.0008547450506501776,
+            0.9977952036809159
+          ]
+        }
+      ]
+    },
+    {
+      "case": 35,
+      "method": "suggest",
+      "elapsed_ms": 78.2798,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0010637474025476954,
+            0.0002863038658861548,
+            0.0008547450506501776,
+            0.9977952036809159
+          ]
+        }
+      ]
+    },
+    {
+      "case": 35,
+      "method": "exact",
+      "elapsed_ms": 0.0093,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 35,
+      "method": "hybrid",
+      "elapsed_ms": 89.5341,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0010637474025476954,
+            0.0002863038658861548,
+            0.0008547450506501776,
+            0.9977952036809159
+          ]
+        }
+      ]
+    },
+    {
+      "case": 36,
+      "method": "model",
+      "elapsed_ms": 87.7772,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00024483290646729755,
+            0.0019257608979501928,
+            0.00026062327229519277,
+            0.9975687829232874
+          ]
+        }
+      ]
+    },
+    {
+      "case": 36,
+      "method": "suggest",
+      "elapsed_ms": 88.4239,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00024483290646729755,
+            0.0019257608979501928,
+            0.00026062327229519277,
+            0.9975687829232874
+          ]
+        }
+      ]
+    },
+    {
+      "case": 36,
+      "method": "hybrid",
+      "elapsed_ms": 73.1174,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00024483290646729755,
+            0.0019257608979501928,
+            0.00026062327229519277,
+            0.9975687829232874
+          ]
+        }
+      ]
+    },
+    {
+      "case": 36,
+      "method": "exact",
+      "elapsed_ms": 0.0052,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 37,
+      "method": "hybrid",
+      "elapsed_ms": 73.0471,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003213411824011172,
+            0.0003876114545969324,
+            0.9883118958960149,
+            0.010979151466987075
+          ]
+        }
+      ]
+    },
+    {
+      "case": 37,
+      "method": "exact",
+      "elapsed_ms": 0.0055,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 37,
+      "method": "model",
+      "elapsed_ms": 98.5595,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003213411824011172,
+            0.0003876114545969324,
+            0.9883118958960149,
+            0.010979151466987075
+          ]
+        }
+      ]
+    },
+    {
+      "case": 37,
+      "method": "suggest",
+      "elapsed_ms": 94.6346,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003213411824011172,
+            0.0003876114545969324,
+            0.9883118958960149,
+            0.010979151466987075
+          ]
+        }
+      ]
+    },
+    {
+      "case": 38,
+      "method": "hybrid",
+      "elapsed_ms": 0.0036,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 38,
+      "method": "exact",
+      "elapsed_ms": 0.0027,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 38,
+      "method": "suggest",
+      "elapsed_ms": 0.0025,
+      "reason": "exact",
+      "index": 1,
+      "requests": []
+    },
+    {
+      "case": 38,
+      "method": "model",
+      "elapsed_ms": 84.1346,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00036790748915206927,
+            0.9985721893368358,
+            0.00030500602130370514,
+            0.0007548971527085191
+          ]
+        }
+      ]
+    },
+    {
+      "case": 39,
+      "method": "hybrid",
+      "elapsed_ms": 0.0033,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 39,
+      "method": "model",
+      "elapsed_ms": 71.3052,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990113084703172,
+            0.00022324539022871513,
+            0.00027783337710572453,
+            0.0004876127623484086
+          ]
+        }
+      ]
+    },
+    {
+      "case": 39,
+      "method": "exact",
+      "elapsed_ms": 0.0031,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 39,
+      "method": "suggest",
+      "elapsed_ms": 0.0121,
+      "reason": "exact",
+      "index": 0,
+      "requests": []
+    },
+    {
+      "case": 40,
+      "method": "hybrid",
+      "elapsed_ms": 75.7331,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.07021425041524264,
+            0.018897909128019138,
+            0.00033547806249608914,
+            0.9105523623942422
+          ]
+        }
+      ]
+    },
+    {
+      "case": 40,
+      "method": "model",
+      "elapsed_ms": 87.2977,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.07021425041524264,
+            0.018897909128019138,
+            0.00033547806249608914,
+            0.9105523623942422
+          ]
+        }
+      ]
+    },
+    {
+      "case": 40,
+      "method": "suggest",
+      "elapsed_ms": 73.731,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.07021425041524264,
+            0.018897909128019138,
+            0.00033547806249608914,
+            0.9105523623942422
+          ]
+        }
+      ]
+    },
+    {
+      "case": 40,
+      "method": "exact",
+      "elapsed_ms": 0.0044,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 41,
+      "method": "hybrid",
+      "elapsed_ms": 88.0656,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0009101911526783255,
+            0.0005876635764944653,
+            0.00035643597674027373,
+            0.9981457092940869
+          ]
+        }
+      ]
+    },
+    {
+      "case": 41,
+      "method": "suggest",
+      "elapsed_ms": 100.2764,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0009101911526783255,
+            0.0005876635764944653,
+            0.00035643597674027373,
+            0.9981457092940869
+          ]
+        }
+      ]
+    },
+    {
+      "case": 41,
+      "method": "exact",
+      "elapsed_ms": 0.0068,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 41,
+      "method": "model",
+      "elapsed_ms": 87.821,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0009101911526783255,
+            0.0005876635764944653,
+            0.00035643597674027373,
+            0.9981457092940869
+          ]
+        }
+      ]
+    },
+    {
+      "case": 42,
+      "method": "hybrid",
+      "elapsed_ms": 112.1194,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.999133197578866,
+            0.0001850994660557118,
+            0.00023767241903086382,
+            0.0004440305360475485
+          ]
+        }
+      ]
+    },
+    {
+      "case": 42,
+      "method": "suggest",
+      "elapsed_ms": 77.9169,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.999133197578866,
+            0.0001850994660557118,
+            0.00023767241903086382,
+            0.0004440305360475485
+          ]
+        }
+      ]
+    },
+    {
+      "case": 42,
+      "method": "model",
+      "elapsed_ms": 72.5158,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.999133197578866,
+            0.0001850994660557118,
+            0.00023767241903086382,
+            0.0004440305360475485
+          ]
+        }
+      ]
+    },
+    {
+      "case": 42,
+      "method": "exact",
+      "elapsed_ms": 0.004,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 43,
+      "method": "suggest",
+      "elapsed_ms": 66.6414,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00035626188837448007,
+            0.9976578440402797,
+            0.000286264469453987,
+            0.0016996296018918274
+          ]
+        }
+      ]
+    },
+    {
+      "case": 43,
+      "method": "exact",
+      "elapsed_ms": 0.0046,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 43,
+      "method": "model",
+      "elapsed_ms": 73.0269,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00035626188837448007,
+            0.9976578440402797,
+            0.000286264469453987,
+            0.0016996296018918274
+          ]
+        }
+      ]
+    },
+    {
+      "case": 43,
+      "method": "hybrid",
+      "elapsed_ms": 83.2842,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00035626188837448007,
+            0.9976578440402797,
+            0.000286264469453987,
+            0.0016996296018918274
+          ]
+        }
+      ]
+    },
+    {
+      "case": 44,
+      "method": "suggest",
+      "elapsed_ms": 0.0046,
+      "reason": "exact",
+      "index": 2,
+      "requests": []
+    },
+    {
+      "case": 44,
+      "method": "exact",
+      "elapsed_ms": 0.0051,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 44,
+      "method": "hybrid",
+      "elapsed_ms": 0.0034,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 44,
+      "method": "model",
+      "elapsed_ms": 70.0323,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00032469971144438503,
+            0.00036793297573444974,
+            0.9986411267635473,
+            0.0006662405492738673
+          ]
+        }
+      ]
+    },
+    {
+      "case": 45,
+      "method": "suggest",
+      "elapsed_ms": 0.0027,
+      "reason": "exact",
+      "index": 1,
+      "requests": []
+    },
+    {
+      "case": 45,
+      "method": "model",
+      "elapsed_ms": 89.5793,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00019705901699307104,
+            0.9992427976614159,
+            0.0002452439090644976,
+            0.00031489941252667205
+          ]
+        }
+      ]
+    },
+    {
+      "case": 45,
+      "method": "exact",
+      "elapsed_ms": 0.0046,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 45,
+      "method": "hybrid",
+      "elapsed_ms": 0.0036,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 46,
+      "method": "suggest",
+      "elapsed_ms": 81.3436,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.998695588768351,
+            0.00014409254147286342,
+            0.00019089160278975642,
+            0.0009694270873863495
+          ]
+        }
+      ]
+    },
+    {
+      "case": 46,
+      "method": "model",
+      "elapsed_ms": 98.84,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.998695588768351,
+            0.00014409254147286342,
+            0.00019089160278975642,
+            0.0009694270873863495
+          ]
+        }
+      ]
+    },
+    {
+      "case": 46,
+      "method": "hybrid",
+      "elapsed_ms": 87.7176,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.998695588768351,
+            0.00014409254147286342,
+            0.00019089160278975642,
+            0.0009694270873863495
+          ]
+        }
+      ]
+    },
+    {
+      "case": 46,
+      "method": "exact",
+      "elapsed_ms": 0.0066,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 47,
+      "method": "suggest",
+      "elapsed_ms": 73.2945,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.05207636651417102,
+            0.024599133729576575,
+            0.0002488165878880669,
+            0.9230756831683642
+          ]
+        }
+      ]
+    },
+    {
+      "case": 47,
+      "method": "hybrid",
+      "elapsed_ms": 76.6865,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.05207636651417102,
+            0.024599133729576575,
+            0.0002488165878880669,
+            0.9230756831683642
+          ]
+        }
+      ]
+    },
+    {
+      "case": 47,
+      "method": "exact",
+      "elapsed_ms": 0.0037,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 47,
+      "method": "model",
+      "elapsed_ms": 68.6021,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.05207636651417102,
+            0.024599133729576575,
+            0.0002488165878880669,
+            0.9230756831683642
+          ]
+        }
+      ]
+    },
+    {
+      "case": 48,
+      "method": "suggest",
+      "elapsed_ms": 86.3943,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00045789525484188543,
+            0.0002450936682187347,
+            0.0006662336645893567,
+            0.99863077741235
+          ]
+        }
+      ]
+    },
+    {
+      "case": 48,
+      "method": "hybrid",
+      "elapsed_ms": 91.8136,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00045789525484188543,
+            0.0002450936682187347,
+            0.0006662336645893567,
+            0.99863077741235
+          ]
+        }
+      ]
+    },
+    {
+      "case": 48,
+      "method": "model",
+      "elapsed_ms": 87.9541,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00045789525484188543,
+            0.0002450936682187347,
+            0.0006662336645893567,
+            0.99863077741235
+          ]
+        }
+      ]
+    },
+    {
+      "case": 48,
+      "method": "exact",
+      "elapsed_ms": 0.0113,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 49,
+      "method": "exact",
+      "elapsed_ms": 0.0035,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 49,
+      "method": "model",
+      "elapsed_ms": 88.7066,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.0002957042355840567,
+            0.9988502416240862,
+            0.0003350767971173822,
+            0.0005189773432123065
+          ]
+        }
+      ]
+    },
+    {
+      "case": 49,
+      "method": "hybrid",
+      "elapsed_ms": 0.0043,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 49,
+      "method": "suggest",
+      "elapsed_ms": 0.0029,
+      "reason": "exact",
+      "index": 1,
+      "requests": []
+    },
+    {
+      "case": 50,
+      "method": "exact",
+      "elapsed_ms": 0.0065,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 50,
+      "method": "model",
+      "elapsed_ms": 81.9906,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00029566064034533866,
+            0.9987021789894748,
+            0.0003147291133677191,
+            0.0006874312568122075
+          ]
+        }
+      ]
+    },
+    {
+      "case": 50,
+      "method": "suggest",
+      "elapsed_ms": 87.3951,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00029566064034533866,
+            0.9987021789894748,
+            0.0003147291133677191,
+            0.0006874312568122075
+          ]
+        }
+      ]
+    },
+    {
+      "case": 50,
+      "method": "hybrid",
+      "elapsed_ms": 70.0717,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00029566064034533866,
+            0.9987021789894748,
+            0.0003147291133677191,
+            0.0006874312568122075
+          ]
+        }
+      ]
+    },
+    {
+      "case": 51,
+      "method": "exact",
+      "elapsed_ms": 0.0056,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 51,
+      "method": "hybrid",
+      "elapsed_ms": 79.1438,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026902454330745944,
+            0.0002775642990129281,
+            0.9980438233375307,
+            0.0014095878201487984
+          ]
+        }
+      ]
+    },
+    {
+      "case": 51,
+      "method": "model",
+      "elapsed_ms": 100.7293,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026902454330745944,
+            0.0002775642990129281,
+            0.9980438233375307,
+            0.0014095878201487984
+          ]
+        }
+      ]
+    },
+    {
+      "case": 51,
+      "method": "suggest",
+      "elapsed_ms": 100.7059,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00026902454330745944,
+            0.0002775642990129281,
+            0.9980438233375307,
+            0.0014095878201487984
+          ]
+        }
+      ]
+    },
+    {
+      "case": 52,
+      "method": "exact",
+      "elapsed_ms": 0.0034,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 52,
+      "method": "hybrid",
+      "elapsed_ms": 0.0021,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 52,
+      "method": "suggest",
+      "elapsed_ms": 0.0025,
+      "reason": "exact",
+      "index": 1,
+      "requests": []
+    },
+    {
+      "case": 52,
+      "method": "model",
+      "elapsed_ms": 82.7312,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00024517565206897513,
+            0.998965117196397,
+            0.00028663937738547524,
+            0.0005030677741485787
+          ]
+        }
+      ]
+    },
+    {
+      "case": 53,
+      "method": "exact",
+      "elapsed_ms": 0.0104,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 53,
+      "method": "suggest",
+      "elapsed_ms": 94.7572,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002608333554782145,
+            0.0007787045601302,
+            0.0005877970402357053,
+            0.998372665044156
+          ]
+        }
+      ]
+    },
+    {
+      "case": 53,
+      "method": "model",
+      "elapsed_ms": 88.1326,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002608333554782145,
+            0.0007787045601302,
+            0.0005877970402357053,
+            0.998372665044156
+          ]
+        }
+      ]
+    },
+    {
+      "case": 53,
+      "method": "hybrid",
+      "elapsed_ms": 77.2332,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0002608333554782145,
+            0.0007787045601302,
+            0.0005877970402357053,
+            0.998372665044156
+          ]
+        }
+      ]
+    },
+    {
+      "case": 54,
+      "method": "exact",
+      "elapsed_ms": 0.004,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 54,
+      "method": "suggest",
+      "elapsed_ms": 93.4102,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990125971626631,
+            0.00017386394268581373,
+            0.0002610006909804373,
+            0.0005525382036706956
+          ]
+        }
+      ]
+    },
+    {
+      "case": 54,
+      "method": "hybrid",
+      "elapsed_ms": 90.6884,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990125971626631,
+            0.00017386394268581373,
+            0.0002610006909804373,
+            0.0005525382036706956
+          ]
+        }
+      ]
+    },
+    {
+      "case": 54,
+      "method": "model",
+      "elapsed_ms": 90.2744,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9990125971626631,
+            0.00017386394268581373,
+            0.0002610006909804373,
+            0.0005525382036706956
+          ]
+        }
+      ]
+    },
+    {
+      "case": 55,
+      "method": "model",
+      "elapsed_ms": 85.9391,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9979208748508916,
+            0.00024491948082960824,
+            0.0006657601741747476,
+            0.0011684454941040903
+          ]
+        }
+      ]
+    },
+    {
+      "case": 55,
+      "method": "exact",
+      "elapsed_ms": 0.0032,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 55,
+      "method": "hybrid",
+      "elapsed_ms": 0.0031,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 55,
+      "method": "suggest",
+      "elapsed_ms": 0.0025,
+      "reason": "exact",
+      "index": 0,
+      "requests": []
+    },
+    {
+      "case": 56,
+      "method": "model",
+      "elapsed_ms": 84.5676,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003050580428513349,
+            0.0002865755103708571,
+            0.9987420584222362,
+            0.0006663080245417113
+          ]
+        }
+      ]
+    },
+    {
+      "case": 56,
+      "method": "exact",
+      "elapsed_ms": 0.0041,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 56,
+      "method": "suggest",
+      "elapsed_ms": 0.0029,
+      "reason": "exact",
+      "index": 2,
+      "requests": []
+    },
+    {
+      "case": 56,
+      "method": "hybrid",
+      "elapsed_ms": 0.0043,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 57,
+      "method": "model",
+      "elapsed_ms": 80.6502,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9987617151083713,
+            0.00019696413762965569,
+            0.00023758410086000795,
+            0.000803736653139074
+          ]
+        }
+      ]
+    },
+    {
+      "case": 57,
+      "method": "hybrid",
+      "elapsed_ms": 92.2384,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9987617151083713,
+            0.00019696413762965569,
+            0.00023758410086000795,
+            0.000803736653139074
+          ]
+        }
+      ]
+    },
+    {
+      "case": 57,
+      "method": "exact",
+      "elapsed_ms": 0.005,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 57,
+      "method": "suggest",
+      "elapsed_ms": 81.6091,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9987617151083713,
+            0.00019696413762965569,
+            0.00023758410086000795,
+            0.000803736653139074
+          ]
+        }
+      ]
+    },
+    {
+      "case": 58,
+      "method": "model",
+      "elapsed_ms": 74.5253,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9919073924084248,
+            0.00024344342640770809,
+            0.00027585754204318216,
+            0.007573306623124146
+          ]
+        }
+      ]
+    },
+    {
+      "case": 58,
+      "method": "hybrid",
+      "elapsed_ms": 89.1683,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9919073924084248,
+            0.00024344342640770809,
+            0.00027585754204318216,
+            0.007573306623124146
+          ]
+        }
+      ]
+    },
+    {
+      "case": 58,
+      "method": "suggest",
+      "elapsed_ms": 70.6194,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9919073924084248,
+            0.00024344342640770809,
+            0.00027585754204318216,
+            0.007573306623124146
+          ]
+        }
+      ]
+    },
+    {
+      "case": 58,
+      "method": "exact",
+      "elapsed_ms": 0.0055,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 59,
+      "method": "model",
+      "elapsed_ms": 76.9874,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003148207897392034,
+            0.0003457629952305415,
+            0.0003457629952305415,
+            0.9989936532197997
+          ]
+        }
+      ]
+    },
+    {
+      "case": 59,
+      "method": "suggest",
+      "elapsed_ms": 76.167,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003148207897392034,
+            0.0003457629952305415,
+            0.0003457629952305415,
+            0.9989936532197997
+          ]
+        }
+      ]
+    },
+    {
+      "case": 59,
+      "method": "exact",
+      "elapsed_ms": 0.0045,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 59,
+      "method": "hybrid",
+      "elapsed_ms": 96.0149,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003148207897392034,
+            0.0003457629952305415,
+            0.0003457629952305415,
+            0.9989936532197997
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "model",
+      "elapsed_ms": 84.9439,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003351216570845695,
+            0.0003351216570845695,
+            0.0003457595604071795,
+            0.9989839971254236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "suggest",
+      "elapsed_ms": 85.5841,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003351216570845695,
+            0.0003351216570845695,
+            0.0003457595604071795,
+            0.9989839971254236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "hybrid",
+      "elapsed_ms": 67.9089,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.0003351216570845695,
+            0.0003351216570845695,
+            0.0003457595604071795,
+            0.9989839971254236
+          ]
+        }
+      ]
+    },
+    {
+      "case": 60,
+      "method": "exact",
+      "elapsed_ms": 0.0056,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 61,
+      "method": "hybrid",
+      "elapsed_ms": 73.7391,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00017936115584502198,
+            0.9988917433056425,
+            0.00019698969221302378,
+            0.0007319058462994907
+          ]
+        }
+      ]
+    },
+    {
+      "case": 61,
+      "method": "exact",
+      "elapsed_ms": 0.0047,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 61,
+      "method": "model",
+      "elapsed_ms": 97.6372,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00017936115584502198,
+            0.9988917433056425,
+            0.00019698969221302378,
+            0.0007319058462994907
+          ]
+        }
+      ]
+    },
+    {
+      "case": 61,
+      "method": "suggest",
+      "elapsed_ms": 91.6897,
+      "reason": "semantic",
+      "index": 1,
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00017936115584502198,
+            0.9988917433056425,
+            0.00019698969221302378,
+            0.0007319058462994907
+          ]
+        }
+      ]
+    },
+    {
+      "case": 62,
+      "method": "hybrid",
+      "elapsed_ms": 80.395,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00027774196626462416,
+            0.0002609144312004877,
+            0.9986823973664387,
+            0.0007789462360962404
+          ]
+        }
+      ]
+    },
+    {
+      "case": 62,
+      "method": "exact",
+      "elapsed_ms": 0.0047,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 62,
+      "method": "suggest",
+      "elapsed_ms": 79.5339,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00027774196626462416,
+            0.0002609144312004877,
+            0.9986823973664387,
+            0.0007789462360962404
+          ]
+        }
+      ]
+    },
+    {
+      "case": 62,
+      "method": "model",
+      "elapsed_ms": 72.4306,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.00027774196626462416,
+            0.0002609144312004877,
+            0.9986823973664387,
+            0.0007789462360962404
+          ]
+        }
+      ]
+    },
+    {
+      "case": 63,
+      "method": "hybrid",
+      "elapsed_ms": 0.0053,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 63,
+      "method": "model",
+      "elapsed_ms": 70.5087,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00025294932059754643,
+            0.9989292003718953,
+            0.000314800515729419,
+            0.0005030497917777243
+          ]
+        }
+      ]
+    },
+    {
+      "case": 63,
+      "method": "exact",
+      "elapsed_ms": 0.0047,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 63,
+      "method": "suggest",
+      "elapsed_ms": 0.0029,
+      "reason": "exact",
+      "index": 1,
+      "requests": []
+    },
+    {
+      "case": 64,
+      "method": "hybrid",
+      "elapsed_ms": 79.4231,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9979453608035938,
+            0.0001968031017652818,
+            0.00026072174968921126,
+            0.0015971143449517178
+          ]
+        }
+      ]
+    },
+    {
+      "case": 64,
+      "method": "model",
+      "elapsed_ms": 106.2067,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9979453608035938,
+            0.0001968031017652818,
+            0.00026072174968921126,
+            0.0015971143449517178
+          ]
+        }
+      ]
+    },
+    {
+      "case": 64,
+      "method": "suggest",
+      "elapsed_ms": 81.249,
+      "reason": "semantic",
+      "index": 0,
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9979453608035938,
+            0.0001968031017652818,
+            0.00026072174968921126,
+            0.0015971143449517178
+          ]
+        }
+      ]
+    },
+    {
+      "case": 64,
+      "method": "exact",
+      "elapsed_ms": 0.0038,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    },
+    {
+      "case": 65,
+      "method": "hybrid",
+      "elapsed_ms": 0.0026,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 65,
+      "method": "suggest",
+      "elapsed_ms": 0.0047,
+      "reason": "exact",
+      "index": 0,
+      "requests": []
+    },
+    {
+      "case": 65,
+      "method": "exact",
+      "elapsed_ms": 0.0024,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 65,
+      "method": "model",
+      "elapsed_ms": 85.9122,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.999110325734478,
+            0.00021639818826501948,
+            0.00030517035900208593,
+            0.0003681057182549763
+          ]
+        }
+      ]
+    },
+    {
+      "case": 66,
+      "method": "hybrid",
+      "elapsed_ms": 66.9353,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.061330330213574466,
+            0.0002282131954130785,
+            0.037198725644832974,
+            0.9012427309461793
+          ]
+        }
+      ]
+    },
+    {
+      "case": 66,
+      "method": "suggest",
+      "elapsed_ms": 79.352,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.061330330213574466,
+            0.0002282131954130785,
+            0.037198725644832974,
+            0.9012427309461793
+          ]
+        }
+      ]
+    },
+    {
+      "case": 66,
+      "method": "model",
+      "elapsed_ms": 95.1294,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.061330330213574466,
+            0.0002282131954130785,
+            0.037198725644832974,
+            0.9012427309461793
+          ]
+        }
+      ]
+    },
+    {
+      "case": 66,
+      "method": "exact",
+      "elapsed_ms": 0.0038,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 67,
+      "method": "suggest",
+      "elapsed_ms": 80.1894,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00023673780683527504,
+            0.00022945415024178958,
+            0.004329482195280963,
+            0.995204325847642
+          ]
+        }
+      ]
+    },
+    {
+      "case": 67,
+      "method": "exact",
+      "elapsed_ms": 0.0057,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 67,
+      "method": "model",
+      "elapsed_ms": 76.3596,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00023673780683527504,
+            0.00022945415024178958,
+            0.004329482195280963,
+            0.995204325847642
+          ]
+        }
+      ]
+    },
+    {
+      "case": 67,
+      "method": "hybrid",
+      "elapsed_ms": 94.7255,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00023673780683527504,
+            0.00022945415024178958,
+            0.004329482195280963,
+            0.995204325847642
+          ]
+        }
+      ]
+    },
+    {
+      "case": 68,
+      "method": "suggest",
+      "elapsed_ms": 0.0027,
+      "reason": "exact",
+      "index": 1,
+      "requests": []
+    },
+    {
+      "case": 68,
+      "method": "exact",
+      "elapsed_ms": 0.003,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 68,
+      "method": "hybrid",
+      "elapsed_ms": 0.002,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 68,
+      "method": "model",
+      "elapsed_ms": 80.5247,
+      "index": 1,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 1,
+          "scores": [
+            0.00019095639243453343,
+            0.9990347598798042,
+            0.000286659497090833,
+            0.0004876242306705518
+          ]
+        }
+      ]
+    },
+    {
+      "case": 69,
+      "method": "suggest",
+      "elapsed_ms": 0.003,
+      "reason": "exact",
+      "index": 0,
+      "requests": []
+    },
+    {
+      "case": 69,
+      "method": "model",
+      "elapsed_ms": 86.2285,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 0,
+          "scores": [
+            0.9989136023181521,
+            0.00023762028823939307,
+            0.0003457354793274193,
+            0.0005030419142811696
+          ]
+        }
+      ]
+    },
+    {
+      "case": 69,
+      "method": "exact",
+      "elapsed_ms": 0.0036,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 69,
+      "method": "hybrid",
+      "elapsed_ms": 0.0021,
+      "index": 0,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 70,
+      "method": "suggest",
+      "elapsed_ms": 72.9964,
+      "reason": "no_unique_match",
+      "index": null,
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00026910881901286594,
+            0.0006871934433030186,
+            0.0006871934433030186,
+            0.9983565042943812
+          ]
+        }
+      ]
+    },
+    {
+      "case": 70,
+      "method": "model",
+      "elapsed_ms": 71.0017,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00026910881901286594,
+            0.0006871934433030186,
+            0.0006871934433030186,
+            0.9983565042943812
+          ]
+        }
+      ]
+    },
+    {
+      "case": 70,
+      "method": "hybrid",
+      "elapsed_ms": 96.728,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": [
+        {
+          "choice": 3,
+          "scores": [
+            0.00026910881901286594,
+            0.0006871934433030186,
+            0.0006871934433030186,
+            0.9983565042943812
+          ]
+        }
+      ]
+    },
+    {
+      "case": 70,
+      "method": "exact",
+      "elapsed_ms": 0.0066,
+      "index": null,
+      "reason": "safe_abstention",
+      "requests": []
+    },
+    {
+      "case": 71,
+      "method": "suggest",
+      "elapsed_ms": 0.003,
+      "reason": "exact",
+      "index": 2,
+      "requests": []
+    },
+    {
+      "case": 71,
+      "method": "hybrid",
+      "elapsed_ms": 0.0028,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 71,
+      "method": "exact",
+      "elapsed_ms": 0.0023,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": []
+    },
+    {
+      "case": 71,
+      "method": "model",
+      "elapsed_ms": 75.7618,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0002957341691214661,
+            0.0002957341691214661,
+            0.9989504898386917,
+            0.00045804182306530424
+          ]
+        }
+      ]
+    },
+    {
+      "case": 72,
+      "method": "suggest",
+      "elapsed_ms": 84.1485,
+      "reason": "semantic",
+      "index": 2,
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003245882604727612,
+            0.00034552240470304117,
+            0.9982983499763856,
+            0.0010315393584386994
+          ]
+        }
+      ]
+    },
+    {
+      "case": 72,
+      "method": "hybrid",
+      "elapsed_ms": 81.207,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003245882604727612,
+            0.00034552240470304117,
+            0.9982983499763856,
+            0.0010315393584386994
+          ]
+        }
+      ]
+    },
+    {
+      "case": 72,
+      "method": "model",
+      "elapsed_ms": 90.3761,
+      "index": 2,
+      "reason": "correct_action",
+      "requests": [
+        {
+          "choice": 2,
+          "scores": [
+            0.0003245882604727612,
+            0.00034552240470304117,
+            0.9982983499763856,
+            0.0010315393584386994
+          ]
+        }
+      ]
+    },
+    {
+      "case": 72,
+      "method": "exact",
+      "elapsed_ms": 0.0049,
+      "index": null,
+      "reason": "missed_target",
+      "requests": []
+    }
+  ]
+}

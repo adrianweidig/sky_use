@@ -932,7 +932,7 @@ def request(req, *, observer=False):
 
 
 def _text_advice(req, stream, observer):
-    """Only explicit facts for a local model. The worker supplies the access mode."""
+    """Only explicit facts or label choices. The worker supplies the access mode."""
     background = observer and not req.get("verify_goal")
 
     def check(current):
@@ -944,10 +944,13 @@ def _text_advice(req, stream, observer):
 
     with task.inference:
         check(native("stats"))
-        assessment = task.assess_text(req["facts"], req["assess"])
+        if "suggest" in req:
+            advice = task.suggest(req["suggest"], guard=lambda: check(native("stats")))
+        else:
+            advice = task.assess_text(req["facts"], req["assess"])
         latest = describe()
         check(latest)
-    return assessment, latest
+    return advice, latest
 
 
 def _request(req, *, observer=False):
@@ -963,6 +966,9 @@ def _request(req, *, observer=False):
         return run_control(sys.modules[__name__],req)
     if op=="stats":return describe()
     if op=="observe":
+        if "suggest" in req:
+            from skydive_pipeline.label_choice import validate_request
+            validate_request(req)
         ensure(not ("assess" in req and "assessments" in req),"assess oder assessments angeben.")
         if "facts" in req:
             ensure("assess" in req and not req.get("preview"),"facts erfordert assess ohne Vorschau.")
@@ -978,8 +984,9 @@ def _request(req, *, observer=False):
             if after is not None:
                 ensure(result["preview"]["frame"]>after,"Vorschau nicht aktualisiert.")
             return result
-        if not result["timed_out"] and "facts" in req:
-            result["assessment"], result["stream"] = _text_advice(req, result["stream"], observer)
+        if not result["timed_out"] and ("facts" in req or "suggest" in req):
+            field = "suggestion" if "suggest" in req else "assessment"
+            result[field], result["stream"] = _text_advice(req, result["stream"], observer)
         elif not result["timed_out"] and ("assess" in req or "assessments" in req):
             from skydive_pipeline.connection import require_input
             require_input(task.settings,"image")

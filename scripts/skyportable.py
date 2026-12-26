@@ -324,12 +324,17 @@ class Desktop:
             yield lambda keys, ttl_ms=185: update(chord(list(keys)) if keys else (), ttl_ms)
 
     def observe(self, opts, previous=None):
+        suggest = "suggest" in opts
+        if suggest:
+            from skydive_pipeline.label_choice import validate_request
+            validate_request(opts)
         require(not ("assess" in opts and "assessments" in opts), "Nur eine Bewertungsart angeben.")
         if "preview" in opts or "marks" in opts:
             from skydive_pipeline.vision_marks import validate_preview
             validate_preview(opts)
         if "facts" in opts:
             require("assess" in opts and not opts.get("preview"),"facts erfordert assess ohne Vorschau.")
+        if suggest or "facts" in opts:
             token, target, feed = self.token, self.window, self.dll
             task, access, generation = self.task, self.access, self.generation
         threshold = opts.get("threshold", 0)
@@ -392,7 +397,7 @@ class Desktop:
             result.update(_preview_jpeg=base64.b64encode(data).decode("ascii"),
                           preview=dict(frame=frame.frame, region=list(region), mimeType="image/jpeg",**target))
             return result
-        if "facts" in opts:
+        if suggest or "facts" in opts:
             def text_state():
                 # current() in stats verifies the original window and application.
                 # A changing title, such as a counter, does not change that identity.
@@ -412,8 +417,10 @@ class Desktop:
 
             with task.inference:
                 text_state()
-                opinion = task.assess_text(opts["facts"], opts["assess"])
-                result.update(assessment=opinion, stream=text_state())
+                opinion = (task.suggest(opts["suggest"], guard=text_state) if suggest else
+                           task.assess_text(opts["facts"], opts["assess"]))
+                result["stream"] = text_state()
+                result["suggestion" if suggest else "assessment"] = opinion
         elif "assess" in opts or "assessments" in opts:
             from skydive_pipeline.connection import require_input
             require_input(self.task.settings,"image")

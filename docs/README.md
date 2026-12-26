@@ -53,7 +53,7 @@
 
 ## Privacy and safety
 
-- [Review SkyUse 4.4.0](review.md)
+- [Review SkyUse 4.5.0](review.md)
 - [SkyUse security and privacy review](security-review.md)
 - [Who receives a native session?](client-privacy-issues.md)
 
@@ -107,6 +107,9 @@
 - [Windows 4.4.0 click measurements and application receipts](../paper/data/desktop-4.4.json)
 - [Verify the paired Windows measurements offline](../paper/paired_checks.py)
 - [Parallel request experiments](../paper/v41/README.md)
+- [New label tasks and separate regression check](../paper/v45/README.md)
+- [Recheck the four label routes offline](../paper/v45/selection.py)
+- [Verify the failed Spanish example and the follow-up](../paper/v45/regression.py)
 - [Seven-language button order study, including the wrong recommendation](../paper/v44/README.md)
 - [Offline verifier and optional local replication](../paper/v44/transfer.py)
 - [All 504 route timings with raw decision scores](../paper/v44/windows-transfer.json)
