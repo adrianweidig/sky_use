@@ -25,7 +25,7 @@
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
 - [Windows · SkyUse Studio launcher](windows-setup.md)
-- [SkyUse 4.6.1 on macOS](mac-release-issues.md)
+- [SkyUse 4.7.0 on macOS](mac-release-issues.md)
 
 ## Use SkyUse
 
@@ -61,7 +61,7 @@
 
 ## Privacy and safety
 
-- [Review SkyUse 4.6.1](review.md)
+- [Review SkyUse 4.7.0](review.md)
 - [SkyUse security and privacy review](security-review.md)
 - [Who receives a native session?](client-privacy-issues.md)
 

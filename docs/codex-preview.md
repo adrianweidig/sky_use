@@ -6,12 +6,12 @@
 
 ## Download the standalone preview
 
-[Download the preview ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-Codex-preview.zip) · [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SHA256SUMS) · [Install Core](getting-started.md#install-once)
+[Download the preview ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.7.0/SkyUse-Codex-preview.zip) · [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.7.0/SHA256SUMS) · [Install Core](getting-started.md#install-once)
 
-The 4.6.1 release includes preview **4.6.1**. Its SHA-256 digest is `b18a12594f5bb52f3322d6f5634a2874c40f502de72575042d0ccd831a278b81`. [Verify its build provenance](distribution.md#check-before-opening) from the download directory with the GitHub CLI.
+The 4.7.0 release includes preview **4.7.0**. Its SHA-256 digest is `b3e88048bf87842e046e5eac5ad3f9d42c96517de37f1baac68af38ba0952d2f`. [Verify its build provenance](distribution.md#check-before-opening) from the download directory with the GitHub CLI.
 
 ```sh
-gh attestation verify SkyUse-Codex-preview.zip --repo adrianweidig/sky_use --signer-workflow adrianweidig/sky_use/.github/workflows/compatibility.yml --source-digest f05a5a0657fbdac79d97591bd7fb96d6fc1fa2e0
+gh attestation verify SkyUse-Codex-preview.zip --repo adrianweidig/sky_use --signer-workflow adrianweidig/sky_use/.github/workflows/compatibility.yml --source-digest 2216a1db8449848a34cc0e58912d79804c15bff7
 ```
 
 ## What the preview can do
@@ -58,7 +58,7 @@ The [preview check](../test/preview_evidence.py) talks to the actual ZIP over st
 
 On 26 December 2026 the [4.6.0 release](https://github.com/adrianweidig/sky_use/releases/tag/v4.6.0) and preview 4.5.0 returned these three results in order on two ARM64 systems. Windows 11 used OCR for the empty search and UI Automation for the other two. Linux X11 used OCR in all three. Both sessions ended with an explicit stop. These are small, controlled examples. The earlier Windows test window delayed each incoming message and caused a timeout. The [fixture](../test/parallel_panel.py) now wakes on Windows messages. The application's timeout was unchanged.
 
-Run the following from the current repository root. Download and [verify](distribution.md#check-before-opening) the preview ZIP and the matching 4.6.1 Core archive in a separate `release` directory first. Use a trusted checkout. The ZIP comparison checks consistency with your checkout, while the GitHub attestation ties the package to the official build.
+Run the following from the current repository root. Download and [verify](distribution.md#check-before-opening) the preview ZIP and the matching 4.7.0 Core archive in a separate `release` directory first. Use a trusted checkout. The ZIP comparison checks consistency with your checkout, while the GitHub attestation ties the package to the official build.
 
 **Windows** requires an interactive desktop, SkyUse 4.6, Python 3.13 and Node.js 18+. The [panel](../test/parallel_panel.py) opens without requesting focus and closes with the test. Run this outside active desktop tasks.
 
@@ -81,7 +81,7 @@ docker build -t skyuse-x11-test - < test/linux.Dockerfile
 docker run --rm --init --network none --read-only --cap-drop=ALL \
   --tmpfs /tmp:rw,exec,nosuid,nodev,size=590m \
   -v "$PWD:/src:ro" skyuse-x11-test bash /src/test/preview_x11.sh \
-  /src/release/SkyUse-Core-4.6.1.pyz /src/release/SkyUse-Codex-preview.zip
+  /src/release/SkyUse-Core-4.7.0.pyz /src/release/SkyUse-Codex-preview.zip
 ```
 
 This checks evidence for a visible label. An application can show the same label before and after a click. For an actual task, confirm a change you can attribute to that action.
@@ -95,12 +95,12 @@ docker run --rm --init --network none --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=590m \
   -v "$PWD:/src:ro" -v "${CODEX_LINUX:?Set CODEX_LINUX first}:/release/codex:ro" \
   skyuse-x11-test bash /src/test/preview_x11.sh \
-  /src/release/SkyUse-Core-4.6.1.pyz /src/release/SkyUse-Codex-preview.zip --codex-review
+  /src/release/SkyUse-Core-4.7.0.pyz /src/release/SkyUse-Codex-preview.zip --codex-review
 ```
 
 The [test driver](../test/preview_review.py) checks that the ZIP matches the source and the [eight recorded plans](../test/preview_plans.json) still match the prompts. It creates a temporary profile, loads the nine preview tools and observes every edit and save event in the [GTK note](../test/directory_note_linux.py). The profile lives under `/tmp`. Codex may warn that it declined to create optional PATH aliases there. The test calls its mounted binary directly.
 
-| Case on Linux ARM64 · Core and preview 4.6.1 | Tool calls | App evidence |
+| Case on Linux ARM64 · Core and preview 4.7.0 | Tool calls | App evidence |
 | --- | ---: | --- |
 | Check readiness | 1 | Empty note at startup |
 | Find the practice window | 1 | Window metadata without a title, no edit |
@@ -130,7 +130,7 @@ The fixture makes rejection final and accepts a second click. An empty list or a
 
 [Raw tool sequences and app events](../benchmarks/results/receipt-pairs-4.6.1.json) · [Test window and both policies](../test/preview_receipts.py)
 
-To replay this release, use the same isolated command above and replace `--codex-review` with `--receipts`. Use the version of the repository containing this experiment alongside the 4.6.1 archives. The driver checks the local package bytes, Core version and access mode before the first test click.
+To replay this 4.6.1 experiment, use the [original experiment checkout](https://github.com/adrianweidig/sky_use/tree/5f14445f2f1d2c5c4468052eba93f3c19a4d57fe), the [Core and preview 4.6.1 archives](https://github.com/adrianweidig/sky_use/releases/tag/v4.6.1) and the isolated command above. Change the Core filename to `SkyUse-Core-4.6.1.pyz` and replace `--codex-review` with `--receipts`. The driver checks the local package bytes, Core version and access mode before the first test click.
 
 ## What the recording establishes
 

@@ -1,4 +1,4 @@
-# Review SkyUse 4.6.1
+# Review SkyUse 4.7.0
 
 [GitHub source](https://github.com/adrianweidig/sky_use/tree/main) · [Raw copy of this guide](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/review.md) · [Security reporting](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md) · [License](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSE)
 

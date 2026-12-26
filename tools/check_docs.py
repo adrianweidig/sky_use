@@ -443,7 +443,7 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "## MCP Registry", "",
                 "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
                 "requires Node.js 18 or later. Keep tool approval enabled.", "",
-                "- [io.github.adrianweidig/skyuse 4.6.1](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.1)", "",
+                "- [io.github.adrianweidig/skyuse 4.7.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.0)", "",
             ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([

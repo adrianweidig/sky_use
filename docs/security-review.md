@@ -1,8 +1,14 @@
 # SkyUse security and privacy review
 
-**26 December 2026 · Selected changes through SkyUse 4.6.1**
+**26 December 2026 · Selected changes through SkyUse 4.7.0**
 
 The SkyUse maintainers checked specific changes in each version below. The original review on 25 December covered selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+
+## Review of the 4.7.0 changes
+
+- **Local voice data.** [The listening view](../scripts/skydive_pipeline/studio_listen.py) and [the floating screen control](../scripts/skydive_pipeline/studio_live_bar.py) can display a transcript from the local speech process. The word match itself does not create a transcript. [Visibility tests](../test/test_studio_heard.py) cover hiding and clearing text. Clear visible text before sharing your screen. A learned pattern stores local acoustic features. It cannot authenticate the speaker or block all replays.
+- **Direct requests.** Rules parse a single command. For open or switch, the optional [local check](../scripts/skyuse_decision_bridge.py) can veto that action from a redacted prompt. The model never chooses the target. [A synthetic sequence](../test/test_voice_sequence.py) exercises focus, OCR click and literal typing up to the input boundary and blocks another write after focus changes. No real account or outgoing message is part of that test.
+- **Remembered connections.** [Planner settings](../scripts/skydive_pipeline/studio_local_preference.py) store the checked local target or a protected binding. They contain no API key or persistent input permission. [Launch tests](../test/test_studio_freefall.py) cover the separate full-screen Freefall process and its prompt. [The export policy](../tools/check_export.py) excludes private planner files and temporary writes. Always check the operator of a local service before sharing a task or screen.
 
 ## Review of the 4.6.1 changes
 

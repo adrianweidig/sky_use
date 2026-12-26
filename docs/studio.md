@@ -46,7 +46,9 @@ The [setup video](media/skyuse-listening.mp4) shows the settings and skips ahead
 
 Open **Live → Voice only** with **Ctrl+3** or `skyuse studio --listen`. The microphone starts off. To practice silently, finish the six tutorial steps and choose **Practice voice control**. The exercise shows your wake phrase and reply or a text-only notice. It opens no microphone or other app.
 
-![Listening mode in Studio with the microphone off, a configurable reply, duration and a separate control permission.](media/skyuse-listening.png)
+![Voice only in Live. Last heard displays Open Notes. The selected Draft only mode leaves the app closed.](media/skyuse-live-voice-en.png)
+
+*Studio 4.7 with a simulated transcript in a disposable desktop. No microphone or app was used for this illustration. The [earlier layout](media/skyuse-listening.png) matches the setup video.*
 
 1. If you see **Set up speech**, follow it to [local speech setup](live.md#voice-and-microphone). Under **Activation**, edit **Wake phrase** and **Spoken reply**, then choose **Microphone** and **Spoken feedback**. **Voice and language** opens the detailed settings and preview.
 2. **Save** appears when you change the phrase, reply or feedback mode. Save to use them in both Live views. You can also try changes for this run without saving.

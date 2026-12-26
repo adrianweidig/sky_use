@@ -7,13 +7,13 @@
 [**Try it in your browser**](https://adrianweidig.github.io/sky_use/practice.html) · [**Watch Codex do it · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Connect your agent**](docs/getting-started.md#connect-your-client) · [Deutsch](README.de.md)
 
 [![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.1) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
 [![All 14 click and read pairs. Median time was 153.0 ms for SkyUse 4.4.0 and 288.6 ms for Codex Computer Use.](docs/media/skyuse-latency.svg)](https://adrianweidig.github.io/sky_use/benchmarks/#click)
 
 **47% lower median latency** for a click and a fresh UI Automation read. SkyUse took **153.0 ms** and Codex Computer Use took **288.6 ms**. SkyUse 4.4.0 on one Windows 11 ARM64 PC. Setup and model reasoning excluded. [**Explore all 14 pairs**](https://adrianweidig.github.io/sky_use/benchmarks/#click) · [Raw data](paper/data/desktop-4.4.json) · [Rebuild the chart](tools/readme_chart.py)
 
-[**Core 4.6.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-Core-4.6.1.pyz) · [**Studio 4.6.1**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.1/SkyUse-4.6.1.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
+[**Core 4.7.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.7.0/SkyUse-Core-4.7.0.pyz) · [**Studio 4.7.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.7.0/SkyUse-4.7.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
 
 ## Why run SkyUse locally?
 
@@ -49,8 +49,8 @@ flowchart LR
 
 | Platform | Install Core |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.1.pyz install` |
-| macOS or Linux | `python3.13 SkyUse-Core-4.6.1.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.7.0.pyz install` |
+| macOS or Linux | `python3.13 SkyUse-Core-4.7.0.pyz install` |
 
 If `skyuse` is missing from your PATH, use the [full launcher path](docs/getting-started.md#installed-launcher).
 

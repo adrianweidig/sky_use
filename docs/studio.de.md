@@ -33,6 +33,10 @@ Das [Video zur Einrichtung](media/skyuse-listening.mp4) zeigt die Einstellungen 
 
 Öffne **Live → Nur Stimme** mit **Strg+3** oder `skyuse studio --listen`. Das Mikrofon bleibt zunächst aus. Nach den sechs Tutorialschritten kannst du **Sprachsteuerung üben** wählen. Die Übung zeigt dein Aktivierungswort und die Antwort oder einen Hinweis bei ausgeschalteter Sprachausgabe. Ton und Mikrofon bleiben aus. Die Übung öffnet keine andere App.
 
+![Live mit Nur Stimme und Zuletzt gehört im Modus Nur Entwurf.](media/skyuse-live-voice-de.png)
+
+*Studio 4.7 auf einem isolierten Testbildschirm. Der Wortlaut ist simuliert. Das Mikrofon blieb aus. Die [frühere Ansicht](media/skyuse-listening.png) entspricht dem Einrichtungsvideo.*
+
 1. Falls **Sprache einrichten** erscheint, richte darüber die [lokale Spracherkennung](live.de.md#aktivierungswort-und-antwort-einstellen) ein. Unter **Aktivierung** bearbeitest du **Aktivierungswort** und **Gesprochene Antwort**. Wähle **Mikrofon** und **Sprachausgabe**. Unter **Stimme und Sprache** findest du die Details und **Vorhören**.
 2. **Speichern** erscheint, sobald du Wort, Antwort oder Sprachausgabe änderst. Gespeicherte Einstellungen gelten für beide Live-Ansichten. Du kannst Änderungen auch ohne Speichern für diesen Start ausprobieren.
 3. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass für den ersten Versuch **Zugriff → Nur Entwurf** ausgewählt. Klicke auf **Einschalten**, prüfe die Freigaben und bestätige.
