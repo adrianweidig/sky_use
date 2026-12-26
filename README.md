@@ -3,13 +3,13 @@
 **[The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux](docs/skydive.md)**
 
 [![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.4.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.5.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
 SkyUse is a local **Model Context Protocol (MCP) server** and desktop app. Give your agent a window and a goal. It can follow live changes, click, type and verify the result, even in apps without an API.
 
 **47% lower median latency than Codex Computer Use.** A click and a fresh accessibility read took **153.0 ms vs 288.6 ms** on one Windows ARM64 PC. SkyUse 4.4.0 was faster in [all 14 pairs](docs/decision-benchmark.md). Setup and agent thinking time were excluded.
 
-[**Core 4.4.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.4.0/SkyUse-Core-4.4.0.pyz) · [**Studio 4.4.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.4.0/SkyUse-4.4.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md) · [Italiano](docs/studio.it.md)
+[**Core 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-Core-4.5.0.pyz) · [**Studio 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-4.5.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Deutsch](README.de.md) · [Italiano](docs/studio.it.md)
 
 [![Watch the 32-second SkyUse Live recording. SkyUse types “Launch day”, clicks “Save note” and finds “Saved” in the test window.](docs/media/skyuse-workflow.svg)](https://adrianweidig.github.io/sky_use/media/skyuse-live.mp4)
 
@@ -39,8 +39,8 @@ flowchart LR
 
 | Platform | Install Core |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.4.0.pyz install` |
-| macOS or Linux | `python3.13 SkyUse-Core-4.4.0.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.5.0.pyz install` |
+| macOS or Linux | `python3.13 SkyUse-Core-4.5.0.pyz install` |
 
 If `skyuse` is missing from your PATH, use the [full launcher path](docs/getting-started.md#installed-launcher).
 
