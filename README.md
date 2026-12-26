@@ -1,11 +1,11 @@
-# SkyUse
+# SkyUse · Local desktop automation for AI agents
 
 **[The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux](docs/skydive.md)**
 
 [![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
 [![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.4.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
-Give your agent a window and a goal. SkyUse reads live changes, clicks or types with permission and checks what happened. **Esc** stops control.
+SkyUse is a local **Model Context Protocol (MCP) server** and desktop app. Give your agent a window and a goal. It can follow live changes, click, type and verify the result, even in apps without an API.
 
 **47% lower median latency than Codex Computer Use.** A click and a fresh accessibility read took **153.0 ms vs 288.6 ms** on one Windows ARM64 PC. SkyUse 4.4.0 was faster in [all 14 pairs](docs/decision-benchmark.md). Setup and agent thinking time were excluded.
 
@@ -15,9 +15,13 @@ Give your agent a window and a goal. SkyUse reads live changes, clicks or types 
 
 [**Watch Live · 32 s**](https://adrianweidig.github.io/sky_use/#film) · [Studio tour · 48 s](https://adrianweidig.github.io/sky_use/?video=tutorial#film) · [Voice · 32 s](https://adrianweidig.github.io/sky_use/?video=voice#film) · [Game test · 1:59](https://adrianweidig.github.io/sky_use/?video=game#film)
 
-## Start with your agent
+## What can SkyUse automate?
 
-[Core](docs/core.md) runs without Tk, speech or a model. [Connect Codex, Claude Code, Cline, VS Code, Hermes or another agent](docs/mcp-clients.md). Ask it to call `skyuse_status` first. Use `access=observe` to read. [Wayland](docs/wayland.md) supports observation only.
+> In the test notes window, enter “Launch day”, click “Save note” and check that “Saved” appears. Stop if the target changes.
+
+- **Follow a build log** without taking focus. Use `access=observe` with accessibility data or local OCR where supported.
+- **Test a form** with one agent in control and [other clients watching](docs/sessions.md). Press **Esc** to stop control.
+- **Repeat a task.** [Find installed apps](docs/learning.md) by name and remember past checks in [SQLite](docs/memory.md). Memory and Hindsight sync are opt-in.
 
 ```mermaid
 flowchart LR
@@ -29,27 +33,58 @@ flowchart LR
   B -. optional .-> E[Model advice or local memory]
 ```
 
-## First result in Studio
+## Install SkyUse Core and connect an MCP client
 
-Download the [verified setup](docs/distribution.md#check-before-opening). Use Python 3.13 with Tk and check the [platform requirements](docs/getting-started.md#platforms).
+[Core](docs/core.md) runs without Studio, Tk, audio libraries or a decision model. Use [Python 3.13](docs/getting-started.md#platforms) and, on macOS and Linux, Cargo. [Verify the installer](docs/distribution.md#check-before-opening) before running it.
 
-| Windows | macOS and Linux |
-| --- | --- |
-| `py -3.13 SkyUse-4.4.0.pyz` | `python3.13 SkyUse-4.4.0.pyz` |
+| Platform | Install Core |
+|---|---|
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.4.0.pyz install` |
+| macOS or Linux | `python3.13 SkyUse-Core-4.4.0.pyz install` |
 
-Choose **Install → Open Studio**, then **F1 → Insert example → Check**. The tutorial uses sample data. [Live](docs/live.md) adds scrolling and tab changes. Try a [wake phrase](docs/live.md#quick-wake), [10 voices](https://adrianweidig.github.io/sky_use/voices.html), [shared sessions](docs/sessions.md), [app discovery](docs/learning.md) or [SQLite and Hindsight](docs/memory.md).
+If `skyuse` is missing from your PATH, use the [full launcher path](docs/getting-started.md#installed-launcher).
 
-## What the tests measured
+| Agent | Connect once |
+|---|---|
+| Codex | `skyuse connect --client codex` |
+| [Claude Code](docs/mcp-clients.md#claude-code-marketplace-and-mcpb) | `skyuse connect --client claude` |
+| [Hermes](docs/getting-started.md#hermes) | `skyuse connect --client hermes` |
+| VS Code | `skyuse config --client vscode --link` prints an import link. |
+| Cline extension | `skyuse config --client cline` prints JSON. |
+| [Cline CLI 3](llms-install.md) | `skyuse config --client cline-cli` prints CLI-specific JSON. |
+
+[Cursor, Gemini CLI, GitHub Copilot CLI, Zed, OpenCode and other clients](docs/mcp-clients.md) also work with Core. Check the connection in a new chat.
+
+> Call `skyuse_status` without arguments. Report the version and capabilities. Leave desktop sessions closed.
+
+## Try SkyUse Studio and local voice control
+
+Open the [full installer](docs/getting-started.md#install-once) with Python 3.13 and Tk. Choose **Install → Open Studio**, then **F1 → Insert example → Check** to practice with sample data.
+
+In [Live](docs/live.md), select a window and try `Show "Save"`, `Scroll down` or `Next tab`. The optional Voice profile adds a [custom wake phrase](docs/live.md#quick-wake), local speech recognition and [ten voice previews](https://adrianweidig.github.io/sky_use/voices.html). Start in **Draft only** to review spoken instructions before acting.
+
+## Is SkyUse faster than Computer Use?
+
+**Yes, for the [Windows click test](paper/data/desktop-4.4.json) above.** It measured Codex Computer Use. End-to-end task time, Anthropic Computer Use and OpenAI Skydive were outside that test. The experiments below ran separately.
 
 | Question | Result |
 |---|---|
 | [Add a model to every click?](docs/decision-benchmark.md#with-and-without-advice) | In a separate 14-pair run, **204.8 ms** direct and **402.9 ms** with Nemotron advice. Both delivered every click. |
 | [When does a model help?](paper/v44/README.md) | Across 8 text tasks, 7 languages and 3 label orders, exact matching scored **105/168**. Nemotron scored **167/168**. Matching first saved **25% of calls** with the same error. |
 | [Ask eight questions at once?](docs/benchmark-issues.md#eight-text-decisions) | **834 → 600 ms** until all eight answers arrived. The first serial answer was faster. 20 paired rounds. |
+| [Can SkyUse suggest a label without clicking?](paper/v45/README.md) | Across 72 English and German cases, exact matching scored **48/72**. SkyUse 4.5 suggestions scored **72/72** with **54 calls**. |
+
+`skyuse benchmark` measures MCP startup and discovery. `skyuse benchmark --decision` compares three label-selection methods with a compatible local model. Neither sends desktop input.
 
 [Try label advice](docs/mcp-clients.md#choose-a-label-without-clicking) · [Run your own benchmark](docs/self-benchmark.md) · [Whitepaper](paper/main.pdf) · [Research data](paper/README.md) · [Read the code](docs/review.md) · [Skydive comparison](docs/skydive.md) · [Agent guide](llms-full.txt)
 
-SkyUse is [source-available](LICENSE) under PolyForm Noncommercial 1.0.0. Arrange [paid commercial use](COMMERCIAL.md) directly with the author.
+## Privacy, platform support and licensing
+
+**Does SkyUse send my screen to a model?** Direct control runs locally. Your agent can receive text and explicitly requested image crops. Check [what the client receives](docs/review.md) and where it processes results. Label advice uses text only.
+
+**Can I control a Linux desktop?** X11 supports input. [Wayland](docs/wayland.md) supports observing one window shared through the desktop portal. Control requires an accessible desktop and OS permissions.
+
+**Can I use SkyUse commercially?** SkyUse is [source-available](LICENSE) under PolyForm Noncommercial 1.0.0. Arrange [paid commercial use](COMMERCIAL.md) directly with the author.
 
 SkyUse is independent and incorporates selected [Freefall](https://github.com/walidboulanouar/freefall) code under the [MIT license](vendor/freefall/LICENSE).
 

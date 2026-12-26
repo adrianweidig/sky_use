@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090c16">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; object-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'">
-  <meta name="description" content="SkyUse is a source-available alternative to OpenAI Skydive for macOS, Windows and Linux. Control a window from an MCP agent or use local voice in Studio.">
+  <meta name="description" content="Automate Windows, macOS and Linux with a local MCP server for Codex, Claude Code, Cline, VS Code and Hermes. See SkyUse in action and verify the benchmarks.">
   <link rel="canonical" href="https://adrianweidig.github.io/sky_use/">
   <link rel="alternate" type="text/plain" title="SkyUse for agents" href="llms.txt">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SkyUse">
-  <meta property="og:title" content="SkyUse · Desktop control for your agent">
+  <meta property="og:title" content="SkyUse · Local desktop automation for AI agents">
   <meta property="og:description" content="The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux. See the paired Windows benchmark and connect your agent.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="SkyUse · Desktop control for your agent">
+  <meta name="twitter:title" content="SkyUse · Local desktop automation for AI agents">
   <meta name="twitter:description" content="153.0 ms vs 288.6 ms for a click and a follow-up read. See 14 matched trials against Codex Computer Use on Windows ARM64.">
   <meta name="twitter:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-live.png">
   <meta property="og:image:alt" content="A SkyUse Live session on a test window">
@@ -22,9 +22,12 @@
   {
     "@context": "https://schema.org",
     "@type": ["SoftwareApplication", "SoftwareSourceCode"],
+    "@id": "https://adrianweidig.github.io/sky_use/#skyuse",
     "name": "SkyUse",
+    "sameAs": "https://github.com/adrianweidig/sky_use",
     "url": "https://adrianweidig.github.io/sky_use/",
-    "description": "Control a selected desktop window with an MCP client or SkyUse Studio. Optional local decision models, voice control and SQLite memory.",
+    "description": "SkyUse is a local Model Context Protocol server and desktop app. Read a window, control authorized apps and check the visible result. Wayland supports observation only.",
+    "featureList": ["Local MCP server over stdio", "Window observation and input verification", "Local OCR", "Optional speech control", "Optional SQLite memory"],
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": ["macOS", "Windows", "Linux"],
     "inLanguage": ["en", "de", "fr", "it", "es", "pt", "zh"],
@@ -44,7 +47,7 @@
   <link rel="icon" href="media/skyuse-icon.png">
   <link rel="preload" href="site/manrope.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="site/skyuse.css">
-  <title>SkyUse · OpenAI Skydive alternative for macOS, Windows and Linux</title>
+  <title>SkyUse · Local MCP desktop automation and Skydive alternative</title>
   <script defer src="site/languages.js"></script>
   <script defer src="site/page.js"></script>
 </head>

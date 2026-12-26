@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_transfer import engine_fixture
@@ -11,7 +11,9 @@ from test_transfer import engine_fixture
 
 class LocalAdvice(unittest.TestCase):
     def setUp(self):
-        engine = self.engine = engine_fixture()
+        # Exercise the Windows worker on any host without loading a Windows DLL.
+        with patch("skydive_pipeline.motion.library", return_value=Mock()):
+            engine = self.engine = engine_fixture()
         self.state = dict(window="17.21", generation=3, bounds=[10, 20, 600, 400], foreground=False)
         self.desktop = {"desktop": "interactive"}
         self.req = dict(op="observe", facts="Counter 0131", assess="Continue observing.")

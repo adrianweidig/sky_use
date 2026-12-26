@@ -127,6 +127,21 @@ class DocumentationTests(unittest.TestCase):
                          "eight model calls"):
                 self.assertIn(text, machine)
 
+    def test_agent_intro_links_the_readme_and_separates_label_choice_from_clicks(self):
+        self.file("README.md", "# SkyUse")
+        for path in ("README.md", "selection.py"):
+            self.file("paper/v45/" + path, "# Study")
+        self.assertEqual(self.refresh(), [])
+        self.assertNotIn("72/72", self.read("llms.txt"))
+        self.file("paper/v45/regression.py", "# Separate regression")
+        self.assertEqual(self.refresh(), [])
+        for name in ("llms.txt", "llms-full.txt"):
+            text = self.read(name)
+            self.assertEqual(text.count(f"]({docs.REPO}README.md)"), 1)
+            for phrase in ("Which edition", "What does the agent receive", "48/72", "72/72 with 54 calls",
+                           "separate Spanish regression", "cannot send input"):
+                self.assertIn(phrase, text)
+
     def test_checker_detects_and_repairs_only_the_stale_root_copy(self):
         self.assertEqual(self.refresh(), [])
         self.file("llms-full.txt", "# Stale copy")

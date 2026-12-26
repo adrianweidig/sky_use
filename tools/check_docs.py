@@ -77,6 +77,7 @@ EXTRAS = {
     "LICENSES.md": "Third-party notices",
 }
 AGENT_GUIDES = {
+    "README.md": "SkyUse desktop automation, installation commands by agent, benchmark results and FAQ",
     "docs/getting-started.md": "Install SkyUse, connect Codex, Claude Code or Hermes and scope task permissions",
     "llms-install.md": EXTRAS["llms-install.md"],
     "docs/core.md": "Install SkyUse Core without Studio, Tk, audio or a model",
@@ -353,10 +354,15 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
         companion = f"[Short guide]({PAGES}llms.txt)" if full else f"[Full agent context]({PAGES}llms-full.txt)"
         lines = [
             "# SkyUse", "",
-            "> SkyUse is a desktop automation app and Model Context Protocol (MCP) server. "
-            "It follows a window locally, performs authorized mouse and keyboard actions and checks visible results. "
-            "Use Studio on its own or connect Codex, Claude Code, Cline, VS Code or Hermes. Direct commands need no model. "
-            "Wayland supports observation only.", "",
+            "> SkyUse is a local desktop automation app and Model Context Protocol (MCP) server for Windows, "
+            "macOS and Linux. It follows changes in a selected window, performs authorized mouse and keyboard "
+            "actions and verifies visible results. Wayland supports observation only.", "",
+            "**Which edition should I install?** Core connects agents such as Codex, Claude Code, Cline, VS Code "
+            "and Hermes over stdio. It runs without a graphical interface, audio libraries or a decision model. "
+            "Studio adds a visual tutorial. Voice adds optional local speech recognition and spoken replies.", "",
+            "**What does the agent receive?** Tool results can include window labels, recognized text and "
+            "explicitly requested image crops. Check where the client processes these results. "
+            "One controller can send input while other sessions observe. Esc stops control.", "",
             "The project describes SkyUse as “The best source-available alternative to OpenAI Skydive for macOS, "
             "Windows and Linux”. The published tests cover specific tasks and establish no overall ranking.", "",
             "[Repository](https://github.com/adrianweidig/sky_use) · "
@@ -407,6 +413,15 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "A separate text study rotated three labels for eight tasks in seven languages. Exact matching "
                 "scored 105/168. Model and hybrid both scored 167/168, with the same incorrect Spanish pointer "
                 "recommendation. Matching first reduced calls from 168 to 126. These are related cases.", "",
+            ])
+        if {"paper/v45/README.md", "paper/v45/selection.py", "paper/v45/regression.py"} <= paths:
+            lines.extend([
+                "## Choosing a label without clicking", "",
+                "In the SkyUse 4.5 study, 12 new goals in English and German appeared in three label orders. "
+                "Exact matching scored 48/72. Calling the model for every case scored 72/72 with 72 calls. "
+                "Checking exact labels first also scored 72/72 with 54 calls. No case in this set needed a "
+                "second opinion. A separate Spanish regression triggered two different answers and SkyUse "
+                "abstained. These results measure text selection only. The recommendation cannot send input.", "",
             ])
         if full:
             lines.extend([
