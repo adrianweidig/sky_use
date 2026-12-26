@@ -2,7 +2,7 @@
 
 **Use direct controls for a unique label.** A model can add value when an instruction describes an outcome in different words. In the example *“Ich möchte die Liste von A bis Z sehen”*, the visible label was *“Aufsteigend sortieren”*. A literal match missed it. A local text model selected it. Neither answer grants permission to click.
 
-[Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
+[Click timings](#with-and-without-advice) · [Text quality](#choosing-labels) · [Seven languages](#seven-languages) · [Throughput](#multiple-requests) · [Paper](../paper/main.pdf) · [Code review](review.md)
 
 ## With and without advice
 
@@ -35,6 +35,12 @@ The three routes rotated through six orders twice. The hybrid route issued its o
 
 [Inputs and all 36 decisions](../benchmarks/results/windows-semantic-4.4.json) · [Benchmark](../scripts/skydive_pipeline/decision_benchmark.py) · [Offline scorer](../benchmarks/check_semantic.py)
 
+## Seven languages
+
+A separate [4.4.0 supplement](../paper/v44/README.md) tested eight new tasks in seven languages and three label orders. Exact matching scored **105/168**. The model and hybrid routes each scored **167/168**, taking 82.18 ms and 72.60 ms at the median. Matching first cut requests from 168 to 126.
+
+Both model routes recommended a pointer trail when a Spanish user asked for slower movement. The speed control was missing. The mistake occurred in one of the three arrangements and would have passed the confidence check. No input was sent. The [full scores](../paper/v44/windows-transfer.json) are available for inspection. These are repeated translations of eight meanings. They give no estimate of success on unseen applications.
+
 ## Multiple requests
 
 For eight **independent** questions, submitting them together cut the median time until the complete set from 833.7 to 599.6 ms in 20 paired rounds. The first usable serial answer arrived after 105.9 ms. Use a single request if one answer determines the next step. Do not send speculative clicks. [The separate 4.3.0 test](benchmark-issues.md#eight-text-decisions) includes both schedules and all raw rounds.
@@ -47,6 +53,7 @@ Run from the root of the matching checkout with Python 3.13. No desktop or model
 python -I -B paper/paired_checks.py --release 4.4.0
 python -I -B benchmarks/check_advice.py
 python -I -B -S benchmarks/check_semantic.py
+python -I -B -S paper/v44/transfer.py
 ```
 
 ## Measure your own setup

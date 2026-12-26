@@ -29,19 +29,19 @@ For a **fresh Cline CLI 3 profile**, run `skyuse connect --client cline-cli` to 
 
 On Windows, Cline CLI 3.0.77 launches stdio servers through the command shell. Keep the quotes emitted by the `cline-cli` profile when a path contains spaces. The CLI profile rejects paths with variable expansion characters. Do not copy its shell quoting to other clients.
 
-**Installation check, 26 December 2026.** In an empty Windows ARM64 profile with a space in its name, Cline CLI 3.0.77 and local Mistral 5 Nano used the [installation instructions](../llms-install.md) and a verified 4.4.0 Core candidate. The command was reviewed before execution. A fresh session discovered eleven SkyUse tools and returned 4.4.0 from `skyuse_status`. No desktop session was started. This checks Cline CLI. The VS Code extension uses a different profile.
+**Installation check, 26 December 2026.** In an empty Windows ARM64 profile with a space in its name, Cline CLI 3.0.77 and local Mistral 5 Nano used the [installation instructions](../llms-install.md) and the verified [4.4.0 Core installer](https://github.com/adrianweidig/sky_use/releases/download/v4.4.0/SkyUse-Core-4.4.0.pyz). The candidate matched the release byte for byte. The command was reviewed before execution. A fresh session discovered eleven SkyUse tools and returned 4.4.0 from `skyuse_status`. No desktop session was started. This checks Cline CLI. The VS Code extension uses a different profile. The [Cline Marketplace submission](https://github.com/cline/mcp-marketplace/issues/5456) is awaiting review.
 
 ## Claude Code marketplace and MCPB
 
 Use one route per client. Install SkyUse first.
 
 - **Claude Code with the installed plugin** · Run `skyuse connect --client claude`. The Claude CLI registers the [local marketplace](../.claude-plugin/marketplace.json) and installs `skyuse@skyuse-local`. The plugin runs the installed Python command directly. Check it with `claude plugin details skyuse@skyuse-local`.
-- **Claude Code with the repository marketplace** · Run `claude plugin marketplace add "PATH_TO_REPOSITORY"` with the absolute path to the checked-out SkyUse folder. Then run `claude plugin install skyuse@skyuse-local`. Both marketplace routes use the same name.
-- **MCP bundle** · If the [release](https://github.com/adrianweidig/sky_use/releases) includes `SkyUse-VERSION.mcpb`, [verify the file](distribution.md#check-before-opening) and import it in a client that accepts local MCP bundles.
+- **Claude Code with the repository marketplace** · Run `claude plugin marketplace add adrianweidig/sky_use` or pass the absolute path to a local checkout. Then run `claude plugin install skyuse@skyuse-local`. Both marketplace routes use the same name.
+- **MCP bundle** · Download [SkyUse-4.4.0.mcpb](https://github.com/adrianweidig/sky_use/releases/download/v4.4.0/SkyUse-4.4.0.mcpb), [verify the file](distribution.md#check-before-opening) and import it in a client that accepts local MCP bundles.
 
 The [repository plugin](../plugins/skyuse/claude.mcp.json) and [bundle](../distribution/build_mcpb.py) use the same [launcher](../plugins/skyuse/launch.cjs). Use Node.js 18 or later. It starts the existing SkyUse runtime without downloading software or starting a model.
 
-These routes work without a public store or [MCP Registry listing](https://modelcontextprotocol.io/registry/quickstart). SkyUse is [source-available under PolyForm Noncommercial 1.0.0](../LICENSE). Arrange [paid commercial use](../COMMERCIAL.md) separately with [the maintainer](https://github.com/adrianweidig).
+The [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.4.0) lists `io.github.adrianweidig/skyuse` with the release URL and SHA-256 digest. Installing from a launcher still requires SkyUse on the computer that owns the desktop. SkyUse is [source-available under PolyForm Noncommercial 1.0.0](../LICENSE). Arrange [paid commercial use](../COMMERCIAL.md) separately with [the maintainer](https://github.com/adrianweidig).
 
 ## Check the connection
 
@@ -78,6 +78,6 @@ skyuse freefall run --dry-run --provider gemini:MODEL_ID --decider local --text 
 
 ## Coverage
 
-For [#163](https://github.com/walidboulanouar/freefall/issues/163), the original five layouts were checked against SkyUse 4.1.0. The [4.4.0 profile tests](../test/test_mcp_profiles.py) cover ten JSON formats with synthetic paths for Windows, macOS and Linux. VS Code 1.150.0 and Cline CLI 3.0.77 accepted registration in isolated profiles. Claude Code 2.1.358 was tested with the local plugin. The [stdio handshake](../test/ci_compatibility.py) was checked separately. Registration alone does not demonstrate desktop control through each client.
+For [#163](https://github.com/walidboulanouar/freefall/issues/163), the original five layouts were checked against SkyUse 4.1.0. The [4.4.0 profile tests](../test/test_mcp_profiles.py) cover ten JSON formats with synthetic paths for Windows, macOS and Linux. VS Code 1.150.0 and Cline CLI 3.0.77 accepted registration in isolated profiles. Claude Code 2.1.358 installed the plugin from both the local marketplace and GitHub. The [stdio handshake](../test/ci_compatibility.py) was checked separately. Registration alone does not demonstrate desktop control through each client.
 
 For [#423](https://github.com/walidboulanouar/freefall/issues/423), the [ping tests](../vendor/freefall/tests/test_doctor_ping.py) and [Gemini fixtures](../vendor/freefall/tests/test_gemini_providers.py) use simulated replies. The report lacks the model ID and error needed to reproduce a specific account failure.

@@ -62,6 +62,9 @@ EXTRAS = {
     "paper/data/desktop-4.4.json": "Windows 4.4.0 click measurements and application receipts",
     "paper/paired_checks.py": "Verify the paired Windows measurements offline",
     "paper/v41/README.md": "Parallel request experiments",
+    "paper/v44/README.md": "Seven-language button order study, including the wrong recommendation",
+    "paper/v44/transfer.py": "Offline verifier and optional local replication",
+    "paper/v44/windows-transfer.json": "All 504 route timings with raw decision scores",
     "paper/v42/README.md": "Local speech recognizers and pinned model checks",
     "paper/v42/keyword-spotting.md": "Quick wake detection, replay methods and false activations",
     "paper/v42/spoken-keywords.md": "Three wake detectors on recorded words and German speech",
@@ -89,6 +92,7 @@ AGENT_GUIDES = {
     "docs/live.de.md": "Configure a wake phrase and spoken feedback in German, with or without a shared screen",
     "paper/v42/keyword-spotting.md": "Teach a local wake phrase and interpret activation latency and false positives",
     "paper/v42/spoken-keywords.md": "Compare personal enrollment with pretrained keyword detectors on human voices",
+    "paper/v44/README.md": "Check all seven languages and three label orders offline",
     "paper/v42/README.md": "Compare local speech recognizers and reproduce the speech baseline",
     "docs/security-review.md": "Review privacy controls, dependency risks and their limits",
     "docs/self-benchmark.md": "Measure local MCP startup and tools/list round trips without desktop access",
@@ -371,6 +375,13 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
             "before retrying. After Esc or manual takeover, wait for a new instruction. "
             "End only your own session with `skyuse_stop`.", "",
         ]
+        if "docs/mcp-clients.md" in paths:
+            lines.extend([
+                "## MCP Registry", "",
+                "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
+                "requires Node.js 18 or later. Keep tool approval enabled.", "",
+                "- [io.github.adrianweidig/skyuse 4.4.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.4.0)", "",
+            ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([
                 "## Windows click measurements", "",
@@ -385,6 +396,9 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "scored 8/12 by exact matching and 12/12 with local Nemotron on fixed bilingual text cases. "
                 "Matching first achieved 12/12 with eight model calls. Compare paths within each experiment. "
                 "The decision guide below links timings, raw data and offline checks.", "",
+                "A separate text study rotated three labels for eight tasks in seven languages. Exact matching "
+                "scored 105/168. Model and hybrid both scored 167/168, with the same incorrect Spanish pointer "
+                "recommendation. Matching first reduced calls from 168 to 126. These are related cases.", "",
             ])
         if full:
             lines.extend([

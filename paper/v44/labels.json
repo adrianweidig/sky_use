@@ -1,0 +1,72 @@
+{
+  "en": [
+    ["Quiet hours","Quiet hours","Ringtone","Volume"],
+    ["Display units","Currency","Language","Display units"],
+    ["I want to see what the document looked like before my last edit.","Print preview","Version history","Word count"],
+    ["I want to set Sunday as the first day of my calendar week.","Weekend colour","Time zone","Start of week"],
+    ["Show only the places I marked with a star.","Favourites","Nearby","Recent searches"],
+    ["Make the pointer move more slowly.","Pointer size","Pointer colour","Pointer trail"],
+    ["Show me Tuesday’s schedule.","Monday","Wednesday","Thursday"],
+    ["Open the weather forecast.","Settings","Forecast for Berlin","Forecast for Rome"]
+  ],
+  "de": [
+    ["Ruhezeiten","Ruhezeiten","Klingelton","Lautstärke"],
+    ["Anzeigeeinheiten","Währung","Sprache","Anzeigeeinheiten"],
+    ["Ich möchte sehen, wie das Dokument vor meiner letzten Änderung aussah.","Druckvorschau","Versionsverlauf","Wortanzahl"],
+    ["Ich möchte Sonntag als ersten Tag meiner Kalenderwoche einstellen.","Wochenendfarbe","Zeitzone","Wochenbeginn"],
+    ["Zeige nur die Orte, die ich mit einem Stern markiert habe.","Favoriten","In der Nähe","Letzte Suchanfragen"],
+    ["Der Mauszeiger soll sich langsamer bewegen.","Zeigergröße","Zeigerfarbe","Zeigerspur"],
+    ["Zeige mir den Terminplan für Dienstag.","Montag","Mittwoch","Donnerstag"],
+    ["Öffne die Wettervorhersage.","Einstellungen","Vorhersage für Berlin","Vorhersage für Rom"]
+  ],
+  "es": [
+    ["Horario de silencio","Horario de silencio","Tono de llamada","Volumen"],
+    ["Unidades de pantalla","Moneda","Idioma","Unidades de pantalla"],
+    ["Quiero ver cómo era el documento antes de mi última edición.","Vista previa de impresión","Historial de versiones","Número de palabras"],
+    ["Quiero que las semanas de mi calendario empiecen en domingo.","Color del fin de semana","Zona horaria","Inicio de semana"],
+    ["Mostrar solo los lugares que marqué con una estrella.","Favoritos","Cerca","Búsquedas recientes"],
+    ["Hacer que el puntero se mueva más lentamente.","Tamaño del puntero","Color del puntero","Rastro del puntero"],
+    ["Muéstrame el horario del martes.","Lunes","Miércoles","Jueves"],
+    ["Abrir la previsión meteorológica.","Configuración","Previsión para Berlín","Previsión para Roma"]
+  ],
+  "it": [
+    ["Orari di silenzio","Orari di silenzio","Suoneria","Volume"],
+    ["Unità di visualizzazione","Valuta","Lingua","Unità di visualizzazione"],
+    ["Vorrei vedere com'era il documento prima della mia ultima modifica.","Anteprima di stampa","Cronologia delle versioni","Conteggio parole"],
+    ["Vorrei impostare la domenica come primo giorno della settimana nel calendario.","Colore del fine settimana","Fuso orario","Inizio della settimana"],
+    ["Mostra solo i luoghi che ho segnato con una stella.","Preferiti","Vicini","Ricerche recenti"],
+    ["Rallentare il movimento del puntatore.","Dimensione del puntatore","Colore del puntatore","Traccia del puntatore"],
+    ["Mostrami il programma di martedì.","Lunedì","Mercoledì","Giovedì"],
+    ["Aprire le previsioni del tempo.","Impostazioni","Previsioni per Berlino","Previsioni per Roma"]
+  ],
+  "fr": [
+    ["Heures de silence","Heures de silence","Sonnerie","Volume"],
+    ["Unités d’affichage","Devise","Langue","Unités d’affichage"],
+    ["Je veux voir à quoi ressemblait le document avant ma dernière modification.","Aperçu avant impression","Historique des versions","Nombre de mots"],
+    ["Je veux définir le dimanche comme premier jour de la semaine dans mon agenda.","Couleur du week-end","Fuseau horaire","Début de la semaine"],
+    ["Afficher uniquement les lieux que j’ai marqués avec une étoile.","Favoris","À proximité","Recherches récentes"],
+    ["Faire en sorte que le pointeur se déplace plus lentement.","Taille du pointeur","Couleur du pointeur","Trace du pointeur"],
+    ["Montre-moi le programme du mardi.","Lundi","Mercredi","Jeudi"],
+    ["Ouvrir les prévisions météorologiques.","Paramètres","Prévisions pour Berlin","Prévisions pour Rome"]
+  ],
+  "pt": [
+    ["Horário de silêncio","Horário de silêncio","Toque","Volume"],
+    ["Unidades de exibição","Moeda","Idioma","Unidades de exibição"],
+    ["Quero ver como o documento era antes da minha última edição.","Visualização de impressão","Histórico de versões","Contagem de palavras"],
+    ["Quero definir o domingo como o primeiro dia da semana no meu calendário.","Cor do fim de semana","Fuso horário","Início da semana"],
+    ["Mostrar apenas os lugares que marquei com uma estrela.","Favoritos","Perto","Pesquisas recentes"],
+    ["Fazer com que o ponteiro se mova mais lentamente.","Tamanho do ponteiro","Cor do ponteiro","Rastro do ponteiro"],
+    ["Mostre-me a programação de terça-feira.","Segunda-feira","Quarta-feira","Quinta-feira"],
+    ["Abrir a previsão do tempo.","Configurações","Previsão para Berlim","Previsão para Roma"]
+  ],
+  "zh": [
+    ["静音时段","静音时段","铃声","音量"],
+    ["显示单位","货币","语言","显示单位"],
+    ["我想查看我上次编辑前文档的样子。","打印预览","版本历史","字数统计"],
+    ["我想将周日设为日历中每周的第一天。","周末颜色","时区","一周的开始"],
+    ["只显示我用星标标记过的地点。","收藏夹","附近","最近搜索"],
+    ["让指针移动得更慢。","指针大小","指针颜色","指针轨迹"],
+    ["给我看看周二的日程。","星期一","星期三","星期四"],
+    ["打开天气预报。","设置","柏林天气预报","罗马天气预报"]
+  ]
+}

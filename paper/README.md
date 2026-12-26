@@ -10,6 +10,7 @@ The original study and the new experiments share a host. They remain separate es
 | F | When does parallelism help? | Eight answers in 599.6 ms vs 833.7 ms serially, with a higher delay for the first answer. Separate speech checks count word and activation errors. | [Request schedules](../docs/benchmark-issues.md#eight-text-decisions) · [Speech scoring](v42/score_commands.py) |
 | G | What does an extra check cost? | A separate 14-pair experiment took 204.8 ms direct and 402.9 ms with a local text assessment. | `python -I -B benchmarks/check_advice.py` |
 | H | When is a model useful? | A hybrid route scored 12/12 on fixed text cases with eight model calls. Matching alone scored 8/12. | `python -I -B -S benchmarks/check_semantic.py` |
+| [Supplement to H](v44/README.md) | Does label order matter? | 8 tasks in 7 languages and 3 orders. Both model routes made the same wrong choice in 1/168 trials. | `python -I -B -S paper/v44/transfer.py` |
 
 These commands analyze the records offline. The original source files, machine assumptions and limitations are listed in the [reproduction guide](../docs/decision-benchmark.md#check-the-records-offline). The full paper includes exploratory cases where timeouts, occlusion and changing observations make the proposed action unusable.
 

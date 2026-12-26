@@ -18,11 +18,19 @@ Pass the returned `session` to subsequent calls. Use `skyuse_inspect` for labels
 
 Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the visible result. For a `success_label`, call `skyuse_observe` with `verify_goal=true`. Inspect uncertain outcomes before retrying. After Esc or manual takeover, wait for a new instruction. End only your own session with `skyuse_stop`.
 
+## MCP Registry
+
+Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
+
+- [io.github.adrianweidig/skyuse 4.4.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.4.0)
+
 ## Windows click measurements
 
 On one Windows 11 ARM64 host, SkyUse MCP 4.4.0 completed 14/14 paired clicks and follow-up reads faster than Codex Windows Computer Use (`@oai/sky` 26.1218.51550). The medians were 153.0 ms and 288.6 ms respectively, a 47.0% reduction and a Codex/SkyUse ratio of 1.89. The app confirmed 32/32 events including four text entries excluded from the timing comparison. Neither Anthropic Computer Use nor OpenAI Skydive participated. `skyuse benchmark` separately times local MCP startup and tool discovery without desktop access.
 
 A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text check before every click. Both paths delivered 14/14 inputs. In a third test, `skyuse benchmark --decision` scored 8/12 by exact matching and 12/12 with local Nemotron on fixed bilingual text cases. Matching first achieved 12/12 with eight model calls. Compare paths within each experiment. The decision guide below links timings, raw data and offline checks.
+
+A separate text study rotated three labels for eight tasks in seven languages. Exact matching scored 105/168. Model and hybrid both scored 167/168, with the same incorrect Spanish pointer recommendation. Matching first reduced calls from 168 to 126. These are related cases.
 
 ## Start here
 
@@ -44,6 +52,7 @@ A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text c
 - [Configure a wake phrase and spoken feedback in German, with or without a shared screen](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/live.de.md)
 - [Teach a local wake phrase and interpret activation latency and false positives](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/keyword-spotting.md)
 - [Compare personal enrollment with pretrained keyword detectors on human voices](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/spoken-keywords.md)
+- [Check all seven languages and three label orders offline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v44/README.md)
 - [Compare local speech recognizers and reproduce the speech baseline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v42/README.md)
 - [Review privacy controls, dependency risks and their limits](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/security-review.md)
 - [Measure local MCP startup and tools/list round trips without desktop access](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/self-benchmark.md)
@@ -65,7 +74,7 @@ A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text c
 - [SkyUse downloads](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/distribution.md)
 - [Check for SkyUse updates](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/updates.md)
 - [Windows · SkyUse Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
-- [SkyUse 4.3.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [SkyUse 4.4.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
 
 ## Use SkyUse
 
@@ -133,6 +142,8 @@ A separate SkyUse test measured 204.8 ms direct and 402.9 ms with a local text c
 - [Report a security issue privately](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md)
 - [Research paper and data](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/README.md)
 - [Parallel request experiments](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v41/README.md)
+- [Offline verifier and optional local replication](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v44/transfer.py)
+- [All 504 route timings with raw decision scores](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v44/windows-transfer.json)
 - [Contributor guide](https://raw.githubusercontent.com/adrianweidig/sky_use/main/CONTRIBUTING.md)
 - [SkyUse license (PolyForm Noncommercial 1.0.0)](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSE)
 - [Commercial licensing and direct contact](https://raw.githubusercontent.com/adrianweidig/sky_use/main/COMMERCIAL.md)

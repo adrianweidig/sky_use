@@ -18,7 +18,7 @@
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
 - [Windows · SkyUse Studio launcher](windows-setup.md)
-- [SkyUse 4.3.0 on macOS](mac-release-issues.md)
+- [SkyUse 4.4.0 on macOS](mac-release-issues.md)
 
 ## Use SkyUse
 
@@ -107,6 +107,9 @@
 - [Windows 4.4.0 click measurements and application receipts](../paper/data/desktop-4.4.json)
 - [Verify the paired Windows measurements offline](../paper/paired_checks.py)
 - [Parallel request experiments](../paper/v41/README.md)
+- [Seven-language button order study, including the wrong recommendation](../paper/v44/README.md)
+- [Offline verifier and optional local replication](../paper/v44/transfer.py)
+- [All 504 route timings with raw decision scores](../paper/v44/windows-transfer.json)
 - [Local speech recognizers and pinned model checks](../paper/v42/README.md)
 - [Quick wake detection, replay methods and false activations](../paper/v42/keyword-spotting.md)
 - [Three wake detectors on recorded words and German speech](../paper/v42/spoken-keywords.md)
