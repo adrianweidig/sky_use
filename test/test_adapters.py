@@ -136,6 +136,7 @@ class Adapters(unittest.TestCase):
         ctx = Mock()
         ctx.register_tool.side_effect = lambda **t: self.registry.update({t["name"]: t})
         hermes.register(ctx)
+        self.register_section = ctx.register_system_prompt_section
         # Drive the actual Hermes byte transport against the actual MCP handler.
         # Only the OS process and idle timer are replaced.
         self.worker = Mock()
@@ -169,6 +170,16 @@ class Adapters(unittest.TestCase):
 
     def hermes(self, tool, **args):
         return json.loads(self.registry["skyuse_" + tool]["handler"](args))
+
+    def test_hermes_accepts_the_complete_registered_guide(self):
+        # Hermes drops an entire section over max_chars, even when tools load.
+        self.register_section.assert_called_once()
+        name, guide = self.register_section.call_args.args
+        self.assertEqual(name, "skyuse")
+        self.assertLessEqual(len(guide), 4000)
+        for cue in ("skyuse_windows", "skyuse_start", "access=observe", "task_permissions",
+                    "suggestion.index", "Esc", "skyuse_stop"):
+            self.assertIn(cue, guide)
 
     def test_native_only_wait_repaint_and_check_goal_without_model(self):
         controller = self.desktop.engine

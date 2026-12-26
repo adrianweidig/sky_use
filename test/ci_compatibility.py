@@ -140,7 +140,7 @@ def check_headless(python: Path, companion: Path, run):
                "speech_cache", "standby_output", "studio_recognizer", "wake_store", "wake_check", "wake_probe_cli",
                "personal_wake", "personal_listen"]
     if os.name == "nt":
-        targets.extend(["indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
+        targets.extend(["adapters", "indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers"])
     if sys.platform == "linux":
         targets.extend(["portal", "wayland_capabilities"])
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.

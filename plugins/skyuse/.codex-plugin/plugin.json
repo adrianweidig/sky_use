@@ -1,6 +1,6 @@
 {
   "name": "skyuse",
-  "version": "4.5.0",
+  "version": "4.5.1",
   "description": "Connect your agent to a live desktop window, act with permission and check the visible result.",
   "author": {
     "name": "SkyUse"
