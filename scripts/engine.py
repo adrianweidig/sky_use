@@ -48,6 +48,10 @@ def ensure(ok, message):
         raise ValueError(message)
 
 
+class UiSearchTimeout(RuntimeError):
+    """Only the native wait loop can attest that a provider missed its deadline."""
+
+
 class ConfirmationNeeded(ValueError):
     """Report the matched category without reflecting typed text or a screen label."""
     def __init__(self,effect,source):
@@ -72,6 +76,8 @@ def native(cmd, **args):
     raw = dll.sky_call(json.dumps(dict(cmd=cmd, **args), ensure_ascii=True, allow_nan=False))
     result = json.loads(raw)
     if "error" in result:
+        if cmd=="controls" and result.get("uia_timeout") is True and "hresult" not in result:
+            raise UiSearchTimeout(stream_error(cmd,result))
         raise RuntimeError(stream_error(cmd,result))
     if cmd=="send":
         point=result.pop("pointer",None)
@@ -957,6 +963,35 @@ def _text_advice(req, stream, observer):
     return advice, latest
 
 
+def _read_after_timeout(before, region, match):
+    """One exact text lookup, with no control references or adjacent text."""
+    def check(state):
+        if (dll.sky_watch(0) or native("desktop")["desktop"]!="interactive"
+                or any(state[k]!=before[k] for k in ("window","generation","bounds"))):
+            raise RuntimeError("Lesesitzung gestoppt oder Fenster verändert.")
+    current=native("stats")
+    check(current)
+    notice("ocr")
+    scan=native("ocr",region=region)
+    state=describe()
+    check(state)
+    frame=scan.get("frame")
+    rows=scan.get("targets")
+    if (type(frame) is not int or frame<1 or not before["frames"]<=current["frames"]<=frame<=state["frames"]
+            or not isinstance(rows,list) or len(rows)>=400 or scan.get("incomplete") or scan.get("truncated")):
+        raise RuntimeError("Unvollständige oder veraltete Texterkennung.")
+    from skydive_pipeline.targets import visible
+    hits=[]
+    for row in visible(rows,region):
+        label=row["label"]
+        if norm(label)==match:
+            if row.get("truncated") or len(label.encode("utf-16-le","surrogatepass"))>=240:
+                raise RuntimeError("Abgeschnittene OCR-Beschriftung.")
+            hits.append(dict(label=label,role="text",box=row["box"]))
+    return dict(stream=state, source="ocr", fallback="uia_timeout", frame=frame,
+                targets=hits[:64], count=len(hits), truncated=len(hits)>64)
+
+
 def _request(req, *, observer=False):
     op=req["op"]
     if op=="apps":
@@ -1046,10 +1081,24 @@ def _request(req, *, observer=False):
         region={}
         if req.get("region") is not None:
             validate({"target":"read","region":req["region"]})
-            region["region"]=req["region"]
+            region["region"]=list(req["region"])
         try:
-            targets=native("ocr",**region)["targets"] if req.get("ocr") else visible_controls(region)
             match=norm(str(req.get("match") or ""))
+            # The worker owns the observer flag. No request parameter can
+            # opt a controller, whole window or explicit source into recovery.
+            eligible=(observer is True and bool(region) and "ocr" not in req and
+                      isinstance(req.get("match"),str) and 0<len(match)<120)
+            before=native("stats") if eligible else None
+            try:
+                targets=native("ocr",**region)["targets"] if req.get("ocr") else visible_controls(region)
+            except UiSearchTimeout:
+                if not before:
+                    raise
+                x,y,w,h=region["region"]
+                width,height=before["bounds"][2:]
+                if min(w,h)<4 or x+w>width or y+h>height or (w,h)==(width,height):
+                    raise
+                return _read_after_timeout(before,region["region"],match)
             targets=[e for e in targets if match in norm(e["label"])]
             state=describe()
             shown=targets[:64]

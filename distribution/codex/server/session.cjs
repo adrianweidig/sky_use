@@ -145,10 +145,22 @@ class Session {
 
   async inspect(s, {match, region, ocr}) {
     this.targets.clear();
+    // On Windows an explicit false requests UIA only. Portable clients
+    // keep the platform default unless they explicitly request OCR.
+    const selected = ocr === true || (!this.portable && ocr === false);
     const r = await this.request(s, 'skyuse_inspect',
-      {...(match && {match}), ...(region && {region}), ...(ocr && {ocr: true})});
+      {...(match && {match}), ...(region && {region}), ...(selected && {ocr})});
     check(Array.isArray(r.targets) && Number.isSafeInteger(r.count) && r.count >= r.targets.length,
       'bad_observation');
+    if (!this.portable && selected && Object.hasOwn(r, 'source')) {
+      check(r.source === (ocr ? 'ocr' : 'uia'), 'bad_observation');
+    }
+    const fallback = Object.hasOwn(r, 'fallback');
+    if (fallback) {
+      check(!this.portable && s.access === 'observe' && match && region && ocr === undefined &&
+        r.source === 'ocr' && r.fallback === 'uia_timeout' &&
+        (!Object.hasOwn(r, 'timed_out') || r.timed_out === false), 'bad_observation');
+    }
     const labels = [];
     for (const row of r.targets.slice(0, 16)) {
       if (!validText(row?.label) || row.label.length > 180) continue;
@@ -162,7 +174,7 @@ class Session {
       labels.push(item);
     }
     return {labels, matches: r.count, omitted: r.truncated === true || labels.length !== r.count,
-      foreground: r.stream.foreground === true};
+      foreground: r.stream.foreground === true, ...(fallback && {source: 'ocr', fallback: 'uia_timeout'})};
   }
 
   async verify(s, {region}) {

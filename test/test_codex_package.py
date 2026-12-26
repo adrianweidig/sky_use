@@ -23,6 +23,8 @@ class PreviewTests(unittest.TestCase):
                 "server/backend.cjs", "server/contract.cjs", "server/index.cjs", "server/session.cjs",
                 "skills/skyuse/SKILL.md",
             ]))
+            release = json.loads((preview.ROOT / "package.json").read_bytes())
+            self.assertEqual(json.loads(archive.read("plugin.json"))["version"], release["version"])
             self.assertTrue(all(entry.external_attr >> 16 == 0o100644 for entry in archive.infolist()))
             self.assertIn(b"Required Notice: Copyright", archive.read("NOTICE"))
             entry = json.loads(archive.read("mcp.json"))["mcpServers"]["skyuse"]
@@ -34,15 +36,28 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256((preview.ROOT / "docs" / preview.VIDEO).read_bytes()).hexdigest(),
                          "aadb031cbc443de024dd37f9e1afbf28b52425b4b6d09d80519428fcb085de43")
 
-    def test_rebuild_ignores_extra_files_and_refuses_a_link(self):
+    def checkout(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         for name in (*[preview.PACKAGE / p for p in preview.ENTRIES],
-                     "LICENSE", "LICENSES.md", "COMMERCIAL.md", "docs/" + preview.VIDEO,
+                     "package.json", "LICENSE", "LICENSES.md", "COMMERCIAL.md", "docs/" + preview.VIDEO,
                      "docs/media/skyuse-mcp.png", "docs/plugin/index.html", "docs/plugin/privacy.html",
                      "docs/plugin/terms.html", "docs/plugin/support.html"):
             file = root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes((preview.ROOT / name).read_bytes())
+        return root
+
+    def test_release_mismatch_rejected_before_packaging(self):
+        root = self.checkout()
+        package = root / "package.json"
+        release = json.loads(package.read_bytes())
+        release["version"] = "4.6.0"
+        package.write_text(json.dumps(release), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, r"must match package\.json"):
+            preview.build(root)
+
+    def test_rebuild_ignores_extra_files_and_refuses_a_link(self):
+        root = self.checkout()
         (root / preview.PACKAGE / "personal.txt").write_text("Private", encoding="utf-8")
         self.assertEqual(preview.build(), preview.build(root))
         module = root / preview.PACKAGE / "server/session.cjs"

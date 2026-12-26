@@ -22,7 +22,8 @@ class LinuxConfig(unittest.TestCase):
         folder.mkdir(parents=True)
         for name in ("index", "session", "contract", "backend"):
             (folder / f"{name}.cjs").write_text("throw Error('must never run')", encoding="utf-8")
-        self.write("plugin.json", {"name": "skyuse", "version": "4.5.0"})
+        self.manifest = json.loads((Path(__file__).resolve().parents[1] / "distribution/codex/plugin.json").read_bytes())
+        self.write("plugin.json", self.manifest)
         self.server = dict(type="stdio", command="node", args=["${PLUGIN_ROOT}/server/index.cjs"],
                            cwd="${PLUGIN_ROOT}")
         self.write("mcp.json", {"mcpServers": {"skyuse": self.server}})
@@ -58,8 +59,14 @@ class LinuxConfig(unittest.TestCase):
         self.reject(self.root.parent, "plugin.json")
         self.reject(self.root / "server", "plugin.json")
 
+    def test_first_preview_still_uses_the_same_section(self):
+        current = codex_linux.section(self.root)
+        self.write("plugin.json", {"name": "skyuse", "version": "4.5.0"})
+        self.assertEqual(codex_linux.section(self.root), current)
+
     def test_wrong_plugin_and_invalid_json(self):
-        for name, version in (("other", "4.5.0"), ("skyuse", "4.4.0")):
+        for name, version in (("other", self.manifest["version"]), ("skyuse", "4.4.0"),
+                              ("skyuse", "4.6.0"), ("skyuse", "4.6.1-dev")):
             self.write("plugin.json", dict(name=name, version=version))
             self.reject(self.root, "plugin.json")
         (self.root / "plugin.json").write_text("{", encoding="utf-8")

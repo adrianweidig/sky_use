@@ -42,7 +42,8 @@ function fixture(portal = false, platform = process.platform) {
           break;
         case 'skyuse_start': reply.session = TOKEN; break;
         case 'skyuse_inspect':
-          Object.assign(reply, { source: 'ocr', count: 1, targets: [{ ...hit }], truncated: false });
+          Object.assign(reply, { source: platform === 'win32' && args.ocr === false ? 'uia' : 'ocr',
+            count: 1, targets: [{ ...hit }], truncated: false });
           break;
         case 'skyuse_run':
           reply.steps = [{ action: args.plan[0].action, applied: true, input_frame: 30, ...PRIVATE }];
@@ -256,7 +257,7 @@ test('the selected window and both access receipts must agree at start and durin
 });
 
 test('read-only clients receive labels without targets and cannot enter input', async () => {
-  const { start, call, calls } = fixture();
+  const { start, call, calls } = fixture(false, 'linux');
   const session = await start({ access: 'observe', activate: false });
   assert.deepEqual(calls[1], ['skyuse_start', { access: 'observe', goal: GOAL, idle_seconds: 120, window: '5310.42' }]);
   const read = await call('inspect', { session, region: REGION, ocr: false });
@@ -267,6 +268,74 @@ test('read-only clients receive labels without targets and cannot enter input', 
   await assert.rejects(call('type', { session, text: 'New' }), error('observation_only'));
   await assert.rejects(call('verify', { session }), error('success_label_required'));
   assert.equal(calls.length, 3);
+});
+
+test('inspection keeps Windows UIA, explicit OCR and automatic source selection distinct', async () => {
+  for (const [platform, portal] of [['win32', false], ['darwin', false], ['linux', false], ['linux', true]]) {
+    const { call, calls, client, start } = fixture(portal, platform);
+    const session = await start({ access: 'observe' });
+    for (const option of [{}, { ocr: false }, { ocr: true }]) {
+      const read = await call('inspect', { session, region: REGION, match: LABEL, ...option });
+      assert.deepEqual(read, { labels: [{ label: LABEL }], matches: 1, omitted: false, foreground: !portal });
+      const forwarded = platform === 'win32' || option.ocr ? option : {};
+      assert.deepEqual(calls.at(-1), ['skyuse_inspect',
+        { session: TOKEN, region: REGION, match: LABEL, ...forwarded }]);
+    }
+    assert.equal(calls.length, 5);
+    await client.close();
+  }
+});
+
+test('only a scoped automatic Windows read discloses the two fixed fallback fields', async () => {
+  const { call, calls, change, client, start } = fixture(false, 'win32');
+  const session = await start({ access: 'observe' });
+  const opts = { session, match: LABEL, region: REGION };
+  change.skyuse_inspect = r => Object.assign(r, { fallback: 'uia_timeout', diagnostic: TITLE });
+  assert.deepEqual(await call('inspect', opts), {
+    labels: [{ label: LABEL }], matches: 1, omitted: false, foreground: true,
+    source: 'ocr', fallback: 'uia_timeout',
+  });
+  assert.deepEqual(calls.slice(2), [['skyuse_inspect', { session: TOKEN, match: LABEL, region: REGION }]]);
+  for (const args of [{ session, match: LABEL }, { session, region: REGION },
+    { ...opts, ocr: true }, { ...opts, ocr: false }]) {
+    await assert.rejects(call('inspect', args), error('bad_observation'));
+  }
+  for (const invalid of [{ source: 'uia' }, { source: null }, { source: ['ocr'] }, { timed_out: true },
+    { fallback: TITLE }, { fallback: false }, { fallback: null }, { fallback: ['uia_timeout'] }]) {
+    change.skyuse_inspect = r => Object.assign(r, { fallback: 'uia_timeout' }, invalid);
+    await assert.rejects(call('inspect', opts), error('bad_observation'));
+  }
+  change.skyuse_inspect = r => Object.assign(r, { fallback: 'uia_timeout', stopped: true });
+  await assert.rejects(call('inspect', opts), error('session_interrupted'));
+  await assert.rejects(call('inspect', opts), error('session_interrupted'));
+  await client.close();
+  assert.deepEqual(calls.slice(-2), [['skyuse_stop', { session: TOKEN }], ['close']]);
+});
+
+test('unexpected inspection fallback cannot issue or preserve a control target', async () => {
+  for (const [platform, portal, access] of [['win32', false, 'control'], ['darwin', false, 'observe'],
+    ['linux', false, 'observe'], ['linux', true, 'observe']]) {
+    const { call, calls, change, client, start, target } = fixture(portal, platform);
+    const session = await start({ access });
+    const opts = { session, match: LABEL, region: REGION };
+    for (const fallback of ['uia_timeout', TITLE, null]) {
+      delete change.skyuse_inspect;
+      const previous = access === 'control' && await target(session);
+      change.skyuse_inspect = r => { r.fallback = fallback; };
+      await assert.rejects(call('inspect', opts), error('bad_observation'));
+      if (access === 'control') {
+        await assert.rejects(call('click', { session, target: previous }), error('inspect_required'));
+      }
+    }
+    if (access === 'control') {
+      for (const ocr of [true, false]) {
+        change.skyuse_inspect = r => { r.source = ocr ? 'uia' : 'ocr'; };
+        await assert.rejects(call('inspect', { ...opts, ocr }), error('bad_observation'));
+      }
+    }
+    assert.ok(!calls.some(([name]) => name === 'skyuse_run'));
+    await client.close();
+  }
 });
 
 test('Wayland exposes only the system picker and observation without a foreground claim', async () => {

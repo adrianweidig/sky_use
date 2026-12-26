@@ -6,7 +6,7 @@ tmp=$(mktemp -d /tmp/skyuse-preview.XXXXXXXX)
 trap 'rm -rf -- "${tmp:?}"' EXIT
 mkdir "$tmp/src"
 git archive --format=zip --prefix=sky_use/ -o "$tmp/source.zip" HEAD
-git archive HEAD distribution/codex distribution/build_codex.py LICENSE LICENSES.md COMMERCIAL.md \
+git archive HEAD distribution/codex distribution/build_codex.py package.json LICENSE LICENSES.md COMMERCIAL.md \
     docs/plugin docs/media/skyuse-codex-review.mp4 docs/media/skyuse-mcp.png \
     test/preview_evidence.py test/preview_x11.sh test/linux.Dockerfile | tar xf - -C "$tmp/src"
 python3 -I -B distribution/build_setup.py --core --source "$tmp/source.zip" "$tmp/core.pyz"

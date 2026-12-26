@@ -587,9 +587,18 @@ IO controls(Feed& f,Box b){
     }catch(...){busy=false;throw;}
     while(result.wait_for(10ms)!=std::future_status::ready){
         if(scan->stopped()){
+            // Only a provider still pending past its deadline can signal a
+            // timeout. Stop, window loss and COM errors are not recoverable.
+            const bool expired=!cancelled && owner(scan->win)==scan->pid && now()>scan->deadline;
             scan->abandoned=true;
             worker.detach();
-            throw hresult_error(E_FAIL,L"Windows-Suche abgebrochen oder Zeitlimit erreicht. OCR verwenden.");
+            require(expired,L"Windows-Suche abgebrochen.");
+            f.check();
+            require(!cancelled && desktopState()==Desktop::Ready,L"Windows-Suche abgebrochen.");
+            IO out;
+            out.Insert(L"error",str(L"Zeitlimit der Windows-Suche erreicht. OCR verwenden."));
+            out.Insert(L"uia_timeout",flag(true));
+            return out;
         }
     }
     worker.join();

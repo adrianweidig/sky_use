@@ -45,11 +45,14 @@ def check_text(value, size):
     return isinstance(value, str) and 0 < len(value.strip()) <= size and len(value) <= size
 
 
-def validate(files):
+def validate(files, root=ROOT):
     plugin = json.loads(files["plugin.json"])
     require((plugin["$schema"], plugin["name"], plugin["license"]) ==
             (SCHEMA + "plugin.schema.json", "skyuse", "PolyForm-Noncommercial-1.0.0"), "Unexpected manifest")
-    require(re.fullmatch(r"4\.\d+\.\d+", plugin["version"]), "Missing preview version")
+    release = json.loads(read_file(root, "package.json"))
+    require(re.fullmatch(r"4\.[0-9]+\.[0-9]+", plugin["version"]), "Missing preview version")
+    require(release["name"] == plugin["name"] and release["version"] == plugin["version"],
+            "Preview name and version must match package.json")
     require(json.loads(files["mcp.json"]) ==
             {"$schema": SCHEMA + "mcp.schema.json", "mcpServers": {"skyuse": COMMAND}},
             "Expected one local stdio server with a fixed entry point")
@@ -100,7 +103,7 @@ def payload(root=ROOT):
     for page in ("index.html", "privacy.html", "support.html", "terms.html"):
         read_file(root, "docs/plugin/" + page)
     read_file(root, "docs/" + VIDEO, maximum=10 << 20)
-    validate(files)
+    validate(files, root)
     return files
 
 

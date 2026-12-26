@@ -1,6 +1,6 @@
 """Read the three evidence states through a local preview ZIP on Windows or a private Linux X server.
 
-Usage from a trusted checkout with SkyUse 4.6 installed and Node.js on PATH:
+Usage from a trusted checkout with the matching SkyUse release installed and Node.js on PATH:
 py -3.13 -I -B test/preview_evidence.py --observe SkyUse-Codex-preview.zip
 """
 import argparse
@@ -104,7 +104,7 @@ class Preview:
             raise RuntimeError(f"skyuse_{tool} failed ({code}).")
         return value
 
-    async def check(self, panel):
+    async def check(self, panel, delayed=False):
         line = await asyncio.wait_for(panel.stdout.readline(), 5)
         handle, tag = line.decode("ascii").split()
         require(handle.split(".")[1] == str(panel.pid) and re.fullmatch(r"SkyUse-Panel-[a-f0-9]{16}", tag),
@@ -119,6 +119,16 @@ class Preview:
         token = start["session"]
         try:
             require(start["access"] == "observe" and start["foreground"] is w["foreground"], "Unexpected access.")
+            if delayed:
+                # The default Windows source may recover only inside this crop.
+                found = await self.call("inspect", session=token, match="Proof location",
+                                        region=[12, 48, 203, 138])
+                require(found["matches"] == 1 and not found["omitted"] and found["foreground"] is False
+                        and found["labels"] == [dict(label="Proof location")]
+                        and found.get("source") == "ocr" and found.get("fallback") == "uia_timeout",
+                        "Expected one read-only OCR recovery after a confirmed UIA timeout.")
+                print("uia_timeout", found["matches"], found["source"], flush=True)
+                return
             found = await self.call("inspect", session=token, match="Proof location", ocr=not WINDOWS)
             require(found["matches"] == 2 and not found["omitted"] and found["foreground"] is w["foreground"] and
                     all("target" not in item for item in found["labels"]), "Expected two read-only labels.")
@@ -136,7 +146,8 @@ class Preview:
             require((await self.call("stop", session=token))["stopped"], "Reader did not stop.")
 
 
-async def verify(archive):
+async def verify(archive, delayed=False):
+    require(not delayed or WINDOWS, "Delayed UI Automation is a Windows test.")
     node = shutil.which("node.exe" if WINDOWS else "node")
     require(node, "Install Node.js 18 or later first.")
     trusted = build()
@@ -144,21 +155,25 @@ async def verify(archive):
         require(f.read(len(trusted) + 1) == trusted, "ZIP differs from this checkout.")
     with tempfile.TemporaryDirectory() as work:
         with zipfile.ZipFile(io.BytesIO(trusted)) as z:
+            version = json.loads(z.read("plugin.json"))["version"]
             z.extractall(work)
         async with child(node, "server/index.cjs", cwd=work) as server:
             client = Preview(server)
-            await client.send("initialize", dict(protocolVersion="2025-11-25", capabilities={},
-                                                   clientInfo=dict(name="skyuse-evidence", version="1")))
+            hello = await client.send("initialize", dict(protocolVersion="2025-11-25", capabilities={},
+                                                        clientInfo=dict(name="skyuse-evidence", version="1")))
+            server_info = hello["serverInfo"]
+            require(server_info["name"] == "skyuse" and server_info["version"] == version,
+                    "Preview server identity differs from the packaged manifest.")
             await client.send("notifications/initialized", {}, notify=True)
             tools = (await client.send("tools/list", {}))["tools"]
             status = await client.call("status")
-            require(len(tools) == 9 and status["connection"] == "local" and
-                    tuple(map(int, status["version"].split("."))) >= (4, 6, 0), "Expected SkyUse 4.6 or later.")
-            print("SkyUse", status["version"], "with", len(tools), "preview tools", flush=True)
+            require(len(tools) == 9 and status["connection"] == "local", "Expected nine local preview tools.")
+            require(status["version"] == version, f"Use SkyUse {version} for this release check.")
+            print("SkyUse", status["version"], "with Codex preview", version, "and", len(tools), "tools", flush=True)
             fixture = HERE / "parallel_panel.py" if WINDOWS else Path(__file__).resolve()
             async with child(sys.executable, "-I", "-B", str(fixture),
-                             "--evidence", cwd=work) as panel:
-                await client.check(panel)
+                             "--evidence", *(["--delayed"] if delayed else []), cwd=work) as panel:
+                await client.check(panel, delayed=delayed)
     print("Reader stopped. No focus or input requested.")
 
 
@@ -173,5 +188,6 @@ if __name__ == "__main__":
             raise SystemExit(0)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--observe", type=Path, required=True, metavar="ARCHIVE")
+    parser.add_argument("--delayed", action="store_true", help="Exercise a slow Windows provider and local OCR.")
     args = parser.parse_args()
-    asyncio.run(verify(args.observe))
+    asyncio.run(verify(args.observe, delayed=args.delayed))

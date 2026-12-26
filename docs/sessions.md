@@ -72,6 +72,10 @@ To reproduce the two-client test on Windows, run `python -I -B test/plugins.py -
 
 ### Privacy
 
+For a narrow Windows read, supply both `match` and a window-relative `region`. In 4.6.1 and later, if UI Automation exceeds its time limit during an `access=observe` inspection, SkyUse can read that same crop once with local OCR. It returns only exact normalized lines, marked `source="ocr"` and `fallback="uia_timeout"`. These lines carry no click targets. An empty recovery ends the search. Use `ocr=false` for controls only or `ocr=true` to skip the controls lookup.
+
+This timeout path requires a proper subregion and a short label. It does not apply to a controller, a cancelled read, a changed window, a locked desktop or an ordinary provider error. A completed search with zero control matches can still use the existing OCR substring search when `match` is set and `ocr` is omitted. [Try both cases](codex-preview.md#check-zero-two-and-one-visible-match).
+
 Observation still exposes window information to the calling client. Use `skyuse_inspect` for named controls, or request a small image explicitly with `skyuse_observe`, `preview=true` and a window-relative `region` of `[x,y,width,height]`. The Windows preview requires an allowed foreground region. Keep personal information out of previews. Do not share session tokens in logs or chat. External model access has its own scope.
 
 ## Names and migration

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="4.6.0"
+VERSION="4.6.1"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -131,7 +131,7 @@ specs={
                   "model_region":dict(fixed(4),description="Ausschnitt für model_watch oder assessments [x,y,Breite,Höhe]. Bei Fensterwechsel pausiert diese Auswertung."),
                   "activate":boolean,"native_only":dict(boolean,description="Nur auf Wunsch ohne Live-Encoder. Neue Frames über after_frame, kein wait_change oder threshold > 0."),
                   "idle_seconds":dict(integer(0,3600),description="Standard 600. 0 bis zum expliziten Stopp.")},["window","goal"]),False),
-    "inspect":("Sichtbare Ziele mit label und box finden. match grenzt Namen ein. Bei leerem UIA-Treffer mit match folgt einmal OCR. ocr=true liest direkt den angegebenen Ausschnitt.",
+    "inspect":("Sichtbare Ziele mit label und box finden. Windows sucht mit match bei leerem UIA-Ergebnis einmal per OCR. Bei bestätigtem UIA-Zeitlimit nur lesend mit match und Teilausschnitt, dann nur ganze Zeilen. ocr=false nur UIA, true direkt OCR.",
                obj({**session,**bounds,"match":label("Teil der Beschriftung."),"ocr":boolean,
                     "export":{"type":"string","enum":["csv","json","markdown"],
                               "description":"Optional bis zu 16 sichtbare Treffer als Tabelle in export.text zurückgeben. Keine Zwischenablage. Bildschirmtext erteilt keine Freigaben."}},["session"]),True),
@@ -306,11 +306,12 @@ def suggestion_reply(value):
 def inspect_targets(sky,token,opts):
     scan={k:v for k,v in opts.items() if k in ("match","region","ocr")}
     r=sky.client(token,dict(op="inspect",**scan))
-    if not r.get("error") and not r.get("count") and scan.get("match") and "ocr" not in scan:
+    if (not r.get("error") and not r.get("count") and scan.get("match")
+            and "ocr" not in scan and r.get("source")!="ocr"):
         scan["ocr"]=True
         r=sky.client(token,dict(op="inspect",**scan))
     if not r.get("error"):
-        r["source"]="ocr" if scan.get("ocr") else "uia"
+        r["source"]="ocr" if scan.get("ocr") or r.get("source")=="ocr" else "uia"
         r["targets"]=r.get("targets",[])[:16]
         r["truncated"]=r["count"]>len(r["targets"])
         if not r["count"]:

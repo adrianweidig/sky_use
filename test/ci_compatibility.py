@@ -141,7 +141,7 @@ def check_headless(python: Path, companion: Path, run):
                "personal_wake", "personal_listen", "studio_guidance", "goal_evidence"]
     if os.name == "nt":
         targets.extend(["adapters", "indicator_cli", "indicator_activity", "pipe_shutdown", "managed_launchers",
-                        "reader_local", "feedback"])
+                        "reader_local", "reader_timeout", "feedback"])
     if sys.platform == "linux":
         targets.extend(["portal", "wayland_capabilities"])
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.

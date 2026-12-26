@@ -2,7 +2,7 @@
 
 [Watch the local test](https://adrianweidig.github.io/sky_use/plugin/#recording) · [Practice windows](https://adrianweidig.github.io/sky_use/plugin/support.html) · [Privacy](https://adrianweidig.github.io/sky_use/plugin/privacy.html) · [Terms](https://adrianweidig.github.io/sky_use/plugin/terms.html)
 
-**For regular use**, install [SkyUse Core](core.md) and run `skyuse connect --client codex`. That connection has the full MCP tools available in your chosen profile. This page describes an additional, narrower desktop plugin for review. It has its own version and does not establish a listing or approval in the OpenAI directory. Install one connection named `skyuse` per client profile.
+**For regular use**, install [SkyUse Core](core.md) and run `skyuse connect --client codex`. That connection has the full MCP tools available in your chosen profile. This page describes an additional, narrower desktop plugin for review. From 4.6.1 onward the preview and the SkyUse release share a version. The preview does not establish a listing or approval in the OpenAI directory. Install one connection named `skyuse` per client profile.
 
 ## Download the standalone preview
 
@@ -65,6 +65,14 @@ Run the following from the current repository root. Download and [verify](distri
 ```powershell
 py -3.13 -I -B test/preview_evidence.py --observe release/SkyUse-Codex-preview.zip
 ```
+
+To exercise a slow Windows provider, use the matching 4.6.1 or later release and an installed OCR language that can read the English label. This test delays only the panel. It asks for “Proof location” in a crop that excludes the duplicate. Success prints `uia_timeout 1 ocr` with no click target or focus change. The check fails if the provider finishes in time or the OCR engine cannot read the label.
+
+```powershell
+py -3.13 -I -B test/preview_evidence.py --delayed --observe release/SkyUse-Codex-preview.zip
+```
+
+[Windows source selection and limits](sessions.md) · [Timeout and interruption tests](../test/test_reader_timeout.py)
 
 **Linux X11** runs in a disposable container with its own Xvfb display. Run `bash test/preview_ci.sh` to repeat the Linux CI check using a fresh build of the committed source. To test the verified release files instead, use the commands below. The Docker build downloads dependencies. The [test](../test/preview_x11.sh) installs Core offline in a temporary home. Mount a clean checkout with no personal files.
 

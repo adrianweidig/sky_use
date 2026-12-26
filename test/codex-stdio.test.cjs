@@ -36,6 +36,7 @@ test('stdio requires initialization and never executes unacknowledged calls', as
     [-32002, 0, -32600, -32600, -32600, -32600, 0, 0, -32601, -32602]);
   assert.equal(rows[1].result.protocolVersion, '2025-11-25');
   assert.equal(rows[1].result.serverInfo.name, 'skyuse');
+  assert.equal(rows[1].result.serverInfo.version, require('../distribution/codex/plugin.json').version);
   assert.equal(rows[7].result.tools.length, 9);
   assert.equal(JSON.parse(rows[6].result.content[0].text).version, '4.5.0');
 });

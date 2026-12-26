@@ -21,7 +21,8 @@ U.PeekMessageW.argtypes=[C.POINTER(W.MSG),W.HWND,W.UINT,W.UINT,W.UINT]
 U.DispatchMessageW.argtypes=[C.POINTER(W.MSG)]
 U.GetForegroundWindow.restype=W.HWND
 U.SetThreadDpiAwarenessContext(C.c_void_p(-4))
-evidence=sys.argv[1:]==["--evidence"]
+delayed=sys.argv[1:]==["--evidence","--delayed"]
+evidence=delayed or sys.argv[1:]==["--evidence"]
 tag="SkyUse-Panel-"+secrets.token_hex(8 if evidence else 4)
 width,height=(680,238) if evidence else (480,172)
 # NOACTIVATE + TOOLWINDOW, initially hidden. SWP_SHOWWINDOW|NOACTIVATE
@@ -50,7 +51,11 @@ try:
     while time.monotonic()-start<70 and not done.is_set():
         # Wake for synchronous cross-process UI Automation messages as well
         # as queued paints. A fixed sleep per message can exhaust the scan budget.
-        U.MsgWaitForMultipleObjectsEx(0,None,18,0x04FF,0x0004)  # QS_ALLINPUT, MWMO_INPUTAVAILABLE
+        if delayed:
+            # Exercise a slow UIA provider without delaying any other process.
+            done.wait(.027)
+        else:
+            U.MsgWaitForMultipleObjectsEx(0,None,18,0x04FF,0x0004)  # QS_ALLINPUT, MWMO_INPUTAVAILABLE
         while U.PeekMessageW(C.byref(msg),None,0,0,1):
             U.TranslateMessage(C.byref(msg))
             U.DispatchMessageW(C.byref(msg))

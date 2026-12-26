@@ -9,6 +9,7 @@ ENV_VARS = ("DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_
             "XDG_RUNTIME_DIR", "XAUTHORITY", "XDG_DATA_HOME")
 SERVER = {"type": "stdio", "command": "node", "args": ["${PLUGIN_ROOT}/server/index.cjs"],
           "cwd": "${PLUGIN_ROOT}"}
+PREVIEW_VERSIONS = ("4.5.0", "4.6.1")
 
 
 def regular(path):
@@ -38,8 +39,8 @@ def section(plugin):
     except (OSError, RuntimeError, ValueError):
         raise ValueError("Select an existing, unpacked SkyUse plugin directory.") from None
     manifest = metadata(root / "plugin.json")
-    if manifest.get("name") != "skyuse" or manifest.get("version") != "4.5.0":
-        raise ValueError("Expected plugin.json for the SkyUse 4.5.0 directory plugin.")
+    if manifest.get("name") != "skyuse" or manifest.get("version") not in PREVIEW_VERSIONS:
+        raise ValueError(f"Expected plugin.json for SkyUse preview {' or '.join(PREVIEW_VERSIONS)}.")
     if metadata(root / "mcp.json").get("mcpServers") != {"skyuse": SERVER}:
         raise ValueError("Expected the SkyUse node stdio server in mcp.json.")
     folder = root / "server"
