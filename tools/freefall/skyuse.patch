@@ -88202,7 +88202,18 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
  # Element commands are gated like the pixel commands they replace: `press #N`
  # like a click (always risk-checked, with the element's role and name in the
  # question), `type #N "..."` like type (deny rules too). `focus #N` only moves
-@@ -2432,11 +2711,12 @@
+@@ -2171,7 +2450,9 @@
+         if dialog and element_dialog(e) != dialog:
+             continue
+         # Static text carries its words as the value.
+-        value = e.get("value") if isinstance(e.get("value"), str) else ""
++        value = e.get("value")
++        if not isinstance(value, str):
++            value = ""
+         for n in element_names(e) + [value]:
+             if charge_signal(n, dialog=bool(dialog)):
+                 return n.strip()
+@@ -2432,11 +2713,12 @@
      or outside 0..levels-1. Never clamped: a decider that answers -1 or 7 is
      broken, and the gate asks rather than reading it as "no risk" or "full
      risk"."""
@@ -88218,7 +88229,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          return None
      if not math.isfinite(s):
          return None
-@@ -2449,10 +2729,10 @@
+@@ -2449,10 +2731,10 @@
  def risk_answer(answers, name: str) -> Answer | None:
      """The answer to the question named `name`, or None. A decider may answer
      in another order or answer something else; only the risk answer counts."""
@@ -88233,7 +88244,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
  
  
  class SafetyGate:
-@@ -2469,8 +2749,19 @@
+@@ -2469,8 +2751,19 @@
          confirmations: bool = True,
          platform: str | None = None,
          fast_path: bool = True,
@@ -88253,7 +88264,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          # The user's own request (the task text, never screen or planner
          # text): a lock, sleep, log out, restart, shut down or force quit runs
          # only when it names that action (system_check). `assess` keeps the
-@@ -2498,7 +2789,13 @@
+@@ -2498,7 +2791,13 @@
          self.close_combos = CLOSE_COMBOS + WINDOWS_CLOSE_COMBOS if pc else CLOSE_COMBOS
          self.system_combos = WINDOWS_SYSTEM_COMBOS if self.platform == "windows" else []
          self.send_combos = WINDOWS_SEND_COMBOS if pc else SEND_COMBOS
@@ -88268,7 +88279,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
  
      @property
      def typed_line(self) -> str:
-@@ -2574,33 +2871,51 @@
+@@ -2574,33 +2873,51 @@
      def text_rules(self, text: str) -> Verdict | None:
          """The deny and agent rules for typed text, on one `type` line or on
          the whole line typed before a Return (`typed_line`)."""
@@ -88334,7 +88345,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          if cmd.verb in TEXT_VERBS:
              text = cmd.args["text"]
              v = self.text_rules(text)
-@@ -2876,9 +3191,9 @@
+@@ -2876,9 +3193,9 @@
                  return why
          if under and not els:
              # Only a description (`button "Pay now"`): read it as that element.
@@ -88347,7 +88358,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
                      return f"{why.split(':', 1)[0]}: {under}"
              elif cat := always_ask_category(under):
                  return f"{cat}: {under}"
-@@ -2910,7 +3225,7 @@
+@@ -2910,7 +3227,7 @@
          if cmd.verb == "el_type" and not plain_line(cmd.args["text"]):
              return None
          el = command_element(cmd)
@@ -88356,7 +88367,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
              return None
          what = element_describe(el)
          return f"focuses {what}" if cmd.verb == "el_press" else f"one line into {what}"
-@@ -2921,9 +3236,10 @@
+@@ -2921,9 +3238,10 @@
          question = q.risk(self.levels)
          # The element's role and name come from the target app: their own
          # line, marked untrusted, like the app state in step_done questions.
@@ -88369,7 +88380,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          text = f"{action}\n{context}".strip()
          images = [frame] if frame is not None else []
          t0 = time.perf_counter()
-@@ -2936,13 +3252,20 @@
+@@ -2936,13 +3254,20 @@
                  async with asyncio.timeout(self.timeout_s):
                      answers = await self.decider.decide([question], text=text, images=images)
                  backend = getattr(self.decider, "name", "decider")
@@ -88391,7 +88402,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          if answers is not None:
              # The decider answered. A missing risk answer or an unusable score
              # (NaN, infinity, out of range, a boolean) means it is broken: no
-@@ -2951,7 +3274,9 @@
+@@ -2951,7 +3276,9 @@
              a = risk_answer(answers, question.name)
              score = normalized_score(a, self.levels) if a is not None else None
              if score is None:
@@ -88402,7 +88413,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
                  backend = f"{backend} (decider returned {problem})"
              if score is None or not getattr(self.decider, "text_only", False):
                  ms = (time.perf_counter() - t0) * 1000
-@@ -2978,6 +3303,61 @@
+@@ -2978,6 +3305,61 @@
              score = max(score, decided)
          return score, ms, backend
  
@@ -88464,7 +88475,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
      async def assess(
          self,
          cmd: Command,
-@@ -2990,6 +3370,7 @@
+@@ -2990,6 +3372,7 @@
          app: str | None = None,
          screen: Sequence[dict] = (),
          blind: str = "",
@@ -88472,7 +88483,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          request: str | None = None,
      ) -> Verdict:
          """Rules + risk score, no user interaction. Safe to run concurrently for
-@@ -3005,7 +3386,10 @@
+@@ -3005,7 +3388,10 @@
          the gate cannot tell a search field from a Send button. `app`: the
          bundle id of the app the line goes to, when the brain knows it is
          still in front (None: unknown); only an editor app in EDITOR_APPS
@@ -88484,7 +88495,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
  
          `screen`: every element of this turn's table (a weak name such as an
          expiry date asks when another element names a card). `blind`: why the
-@@ -3040,7 +3424,7 @@
+@@ -3040,7 +3426,7 @@
              unread = self._leaves_field(cmd, targets, app, screen)
          if unread:
              allow_fast = False
@@ -88493,7 +88504,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          if unread and v.action != "deny":
              if v.action == "allow":
                  return Verdict("confirm", f"always asks: {unread}", v.risk, v.decision_ms, v.backend, force=True)
-@@ -3072,7 +3456,7 @@
+@@ -3072,7 +3458,7 @@
                  return BREAK_UNREAD
          return ""
  
@@ -88502,7 +88513,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          """The rules' verdict `v` (None: no rule matched) and the risk check."""
          if v is None and self.needs_risk_check(cmd, held):
              reported = [t for t in targets if isinstance(t, dict) and t.get(REPORTED_FOCUS)]
-@@ -3104,6 +3488,22 @@
+@@ -3104,6 +3490,22 @@
                  if field is not None:
                      # Worded so the confirmation names it (dispatch.ask).
                      floor = f"the focused element is {element_describe(field)}, where Return may send"
@@ -88525,7 +88536,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
              if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                  # Tab moves focus mid-text; the space or line break after it
                  # presses whatever took focus.
-@@ -3111,9 +3511,16 @@
+@@ -3111,9 +3513,16 @@
              if score is None:
                  # No usable score (a broken decider, see risk()): ask rather
                  # than read nothing as "no risk".
@@ -88544,7 +88555,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
              elif floor:
                  # Floor: the decider's score varies from call to call. Live, the
                  # same press on button "Delete selected" scored 0.93, 0.70 and
-@@ -3123,9 +3530,29 @@
+@@ -3123,9 +3532,29 @@
                  v = Verdict("confirm", floor, score, ms, backend)
              else:
                  v = Verdict("allow", "", score, ms, backend)
@@ -88575,7 +88586,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          return await self.finalize(cmd, await self.assess(cmd, frame, context))
  
      def ordered_verdict(self, cmd: Command, v: Verdict) -> Verdict:
-@@ -3150,6 +3577,8 @@
+@@ -3150,6 +3579,8 @@
              v = Verdict(
                  "confirm", "a key or mouse button is held (fast path withdrawn)", None, v.decision_ms, v.backend
              )
@@ -88584,7 +88595,7 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
          if v.action == "confirm" and not self.confirmations and not v.force:
              closes = self.closes(cmd)
              if closes:
-@@ -3253,10 +3682,20 @@
+@@ -3253,10 +3684,20 @@
          return v
  
  
@@ -88607,6 +88618,16 @@ diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
              # Keys typed before the prompt opened are discarded; a failed
              # discard raises, so it counts as no.
              answer = await asyncio.to_thread(ask_line, prompt)
+diff --git a/src/freefall/safety/permission_prompts.py b/src/freefall/safety/permission_prompts.py
+--- a/src/freefall/safety/permission_prompts.py
++++ b/src/freefall/safety/permission_prompts.py
+@@ -630,4 +630,6 @@
+     if not reads:
+         return False
+     pattern = KINDS.get(kind) if kind else PERMISSION_WORDS
++    if pattern is None:
++        return False
+     return any(pattern.search(r) for r in reads)
 diff --git a/src/freefall/server/__init__.py b/src/freefall/server/__init__.py
 --- a/src/freefall/server/__init__.py
 +++ b/src/freefall/server/__init__.py
@@ -89732,6 +89753,37 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
  
      # Drive: the app this task's key lines go to. The session's target app
      # when it has one; else the app in front when the task's first turn
+@@ -696,7 +1164,7 @@
+         and None means another app is in front."""
+         s = self.executor.s
+         name = s.state.get("frontmost_app")
+-        if not isinstance(name, str):
++        if not isinstance(name, str) or not _clean_text(name):
+             return None
+         focus = s.state.get("ax_focus")
+         after = focus.get("after_cmd") if isinstance(focus, dict) else None
+@@ -718,7 +1186,7 @@
+             # in the running list, which lags just after a launch. Expect the
+             # name asked for (a case-blind match); the first fresh report
+             # that names it gives its real name.
+-            self._key_app = _clean_text(result.command.args.get("text", ""))[:80] or None
++            self._key_app = (_clean_text(result.command.args.get("text", "")) or "")[:80] or None
+         else:
+             self._key_app = None  # a link or a folder: the next fresh report names the app
+ 
+@@ -761,10 +1229,10 @@
+                 break
+             await asyncio.sleep(0.05)
+         name = s.state.get("frontmost_app")
+-        shown = _clean_text(name)[:80] if isinstance(name, str) else ""  # the client's text, for the planner only
++        shown = (_clean_text(name) or "")[:80]  # the client's text, for the planner only
+         self._log("keys_front", verb=cmd.verb, expected=expected, front=front, reported=shown, refused=True)
+         self._keys_refused = True
+-        expected = _clean_text(expected)[:80] if expected else ""
++        expected = (_clean_text(expected) or "")[:80]
+         if expected and shown and shown.casefold() != expected.casefold():
+             self.feedback.append(
+                 f"{cmd.raw} did not run: {shown} is in front, not {expected}, so its keys would have gone to "
 @@ -778,27 +1246,55 @@
          return True
  
@@ -102770,6 +102822,36 @@ diff --git a/tests/test_draw.py b/tests/test_draw.py
  
  
  def test_element_shapes_need_the_turn_table():
+diff --git a/tests/test_drive_keys_front.py b/tests/test_drive_keys_front.py
+--- a/tests/test_drive_keys_front.py
++++ b/tests/test_drive_keys_front.py
+@@ -39,6 +39,26 @@
+ 
+ async def next_line(ws):
+     return (await until(ws, "computer.commands"))["cmds"][0]
++
++
++@pytest.mark.parametrize("name", ["", "  ", "\u200b", None])
++def test_missing_or_empty_focus_refuses_input_even_without_a_target(name):
++    from types import SimpleNamespace
++
++    from freefall.server.dispatch import SessionBrain
++
++    state = SimpleNamespace(
++        mode="drive", platform="macos", state={"frontmost_app": name}, target_app=None, state_t=1.0,
++    )
++    brain = SimpleNamespace(
++        executor=SimpleNamespace(s=state), _key_app=None, feedback=[],
++        _stopping=lambda: True, _log=lambda *args, **kwargs: None,
++    )
++    brain.fresh_front = lambda: SessionBrain.fresh_front(brain)
++    cmd = SimpleNamespace(verb="press", raw="press Space", args={})
++    assert asyncio.run(SessionBrain.keys_elsewhere(brain, cmd))
++    assert brain._keys_refused
++    assert len(brain.feedback) == 1
+ 
+ 
+ def test_a_type_after_another_app_took_focus_is_refused_never_posted(monkeypatch):
 diff --git a/tests/test_dry_run_backend.py b/tests/test_dry_run_backend.py
 new file mode 100644
 --- /dev/null
@@ -104348,6 +104430,19 @@ diff --git a/tests/test_gate_backtracking.py b/tests/test_gate_backtracking.py
  
  
  def test_the_growth_check_still_catches_a_quadratic_search():
+diff --git a/tests/test_gate_charge_dialog.py b/tests/test_gate_charge_dialog.py
+--- a/tests/test_gate_charge_dialog.py
++++ b/tests/test_gate_charge_dialog.py
+@@ -193,6 +193,9 @@
+         charge_around({"role": "AXButton", "title": "Continue."}, [{"role": "AXStaticText", "title": CHARGE}]) == CHARGE
+     )
+     assert charge_around({"role": "AXButton", "title": "Cancel", "dialog": CHARGE}) == ""
++    for missing in (None, {}, False):
++        labels = [{"role": "AXStaticText", "value": missing}, {"role": "AXStaticText", "value": CHARGE}]
++        assert charge_around({"role": "AXButton", "title": "Continue"}, labels) == CHARGE
+ 
+ 
+ @pytest.mark.parametrize("name", ["Invia", "Invia modulo"])
 diff --git a/tests/test_gate_deny_expansion.py b/tests/test_gate_deny_expansion.py
 new file mode 100644
 --- /dev/null
@@ -112060,6 +112155,17 @@ new file mode 100644
 +            assert "Fixture" not in item.raw + item.reason
 +        cmd = parse_line(verb + r' "C:\\temp\\notes.txt"', elements={1: {}})
 +        assert isinstance(cmd, Command) and cmd.args["text"] == r"C:\temp\notes.txt"
+diff --git a/tests/test_permission_prompts_ask.py b/tests/test_permission_prompts_ask.py
+--- a/tests/test_permission_prompts_ask.py
++++ b/tests/test_permission_prompts_ask.py
+@@ -156,6 +156,7 @@
+ 
+ 
+ def test_naming_another_permission_does_not_count():
++    assert not perm.request_names("allow camera permissions", "unknown_permission_kind")
+     els = prompt_table(PROMPTS[0][1])  # local network
+     v = run(check(gate(), line("press #2", *els), "give Zoom camera access", app=UNC))
+     assert refused(v), v
 diff --git a/tests/test_planner_chat_return.py b/tests/test_planner_chat_return.py
 --- a/tests/test_planner_chat_return.py
 +++ b/tests/test_planner_chat_return.py

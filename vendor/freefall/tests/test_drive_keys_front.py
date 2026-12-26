@@ -41,6 +41,26 @@ async def next_line(ws):
     return (await until(ws, "computer.commands"))["cmds"][0]
 
 
+@pytest.mark.parametrize("name", ["", "  ", "\u200b", None])
+def test_missing_or_empty_focus_refuses_input_even_without_a_target(name):
+    from types import SimpleNamespace
+
+    from freefall.server.dispatch import SessionBrain
+
+    state = SimpleNamespace(
+        mode="drive", platform="macos", state={"frontmost_app": name}, target_app=None, state_t=1.0,
+    )
+    brain = SimpleNamespace(
+        executor=SimpleNamespace(s=state), _key_app=None, feedback=[],
+        _stopping=lambda: True, _log=lambda *args, **kwargs: None,
+    )
+    brain.fresh_front = lambda: SessionBrain.fresh_front(brain)
+    cmd = SimpleNamespace(verb="press", raw="press Space", args={})
+    assert asyncio.run(SessionBrain.keys_elsewhere(brain, cmd))
+    assert brain._keys_refused
+    assert len(brain.feedback) == 1
+
+
 def test_a_type_after_another_app_took_focus_is_refused_never_posted(monkeypatch):
     as_brain_host(monkeypatch, "macos")
     seen = []

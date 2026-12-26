@@ -193,6 +193,9 @@ def test_charge_helpers():
         charge_around({"role": "AXButton", "title": "Continue."}, [{"role": "AXStaticText", "title": CHARGE}]) == CHARGE
     )
     assert charge_around({"role": "AXButton", "title": "Cancel", "dialog": CHARGE}) == ""
+    for missing in (None, {}, False):
+        labels = [{"role": "AXStaticText", "value": missing}, {"role": "AXStaticText", "value": CHARGE}]
+        assert charge_around({"role": "AXButton", "title": "Continue"}, labels) == CHARGE
 
 
 @pytest.mark.parametrize("name", ["Invia", "Invia modulo"])

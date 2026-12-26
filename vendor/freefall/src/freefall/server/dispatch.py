@@ -1164,7 +1164,7 @@ class SessionBrain(Brain):
         and None means another app is in front."""
         s = self.executor.s
         name = s.state.get("frontmost_app")
-        if not isinstance(name, str):
+        if not isinstance(name, str) or not _clean_text(name):
             return None
         focus = s.state.get("ax_focus")
         after = focus.get("after_cmd") if isinstance(focus, dict) else None
@@ -1186,7 +1186,7 @@ class SessionBrain(Brain):
             # in the running list, which lags just after a launch. Expect the
             # name asked for (a case-blind match); the first fresh report
             # that names it gives its real name.
-            self._key_app = _clean_text(result.command.args.get("text", ""))[:80] or None
+            self._key_app = (_clean_text(result.command.args.get("text", "")) or "")[:80] or None
         else:
             self._key_app = None  # a link or a folder: the next fresh report names the app
 
@@ -1229,10 +1229,10 @@ class SessionBrain(Brain):
                 break
             await asyncio.sleep(0.05)
         name = s.state.get("frontmost_app")
-        shown = _clean_text(name)[:80] if isinstance(name, str) else ""  # the client's text, for the planner only
+        shown = (_clean_text(name) or "")[:80]  # the client's text, for the planner only
         self._log("keys_front", verb=cmd.verb, expected=expected, front=front, reported=shown, refused=True)
         self._keys_refused = True
-        expected = _clean_text(expected)[:80] if expected else ""
+        expected = (_clean_text(expected) or "")[:80]
         if expected and shown and shown.casefold() != expected.casefold():
             self.feedback.append(
                 f"{cmd.raw} did not run: {shown} is in front, not {expected}, so its keys would have gone to "

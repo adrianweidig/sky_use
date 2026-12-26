@@ -630,4 +630,6 @@ def request_names(request: str, kind: str) -> bool:
     if not reads:
         return False
     pattern = KINDS.get(kind) if kind else PERMISSION_WORDS
+    if pattern is None:
+        return False
     return any(pattern.search(r) for r in reads)

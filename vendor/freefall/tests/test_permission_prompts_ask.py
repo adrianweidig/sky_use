@@ -156,6 +156,7 @@ def test_each_prompt_asks_once_when_the_request_names_the_permission(name, dialo
 
 
 def test_naming_another_permission_does_not_count():
+    assert not perm.request_names("allow camera permissions", "unknown_permission_kind")
     els = prompt_table(PROMPTS[0][1])  # local network
     v = run(check(gate(), line("press #2", *els), "give Zoom camera access", app=UNC))
     assert refused(v), v

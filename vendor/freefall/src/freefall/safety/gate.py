@@ -2450,7 +2450,9 @@ def charge_around(el: dict, screen: Sequence[dict] = ()) -> str:
         if dialog and element_dialog(e) != dialog:
             continue
         # Static text carries its words as the value.
-        value = e.get("value") if isinstance(e.get("value"), str) else ""
+        value = e.get("value")
+        if not isinstance(value, str):
+            value = ""
         for n in element_names(e) + [value]:
             if charge_signal(n, dialog=bool(dialog)):
                 return n.strip()
