@@ -43,6 +43,47 @@ docker run --rm --init --network none --read-only --cap-drop=ALL \
 
 Look for `"question": "found"`, `"follow_up": "question_only"`, `"reader": "user_stop"` and `"controller": "verified"`. The isolated display closes on exit. This check uses no model.
 
+## Spoken questions after the wake cue
+
+**A local reader can start recognizing speech while it waits for the sentence to end.** After a wake reply, ask “Where is Save note?” in a Live session that started with a question about a window. With Parakeet v3, recognition can start 500 ms into a quiet pause. Live still waits for the usual end-of-speech signal. A correction, even a soft ending above the quiet floor, invalidates the first attempt. Only a complete label question can use a finished transcript. Control sessions, other recognizers and wake detection retain their existing paths.
+
+### What changed on one Windows 11 ARM64 PC
+
+We replayed 24 synthetic utterances in each mode. The same 24 PCM hashes appeared in the same order. Each pair used the same voice, words and language. The reader returned a decoded task earlier in 24 of 24 pairs. The median of the individual savings was **119.7 ms**.
+
+| Median from the replay | Sequential | Reader |
+|---|---:|---:|
+| Last audible block to recording close | 882.6 ms | 882.3 ms |
+| Work left after the transcription notice | 118.1 ms | 0.1 ms |
+| Last audible block to decoded task | 995.7 ms | 882.7 ms |
+| Correct label with the current parser | 22/24 | 22/24 |
+
+The 0.1 ms value is the time left after speech capture closes. Recognition already ran during the pause. The difference between the two overall medians is about 113 ms. That statistic and the median of the paired differences answer different questions.
+
+**What failed.** Both voices rendered the French question `Où est Enregistrer ?` in a way that led to a different word, `enregistré` (“saved”). The parser keeps the actual recognized word. An earlier [parser revision](https://github.com/adrianweidig/sky_use/blob/8d378981a8dbe658fd1849f13dd7ad603130b880/scripts/skydive_pipeline/live_questions.py) also missed two Italian transcripts with a dropped verb, scoring 20/24 on the first run. Accepting `Dove salva?` as a search for the full label `salva` fixed those two cases. Both audio runs were rescored with the same parser above.
+
+**Separate follow-up.** Four alternative French prompts per voice produced five exact matches out of eight. Both voices preserved the infinitive in `Où est le bouton pour enregistrer ?` and `Où est la commande pour enregistrer ?`. Those four successes remain outside the original 24. If the spelling matters, type the label in quotes and check the marker.
+
+### Reproduce the comparison
+
+Run the [scorer](../benchmarks/spoken_questions.py) from a trusted checkout. It needs only Python to check the archived [sequential](../benchmarks/results/spoken-questions-4.6.1.json), [reader](../benchmarks/results/spoken-reader-4.6.1.json) and [follow-up](../benchmarks/results/spoken-rephrased-4.6.1.json) results.
+
+```sh
+python -I -B -X utf8 benchmarks/spoken_questions.py --published
+```
+
+For a new replay, use the Python interpreter in a Studio environment with local Parakeet v3 and the optional [Supertonic 3 voices](voices.md) installed. No voice files are bundled with the experiment. These commands print JSON. The first run uses sequential recognition, the second enables the reader path and the last uses the separate French prompts.
+
+```sh
+python -I -B -X utf8 benchmarks/spoken_questions.py --replay
+python -I -B -X utf8 benchmarks/spoken_questions.py --replay --reader
+python -I -B -X utf8 benchmarks/spoken_questions.py --replay --reader --rephrased
+```
+
+The [packet scheduler](../paper/v42/commands.py) delivered mono 16 kHz audio in paced 30 ms packets. The clock starts at the end of the last 10 ms block above −45 dBFS and stops after the armed command decoder. Label scoring happens separately. The recognizer was preloaded. Parakeet detects the language automatically and ignores the harness's language hint. The trials used no custom spellings. Noah (M5) and Mira (F5) each spoke one location and one visibility question in German, English, Spanish, French, Italian and Portuguese. There is no Chinese audio result here.
+
+The sequential block ran first, so system load and order can affect this small comparison. These are generated voices in a quiet digital stream. The timing excludes synthesis, microphone hardware, wake detection, voice playback, screen recognition and rendering. The [interruption tests](../test/test_reader_speech.py) use synthetic audio and a stub recognizer. The [window test](#a-reader-beside-a-controller) exercises the actual screen separately.
+
 ## Comparing Noah and Mira
 
 [27-second Studio walkthrough in German](media/skyuse-voices-de.mp4) · 1920 × 1080 · 24 fps · H.264 and AAC · 2.35 MB

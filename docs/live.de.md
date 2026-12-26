@@ -16,6 +16,12 @@ Live zeigt dir Schaltflächen, nimmt auf Wunsch gesprochene Aufträge entgegen u
 
 Die lokale Texterkennung benötigt kein Modell. Falls die Markierung fehlt, prüfe, ob die Beschriftung im Ausschnitt vollständig und genau einmal sichtbar ist.
 
+## Nach einer Beschriftung fragen
+
+Du kannst auch `Wo ist die Schaltfläche „Notiz speichern“?` eingeben. Sprich bei einer Schaltfläche mit der Aufschrift „Weiter“ zum Beispiel `Wo ist die Schaltfläche für Weiter?`. SkyUse markiert den erkannten Text. Die Texterkennung kann nicht bestätigen, welche Art von Steuerelement dahintersteht.
+
+Für [schnellere gesprochene Rückfragen](live-evidence.md#spoken-questions-after-the-wake-cue) aktiviere **Zuhören**, wähle lokal Parakeet v3 und starte Live in einem Fenster mit einer eingetippten Frage. Sprich dein Aktivierungswort, warte auf das Signal und stelle die nächste Frage. Im Lesemodus arbeitet die Spracherkennung bereits in der Pause am Satzende. Sprichst du weiter, verwirft SkyUse den ersten Versuch. Falls zwei Wörter gleich klingen, gib die genaue Aufschrift in Anführungszeichen ein.
+
 ## Scrollen und Tabs wechseln
 
 Wähle ein einzelnes Fenster mit Eingabefreigabe. Unter **Beispiel** kannst du einen Befehl einfügen, anpassen und selbst absenden. Für Tabs gibt es `Nächster Tab` und `Vorheriger Tab`. Probiere `Scroll nach unten` oder `Scroll ein Stück nach oben`. SkyUse versteht diese Befehle lokal ohne Modell. Pro Auftrag sind 1 bis 12 Mausradschritte möglich. Wie weit ein Schritt reicht, bestimmt die App.

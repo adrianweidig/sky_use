@@ -144,9 +144,10 @@ def check_headless(python: Path, companion: Path, run):
                         "reader_local", "reader_timeout", "feedback"])
     if sys.platform == "linux":
         targets.extend(["portal", "wayland_capabilities"])
+        run([python, *FLAGS, "-S", ROOT / "benchmarks/spoken_questions.py", "--published"], timeout=30, stream=True)
     # Use the installed Freefall dependencies for the synthetic speech and planner tests.
     companion_targets = ["microphone_live", "microphone_level", "protected_planner", "protected_provider",
-                         "audio_route", "voice_words", "live_questions"]
+                         "audio_route", "voice_words", "live_questions", "reader_speech", "live_speech_bridge"]
     for interpreter, modules in ((python, targets), (companion, companion_targets)):
         for target in modules:
             run([interpreter, *FLAGS, "-m", "unittest", "discover", "-s", ROOT / "test",

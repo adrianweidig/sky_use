@@ -1,0 +1,107 @@
+{
+  "skyuse": "4.6.1",
+  "mode": "reader",
+  "os": "Windows",
+  "machine": "ARM64",
+  "python": "3.13.17",
+  "stt": "parakeet:v3",
+  "voice_revision": "aafc6e32416a594460b32413efc49d7fe4ce6d46",
+  "trials": [
+    {
+      "slot": "M5",
+      "language": "fr",
+      "prompt": "Montre-moi Enregistrer.",
+      "expected": "Enregistrer",
+      "pcm_sha256": "5c6234af222807b15126db562eb15ee5acff03538a5dc78e3d52594c8d0b51a1",
+      "intent": "task",
+      "text": "Montre moi enregistré.",
+      "close_ms": 881.63,
+      "stt_ms": 0.56,
+      "ready_ms": 882.44
+    },
+    {
+      "slot": "M5",
+      "language": "fr",
+      "prompt": "Où se trouve Enregistrer ?",
+      "expected": "Enregistrer",
+      "pcm_sha256": "a47056506026242c387381f2cd6e9a3be0351e06f88d4b43d2a4b8b556c618e8",
+      "intent": "task",
+      "text": "Où se trouve enregistré ?",
+      "close_ms": 876.94,
+      "stt_ms": 0.18,
+      "ready_ms": 877.33
+    },
+    {
+      "slot": "M5",
+      "language": "fr",
+      "prompt": "Où est le bouton pour enregistrer ?",
+      "expected": "Enregistrer",
+      "pcm_sha256": "ec783b8ff66b31120d1685472f7d9729212b9be6e45431abed08aeba8a3a6a57",
+      "intent": "task",
+      "text": "Où est le bouton pour enregistrer ?",
+      "close_ms": 884.63,
+      "stt_ms": 0.27,
+      "ready_ms": 885.09
+    },
+    {
+      "slot": "M5",
+      "language": "fr",
+      "prompt": "Où est la commande pour enregistrer ?",
+      "expected": "Enregistrer",
+      "pcm_sha256": "3ea1d07ae7edc03518f8b8ffce29feaf812edfa08957eb4ea84f873be65daece",
+      "intent": "task",
+      "text": "Où est la commande pour enregistrer ?",
+      "close_ms": 894.15,
+      "stt_ms": 0.14,
+      "ready_ms": 894.61
+    },
+    {
+      "slot": "F5",
+      "language": "fr",
+      "prompt": "Montre-moi Enregistrer.",
+      "expected": "Enregistrer",
+      "pcm_sha256": "bdbafdf35ab0d07636bbf953031862bc65bb023734f1a149167bb43ef5780656",
+      "intent": "task",
+      "text": "Montre moi enregistrer.",
+      "close_ms": 882.48,
+      "stt_ms": 0.08,
+      "ready_ms": 882.72
+    },
+    {
+      "slot": "F5",
+      "language": "fr",
+      "prompt": "Où se trouve Enregistrer ?",
+      "expected": "Enregistrer",
+      "pcm_sha256": "7631b053dea3589fd33756257550ea801034e503f0c887e65888779a68e4824b",
+      "intent": "task",
+      "text": "Où se trouve enregistrée ?",
+      "close_ms": 894.08,
+      "stt_ms": 0.22,
+      "ready_ms": 894.54
+    },
+    {
+      "slot": "F5",
+      "language": "fr",
+      "prompt": "Où est le bouton pour enregistrer ?",
+      "expected": "Enregistrer",
+      "pcm_sha256": "b040ff7499a6f98bfa25fa00be28eda9e0f3b9a9f0156d9202100dc0084859c2",
+      "intent": "task",
+      "text": "Où est le bouton pour enregistrer ?",
+      "close_ms": 883.56,
+      "stt_ms": 0.35,
+      "ready_ms": 884.18
+    },
+    {
+      "slot": "F5",
+      "language": "fr",
+      "prompt": "Où est la commande pour enregistrer ?",
+      "expected": "Enregistrer",
+      "pcm_sha256": "0c83573444e9e470c06eec88b7e857df984c847b462958ce6a6af30bafe1d6ee",
+      "intent": "task",
+      "text": "Où est la commande pour enregistrer ?",
+      "close_ms": 877.68,
+      "stt_ms": 0.08,
+      "ready_ms": 877.92
+    }
+  ]
+}

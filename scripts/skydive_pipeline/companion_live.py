@@ -252,7 +252,9 @@ def prepare(opts):
         from freefall.audio import local_speech
         if not local_speech.is_local(opts.stt) or local_speech.problem(opts.stt):
             raise Halt("dictation_model")
-    if opts.provider and lookup(opts.text or "") is None:
+    # Only a question skips the planner preflight. The explicit, quoted
+    # Show command can open an ordinary session for later model requests.
+    if opts.provider and not is_question(opts.text or ""):
         config = _local_config(request_options(opts, opts.text or "Live"))
     if opts.watch:
         from .config import Settings

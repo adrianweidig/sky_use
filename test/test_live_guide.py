@@ -1,4 +1,5 @@
 """Use the optional Freefall Guide with a scripted provider and a synthetic JPEG."""
+import asyncio
 import base64
 from io import BytesIO
 import json
@@ -15,6 +16,9 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "vendor/freefall/src"), str(RO
 from skydive_pipeline import companion_guide as guide, companion_overlay as overlay, companion_live as mod
 from test_companion_live import Fixture, options
 from PIL import Image
+
+
+IMAGE_REQUEST = "Point to the left half of this image."
 
 
 class Geometry(unittest.TestCase):
@@ -164,13 +168,14 @@ class Brain(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_guide_session_and_followup_without_input(self):
         try:
+            from freefall import config
             from freefall.providers.fake import FakeProvider
             from freefall.server import session
         except ModuleNotFoundError as e:
             self.skipTest("Optional Freefall dependencies not installed: " + e.name)
         d = Camera()
         hud = Mock()
-        opts = options("--provider", "ollama:example", "--text", "Where is the target?")
+        opts = options("--provider", "ollama:example", "--text", IMAGE_REQUEST)
         opts.core_only = False
         events = []
         def emit(row):
@@ -185,12 +190,16 @@ class Brain(unittest.IsolatedAsyncioTestCase):
                                      'arrow 15 30 25 40\ncircle 25 40 7\ndone "done"\n'])
         with tempfile.TemporaryDirectory() as home, \
                 patch.dict(os.environ, {"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": home,
-                                        "FREEFALL_OWNER_TOKEN": ""}), \
+                                        "LOCALAPPDATA": home, "XDG_STATE_HOME": home, "FREEFALL_OWNER_TOKEN": ""}), \
+                patch.object(config, "load_config", side_effect=lambda overrides: config.Config(
+                    **overrides, data_dir=home, runs_dir=home)), \
+                patch("socket.create_connection", side_effect=AssertionError), \
                 patch.object(overlay, "Overlay", return_value=hud), \
                 patch.object(session, "get_provider", return_value=model):
             cfg, _ = mod.prepare(opts)
+            self.assertIsNotNone(cfg, "The visual request must select the Guide provider")
             live = mod.Live(d, opts, d.target, emit, config=cfg)
-            result = await live.run()
+            result = await asyncio.wait_for(live.run(), 5)
         self.assertEqual(result["reason"], "user_stop", events)
         self.assertEqual((result["requests"], result["applied"]), (2, 0))
         self.assertEqual(d.calls.count("skyuse_start"), 1)
@@ -198,13 +207,13 @@ class Brain(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(d.counter, 4)
         self.assertFalse(live.history)
         self.assertEqual([call["images"] for call in model.calls], [1, 1])
-        self.assertIn("Where is the target?", str(model.calls[1]["messages"]))
+        self.assertIn(IMAGE_REQUEST, str(model.calls[1]["messages"]))
         self.assertTrue(any("Private answer" == item.args[5] for item in hud.update.call_args_list))
         marks = [item.args[4][0] for item in hud.update.call_args_list if item.args[4]]
         for name in ("arrow", "highlight", "circle"):
             self.assertIn(name, marks)
         self.assertNotIn("Private answer", json.dumps(events))
-        self.assertNotIn("Where is", json.dumps(events))
+        self.assertNotIn(IMAGE_REQUEST, json.dumps(events))
 
 
 if __name__ == "__main__":

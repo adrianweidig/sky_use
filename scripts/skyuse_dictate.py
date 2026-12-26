@@ -151,13 +151,21 @@ def _transcript(raw, personal_words):
 
 
 class _DraftRecognition:
-    """Offer one local hint, always followed by an independent full recognition."""
+    """Prepare a local hint or finish a question during an observer's end pause.
+
+    A callback always requires separate full recognition. With no callback
+    only a confirmed, complete reader question can leave the audio pipeline.
+    """
 
     def __init__(self, recognizer, callback, personal_words):
         from freefall.audio.early import EarlyTranscriber
 
         self.early = EarlyTranscriber(recognizer, rate=16000, first_only=True)
         self.callback = callback
+        self.confirmed = None
+        if callback is None:
+            # Leave normal word gaps alone. Keep the 850 ms final VAD gate.
+            self.early.pause_ms = 500
         self.personal_words = personal_words
         self.raw = None
         self.started = False
@@ -178,6 +186,15 @@ class _DraftRecognition:
             chunk = vad.utterance()  # VAD onset and its pre-roll, once
         self.early.feed(chunk, vad.utterance)
         raw = self.early.peek()
+        if self.callback is None:
+            # No provisional result can reach the screen or a planner.
+            # take() checks even a final partial packet for further sound.
+            if (ending and isinstance(raw, str) and 0 < len(raw) <= 1024
+                    and raw.isprintable() and not is_stop(raw) and await self.early.take() == raw):
+                from skydive_pipeline.live_questions import is_question, lookup
+                if lookup(raw) and is_question(raw):
+                    self.confirmed = raw
+            return
         if self.raw is not None:
             # take() checks the trailing partial window too. Never wait for
             # an unfinished model here or use a partial as the final result.
@@ -253,7 +270,7 @@ async def microphone(*, draft=None):
     raise DictationError("dictation_microphone")
 
 
-async def transcribe(stt, file=None, *, on_partial=None):
+async def transcribe(stt, file=None, *, on_partial=None, reader_question=False):
     from freefall.audio import local_speech
     from freefall.audio.utterance import heard_speech, is_stop
 
@@ -263,7 +280,9 @@ async def transcribe(stt, file=None, *, on_partial=None):
     session = session or MicrophoneSession()
     recognizer = session.recognizer(stt)
     draft = None
-    if file is None and on_partial is not None:
+    overlap = (reader_question is True and stt == "parakeet:v3" and on_partial is None
+               and session.wait_start is not None and not session.standby)
+    if file is None and (on_partial is not None or overlap):
         draft = _DraftRecognition(recognizer, on_partial, session.personal_words)
         try:
             pcm, rate = await microphone(draft=draft)
@@ -282,7 +301,9 @@ async def transcribe(stt, file=None, *, on_partial=None):
         loading = asyncio.get_running_loop().call_later(WARM_SECONDS, report, "warming")
     try:
         async with asyncio.timeout(RECOGNITION_SECONDS if file is None else None):
-            raw = await recognizer.transcribe(pcm, rate)
+            raw = draft.confirmed if overlap and draft is not None else None
+            if raw is None:
+                raw = await recognizer.transcribe(pcm, rate)
     except Exception:
         raise DictationError("dictation_failed") from None
     finally:

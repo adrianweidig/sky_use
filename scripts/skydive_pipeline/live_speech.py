@@ -274,6 +274,10 @@ class Speech:
                             draft = VoiceDraft()
                             raw = await transcribe(opts.stt, on_partial=lambda text: draft.offer(live, text))
                             live.voice_draft = draft.final(raw)
+                        elif self.armed and getattr(live, "reader", False) is True:
+                            # Only a follow-up after the wake cue in a dedicated,
+                            # input-free question session. Never preempt a stop.
+                            raw = await transcribe(opts.stt, reader_question=True)
                         else:
                             raw = await transcribe(opts.stt)
             except TimeoutError:

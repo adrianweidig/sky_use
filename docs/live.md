@@ -34,6 +34,10 @@ Start a new Live session in Studio with a question and it opens a reader for tha
 
 Ask about one complete label of up to 120 characters. Keep actions in a separate request. If the text appears twice, narrow the shared area. If the window is in the background, bring it forward yourself and ask again. A missing marker can mean OCR missed the text.
 
+You can name a control before a quoted label, as in `Where is the button “Save note”?`. For speech, try `Where is the button to save?` when the visible label is “Save”. The marker identifies text. It cannot certify the control's role. For French, `Où est le bouton pour enregistrer ?` helped both test voices distinguish “save” from “saved”.
+
+For [faster spoken follow-ups](live-evidence.md#spoken-questions-after-the-wake-cue), enable **Listen**, select local Parakeet v3 and start Live on a window with a typed question. Say your wake phrase, wait for the cue and ask the next question. The reader can process the sentence during the closing pause. A correction cancels the tentative transcript.
+
 The question itself needs no planner. Your existing Live session keeps its permissions. A separately enabled `--watch` continues its own image assessments. The earlier `Show "Save"` command still honors **Bring to front**.
 
 ## Scroll and switch tabs

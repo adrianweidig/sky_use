@@ -7,15 +7,29 @@ from .live_scope import split_grant
 from .local_commands import _QUOTED, _VERBS
 
 
-SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:-moi)?|muestra|muéstrame|mostre|mostra(?:mi)?|显示|指出"
+SHOW = r"show(?: me)?|zeig(?:e)?(?: mir)?|montre(?:[- ]moi)?|muestra|muéstrame|mostre|mostra(?:mi)?|显示|指出"
 GUIDE = re.compile(rf'(?:{SHOW})(?: +|(?<=[一-鿿])){_QUOTED}[.。]?', re.I)
 _WHERE = (r"where(?: +is|['’]s| +can +I +find)|wo +(?:ist|finde +ich)|d[oó]nde +(?:est[aá]|se +encuentra)|"
-          r"o[uù] +(?:est|se +trouve)|dov(?:['’][eè]|e +(?:[eè]|si +trova))|onde +(?:est[aá]|fica)")
+          r"o[uù] +(?:est|se +trouve)|dov(?:['’][eè]|e +(?:[eè]|si +trova))|onde +(?:est[aá]|fica)|"
+          # Speech may omit the copula in "dov'è". Require a separate label
+          # and never reinterpret an incomplete "dove si trova" as one.
+          r"dove(?= +)(?! +(?:[eè]|si +trova)\b)")
 _FRONT = rf"{SHOW}|{_WHERE}|se +ve|si +vede|(?:es|est[aá]|[eèé]) +(?:visible|vis[ií]vel|visibile)"
 _BACK = r"(?:est(?:-il|-elle)? +visible|[eè] +visibile|(?:est[aá]|[eé]) +vis[ií]vel|est[aá] +visible)"
 _ZH_FRONT = r"(?:能否看到|能看到|可以看到|看得见|是否能看到|是否可以看到)"
 _ZH_BACK = r"(?:在哪(?:里|儿)?|是否可见|可见吗|看得见吗|能看到吗)"
+# An explicit purpose gives the speech recognizer a grammatical cue for an
+# infinitive. Keep its actual words, including accents. This is a label lookup
+# only. OCR cannot establish whether a match has a particular control role.
+_PURPOSE = (
+    r"the +(?:button|command) +(?:to|for)|"
+    r"(?:die +(?:schaltfläche|taste)|der +(?:knopf|button|befehl)) +(?:für|zum)|"
+    r"el +(?:botón|comando) +para|(?:le +bouton|la +commande) +pour|"
+    r"il +(?:pulsante|bottone|tasto|comando) +per|o +(?:botão|comando) +para"
+)
 _FORMS = tuple(re.compile(pattern, re.I) for pattern in (
+    rf"(?:{_WHERE}) +(?:{_PURPOSE}) +(.+)",
+    r"用于(.+?)的按钮在哪里",
     rf"(?:{_FRONT})(?: +|(?<=[一-鿿]))(.+)",
     r"(?:is|ist|es|est[aá]|[éè]) +(.+) +(?:sichtbar|visible|vis[ií]vel|visibile)",
     rf"(?:est-ce +que +)?(.+) +{_BACK}",
@@ -33,10 +47,26 @@ _MULTIPLE = re.compile(
     r'[?？!！。;；,，:"„“”«»「」]|\.(?: |$)|(?<!\S)(?:or|oder|o|ou|oppure|and|und|y|et|e|'
     r'then|dann|danach|luego|después|puis|ensuite|poi|depois|então)(?!\S)|或者|还是|然后|接着|以及|并且', re.I)
 
+# A control noun is only a wrapper around a single quoted label. Never
+# remove articles or words from a plain label or guess what the user meant.
+_EN_CONTROL = r"(?:button|link|tab|field|text +field|checkbox)"
+_ZH_CONTROL = r"(?:按钮|链接|选项卡|输入框|复选框)"
+_CONTROL = (
+    rf"(?:the +)?{_EN_CONTROL}|"
+    r"(?:(?:der|die|das|den) +)?(?:schaltfläche|button|knopf|taste|link|tab|registerkarte|feld|eingabefeld|kontrollkästchen)|"
+    r"(?:(?:el|la) +)?(?:botón|enlace|pestaña|campo|casilla)|"
+    r"(?:(?:le|la) +)?(?:bouton|lien|onglet|champ|case +à +cocher)|l['’]onglet|"
+    r"(?:(?:il|la) +)?(?:pulsante|bottone|tasto|link|scheda|campo|casella)|"
+    r"(?:(?:o|a) +)?(?:botão|link|aba|campo|caixa +de +seleção)"
+)
+_QUOTED_LABEL = re.compile(
+    rf"(?:(?:{_CONTROL}) +|{_ZH_CONTROL} *)?{_QUOTED}|"
+    rf"(?:the +)?{_QUOTED} +{_EN_CONTROL}|{_QUOTED} *{_ZH_CONTROL}", re.I)
+
 
 def _label(value):
     value = value.strip()
-    quoted = re.fullmatch(_QUOTED, value)
+    quoted = _QUOTED_LABEL.fullmatch(value)
     if quoted:
         value = next(token for token in quoted.groups() if token).strip()
     elif _MULTIPLE.search(value):

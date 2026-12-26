@@ -1,5 +1,6 @@
 """SkyUse Live, local dictation and the real Guide/Pilot transport. No devices or network."""
 
+import asyncio
 import base64
 import json
 import os
@@ -14,8 +15,8 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "vendor/freefall/src"), str(RO
 from skydive_pipeline import companion_focus
 from skydive_pipeline import companion_live as mod
 from skydive_pipeline import companion_overlay as overlay
-from test_companion_live import options
-from test_live_guide import Camera, jpeg
+from test_companion_live import LABEL, options
+from test_live_guide import Camera, IMAGE_REQUEST, jpeg
 
 
 class VoiceBridge(unittest.IsolatedAsyncioTestCase):
@@ -33,6 +34,8 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
             "LOCALAPPDATA": home, "XDG_STATE_HOME": home,
         }))
         self.enterContext(patch.object(overlay, "Overlay"))
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError))
+        self.enterContext(patch("skydive_pipeline.local_speech_output.speak", return_value=False))
         self.enterContext(patch.object(local_speech, "problem", return_value=None))
         self.enterContext(patch.object(config, "load_config", side_effect=lambda overrides: config.Config(
             **overrides, data_dir=home, runs_dir=home,
@@ -56,7 +59,7 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any((cfg.fallback, cfg.allowed_providers, cfg.allowed_deciders,
                               cfg.live_provider, cfg.grounder, cfg.pointer)))
         live = mod.Live(self.desktop, opts, self.desktop.target, self.events.append, config=cfg)
-        result = await live.run()
+        result = await asyncio.wait_for(live.run(), 5)
         self.assertEqual(result["reason"], "voice_stop", self.events)
         self.assertFalse(result["mic"])
         self.assertEqual(self.desktop.calls.count("skyuse_stop"), 1)
@@ -80,7 +83,7 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
                 patch.object(local_speech, "preload") as warm, \
                 patch.object(local_speech_output, "prepare_reply", return_value=cached) as prep, \
                 patch.object(local_speech_output, "play_reply", return_value=True) as play, \
-                patch("skyuse_dictate.transcribe", side_effect=["where is the button?", "Stop"]) as stt:
+                patch("skyuse_dictate.transcribe", side_effect=[IMAGE_REQUEST, "Stop"]) as stt:
             result = await self.run_voice("--personal-wake", "--wake-word", "Aurora", "--speak", "ack")
         load.assert_called_once_with("Aurora")
         warm.assert_called_once_with("whisper:small")
@@ -88,8 +91,20 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((wait.await_count, play.await_count, stt.await_count), (2, 2, 2))
         self.assertEqual(result["applied"], 0)
         self.assertEqual(len(self.model.calls), 1)
-        self.assertIn("where is the button?", str(self.model.calls[0]["messages"]))
+        self.assertIn(IMAGE_REQUEST, str(self.model.calls[0]["messages"]))
         self.assertNotIn("Aurora", str(self.model.calls))
+
+    async def test_spoken_label_question_uses_local_ocr_without_sending_a_crop(self):
+        self.desktop.labels = [dict(LABEL, label="the button")]
+        with patch("skyuse_dictate.transcribe", side_effect=["SkyUse, where is the button?", "Stop"]) as stt:
+            result = await self.run_voice("--apply")
+        self.assertEqual(stt.await_count, 2)
+        self.assertEqual((result["requests"], result["applied"]), (1, 0))
+        self.assertEqual(self.desktop.calls.count("skyuse_inspect"), 1)
+        self.assertTrue(any(event["status"] == "found" for event in self.events), self.events)
+        self.assertEqual(self.desktop.counter, 0)
+        self.assertEqual(self.model.calls, [])
+        self.assertNotIn("skyuse_run", self.desktop.calls)
 
     async def test_guide_receives_the_crop_at_recognition_time(self):
         frames = []
@@ -102,18 +117,19 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
             async for delta in original(messages, images=images, **kwargs):
                 yield delta
 
+        # Stop on the next utterance even if a routing regression skips the provider.
+        utterances = iter(("SkyUse, " + IMAGE_REQUEST, "Stop"))
         async def recognize(_):
-            if not frames:
-                self.desktop.picture = latest
-                return "SkyUse, where is the button?"
-            return "Stop"
+            self.desktop.picture = latest
+            return next(utterances)
 
         self.model.stream = watch
-        with patch("skyuse_dictate.transcribe", side_effect=recognize):
+        with patch("skyuse_dictate.transcribe", side_effect=recognize) as stt:
             result = await self.run_voice()
+        self.assertEqual(stt.await_count, 2)
         self.assertEqual(frames, [base64.b64decode(latest)])
         self.assertEqual(result["applied"], 0)
-        self.assertIn("where is the button?", str(self.model.calls[0]["messages"]))
+        self.assertIn(IMAGE_REQUEST, str(self.model.calls[0]["messages"]))
         self.assertNotIn("skyuse_run", self.desktop.calls)
 
     async def test_drive_uses_one_unicode_input_and_stops_before_rearming(self):

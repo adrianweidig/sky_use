@@ -20,6 +20,12 @@ CASES = (
     ("Dov’è Salva?", "Salva"), ("È visibile Salvato?", "Salvato"),
     ("Onde está Salvar?", "Salvar"), ("Salvo está visível?", "Salvo"),
     ("「保存」在哪里？", "保存"), ("能看到已保存吗？", "已保存"),
+    ("Dove salva?", "salva"), ("Dove salva", "salva"),
+    ("Where is the button “Save note”?", "Save note"), ('Is the "Done!" button visible?', "Done!"),
+    ("Wo ist die Schaltfläche „Speichern“?", "Speichern"), ("Ist der Link „NEIN“ sichtbar?", "NEIN"),
+    ("¿Dónde está el botón «Guardar»?", "Guardar"), ("Où est le bouton « Enregistrer » ?", "Enregistrer"),
+    ("Dov'è il pulsante «Salva»?", "Salva"), ("Onde está o botão “Salvar”?", "Salvar"),
+    ("「保存」按钮在哪里？", "保存"), ("输入框「名称」在哪里？", "名称"),
 )
 
 
@@ -83,11 +89,63 @@ class Questions(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(live.actions or live.applied or live.verified)
         self.assertEqual(self.window.calls.count("skyuse_inspect"), 2 * len(CASES))
 
+    async def test_spoken_dove_keeps_the_literal_and_never_substitutes_a_status(self):
+        live = self.start(options("--apply"))
+        self.window.labels = [dict(LABEL, label="Salvato")]
+        await self.ask(live, "Dove salva?", voice=True)
+        self.assertEqual((live.status, live.label, live.point), ("searching", "salva", None))
+        self.window.labels = [dict(LABEL, label="Salva")]
+        await self.ask(live, "Dove salva", voice=True)
+        self.assertEqual((live.status, live.label), ("found", "salva"))
+        await self.ask(live, "Dove salva e poi clicca", voice=True)
+        self.assertEqual(self.events[-1].get("reason"), "invalid_label")
+        self.assertEqual(self.window.calls.count("skyuse_inspect"), 2)
+
+    def test_control_terms_require_quotes_and_never_rewrite_the_quoted_label(self):
+        for text, expected in (
+            ("Dov'è Salva", "Salva"), ("Dove è Salva?", "Salva"), ("Dove si trova «Salva»?", "Salva"),
+            ("Dove il tasto «Salva e chiudi»", "Salva e chiudi"), ("Dove «Salvato»?", "Salvato"),
+            ("Wo ist der Knopf „Nein,  danke!“?", "Nein,  danke!"),
+            ("Où est l’onglet « Non » ?", "Non"), ("Where is the field “Dove”?", "Dove"),
+            ('Where is "the button No"?', "the button No"),
+            ("Wo ist die Schaltfläche Speichern?", "die Schaltfläche Speichern"),
+            ("Où est le bouton Enregistrer ?", "le bouton Enregistrer"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(lookup(text), expected)
+        for text in ("Dove", "Dovetail", "Apri Dove", "Digita «Dove salva?»", 'Click "Dove"'):
+            self.assertIsNone(lookup(text))
+
+    async def test_spoken_purpose_selects_a_literal_label_without_acting(self):
+        live = self.start(self.driving())
+        for phrase, target in (
+            ("Où est le bouton pour enregistrer ?", "enregistrer"),
+            ("Où est la commande pour fermer ?", "fermer"),
+            ("Wo ist die Schaltfläche für Weiter?", "Weiter"),
+            ("Where is the button to Save note?", "Save note"),
+            ("¿Dónde está el botón para guardar?", "guardar"),
+            ("Dov’è il pulsante per inviare?", "inviare"),
+            ("Onde está o botão para fechar?", "fechar"),
+            ("用于保存的按钮在哪里？", "保存"),
+        ):
+            self.window.labels = [dict(LABEL, label=target)]
+            with self.subTest(phrase=phrase):
+                await self.ask(live, phrase, voice=True)
+                self.assertEqual((live.status, live.label), ("found", target))
+        self.assertEqual(lookup('Où est « le bouton pour Non » ?'), "le bouton pour Non")
+        self.assertEqual(lookup("Où est enregistré ?"), "enregistré")
+        self.assertEqual(lookup("Montre moi enregistrer."), "enregistrer")
+        self.assertEqual(lookup("Où est le bouton pour envoyer puis fermer ?"), "")
+        self.assertEqual(lookup("Where is the button to save and then quit?"), "")
+
     async def test_invalid_or_mixed_search_never_falls_through_to_an_action(self):
         live = self.start(self.driving())
         for text in ("Wo ist?", 'Is "" visible?', "Ist „ “ sichtbar?", 'Where is "Next?',
                      "Wo ist Speichern oder Abbrechen?", "Is Next visible? Then click Delete.",
                      "Bitte zeig mir Next und klicke darauf", "Please show me Next, then press Enter",
+                     "Dove salva o annulla?", "Dove si trova?", "Dove salva? Clicca su OK",
+                     "Dove il pulsante «Salva» e poi clicca", "Wo ist die Schaltfläche „Ja“ oder „Nein“?",
+                     "Où est le bouton « Enregistrer » ? Clique dessus", 'Where is the button "Save" now?',
                      'Show "Next". Click "Delete"', "Zeig mir Next und klicke darauf",
                      "Full access, where is Next? Open Notes", "Mit Vollzugriff, Ist Next sichtbar? Tippe 12",
                      "¿Dónde está Guardar? Haz clic", "Enregistré est-il visible ? Clique dessus",
