@@ -2,6 +2,17 @@
 
 **25 December 2026 · SkyUse 4.2.0.** This maintainer review covers selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
 
+## Review of the 4.6.0 changes
+
+This targeted check covers the [4.6.0 source](https://github.com/adrianweidig/sky_use/tree/v4.6.0) and new test fixtures. It does not certify third-party services, prove that visible text is true or establish an independent audit.
+
+| Boundary | What to reproduce | Remaining limit |
+|---|---|---|
+| A question in Live | In a new selected-window session, ask “Where is Save?” while another client holds control. [The X11 exercise](live-evidence.md#a-reader-beside-a-controller) checks that the reader cannot type, can stop independently and leaves the note untouched. | Existing control sessions retain their own grants. The user must still select an appropriate window. |
+| A visible result | [Check a complete fresh scan](../test/test_goal_evidence.py) and require a unique match. Duplicate labels, stale frames and low scores can make the result uncertain. | A matching status can predate an action. A visible result alone cannot prove a server committed the change. |
+| The Codex preview | [Check the session rules](../test/codex-session.test.cjs) and [stdio output](../test/codex-stdio.test.cjs). References expire, input targets are single-use and a session idles out. | The host can receive selected labels and typed text. Keep credentials and unrelated data out of the selected area. |
+| Browser practice | [Check the offline exercise](../test/test_practice.py). Three simulated tasks work without desktop control. The separate note accepts real input when selected by the user. | The hosting service sees the initial page request. Use the downloaded HTML file to practice offline. |
+
 ## Label suggestions in 4.5.0
 
 A client may send `skyuse_observe` a [separate, explicit text request](mcp-clients.md#choose-a-label-without-clicking). The response contains an index or an abstention. The caller still needs to check that the label is visible and the action authorized. Even a high-scoring suggestion can be wrong.

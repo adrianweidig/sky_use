@@ -34,6 +34,16 @@ class DocumentationTests(unittest.TestCase):
     def refresh(self):
         return docs.check(self.root, write=True)
 
+    def test_preview_profile_links_only_with_its_guide(self):
+        self.assertEqual(self.refresh(), [])
+        self.assertNotIn("Codex desktop preview", self.read("llms.txt"))
+        self.file("docs/codex-preview.md", "# Desktop preview")
+        self.assertEqual(self.refresh(), [])
+        for name in ("llms.txt", "llms-full.txt"):
+            text = self.read(name)
+            self.assertIn("preview](https://github.com/adrianweidig/sky_use/blob/main/docs/codex-preview.md)", text)
+            self.assertIn("MCP Registry entry describes a different bundle", text)
+
     def test_practice_only_when_available(self):
         self.assertEqual(self.refresh(), [])
         self.assertNotIn("without an install?", self.read("llms.txt"))

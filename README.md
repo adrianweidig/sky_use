@@ -7,19 +7,21 @@
 [**Try it in your browser**](https://adrianweidig.github.io/sky_use/practice.html) · [**Watch Codex do it · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Connect your agent**](docs/getting-started.md#connect-your-client) · [Deutsch](README.de.md)
 
 [![Latest release](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Platform checks](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.5.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · listed](https://img.shields.io/badge/MCP_Registry-listed-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 faster](https://img.shields.io/badge/4.4.0-14%2F14%20faster-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 languages](https://img.shields.io/badge/UI-7%20languages-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![License · PolyForm NC](https://img.shields.io/badge/License-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
 [![All 14 click and read pairs. Median time was 153.0 ms for SkyUse 4.4.0 and 288.6 ms for Codex Computer Use.](docs/media/skyuse-latency.svg)](docs/decision-benchmark.md#with-and-without-advice)
 
-**47% lower median latency** for a click and a fresh UI Automation read. SkyUse 4.4.0 on one Windows 11 ARM64 PC. Setup and model reasoning excluded. [See the raw data](paper/data/desktop-4.4.json) · [Rebuild the chart](tools/readme_chart.py)
+**47% lower median latency** for a click and a fresh UI Automation read. SkyUse took **153.0 ms** and Codex Computer Use took **288.6 ms**. SkyUse 4.4.0 on one Windows 11 ARM64 PC. Setup and model reasoning excluded. [See the raw data](paper/data/desktop-4.4.json) · [Rebuild the chart](tools/readme_chart.py)
 
-[**Core 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-Core-4.5.0.pyz) · [**Studio 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-4.5.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
+[**Core 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-Core-4.6.0.pyz) · [**Studio 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-4.6.0.pyz) · [Verify the installer](docs/distribution.md#check-before-opening) · [Connect an agent](docs/getting-started.md#connect-your-client) · [Docs](docs/README.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt) · [Italiano](docs/studio.it.md)
 
 ## Why run SkyUse locally?
 
 Keep the model and agent you already use. Give Codex, Claude Code, Hermes or another MCP client a window and a goal. A unique button needs no extra model call. Ask [Live](docs/live.md#ask-about-one-label) **“Where is Save?”** and it points without clicking. If two buttons match, narrow the target first.
 
-The [three browser exercises](https://adrianweidig.github.io/sky_use/practice.html) are a simulation you can save offline. For a real test, open [the practice note](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=en) and give your connected agent this task.
+**Try it without installing anything.** Save the [three browser exercises](https://adrianweidig.github.io/sky_use/practice.html) for offline practice. They simulate desktop control.
+
+**Watch your agent do it for real.** With SkyUse installed, open [the practice note](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=en), focus its Message field and give your connected agent this task.
 
 > In “SkyUse Practice Note”, type “Launch day”. Click “Save note” once. Verify that “Saved” appears. Stop if the target changes.
 
@@ -47,14 +49,14 @@ flowchart LR
 
 | Platform | Install Core |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.5.0.pyz install` |
-| macOS or Linux | `python3.13 SkyUse-Core-4.5.0.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.0.pyz install` |
+| macOS or Linux | `python3.13 SkyUse-Core-4.6.0.pyz install` |
 
 If `skyuse` is missing from your PATH, use the [full launcher path](docs/getting-started.md#installed-launcher).
 
 | Agent | Connect once |
 |---|---|
-| Codex | `skyuse connect --client codex` |
+| Codex | `skyuse connect --client codex` for the full connection. [Desktop preview](docs/codex-preview.md) for a separate test profile. |
 | [Claude Code](docs/mcp-clients.md#claude-code-marketplace-and-mcpb) | `skyuse connect --client claude` |
 | [Hermes](docs/getting-started.md#hermes) | `skyuse connect --client hermes` |
 | VS Code | `skyuse config --client vscode --link` prints an import link. |

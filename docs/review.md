@@ -1,4 +1,4 @@
-# Review SkyUse 4.5.0
+# Review SkyUse 4.6.0
 
 [GitHub source](https://github.com/adrianweidig/sky_use/tree/main) · [Raw copy of this guide](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/review.md) · [Security reporting](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md) · [License](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSE)
 
@@ -16,6 +16,12 @@ The source links below open plain files without GitHub HTML. They follow `main`,
 | Optional retention | [SQLite memory](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/skydive_pipeline/memory_store.py) starts off. Enabling it can retain notes and verification counts. [Hindsight](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/skydive_pipeline/memory_hindsight.py) can receive data through a separate local service. Check that service's own storage and provider settings. |
 
 **Press Esc to interrupt SkyUse desktop control.** The [Windows input guard](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/stream.cpp) checks `VK_ESCAPE` in `interrupted` and releases held inputs in `abortInput`. The [portable guard](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/portable_input.py) checks Esc in `watch` and `check`. This software stop depends on a responsive process and OS. It cannot undo delivered input. Use `skyuse_stop` to close only your own session. [Session rules](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/sessions.md)
+
+## Trace a question and a click
+
+1. Ask Live “Where is Save?” in one selected window. The [question parser](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/skydive_pipeline/live_questions.py) extracts the label. The [Live tests](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/test_live_questions.py) check text and speech paths. Run the [two-client exercise](live-evidence.md#a-reader-beside-a-controller) to check a reader beside an existing controller.
+2. In a separate, authorized session, request one click and verify its visible effect. The [evidence check](https://raw.githubusercontent.com/adrianweidig/sky_use/main/scripts/skydive_pipeline/goal_evidence.py) and [fixture](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/test_goal_evidence.py) show why an ambiguous or incomplete scan gives no confirmation.
+3. For the [Codex desktop preview](codex-preview.md), inspect the [session limits](https://raw.githubusercontent.com/adrianweidig/sky_use/main/distribution/codex/server/session.cjs) and compare the ten ZIP entries with the [local builder](https://raw.githubusercontent.com/adrianweidig/sky_use/main/distribution/build_codex.py). The regular MCP connection offers a wider tool set.
 
 ## Recheck the measurements
 
@@ -36,4 +42,4 @@ For a separate local check, [`skyuse benchmark`](https://raw.githubusercontent.c
 
 ## What remains unverified
 
-[Session tests](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/test_session_access.py) and [grant tests](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/test_simulation.py) exercise specific rules. Passing them cannot establish safety for every app, driver or provider. The [dated maintainer review](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/security-review.md) covers an earlier release and selected later features. This guide makes no claim of an independent audit of 4.4.0. [Report a suspected vulnerability privately](https://github.com/adrianweidig/sky_use/security/advisories/new) with synthetic data.
+[Session tests](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/test_session_access.py) and [grant tests](https://raw.githubusercontent.com/adrianweidig/sky_use/main/test/test_simulation.py) exercise specific rules. Passing them cannot establish safety for every app, driver or provider. The [dated maintainer review](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/security-review.md) covers an earlier release and selected later features. This guide is a maintainer review. An independent audit remains open. [Report a suspected vulnerability privately](https://github.com/adrianweidig/sky_use/security/advisories/new) with synthetic data.

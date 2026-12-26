@@ -72,6 +72,11 @@ jobs:
         timeout-minutes: 15
         run: bash benchmarks/pipewire/run.sh
 
+      - name: Check local preview evidence with offline Linux OCR
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 12
+        run: bash test/preview_ci.sh
+
   provenance:
     name: Attest the tested SkyUse archive
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'adrianweidig/sky_use'

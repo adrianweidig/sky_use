@@ -7,19 +7,21 @@
 [**Im Browser ausprobieren**](https://adrianweidig.github.io/sky_use/practice.html?lang=de) · [**Echter Codex-Test · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Agent verbinden**](docs/getting-started.md#connect-your-client) · [English](README.md)
 
 [![Aktuelle Version](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Plattformtests](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · gelistet](https://img.shields.io/badge/MCP_Registry-gelistet-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.5.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · gelistet](https://img.shields.io/badge/MCP_Registry-gelistet-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
 [![SkyUse 4.4.0 und Codex Computer Use in 14 Messpaaren. Klick und Auslesen im Median in 153,0 statt 288,6 Millisekunden.](docs/media/skyuse-latency.svg)](docs/decision-benchmark.md#with-and-without-advice)
 
-**47 % weniger Zeit im Median** für einen Klick und das erneute Auslesen per UI Automation. SkyUse 4.4.0 auf einem Windows-11-PC mit ARM64, ohne Einrichtung und Denkzeit. [Alle Messwerte](paper/data/desktop-4.4.json) · [Grafik nachrechnen](tools/readme_chart.py)
+**47 % weniger Zeit im Median** für einen Klick und das erneute Auslesen per UI Automation. SkyUse brauchte **153,0 ms** und Codex Computer Use **288,6 ms**. SkyUse 4.4.0 auf einem Windows-11-PC mit ARM64, ohne Einrichtung und Denkzeit. [Alle Messwerte](paper/data/desktop-4.4.json) · [Grafik nachrechnen](tools/readme_chart.py)
 
-[**Core 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-Core-4.5.0.pyz) · [**Studio 4.5.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.5.0/SkyUse-4.5.0.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt)
+[**Core 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-Core-4.6.0.pyz) · [**Studio 4.6.0**](https://github.com/adrianweidig/sky_use/releases/download/v4.6.0/SkyUse-4.6.0.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt)
 
 ## Warum SkyUse lokal nutzen?
 
 Du nutzt dein vorhandenes Modell mit Codex, Claude Code, Hermes oder einem anderen MCP-Client. Für einen eindeutigen Button braucht SkyUse keine Modellanfrage. Bei einer Frage wie **„Wo ist Speichern?“** zeigt [Live](docs/live.de.md) die Stelle, ohne zu klicken. Stimmen zwei Buttons überein, grenze das Ziel ein.
 
-[Die drei Übungen](https://adrianweidig.github.io/sky_use/practice.html?lang=de) laufen als Simulation in einem Tab, auch offline. Für einen echten Test öffne [die Übungsnotiz](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=de) und gib deinem Agenten diesen Auftrag.
+**Ohne Installation ausprobieren.** [Drei Übungen im Browser](https://adrianweidig.github.io/sky_use/practice.html?lang=de) simulieren die Steuerung. Du kannst sie zum Üben offline speichern.
+
+**Deinen Agenten selbst testen.** Wenn SkyUse installiert ist, öffne [die Übungsnotiz](https://adrianweidig.github.io/sky_use/practice.html?note=1&lang=de), klicke ins leere Textfeld und gib deinem verbundenen Agenten diesen Auftrag.
 
 > Trage in „SkyUse Practice Note“ den Text „Starttag“ ein. Klicke einmal auf „Notiz speichern“. Prüfe, ob „Gespeichert“ erscheint. Halte an, falls das Ziel wechselt.
 
@@ -47,14 +49,14 @@ flowchart LR
 
 | Plattform | Core installieren |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.5.0.pyz install` |
-| macOS oder Linux | `python3.13 SkyUse-Core-4.5.0.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.6.0.pyz install` |
+| macOS oder Linux | `python3.13 SkyUse-Core-4.6.0.pyz install` |
 
 Falls das Terminal `skyuse` nicht findet, verwende den [vollständigen Pfad](docs/getting-started.md#installed-launcher).
 
 | Agent | Einmalig verbinden |
 |---|---|
-| Codex | `skyuse connect --client codex` |
+| Codex | `skyuse connect --client codex` für alle Werkzeuge. [Desktop-Vorschau](docs/codex-preview.md) für ein separates Testprofil. |
 | [Claude Code](docs/mcp-clients.md#claude-code-marketplace-and-mcpb) | `skyuse connect --client claude` |
 | [Hermes](docs/getting-started.md#hermes) | `skyuse connect --client hermes` |
 | VS Code | `skyuse config --client vscode --link` erzeugt einen Importlink. |

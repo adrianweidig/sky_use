@@ -21,6 +21,10 @@ These are single observations. Follow-up times run from pressing **Send** to the
 
 The test ran without external networking, model calls, audio or access to the host desktop. It measures the local direct-command and OCR path in a virtual display. Results on physical desktops and with a planner can differ.
 
+## Reading a label with zero, two or one match
+
+The [Codex preview exercise](codex-preview.md#check-zero-two-and-one-visible-match) compares the released ZIP with a rebuild and checks a new window without making an input request. Windows 11 and an isolated Linux X11 desktop returned `not_observed`, `uncertain` and `verified` in that order. The [test driver](../test/preview_evidence.py) confirms that only the unique result sets the verification flag.
+
 ## A reader beside a controller
 
 The [4.6 window test](../test/reader_x11.py) starts an independent Live reader while another client holds control of a synthetic GTK note. The reader locates “Save note” with local OCR when asked in German. Its next instruction requests text input. It returns `question_only` and applies zero actions. After that reader stops, the controller verifies “Draft” on a newer frame. The note reports zero typed characters and no save.

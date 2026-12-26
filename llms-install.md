@@ -5,7 +5,7 @@ SkyUse is a **local stdio MCP server**. Run it on the machine that owns the desk
 ## Before installation
 
 1. Confirm the user wants a local SkyUse installation. If the server is already installed, use the existing connection. Never overwrite another server's settings.
-2. Get the **SkyUse-Core** Python archive from [the official release](https://github.com/adrianweidig/sky_use/releases/latest) and check the digest and [GitHub provenance](https://github.com/adrianweidig/sky_use/blob/main/docs/distribution.md#check-before-opening). The commands below assume the verified file for 4.5.0 is in your working folder. With a newer version use that version's filename.
+2. Get the **SkyUse-Core** Python archive from [the official release](https://github.com/adrianweidig/sky_use/releases/latest) and check the digest and [GitHub provenance](https://github.com/adrianweidig/sky_use/blob/main/docs/distribution.md#check-before-opening). The commands below assume the verified file for 4.6.0 is in your working folder. With a newer version use that version's filename.
 3. Use Python 3.13. On macOS 14+ and Linux install Rust and Cargo first. Read the [platform notes](https://github.com/adrianweidig/sky_use/blob/main/docs/platforms.md) for native permissions and OCR. Wayland is view-only.
 
 ## Cline CLI 3
@@ -15,13 +15,13 @@ For a fresh Cline CLI profile, run **one** command for your OS in the folder con
 Windows
 
 ```powershell
-py -3.13 SkyUse-Core-4.5.0.pyz install --client cline-cli
+py -3.13 SkyUse-Core-4.6.0.pyz install --client cline-cli
 ```
 
 macOS or Linux
 
 ```sh
-python3.13 SkyUse-Core-4.5.0.pyz install --client cline-cli
+python3.13 SkyUse-Core-4.6.0.pyz install --client cline-cli
 ```
 
 If Cline already has a settings file, replace `install --client cline-cli` with `config --client cline-cli` after installation. Review the JSON. Merge just `skyuse` under `mcpServers` in the active `cline_mcp_settings.json`. The current CLI uses a nested `transport` object. Never enable automatic approval.

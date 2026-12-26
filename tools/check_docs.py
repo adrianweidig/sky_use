@@ -394,6 +394,13 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
             "before retrying. After Esc or manual takeover, wait for a new instruction. "
             "End only your own session with `skyuse_stop`.", "",
         ]
+        if "docs/codex-preview.md" in paths:
+            lines.extend([
+                "Use the regular MCP connection for plans, optional model suggestions and explicit image previews. "
+                "The separate [Codex desktop preview](https://github.com/adrianweidig/sky_use/blob/main/docs/codex-preview.md) "
+                "has a smaller tool set. Use one connection named `skyuse` per profile. Its ZIP is a local preview. "
+                "The MCP Registry entry describes a different bundle.", "",
+            ])
         if PAGES + "practice.html" in paths:
             lines.extend([
                 "## Can I try desktop automation without an install?", "",
@@ -410,7 +417,7 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "## MCP Registry", "",
                 "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
                 "requires Node.js 18 or later. Keep tool approval enabled.", "",
-                "- [io.github.adrianweidig/skyuse 4.5.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.5.0)", "",
+                "- [io.github.adrianweidig/skyuse 4.6.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0)", "",
             ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([

@@ -24,6 +24,8 @@ For an image, call `skyuse_observe` separately with `preview=true` and a small `
 
 Batch approved steps in a `plan` for `skyuse_run` with `apply=true`. Check the visible result. For a `success_label`, call `skyuse_observe` with `verify_goal=true`. Inspect uncertain outcomes before retrying. After Esc or manual takeover, wait for a new instruction. End only your own session with `skyuse_stop`.
 
+Use the regular MCP connection for plans, optional model suggestions and explicit image previews. The separate [Codex desktop preview](https://github.com/adrianweidig/sky_use/blob/main/docs/codex-preview.md) has a smaller tool set. Use one connection named `skyuse` per profile. Its ZIP is a local preview. The MCP Registry entry describes a different bundle.
+
 ## Can I try desktop automation without an install?
 
 Try the three browser exercises under Pages. The simulation makes no desktop or model calls. The separate practice note accepts real input from an installed agent. A Live question such as “Where is Save?” looks for an exact label in the selected area without activating the window or sending input.
@@ -34,7 +36,7 @@ With SkyUse 4.6 or later, a fresh label check can return `verified`, `not_observ
 
 Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
 
-- [io.github.adrianweidig/skyuse 4.5.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.5.0)
+- [io.github.adrianweidig/skyuse 4.6.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.6.0)
 
 ## Windows click measurements
 
@@ -119,7 +121,7 @@ The Live recording shows one note saved and verified by local text recognition o
 - [SkyUse downloads](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/distribution.md)
 - [Check for SkyUse updates](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/updates.md)
 - [Windows · SkyUse Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
-- [SkyUse 4.5.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [SkyUse 4.6.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
 
 ## Use SkyUse
 
