@@ -38,6 +38,10 @@ With SkyUse 4.6 or later, a fresh label check can return `verified`, `not_observ
 
 In Studio 4.7, open Live and choose Voice only. Start in Draft only to see Last heard. Full access is a separate session grant. Direct commands can open a uniquely resolved app. A local decision model can optionally veto open or switch. It sees a placeholder for the app. The voice features are separate from the Codex desktop preview. [Compare the text stage](https://github.com/adrianweidig/sky_use/blob/main/docs/decision-benchmark.md#opening-an-app-by-voice)
 
+## Why did SkyUse Live stop?
+
+In Studio 4.7.1 open Details → Live diagnostics or run `skyuse diagnostics`. Check the last stage, elapsed time and error code before retrying an action. The six latest reports stay on the device. They omit speech, screen contents and transcripts. [Interpret the codes](https://github.com/adrianweidig/sky_use/blob/main/docs/live.md#when-live-goes-quiet-or-stops)
+
 ## How fast are spoken questions?
 
 In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time from the last audible block to the decoded task from 996 to 883 ms. Both paths recovered 22 of 24 labels with the same parser. Wake detection, microphone hardware and screen lookup were outside this measurement. [Reproduce the comparison](https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md#spoken-questions-after-the-wake-cue)
@@ -46,7 +50,7 @@ In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time
 
 Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
 
-- [io.github.adrianweidig/skyuse 4.7.0](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.0)
+- [io.github.adrianweidig/skyuse 4.7.1](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.1)
 
 ## Windows click measurements
 
@@ -111,7 +115,7 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [SkyUse downloads](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/distribution.md)
 - [Check for SkyUse updates](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/updates.md)
 - [Windows · SkyUse Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
-- [SkyUse 4.7.0 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [SkyUse 4.7.1 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
 
 ## Use SkyUse
 

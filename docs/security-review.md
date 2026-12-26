@@ -1,8 +1,15 @@
 # SkyUse security and privacy review
 
-**26 December 2026 · Selected changes through SkyUse 4.7.0**
+**26 December 2026 · Selected changes through SkyUse 4.7.1**
 
 The SkyUse maintainers checked specific changes in each version below. The original review on 25 December covered selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+
+## Review of the 4.7.1 changes
+
+- **[Local diagnostics](live.md#when-live-goes-quiet-or-stops).** The [Studio reader](../scripts/skydive_pipeline/studio_process.py) processes the session's output on a separate thread. [The writer](../scripts/skydive_pipeline/live_diagnostics.py) accepts elapsed milliseconds and fixed codes only. The start time, version and recorded settings can still reveal usage patterns. Disable new records or clear old ones in Details. [Tests](../test/test_live_diagnostics.py) cover fragmented messages, a worker exiting before its final result, tampered reports, retention, storage errors, linked files and clearing during capture.
+- **[Voice turns](../test/test_personal_listen.py).** The enrolled detector can start during neural voice preparation. Only a fresh match followed by a successful configured cue enables command capture. A missing synthesis can use a short tone. An interrupted cue discards the turn. Turning off spoken replies explicitly uses a visual cue. An acoustic match does not authenticate the speaker.
+- **[Input isolation](../test/test_live_desktop.py).** A monitor request cannot displace an existing controller. The [local Windows planner](../scripts/skydive_pipeline/studio_bound_planner.py) receives the OS system directory for driver discovery and the shared program data location for Start menu lookup. The user's executable search path, API keys and proxy variables stay outside this environment.
+- **[Freefall 0.3.2](../vendor/freefall/SKYUSE.md).** The reviewed integration keeps the earlier SkyUse checks. Unknown permission types cannot supply a grant. A missing charge label does not hide a second payment notice. A blank frontmost application report is insufficient to target a keyboard action where that report is required. These checks cover the tested paths and do not constitute an independent audit.
 
 ## Review of the 4.7.0 changes
 
