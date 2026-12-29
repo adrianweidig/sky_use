@@ -124,6 +124,8 @@ class Adapters(unittest.TestCase):
         with patch.object(ctypes, "WinDLL", create=True, side_effect=lambda *a, **kw: Mock()):
             engine = load("engine", SCRIPTS / "engine.py")
         self.desktop = DesktopBoundary(engine)
+        # The window IDs belong to DesktopBoundary, never to the host desktop.
+        self.modal = self.enterContext(patch.object(engine.owned_dialog, "modal", return_value=None))
         self.enterContext(patch.dict(sys.modules, engine=engine, sky=self.desktop))
         self.mcp = load("skytools", SCRIPTS / "skytools.py")
         spec = importlib.util.spec_from_file_location("hermes_adapter", ROOT / "hermes" / "__init__.py")
@@ -500,6 +502,20 @@ class Adapters(unittest.TestCase):
         good = self.hermes("run", session=token, apply=True, plan=[blocked["focus_step"], CLICK])
         self.assertEqual(good["input_state"], "foreground")
         self.assertEqual(len(self.desktop.input), 1)
+
+    def test_blocked_owner_never_suggests_focusing_the_main_window(self):
+        self.desktop.foreground = False
+        token = self.hermes("start", **dict(START, activate=False))["session"]
+        for state in ("owner_disabled", "window_changed", "unverified_dialog", "owned_dialog"):
+            self.modal.return_value = {"state": state}
+            with self.subTest(state=state):
+                result = self.codex("run", session=token, apply=True, plan=[CLICK])
+                self.assertEqual(result["code"], "dialog_pending")
+                self.assertEqual(result["input_state"], "dialog_pending")
+                self.assertNotIn("focus_step", result)
+                self.assertTrue(result["check_effect_before_retry"])
+                self.assertFalse(self.desktop.input)
+        self.modal.assert_called_with(WINDOW)
 
     def test_identical_ui_wrappers_resolve_once_in_both_clients(self):
         token = self.hermes("start", **START)["session"]

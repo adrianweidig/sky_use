@@ -85,7 +85,7 @@ class VoiceBridge(unittest.IsolatedAsyncioTestCase):
                 patch.object(local_speech_output, "play_reply", return_value=True) as play, \
                 patch("skyuse_dictate.transcribe", side_effect=[IMAGE_REQUEST, "Stop"]) as stt:
             result = await self.run_voice("--personal-wake", "--wake-word", "Aurora", "--speak", "ack")
-        load.assert_called_once_with("Aurora")
+        load.assert_called_once_with("Aurora", optional=False)
         warm.assert_called_once_with("whisper:small")
         prep.assert_awaited_once()
         self.assertEqual((wait.await_count, play.await_count, stt.await_count), (2, 2, 2))
