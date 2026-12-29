@@ -151,6 +151,7 @@ class PlannerFlowTests(unittest.TestCase):
         self.current = self.enterContext(patch.object(protected, "current", return_value="ab" * 16))
         # Exercise the actual Studio transitions without creating Tcl/Tk.
         s = self.s = skyuse_studio.Studio.__new__(skyuse_studio.Studio)
+        s.voice_only = False
         s.platform, s.companion = "win32", {"enabled": True}
         s.page, s.source, s.engine = "settings", spec.TEXT, spec.PILOT
         s.job, s.closing = None, False
