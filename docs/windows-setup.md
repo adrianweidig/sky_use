@@ -1,6 +1,6 @@
 # Windows setup and Studio launcher
 
-[Download SkyUse 4.7.3 for Windows](https://github.com/adrianweidig/sky_use/releases) and [check the download](distribution.md#check-before-opening) before opening it. The EXE has GitHub build provenance but no Windows publisher signature. The full Studio archive inside is the same file offered for Python users.
+[Download SkyUse 4.7.3 for Windows](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Setup-4.7.3.exe) and [check the download](distribution.md#check-before-opening) before opening it. The EXE has GitHub build provenance but no Windows publisher signature. The full Studio archive inside is the same file offered for Python users.
 
 1. Open the installer. It checks for a compatible Python 3.12 or 3.13 installation with Tk. If necessary it offers a separate Python download from python.org, verifies the archive and keeps the interpreter under your user profile. The system PATH stays unchanged.
 2. Select the agent integration, Studio or Voice. Check the client list and optional shortcuts. Voice requires a compatible 64-bit platform and additional packages and weights.

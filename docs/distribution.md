@@ -1,18 +1,18 @@
 # SkyUse downloads
 
-Use the [SkyUse 4.7.3 release](https://github.com/adrianweidig/sky_use/releases). SkyUse is an independent program with a bundled copy of [Freefall](freefall-coverage.md). For the standalone upstream application, use the [Freefall releases](https://github.com/walidboulanouar/freefall/releases).
+Use the [SkyUse 4.7.3 release](https://github.com/adrianweidig/sky_use/releases/tag/v4.7.3). SkyUse is an independent program with a bundled copy of [Freefall](freefall-coverage.md). For the standalone upstream application, use the [Freefall releases](https://github.com/walidboulanouar/freefall/releases).
 
 | File | Purpose |
 |---|---|
-| [SkyUse-Setup-4.7.3.exe](https://github.com/adrianweidig/sky_use/releases) | [Windows setup](windows-setup.md) with the full Studio payload. Can install a private Python runtime after approval. No Windows publisher signature. |
-| [SkyUse-Core-4.7.3.pyz](https://github.com/adrianweidig/sky_use/releases) | Local CLI and MCP server for agents. Install with Python 3.13 and the `install` argument. No Studio, Tk or voice libraries. |
-| [SkyUse-4.7.3.mcpb](https://github.com/adrianweidig/sky_use/releases) | Launcher for a local SkyUse installation. Requires Node.js 18 or later. [MCP Registry record](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest). |
-| [SkyUse-4.7.3.pyz](https://github.com/adrianweidig/sky_use/releases) | Graphical installer and command-line setup for this user. Requires Python. |
-| [SkyUse-Codex-preview.zip](https://github.com/adrianweidig/sky_use/releases) | Optional [desktop preview](codex-preview.md) for a separate Codex test profile. The preview and Core now carry the same version. Use the regular MCP connection for the full tool set. |
-| [SkyUse-4.7.3.zip](https://github.com/adrianweidig/sky_use/releases) | Source export with setup scripts, tests and documentation. |
-| [skyuse-4.7.3.tgz](https://github.com/adrianweidig/sky_use/releases) | Optional npm launcher for Node 18 or later. Install the local tarball with `npm install --ignore-scripts ./skyuse-4.7.3.tgz` and run `npx --no-install skyuse install --with-freefall --shortcut`. |
-| [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases) | Checksums of the listed release assets, including the dependency report, paper and videos. |
-| [skyuse-sbom.spdx.json](https://github.com/adrianweidig/sky_use/releases) | Source dependency inventory. Runtime packages depend on your platform, Python version and selected options. |
+| [SkyUse-Setup-4.7.3.exe](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Setup-4.7.3.exe) | [Windows setup](windows-setup.md) with the full Studio payload. Can install a private Python runtime after approval. No Windows publisher signature. |
+| [SkyUse-Core-4.7.3.pyz](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Core-4.7.3.pyz) | Local CLI and MCP server for agents. Install with Python 3.13 and the `install` argument. No Studio, Tk or voice libraries. |
+| [SkyUse-4.7.3.mcpb](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.mcpb) | Launcher for a local SkyUse installation. Requires Node.js 18 or later. [MCP Registry record](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.3). |
+| [SkyUse-4.7.3.pyz](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.pyz) | Graphical installer and command-line setup for this user. Requires Python. |
+| [SkyUse-Codex-preview.zip](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Codex-preview.zip) | Optional [desktop preview](codex-preview.md) for a separate Codex test profile. The preview and Core now carry the same version. Use the regular MCP connection for the full tool set. |
+| [SkyUse-4.7.3.zip](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.zip) | Source export with setup scripts, tests and documentation. |
+| [skyuse-4.7.3.tgz](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/skyuse-4.7.3.tgz) | Optional npm launcher for Node 18 or later. Install the local tarball with `npm install --ignore-scripts ./skyuse-4.7.3.tgz` and run `npx --no-install skyuse install --with-freefall --shortcut`. |
+| [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SHA256SUMS) | Checksums of the listed release assets, including the dependency report, paper and videos. |
+| [skyuse-sbom.spdx.json](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/skyuse-sbom.spdx.json) | Source dependency inventory. Runtime packages depend on your platform, Python version and selected options. |
 
 ## Choose a profile
 
@@ -77,7 +77,7 @@ python -I -B distribution/build_mcpb.py --source SkyUse-4.7.3.zip SkyUse-4.7.3.m
 python -I -B distribution/build_codex.py SkyUse-Codex-preview.zip
 ```
 
-The [official entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest) lists `io.github.adrianweidig/skyuse`. [Registry publication history](https://github.com/adrianweidig/sky_use/actions/workflows/publish-mcp.yml) shows the outcome for each submitted version. The [manual publishing workflow](https://github.com/adrianweidig/sky_use/blob/main/.github/workflows/publish-mcp.yml) checks release status, trusted build attestations and the exact package identity before sending `server.json`. The [MCP Registry terms](https://modelcontextprotocol.io/registry/terms-of-service) apply to the submitted metadata. The [source license](../LICENSE) and [commercial agreement](../COMMERCIAL.md) remain separate.
+The [official entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.3) lists `io.github.adrianweidig/skyuse`. [GitHub verified the 4.7.3 publication](https://github.com/adrianweidig/sky_use/actions/runs/52505029336). The [manual publishing workflow](https://github.com/adrianweidig/sky_use/blob/main/.github/workflows/publish-mcp.yml) checks release status, trusted build attestations and the exact package identity before sending `server.json`. The [MCP Registry terms](https://modelcontextprotocol.io/registry/terms-of-service) apply to the submitted metadata. The [source license](../LICENSE) and [commercial agreement](../COMMERCIAL.md) remain separate.
 
 To build the Windows launcher, first create the full archive. Use Windows with Pillow and the .NET Framework C# compiler for the second command. The compiler can produce different executable bytes across builds. The embedded Python archive must match exactly.
 

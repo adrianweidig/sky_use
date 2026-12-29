@@ -4,7 +4,7 @@ Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 
 ## Auswahl im Windows-Setup 4.7.3
 
-1. Lade [SkyUse-Setup-4.7.3.exe](https://github.com/adrianweidig/sky_use/releases) herunter, [prüfe die Datei](distribution.md#check-before-opening) und öffne sie. Du brauchst vorab kein Python. Falls eine passende lokale Laufzeit fehlt, zeigt das Setup Quelle und Größe an. Erst **Python herunterladen** lädt die Laufzeit von python.org und richtet sie im Benutzerordner von SkyUse ein.
+1. Lade [SkyUse-Setup-4.7.3.exe](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Setup-4.7.3.exe) herunter, [prüfe die Datei](distribution.md#check-before-opening) und öffne sie. Du brauchst vorab kein Python. Falls eine passende lokale Laufzeit fehlt, zeigt das Setup Quelle und Größe an. Erst **Python herunterladen** lädt die Laufzeit von python.org und richtet sie im Benutzerordner von SkyUse ein.
 2. Wähle **Agent-Plugin**, **SkyUse Studio** oder **SkyUse Voice** in der gewünschten Kombination. Unter **Erweitert** findest du die Optionen für Startmenü und Freefall.
 3. Klicke auf **Weiter**. Prüfe die Quellen, Pakete und gegebenenfalls das Sprachmodell. Mit **Zurück** änderst du die Auswahl. Erst **Downloads erlauben und installieren** startet die Paketinstallation.
 
@@ -52,7 +52,7 @@ Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwe
 
 ## Aktualisierung aus dem ZIP-Archiv
 
-Lade das [ZIP-Archiv für 4.7.3](https://github.com/adrianweidig/sky_use/releases) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [ZIP-Archiv für 4.7.3](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.zip) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
 Öffne nach der Installation eine neue Clientsitzung. `skyuse_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skyuse_start` sowie `route_by_label` und `task_click` bei `skyuse_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 

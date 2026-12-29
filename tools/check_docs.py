@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = "https://adrianweidig.github.io/sky_use/"
 REPO = "https://raw.githubusercontent.com/adrianweidig/sky_use/main/"
+REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/"
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
 MIRRORS = {"llms.txt": "docs/llms.txt", "llms-full.txt": "docs/llms-full.txt"}
 OUTPUTS = ("docs/README.md", "docs/sitemap.xml", *MIRRORS.values(), *MIRRORS)
@@ -365,7 +366,7 @@ def lists(documents: dict[str, Document]):
     return sections
 
 
-def reading_list(sections, *, machine: bool, full: bool = False) -> str:
+def reading_list(sections, *, machine: bool, full: bool = False, registry: str = "latest") -> str:
     paths = {path for _, items in sections for _, path in items}
     if machine:
         companion = f"[Short guide]({PAGES}llms.txt)" if full else f"[Full agent context]({PAGES}llms-full.txt)"
@@ -454,11 +455,12 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "(https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md#spoken-questions-after-the-wake-cue)", "",
             ])
         if "docs/mcp-clients.md" in paths:
+            label = "io.github.adrianweidig/skyuse" + ("" if registry == "latest" else " " + registry)
             lines.extend([
                 "## MCP Registry", "",
                 "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
                 "requires Node.js 18 or later. Keep tool approval enabled.", "",
-                "- [io.github.adrianweidig/skyuse](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest)", "",
+                f"- [{label}]({REGISTRY}{registry})", "",
             ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([
@@ -562,6 +564,11 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
 
 def render(documents: dict[str, Document]) -> dict[str, str]:
     sections = lists(documents)
+    # Keep agent instructions on the same publication as the human installation guide.
+    # During packaging the guide uses 'latest' until the new MCPB has actually been listed.
+    guide = documents.get("docs/mcp-clients.md", Document())
+    registry = next((url[len(REGISTRY):] for _, url in guide.links
+                     if url.startswith(REGISTRY) and re.fullmatch(r"\d+\.\d+\.\d+", url[len(REGISTRY):])), "latest")
     sitemap = ET.Element("urlset", xmlns=SITEMAP)
     for _, url in sections[0][1]:
         ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = url
@@ -570,8 +577,8 @@ def render(documents: dict[str, Document]) -> dict[str, str]:
     indexes = {
         "docs/README.md": reading_list(sections, machine=False),
         "docs/sitemap.xml": xml,
-        "docs/llms.txt": reading_list(sections, machine=True),
-        "docs/llms-full.txt": reading_list(sections, machine=True, full=True),
+        "docs/llms.txt": reading_list(sections, machine=True, registry=registry),
+        "docs/llms-full.txt": reading_list(sections, machine=True, full=True, registry=registry),
     }
     indexes.update({mirror: indexes[source] for mirror, source in MIRRORS.items()})
     return indexes

@@ -50,7 +50,7 @@ In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time
 
 Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
 
-- [io.github.adrianweidig/skyuse](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest)
+- [io.github.adrianweidig/skyuse 4.7.3](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.3)
 
 ## Windows click measurements
 

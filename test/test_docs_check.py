@@ -44,6 +44,14 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn("preview](https://github.com/adrianweidig/sky_use/blob/main/docs/codex-preview.md)", text)
             self.assertIn("MCP Registry entry describes a different bundle", text)
 
+    def test_registry_tracks_the_published_client_guide(self):
+        for target in ("latest", "6.22.1", "6.22.2"):
+            self.file("docs/mcp-clients.md", f"# Clients\n\n[Registry]({docs.REGISTRY}{target})\n")
+            self.assertEqual(self.refresh(), [])
+            label = "io.github.adrianweidig/skyuse" + ("" if target == "latest" else " " + target)
+            for name in (*docs.MIRRORS, *docs.MIRRORS.values()):
+                self.assertIn(f"[{label}]({docs.REGISTRY}{target})", self.read(name))
+
     def test_practice_only_when_available(self):
         self.assertEqual(self.refresh(), [])
         self.assertNotIn("without an install?", self.read("llms.txt"))

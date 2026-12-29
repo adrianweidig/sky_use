@@ -39,11 +39,11 @@ Use one route per client. Install SkyUse first.
 
 - **Claude Code with the installed plugin** · Run `skyuse connect --client claude`. The Claude CLI registers the [local marketplace](../.claude-plugin/marketplace.json) and installs `skyuse@skyuse-local`. The plugin runs the installed Python command directly. Check it with `claude plugin details skyuse@skyuse-local`.
 - **Claude Code with the repository marketplace** · Run `claude plugin marketplace add adrianweidig/sky_use` or pass the absolute path to a local checkout. Then run `claude plugin install skyuse@skyuse-local`. Both marketplace routes use the same name.
-- **MCP bundle** · Download [SkyUse-4.7.3.mcpb](https://github.com/adrianweidig/sky_use/releases), [verify the file](distribution.md#check-before-opening) and import it in a client that accepts local MCP bundles.
+- **MCP bundle** · Download [SkyUse-4.7.3.mcpb](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.mcpb), [verify the file](distribution.md#check-before-opening) and import it in a client that accepts local MCP bundles.
 
 The [repository plugin](../plugins/skyuse/claude.mcp.json) and [bundle](../distribution/build_mcpb.py) use the same [launcher](../plugins/skyuse/launch.cjs). Use Node.js 18 or later. It starts the existing SkyUse runtime without downloading software or starting a model.
 
-The [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest) lists `io.github.adrianweidig/skyuse` with the release URL and SHA-256 digest. Installing from a launcher still requires SkyUse on the computer that owns the desktop. SkyUse is [source-available under PolyForm Noncommercial 1.0.0](../LICENSE). Arrange [paid commercial use](../COMMERCIAL.md) separately with [the maintainer](https://github.com/adrianweidig).
+The [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.3) lists `io.github.adrianweidig/skyuse` with the release URL and SHA-256 digest. Installing from a launcher still requires SkyUse on the computer that owns the desktop. SkyUse is [source-available under PolyForm Noncommercial 1.0.0](../LICENSE). Arrange [paid commercial use](../COMMERCIAL.md) separately with [the maintainer](https://github.com/adrianweidig).
 
 ## Check the connection
 

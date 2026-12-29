@@ -6,11 +6,11 @@
 
 ## Install once
 
-**Windows**   [Download the Windows installer](https://github.com/adrianweidig/sky_use/releases), [verify it](distribution.md#check-before-opening) and open it. If needed, approve the private Python download. Choose your components and review the additional downloads before installation. Read the [Windows setup guide](windows-setup.md).
+**Windows**   [Download the Windows installer](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Setup-4.7.3.exe), [verify it](distribution.md#check-before-opening) and open it. If needed, approve the private Python download. Choose your components and review the additional downloads before installation. Read the [Windows setup guide](windows-setup.md).
 
 **Python archives on all platforms**   Use Python 3.13 and check the [platform requirements](#platforms). Setup downloads Python packages for your account. Screen capture, the microphone and the app scan stay off. Keep your existing [update method](updates.md) if you already have SkyUse.
 
-Download [Core](https://github.com/adrianweidig/sky_use/releases) for agents or [the full installer](https://github.com/adrianweidig/sky_use/releases) for Studio and Voice. [Verify the file](distribution.md#check-before-opening) and run **one command** in your download folder.
+Download [Core](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Core-4.7.3.pyz) for agents or [the full installer](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.pyz) for Studio and Voice. [Verify the file](distribution.md#check-before-opening) and run **one command** in your download folder.
 
 | Profile | Windows PowerShell | macOS or Linux |
 |---|---|---|
@@ -28,7 +28,7 @@ Existing managed installations keep their registration and update path. The opti
 
 ### Installed launcher
 
-If you prefer the [source ZIP](https://github.com/adrianweidig/sky_use/releases), extract the complete folder and replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. If your terminal cannot find `skyuse` elsewhere, use its full path.
+If you prefer the [source ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-4.7.3.zip), extract the complete folder and replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. If your terminal cannot find `skyuse` elsewhere, use its full path.
 
 | Platform | Command prefix |
 |---|---|

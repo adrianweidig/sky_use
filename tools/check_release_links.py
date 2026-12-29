@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "https://github.com/adrianweidig/sky_use/releases"
+REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/"
 DOWNLOAD = re.compile(re.escape(RELEASE) + r"/download/v([^/]+)/([\w.+-]+)")
 VERSION = r"\d+\.\d+\.\d+"
 MANIFESTS = (
@@ -25,6 +26,13 @@ def check(root=ROOT, *, published=False):
     version = json.loads(read("package.json"))["version"]
     if not re.fullmatch(VERSION, version):
         raise ValueError("Expected a numeric SkyUse version in package.json")
+    # Enforce the full checklist on ordinary CI runs once the site offers direct downloads.
+    published = published or 'data-preparing="true"' not in read("docs/index.html")
+    for path in ("README.md", "README.de.md", "docs/distribution.md", "docs/mcp-clients.md",
+                 "llms.txt", "llms-full.txt", "docs/llms.txt", "docs/llms-full.txt"):
+        targets = set(re.findall(re.escape(REGISTRY) + r"([^\s)\]\"']+)", read(path)))
+        if targets != {version} and (published or targets != {"latest"}):
+            yield f"{path} needs the current MCP Registry record"
     for path in MANIFESTS:
         if json.loads(read(path))["version"] != version:
             yield f"{path} version does not match package.json"
@@ -64,6 +72,9 @@ def check(root=ROOT, *, published=False):
         if published:
             for name in sorted(expected.get(path, set()) - found):
                 yield f"{path} needs a direct link to {name}"
+            if path in {"docs/index.html", "docs/freefall.html"} and (
+                    f'data-t="release" href="{RELEASE}/tag/v{version}"' not in text or "data-preparing" in text):
+                yield f"{path} needs the published release notes and download state"
         if path == "docs/index.html":
             schema = re.search(r'<script type="application/ld\+json">(.*?)</script>', text, re.S)
             if not schema or json.loads(schema[1]).get("softwareVersion") != version:

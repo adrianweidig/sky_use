@@ -6,12 +6,12 @@
 
 ## Download the standalone preview
 
-[Download the preview ZIP](https://github.com/adrianweidig/sky_use/releases) · [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases) · [Install Core](getting-started.md#install-once)
+[Download the preview ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SkyUse-Codex-preview.zip) · [SHA256SUMS](https://github.com/adrianweidig/sky_use/releases/download/v4.7.3/SHA256SUMS) · [Install Core](getting-started.md#install-once)
 
 The 4.7.3 release includes preview **4.7.3**. Its SHA-256 digest is `dcdbea5a1810a03c4ee22099697a28520335866155637cdfce6626b226ae81b5`. [Verify its build provenance](distribution.md#check-before-opening) from the download directory with the GitHub CLI.
 
 ```sh
-gh attestation verify SkyUse-Codex-preview.zip --repo adrianweidig/sky_use --signer-workflow adrianweidig/sky_use/.github/workflows/compatibility.yml --source-ref refs/heads/main --deny-self-hosted-runners
+gh attestation verify SkyUse-Codex-preview.zip --repo adrianweidig/sky_use --signer-workflow adrianweidig/sky_use/.github/workflows/compatibility.yml --source-ref refs/heads/main --deny-self-hosted-runners --source-digest 70f8ddfaf3504db86496863a3100190a3aaf6ff8
 ```
 
 ## What the preview can do
