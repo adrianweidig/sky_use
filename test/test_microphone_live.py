@@ -262,6 +262,23 @@ class LiveMicrophone(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((rate, len(pcm), max(array("h", pcm))), (16000, 34 * 960, 1200))
         self.assertEqual(self.stages, ["opening", "listening", "speech", "transcribing"])
 
+    async def test_three_channel_array_uses_verified_device_and_native_frame_stride(self):
+        self.info.update(max_input_channels=3, default_samplerate=48000.)
+        self.select_input()
+        bad = PortAudioError("unsupported", -9998)
+        self.sd.check_input_settings.side_effect = [bad, bad, None]
+        stream = self.sd.RawInputStream.return_value.__enter__.return_value
+        stream.active, stream.read_available = True, 1440
+        stream.read.return_value = ((array("h", [9000, 0, -3000]) * 1440).tobytes(), False)
+        async with aclosing(microphone.pcm16(16000)) as source:
+            self.assertEqual(await anext(source), (array("h", [2000])*480).tobytes())
+        self.sd.RawInputStream.assert_called_once_with(device=4, samplerate=48000, channels=3,
+                                                     dtype="int16", blocksize=1440)
+        self.sd.check_input_settings.side_effect = [bad, PortAudioError("access denied", -9999)]
+        with self.assertRaises(PortAudioError):
+            await anext(microphone.pcm16(16000))
+        self.sd.RawInputStream.assert_called_once()
+
     async def test_invalid_or_unavailable_selection_cannot_open_another_input(self):
         self.select_input()
         for value in ("-1", "", "1.5", " 4", "name", "3"):

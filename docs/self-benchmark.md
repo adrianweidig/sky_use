@@ -1,5 +1,9 @@
 # Measure the local SkyUse MCP server
 
+For GPU detection and synthetic image tests, use [the separate graphics
+benchmark](graphics.md) with `skyuse benchmark --graphics`. That option
+does not start an MCP server.
+
 Run this command on the computer where you [installed SkyUse](getting-started.md). SkyUse Core is enough.
 
 ```sh

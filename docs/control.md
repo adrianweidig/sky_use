@@ -2,6 +2,134 @@
 
 Der Nutzerauftrag bestimmt das Ziel, das sichtbare Fenster und die zulässigen Eingaben. SkyUse übergibt das Ziel an das Modell. Die Antwort kann keine neuen Tasten anfordern und keinen Code laden.
 
+## Automatische Bildsuche und lokale Klickfolgen
+
+Für eine bekannte Abfolge in **einem freigegebenen Windows-Fenster** kann `skyuse_run` mit `via="clef_window"` das Ziel im ganzen Fenster suchen. Der Aufrufer beschreibt die sichtbaren Ziele in ihrer Reihenfolge und gibt das erwartete Abschlussmerkmal an. SkyUse berechnet die Koordinaten selbst. Der Aufruf braucht weder OCR noch zugängliche Bedienelemente. Die Bildentscheidung läuft ausschließlich über das bereits lokal von Eclipse vLLM bereitgestellte Clef Flash.
+
+### Beispiel aus dem gemalten Testfenster
+
+```json
+[
+  {"action":"click","via":"clef_window","target":"Menü"},
+  {"action":"click","via":"clef_window","target":"Ansicht"},
+  {"action":"click","via":"clef_window","target":"Dunkel","expect":"Aktiv"}
+]
+```
+
+1. Das Fenster über `skyuse_windows` identifizieren, zuerst mit `access=observe` und `activate=false` prüfen und die Lesesitzung schließen. Die lokale Bildanalyse muss für das ganze Zielfenster zulässig sein. Bei Freigabe nur für einen Ausschnitt den engeren Modus `clef_pixels` verwenden. Keine fremden Fenster einbeziehen.
+2. Für den ausdrücklich beauftragten Vordergrundzugriff eine eigene Steuersitzung mit `goal` starten. Ein Plan umfasst ein bis acht verschiedene Klickziele. Es sind keine Koordinaten, anderen Aktionen oder zusätzlichen Freigaben im Plan zulässig. Die Prüfung kritischer Schritte läuft vor der ersten Eingabe.
+3. In der Steuersitzung prüft `apply=false` das erste sichtbare Ziel. Die übrigen Schritte stehen als Anzahl in `deferred_steps`. Ihre Ziele erscheinen erst durch die vorherigen Klicks. Bei freigegebenem `apply=true` führt SkyUse den Plan in einem Aufruf aus.
+4. Eine neue Aufnahme muss das nächste angeforderte Ziel zeigen. Dafür berücksichtigt SkyUse geänderte Bildbereiche, prüft das Ziel auf Wiederholungen und nutzt den Treffer direkt für den nächsten Schritt. `reused_confirmation=true` kennzeichnet diese Übernahme. Vor jedem Klick prüft SkyUse den Bildausschnitt, Alter, Vordergrund, Identität des Fensters und die Freigabe erneut.
+5. Nur der letzte Schritt enthält `expect`. Das Abschlussmerkmal muss nach der Eingabe neu sichtbar sein. `effect="expected_visual"` bestätigt den visuellen Treffer. Bei fachlich relevanten Vorgängen ist eine eigenständige Ergebnisprüfung nötig.
+
+### Grenzen und Stopps
+
+Die lokale Übersicht umfasst maximal 1280 × 900 Pixel und behält das Seitenverhältnis bei. Bei bis zu neun Kandidaten erhält Clef eine Tafel mit unmarkierten Ausschnitten. Bei zehn bis 18 erhält es zwei Tafeln in derselben Anfrage. Clef wählt getrennt die Tafel und die Position innerhalb der Tafel. Beide müssen die Vertrauensgrenze und den Mindestabstand erfüllen. Leere Felder und doppelte Bildziele sperren den Klick. Bei 19 bis 81 Kandidaten kann eine zusätzliche Bildentscheidung das Suchgebiet eingrenzen. Bei zu vielen, überlappenden oder kaum unterscheidbaren Elementen stoppt die Suche. Sehr kleine Symbole und bewegte Inhalte können sie erschweren.
+
+Die nächste Auswahl braucht ein neues, unterscheidbares Ziel. Die Folge bleibt im selben Fenster mit unveränderter Größe. Sie darf weder App-Wechsel noch einen externen Dateidialog einschließen. Nach einem Fensterwechsel oder einer ungeklärten Wirkung erst den tatsächlichen Zustand prüfen. Bei `pixel_effect_unconfirmed` steht der ausgeführte Klick bereits in `steps`. Niemals die gesamte Folge blind wiederholen. Manuelle Übernahme respektieren und eigene Sitzungen mit `skyuse_stop` schließen.
+
+Im [Dreiklick-Test](../paper/v47/window-flow.json) bestätigte das [Testfenster](../test/clef_window_panel.py) drei richtige Treffer. Einschließlich Abschlussprüfung dauerte der eine Aufruf 1,024 Sekunden. Die separate Vorschau und der Sitzungsstart sind darin nicht enthalten. Die [Auswertung](../paper/v47/README.md) beschreibt den zweiten Versuch mit dichterem Bild und zwei verworfenen Entscheidungen.
+
+### Automatische Größenfolge unter Windows
+
+Nur bei ausdrücklich beauftragter Größenänderung im aktiven Fenster kann der Windows-Werkzeugclient einen reinen `clef_window`-Plan mit ein oder zwei gegensätzlichen Zuständen verwenden. Für ein bereits maximiertes Fenster lautet der Plan für einen Wechsel zur normalen Größe und zurück wie folgt.
+
+```json
+[
+  {"action":"click","via":"clef_window","window_state":"restored"},
+  {"action":"click","via":"clef_window","window_state":"maximized"}
+]
+```
+
+Dieser Spezialfall prüft ausschließlich die obere rechte Ecke. Der Größenknopf muss zwischen Strich und Kreuz liegen und als Quadrat erkennbar sein. Clef wählt das Symbol im Bild. SkyUse prüft die Klickgrenze und anschließend den bestätigten Windows-Zustand sowie die geänderte Größe. Bei `apply=false` ist nur der erste Zustand prüfbar.
+
+Die Größenänderung beendet die bisherige Aufnahme. Der Client übernimmt einen zweiten Schritt erst nach bestätigter Freigabe mit einem kurzlebigen lokalen Controller im selben Fenster. Eingabeaktivität beim Übergang, andere Prozesse, ein anderer Fokus, eine geänderte Modellbindung oder eine belegte Steuerung stoppen die Folge. Nach dem Wechsel gelten alte Sitzungskennungen und Bildpositionen nicht mehr. Bei einem Abbruch erst die bestätigten Schritte und die tatsächliche Größe kontrollieren. Die Folge nie blind erneut starten. Der normale Bildplan mit `target` und `expect` bleibt auf ein Fenster unveränderter Größe beschränkt.
+
+## Clef Flash ohne zugängliche Bedienelemente
+
+Mit `via="clef_pixels"` findet SkyUse ein klar getrenntes Symbol in einem sichtbaren Fenster. Die Auswahl erfolgt aus dem Bild, ohne UI-Automation-Namen, OCR oder aufgemalte Nummern. Eclipse vLLM muss `Cloudflare/clef-flash` bereits lokal für Bilder über SystemOne bereitstellen. Bei fehlender Verbindung oder uneindeutiger Wahl stoppt der Schritt. Er lädt kein Modell und wechselt keinen Anbieter.
+
+Zuerst das Fenster mit `skyuse_windows` identifizieren, mit `skyuse_start` im Modus `observe` und `activate=false` prüfen und nur die benötigten Ausschnitte festlegen. Der Pixelmodus braucht ein unverändertes Vordergrundfenster und einen Auftrag. Die Lesesitzung beenden. Auch eine Vorschau über `skyuse_run` braucht eine eigene Steuersitzung. Bei freigegebener Steuerung mit `access=control` starten. `apply=false` prüft das Bild und sendet keine Eingabe. Für einen echten Klick braucht es die Freigabe für Maus und Vordergrund sowie `apply=true`. Der Plan enthält genau einen Klick.
+
+Der folgende Plan gehört ausschließlich zum [gemalten Testfenster](../test/clef_pixel_panel.py). Jeder Bereich enthält den Abstand von links und oben sowie Breite und Höhe in Fensterpixeln.
+
+```json
+[
+  {
+    "action": "click",
+    "via": "clef_pixels",
+    "target": "Blue circle",
+    "region": [48, 50, 504, 110],
+    "effect_region": [70, 182, 460, 34]
+  }
+]
+```
+
+- `region` sollte ein bis zwölf optisch getrennte Ziele mit etwas Rand enthalten. Je Achse sind 8 bis 1280 Pixel und insgesamt höchstens 409600 Pixel möglich. Nur dieser Ausschnitt geht verkleinert an Clef. Das Modell wählt eine der lokal ermittelten Positionen oder lehnt ab. Standardmäßig verlangt SkyUse mindestens 0,85 für die Auswahl und 0,15 Vorsprung.
+- `within` begrenzt den erlaubten Treffer zusätzlich. Das gesamte gewählte Symbol muss in dieser Fläche innerhalb von `region` liegen.
+- `effect_region` ist ein separater, zunächst ruhiger Bereich. Vor dem Klick dürfen sich weniger als 0,3 Prozent der Pixel ändern. Nach dem Klick müssen sich in einer neueren Aufnahme mindestens 3 Prozent der Pixel um mindestens 30 Helligkeitsstufen in einem Farbkanal ändern. Eine Animation kann diese Bedingung ebenfalls erfüllen. Den fachlichen Erfolg bei Bedarf separat prüfen.
+- Für ein Fenstersymbol ist anstelle von `effect_region` auch `window_state="restored"` oder `"maximized"` möglich. Dafür ist `within` um das quadratische Symbol Pflicht. SkyUse prüft zusätzlich Kontur, Fensteridentität, Größenwechsel und den Windows-Zustand. Bei `restart_capture=true` die Sitzung schließen und das geänderte Fenster neu erfassen.
+
+SkyUse schickt das neueste geeignete Einzelbild. Nach einem Stillstand kann es vor dem Scharfschalten die Aufnahme desselben Fensters einmal erneuern. Bis unmittelbar vor der Eingabe prüft es Alter, Ziel, Vordergrund und manuelle Übernahme. Die Mausbewegung erfolgt lokal mit höchstens fünf Positionsänderungen. Bei einem Bildalter über 450 ms erfolgt kein Klick. Ein Stopp beendet die Bedienung. Bei `pixel_effect_unconfirmed` kann die Eingabe schon erfolgt sein. Die Wirkung prüfen und niemals auf Verdacht erneut klicken. Eigene Sitzungen mit `skyuse_stop` schließen.
+
+### Bereits laufende minimierte Fenster
+
+Mit `skyuse_windows(query="Beispiel.exe", include_minimized=true)` gezielt ohne Fenstertitel suchen. Nur mit Freigabe für den Fokuswechsel und freier Steuerung kann `skyuse_apps` das geprüfte Fenster über den exakten EXE-Namen in `query`, seine Kennung in `window`, `placement="restore"` und `apply=true` wieder einblenden. Bei `placement="minimize"` muss es aktiv sein. Die Funktion startet keine weitere App-Instanz. Zustand und Fokus anschließend prüfen.
+
+Die [Messdaten und die Offline-Prüfung](../paper/v47/README.md) unterscheiden die Bildauswahl im Testfenster, die Größenänderungen in zwei Apps und den separaten Vergleich verschiedener Bildeingaben.
+
+## Clef Flash für die Bildauswahl unter Windows
+
+`via="clef"` gilt ausschließlich für den ausdrücklich freigegebenen Klick im Vordergrund. Eclipse vLLM muss `Cloudflare/clef-flash` lokal über SystemOne mit Bildunterstützung veröffentlicht haben. SkyUse prüft die zeitlich befristete Bindung. Es gibt keinen Wechsel auf Text, einen anderen Dienst oder eine andere Modellkennung. Der Aufruf startet keine Modelle. Für eine eindeutige direkte Bedienung bleibt `via="uia"` verfügbar.
+
+Beispiel für ein neutrales Testfenster mit zwei unterschiedlich gefärbten Schaltflächen. Die Namen, der Ausschnitt und das erwartete Ergebnis stammen aus der vorherigen Inspektion. Das Ergebnis darf vor dem Klick noch nicht sichtbar sein.
+
+```json
+[
+  {"action":"click","via":"clef","target":"Die blaue Schaltfläche","choices":["A","B"],"region":[20,40,360,120]},
+  {"action":"wait_label","via":"uia","target":"Auswahl bestätigt","region":[20,190,360,60]}
+]
+```
+
+Ein aktueller Bildausschnitt und eine begrenzte Menge sichtbarer UIA-Kandidaten gehen gemeinsam an das Modell. Die Antwort muss die eingestellte Mindestwahrscheinlichkeit und den Abstand zur zweiten Wahl erfüllen. Ohne geeignete Bedienelemente endet die Auswahl. Der Zeiger muss bereits im Fenster stehen. Die Bewegung läuft lokal in höchstens 16 Schritten mit einem Zielabstand von 8,3 ms. Das ist keine garantierte Bildrate. Bei geänderten Zielpixeln, verlorener Bindung, manueller Übernahme oder einem über 450 ms alten Ergebnis bricht der Klick ab. Auch ein Hover-Effekt kann den Klick verhindern. Das Zeitlimit ist ein vorläufiger Schutzwert. Nach einem ungewissen Ergebnis die sichtbare Wirkung prüfen. Nie automatisch erneut klicken.
+
+Bei aufeinanderfolgenden Einzelklicks berücksichtigt SkyUse die Doppelklickzeit von Windows. Ist der Ausschnitt unverändert, kann SkyUse die nächste Aufnahme zurückstellen und anschließend ein frisches Bild auswerten. Vor dem Klick prüft es nochmals Position, Sichtbarkeit, Zielpixel, Freigabe und Bildalter. `single_click_wait_ms` erfasst die optionale Restwartezeit am selben Ziel. Die vorgelagerte Wartezeit vor einer neuen Aufnahme gehört zur Schrittdauer.
+
+`vision_select_ms` misst die Zeit bis zur Bildentscheidung, `vision_to_input_ms` bis unmittelbar vor dem Klick und `vision_to_confirmation_ms` bis zum Nachweis des neuen Ergebnisses. Die Zeit bezieht die vorherige Bildalterung ein, wenn der abgefragte Bildzähler identisch ist. Andernfalls beginnt sie mit der Aufnahmeabfrage. Der Bestätigungswert schließt die Prüfzeit ein.
+
+### Messgrenzen
+
+[Der Vergleich](../benchmarks/clef_frames.py) verarbeitet ohne Argumente nur erzeugte Testbilder. `--live` fragt nach gesonderter Freigabe ausschließlich einen bereits veröffentlichten Clef-Dienst an. Die Messung vergleicht ein Bild, einen gleitenden Speicher, einen geänderten Ausschnitt, zwei oder zehn Bilder und zwei überlappende Aufrufe. Sie verwendet keine Maus. Die Angabe `wrong` zählt falsche Entscheidungen. Die Messung mit zwei oder zehn Bildern beginnt mit einem gefüllten synthetischen Verlauf. `expired` zählt Antworten über dem Zeitlimit, `abstained` die übrigen unbestimmten Antworten. Für echte Klicks dient das [neutrale Windows-Testfenster](../test/clef_panel.py). Es liefert zwei unveränderliche Bediennamen und zeichnet das Ziel ausschließlich als blauen Punkt. Es erzeugt selbst keine Eingaben. Die interaktive Variante braucht eine ausdrückliche Freigabe für den Vordergrund.
+
+Auf Windows ARM64 mit lokalem Clef Flash und 3 GiB KV-Cache ergaben zehn echte Einzelklicks 186 ms im Median bis zur Bildauswahl, 285 ms bis zur Eingabe und 340 ms bis zur bestätigten neuen Beschriftung. Die entsprechenden p95-Werte waren 206, 319 und 383 ms. Alle zehn wurden einzeln bestätigt, auch bei drei direkt aufeinanderfolgenden gleichen Zielen. Die Stichprobe ist klein. Bei zehn Messwerten entspricht das verwendete p95 dem höchsten Wert. Die Bestätigung enthält auch die Prüfdauer. Sie ist keine direkte Messung des ersten sichtbaren Monitorpixels.
+
+Auf Windows ARM64 wurden je 40 synthetische RGB-Bilder mit 640 × 360 Pixeln vorbereitet. Für das aktuelle Bild betrugen Median und p95 0,392 und 0,607 ms, für den geänderten Ausschnitt 0,160 und 0,218 ms. Zehn codierte Bilder belegten zusammen 115.830 Bytes als ASCII-Daten. Python meldete für den gleitenden Puffer 194 KiB Spitzenbelegung seiner erfassten Allokationen. Native Bildspeicher, Grafiktreiber und Modell sind darin nicht enthalten. Die Messung simuliert keine tatsächliche Aufnahme mit 40 FPS. Bei 40 FPS liegen das erste und das zehnte Bild rechnerisch 225 ms auseinander. Der Klickpfad wartet auf kein Paket.
+
+## Ein Windows-Fenster ohne Fokuswechsel bedienen
+
+Mit der Studio- oder Voice-Installation kann ein Agent ein einzelnes Bedienelement im Hintergrund ansprechen. Der Windows-Client aus `skyuse native build` muss zur installierten Version passen. Der Ablauf eignet sich für eindeutig beschriftete Schaltflächen und gewöhnliche Eingabefelder mit Windows UI Automation.
+
+1. Ermittle `window` und `app` über `skyuse_windows`. Starte eine Lesesitzung mit `access=observe`, `activate=false` und einem passenden Ziel. Die Lesesitzung bleibt schreibgeschützt.
+2. Suche die Beschriftung mit `skyuse_inspect` und `ocr=false`. Bei `match` stehen exakte Treffer vorn. `exact_matches` zählt sie vor der Kürzung der Ergebnisliste. Prüfe bei mehreren Treffern, welcher Bereich zum Auftrag gehört.
+3. Übernimm `label`, `role` und bei Bedarf `box` aus dem aktuellen Ergebnis. Der erste Aufruf prüft die Auswahl. Der zweite führt eine freigegebene Aktion einmal aus und wartet auf eine neue, eindeutige Beschriftung.
+
+```powershell
+skyuse background $window $app $label --role $role --expect $ergebnis
+skyuse background $window $app $label --role $role --expect $ergebnis --apply
+```
+
+Der Eingabebefehl reserviert kurzzeitig die Steuerung. Mit `--box X Y Breite Höhe` und `--role` lässt sich ein gleichnamiges Element eingrenzen. Die Position dient der Prüfung. Die Maus bleibt frei. Mit `--type` liest SkyUse eine gewöhnliche UTF-8-Zeile von der Standardeingabe und hängt sie an den vorhandenen Feldinhalt an. Keine Zugangsdaten übergeben.
+
+Ein bestätigtes Ergebnis trägt `effect_verified=true`. War das Ergebnis vorher schon sichtbar, unterbleibt die Eingabe. Bei `control_busy` die andere Sitzung laufen lassen. Bei einem Stopp, einer verlorenen Antwort oder unklarer Wirkung keine Eingabe wiederholen. Prüfe über die Lesesitzung, was sich geändert hat. Für ein bei Sitzungsbeginn gesetztes `success_label` kann `skyuse_observe` mit `verify_goal=true` und `timeout_ms=5000` eine verzögerte Anzeige abwarten. Schließe die eigene Sitzung mit `skyuse_stop`.
+
+Mit `--timings` zeigt SkyUse getrennt an, wie viel Zeit die Auswahl, die Eingabe, das erste neue Bild und das Schließen des Helfers benötigen. Der Wert `action_total` enthält die Prüfung des Ergebnisses. Die Startzeit des äußeren Programms und das Schließen kommen hinzu.
+
+Die [Übersicht der Rückmeldungen](local-mcp.md#one-windows-window-one-background-action) beschreibt die Grenzen einer einzelnen Aktion. Für mehrere Schritte, einen zugeordneten Windows-Dateidialog oder mehrzeilige Entwürfe nutze den [lokalen Ablauf mit `--flow`](windows-flow.md). Andere Fenster benötigen eine neue Auswahl.
+
+Für Versuche mit eigenem Mauszeiger gibt es eine [Anleitung für einen getrennten Windows-Gast](windows-isolation.md) und einen Fenstertest ohne Eingaben.
+
+Das [Prüfprotokoll für Windows und Chromium](background-check.md) dokumentiert die getesteten Fenster, die gemessenen Zeiten und die Grenzen der Prüfung.
+
 ## Was während einer Sitzung geschieht
 
 1. `skyuse_windows` liefert die Kennung eines sichtbaren Fensters. Starte `skyuse_start` mit dieser Kennung, `goal` und optional `success_label`. Ein z. B. bereits angezeigter Text eignet sich nicht als Beleg für eine neu ausgeführte Aktion.

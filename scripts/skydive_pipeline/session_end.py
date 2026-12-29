@@ -46,6 +46,16 @@ _workers = OrderedDict()
 _lock = Lock()
 
 
+def interruption(result, reason, *, manual=False):
+    """Refine a generic watchdog stop only with the worker's own evidence."""
+    if result.get("error") != "Manuelle Übernahme oder Stopp." or manual:
+        return result
+    if reason in (End.FOCUS, End.CAPTURE, End.DESKTOP):
+        code, message = _REASONS[reason]
+        result.update(error=message, code=code, stopped=True, check_effect_before_retry=True)
+    return result
+
+
 def remember(token, process, owner=None):
     with _lock:
         _workers[token] = process,owner
@@ -102,8 +112,14 @@ def unavailable(token, operation, winerror):
         worker = _workers.get(token)
     if worker and winerror in (2,109,232,233):
         try:
-            status = worker[0].wait(timeout=.25)
-        except (OSError,subprocess.TimeoutExpired):
+            status = worker[0].wait(timeout=2 if operation=="stop" else .25)
+        except subprocess.TimeoutExpired:
+            if operation=="stop":
+                return dict(error="Freigabe der eigenen Sitzung noch nicht bestätigt.",
+                            code="release_pending", check_effect_before_retry=True,
+                            next="Keine neue Eingabe. Eigene Sitzung erneut auf Beendigung prüfen.")
+            status = None
+        except OSError:
             status = None
         if status in _REASONS or status == 0:
             code, reason = _REASONS.get(status, ("already_stopped", "Sitzung bereits beendet."))

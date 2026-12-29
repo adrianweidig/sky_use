@@ -231,7 +231,7 @@ def apply(info,home,*,automatic):
             if not re.search(r'(?m)^__version__\s*=\s*"'+re.escape(info["current"])+r'"\s*$',actual):
                 return "restart"
             opts=["-Shortcut"] if (home/".studio-shortcut.json").is_file() else []
-            run([trusted_tool("pwsh"),"-NoProfile","-NonInteractive","-File",str(release/"Install.ps1"),*opts],
+            run([trusted_tool("pwsh"),"-NoProfile","-NonInteractive","-File",str(release/"Install.ps1"),"-Managed",*opts],
                 folder,"install",900)
             expected=release/"scripts/skydive_pipeline/__init__.py"
             if (home/"scripts/skydive_pipeline/__init__.py").read_bytes()!=expected.read_bytes():
@@ -315,11 +315,11 @@ def cli(args):
     elif not result.get("ok"):
         print("SkyUse update failed: "+str(result.get("message",result.get("error"))),file=sys.stderr)
     elif "status" in result:
-        print("SkyUse update · "+result["status"]+" · "+result.get("version",__version__))
+        print("SkyUse "+result.get("version",__version__)+"    "+result["status"])
     else:
-        print("SkyUse "+__version__+" · automatic updates "+("on" if result["auto"] else "off"))
+        print("SkyUse "+__version__+"    automatic updates "+("on" if result["auto"] else "off"))
         if result.get("last"):
-            print("Last check · "+str(result["last"].get("status","unknown")))
+            print("Last check    "+str(result["last"].get("status","unknown")))
     return 0 if result.get("ok") else 1
 
 

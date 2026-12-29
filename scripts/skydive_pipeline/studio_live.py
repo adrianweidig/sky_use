@@ -23,19 +23,80 @@ def request_text(value: str) -> str:
 
 def live_request(value: str) -> tuple[bool, str]:
     """Keep the original question intact and never infer control from its prefix."""
-    from .live_questions import lookup
+    from .live_questions import lookup, visual_question
     from .live_scope import split_grant
     text = request_text(value)
-    if lookup(text) is not None:
+    if visual_question(text) or lookup(text) is not None:
         return False, text
     return split_grant(text)
+
+
+def offer_app(studio, text, current):
+    """Offer one local launch for a typed app request, without a Live grant."""
+    if studio.platform != "win32" or studio.job or not spec.application_search(text):
+        return False
+    from .desktop_commands import parse
+    from . import learning
+    from portable_input import BLOCKED
+    from risk import category
+    command = parse(text)
+    if not command or command.kind != "open_app":
+        return False
+
+    def resolve():
+        found = learning.find(command.target)
+        if found.get("unique") is not True:
+            return None
+        row = found["matches"][0]
+        if (row.get("score") != 100 or row.get("launchable") is not True
+                or category(row["name"]) or row["name"].casefold() in BLOCKED):
+            return None
+        return row
+
+    try:
+        row = resolve()
+        if not row:
+            return False
+        args = spec.open_action(row)
+    except (OSError, ValueError):
+        return False
+    if not studio.ask(tr("App einmal öffnen?", "Open app once?"),
+                      tr("„{}“ auf diesem Gerät starten? Das gibt weder den Bildschirm noch die Steuerung frei.",
+                         "Open “{}” on this device? This shares no screen and grants no input access.").format(row["name"])):
+        return True
+    try:
+        unchanged = not studio.job and current() == text and resolve() == row
+    except (ValueError, OSError):
+        unchanged = False
+    if not unchanged:
+        studio.note(tr("Auswahl geändert. Die App bleibt geschlossen.",
+                       "Selection changed. No launch requested."), WARN)
+        return True
+
+    def opened(data):
+        if data.get("launched") is True and data.get("matched_by") == "local_app_index" and data.get("windows"):
+            studio.note(tr("Fenster von „{}“ sichtbar.", "A window for “{}” is visible.").format(row["name"]))
+        elif data.get("launched") is True:
+            studio.note(tr("Start angefordert. Prüfe das Fenster vor einem weiteren Versuch.",
+                           "Launch requested. Check the window before trying again."), WARN)
+        else:
+            studio.note(tr("Start nicht bestätigt. Prüfe die App.", "Launch unconfirmed. Check the app."), WARN)
+
+    studio.run([*args, "--wait-window-ms", "5000"], tr("Programm starten", "Launching app"), opened)
+    return True
 
 
 def is_screen(window):
     return window.get("kind") in ("monitor", "desktop")
 
 
-def quick_prompt(voice):
+def quick_prompt(voice, stt=None):
+    from .wake_audio import hybrid_enabled
+    if stt in spec.BUNDLED_STT and hybrid_enabled(voice.word):
+        return tr("Sage „{0}“ und warte auf das Signal. SkyUse prüft unklare Wörter zusätzlich lokal. "
+                  "Die Aufnahme wird nicht gespeichert.",
+                  "Say “{0}” and wait for the cue. SkyUse checks uncertain phrases locally. "
+                  "Audio is not saved.").format(voice.word)
     if voice.mode == "off":
         prompt = tr("Sage „{}“ allein. Warte mit dem Auftrag auf das Signal in der Leiste.",
                     "Say “{}” on its own. Wait for the prompt on the bar before speaking your command.").format(voice.word)
@@ -71,12 +132,12 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
         raise ValueError(tr("Wähle zuerst ein Fenster oder einen Bildschirm.",
                             "Choose a window or screen first."))
     text = request_text(text)
-    from .live_questions import is_question
+    from .live_questions import is_question, visual_question
     if is_question(text):
         # A question starts a guidance session even if control was selected
         # earlier. The disclosure below is assembled from the actual grants.
         full_access = activate = apply = False
-        provider, decider, watch = "", "local", ""
+        provider, decider, watch = provider if visual_question(text) else "", "local", ""
     if full_access and (not (screen or whole_window) or watch):
         raise ValueError(tr("Wähle für Vollzugriff eine ganze Fläche und schalte die Schrittprüfung aus.",
                             "For full access, select a complete view and turn off step checks."))
@@ -129,7 +190,12 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
                      "SkyUse captures the “{name}” window locally for up to 10 minutes. "
                      "Only the {w} × {h} region at ({x}, {y}) is analyzed."
                      ).format(name=name, w=w, h=h, x=x, y=y)
-    notes = [capture, (provider or tr("Direktbefehle", "Direct commands")) + "  ·  " + check_name(decider)]
+    notes = [capture, (provider or tr("Direktbefehle", "Direct commands")) + "    " + check_name(decider)]
+    if provider and platform == "win32":
+        notes.append(tr("Bei einer Bildfrage beschreibt der geprüfte lokale Planer nur die freigegebene Ansicht. "
+                        "Mit Zuhören und gesprochener Antwort ist die Beschreibung hörbar.",
+                        "For image questions the checked local planner describes only the shared view. "
+                        "Listening with spoken replies reads the description aloud."))
     if full_access:
         activate = apply = True
         if decider == "skyuse":
@@ -186,11 +252,11 @@ def live_plan(*, platform, companion, window, size, region, text="", activate=Fa
         if voice.alternate:
             note += " " + tr("Auch „{}“ allein aktiviert SkyUse.", "“{}” alone also wakes SkyUse.").format(voice.alternate)
         if personal:
-            note = quick_prompt(voice)
+            note = quick_prompt(voice, stt)
         selected = (" ".join(str(device_name).split())[:110] if device is not None else
                     tr("Standardmikrofon", "Default microphone"))
         notes.append(note + " " + studio_heard.disclosure(screen=screen) + "\n" +
-                     tr("Mikrofon", "Microphone") + "  ·  " + selected)
+                     tr("Mikrofon", "Microphone") + "    " + selected)
     else:
         notes.append(tr("Das Mikrofon bleibt aus.", "The microphone stays off."))
     if watch:
@@ -221,7 +287,7 @@ def status_text(status):
         "needs_input": tr("Prüfe das Zielfenster", "Check the target window"),
         "busy": tr("Noch beschäftigt. Bitte kurz warten.", "Still busy. Please wait."),
         "idle": tr("Bereit für den nächsten Auftrag", "Ready for the next request"),
-        "paused": tr("Fokus verloren · pausiert", "Focus lost · paused"),
+        "paused": tr("Pausiert wegen Fokusverlust", "Paused after focus loss"),
         "activating": tr("Fenster aktivieren …", "Bringing window to front…"),
         "stopped": tr("Sitzung beendet", "Session ended"),
         "error": tr("Live unterbrochen", "Live interrupted"),
@@ -246,12 +312,12 @@ def voice_prompt(payload):
         # A cue alone does not mean the microphone has reopened yet.
         if (payload.get("awaiting_command") is True and payload.get("mic") is True
                 and payload.get("mic_stage") in ("quiet", "listening")):
-            return (tr("Signal · jetzt sprechen", "Tone · speak now"),
+            return (tr("Jetzt sprechen", "Speak now"),
                     tr("Ein Ton ersetzt die Antwort. Sag jetzt deinen Auftrag.",
                        "A tone replaced the reply. Say your request now."))
     elif wake_wait(payload):
         if notice == "speech_unavailable":
-            return (tr("Kein Ton · Wort wiederholen", "No reply · repeat wake phrase"),
+            return (tr("Kein Ton. Wort wiederholen", "No reply. Repeat the wake phrase"),
                     tr("Kein Antwortton. Kein Folgeauftrag aufgenommen. Wiederhole das Aktivierungswort.",
                        "Reply failed. No follow-up was recorded. Say the wake phrase again."))
         if notice == "wake_missed":
@@ -293,63 +359,8 @@ def feedback(payload):
     prompt = voice_prompt(payload)
     if prompt:
         return prompt[1]
-    reasons = {
-        "app_check_unavailable": tr("Lokale Prüfung nicht verfügbar. App unverändert. Prüfe die Verbindung.",
-                                    "Local check unavailable. No app action taken. Check Connection."),
-        "app_check_unclear": tr("Öffnen oder Wechseln ist unklar. Wiederhole den App-Befehl.",
-                                "Open or switch is unclear. Repeat the app command."),
-        "full_access_required": tr("Für App-Wechsel zuerst Live stoppen und Vollzugriff wählen.",
-                                   "To switch apps, stop Live first and select full access."),
-        "question_only": tr("Zum Steuern die Suche beenden und Live mit Eingabe neu starten.",
-                            "To control the window, stop this search and restart Live with input enabled."),
-        "input_unavailable": tr("Die Steuerung ist belegt. Andere Sitzungen laufen weiter.",
-                                "Control is busy. Other sessions are still running."),
-        "unsupported_request": tr("Nutze einen direkten Befehl oder übernimm den Auftrag in Live.",
-                                  "Use a direct command or review the request in Live."),
-        "no_scroll_context": tr("Nenne die Scrollrichtung für das aktive Fenster.",
-                                "Say which way to scroll in the active window."),
-        "target_not_in_foreground": tr("Das Fenster hat gewechselt. Prüfe das Ziel vor dem nächsten Befehl.",
-                                       "The active window changed. Check the target before the next command."),
-        "window_outside_screen": tr("Wähle einen Bildschirm, auf dem das ganze Zielfenster sichtbar ist.",
-                                    "Choose a display containing the entire target window."),
-        "choose_input_window": tr("Öffne zuerst ein Ziel oder sage, welche App du verwenden möchtest.",
-                                  "Open a target or say which app to use."),
-        "screen_guide_only": tr("Nutze „Zeige“ oder gib ein Fenster zur Steuerung frei.",
-                                "Use “Show” or select a window for control."),
-        "ambiguous_window": tr("Mehrere Fenster passen. Wähle das gewünschte Fenster aus.",
-                               "Several windows match. Select the one you want."),
-        "ambiguous_target": tr("Mehrere Apps passen. Verwende den genauen Namen.",
-                               "Several apps match. Use the exact name."),
-        "window_not_found": tr("Fenster nicht gefunden. Prüfe, ob es sichtbar ist.",
-                               "Window not found. Make sure it is visible."),
-        "app_not_found": tr("App nicht gefunden. Aktualisiere das App-Verzeichnis im Lernmodus.",
-                            "App not found. Refresh the app index in Learning."),
-        "outlook_unavailable": tr("Öffne Outlook oder nenne die gewünschte Outlook-Version.",
-                                  "Open Outlook or specify which Outlook version to use."),
-        "draft_verified": tr("Outlook-Entwurf geöffnet und geprüft. Nichts gesendet.",
-                             "Outlook draft opened and checked. Nothing sent."),
-        "draft_requested": tr("Entwurf angefordert. Prüfe ihn in Outlook. Nichts gesendet.",
-                              "Draft requested. Check it in Outlook. Nothing sent."),
-        "folder_unavailable": tr("Prüfe den lokalen Ordnerpfad und deine Zugriffsrechte.",
-                                 "Check the local folder path and your access rights."),
-        "folder_verified": tr("Ordner geöffnet und geprüft.", "Folder opened and checked."),
-        "folder_requested": tr("Öffnen angefordert. Prüfe den Ordner.", "Open requested. Check the folder."),
-        "window_focused": tr("Das gewählte Fenster ist jetzt aktiv.", "The requested window is now active."),
-        "app_requested": tr("Start angefordert. Prüfe das App-Fenster.", "Launch requested. Check the app window."),
-        "provide_a_planner_for_this_task": tr("Für diesen Auftrag unter „Verbindung“ eine KI auswählen.",
-                                              "For this request, choose AI in Connection."),
-        "command_expired": tr("Zeit abgelaufen. Wiederhole das Aktivierungswort.",
-                              "Time is up. Say the wake phrase again."),
-        "wake_missing": tr("Beginne mit dem Aktivierungswort.", "Start with your wake phrase."),
-        "speech_unavailable": tr("Sitzung beendet. Sprachausgabe ausgefallen. Prüfe Stimme und Lautsprecher.",
-                                 "Session ended. Speech output failed. Check the voice and speakers."),
-        "wake_profile_unavailable": tr("Das Klangmuster ist nicht verfügbar. Lerne das Wort erneut ein.",
-                                       "The sound pattern is unavailable. Teach the phrase again."),
-        "echo_ignored": tr("Echo verworfen. Wiederhole das Aktivierungswort.",
-                           "Echo ignored. Say the wake phrase again."),
-        "no_speech": tr("Noch nichts gehört. Prüfe das gewählte Mikrofon.",
-                        "No speech yet. Check the selected microphone."),
-    }
+    from .live_feedback import messages
+    reasons = messages(tr)
     notice = payload.get("voice_notice")
     if notice != "speech_unavailable" and not payload.get("outcome"):
         message = reasons.get(str(notice))
@@ -377,6 +388,7 @@ def show_feedback(view, payload, color, message):
 class Live:
     def __init__(self, studio):
         from .live_voice import load
+        from .studio_composer import Composer
         self.s = studio
         self.voice, self.device, self.voice_dialog = load(), None, None
         self.full = tk.BooleanVar(studio.root)
@@ -385,10 +397,24 @@ class Live:
         self.open_live = tk.BooleanVar(studio.root, value=studio.page == "live")
         self.compact, self.bar = tk.BooleanVar(studio.root), None
         self.phone = None
+        self.answer = tk.StringVar(studio.root)
         self.text = tk.StringVar(studio.root)
+        self.composer = Composer(self.text)
         self.reset()
+        self.text.trace_add("write", self._update_paused)
+
+    def _can_ask(self):
+        from .live_questions import visual_question
+        return self.ready or (self.paused and not self.awaiting_view and visual_question(self.text.get()))
+
+    def _update_paused(self, *_):
+        if self.paused and self.s.job and self.s.operation == "live" and not self.s.job.stopping:
+            self.action.set_enabled(self._can_ask() and not self.pending)
+            if self.bar:
+                self.bar.refresh()
 
     def reset(self):
+        self.composer.clear()
         self.close_phone()
         if self.bar:
             self.bar.dismiss()
@@ -398,10 +424,12 @@ class Live:
         self.device_key = self.device_name = ""
         self.last_feedback = ""
         self.voice_feedback = False
-        self.ready = self.pending = self.paused = self.listening = False
+        self.answer.set("")
+        self.ready = self.pending = self.paused = self.listening = self.awaiting_view = False
         self.sent_text = ""
         self.tail = ""
         self.result = {}
+        self.shared_provider = ""
         self.waiting = False
         self.watch = ""
 
@@ -433,7 +461,7 @@ class Live:
         if self.window:
             x, y, w, h = self.region
             area = "" if is_screen(self.window) else tr("Ganzes Fenster", "Entire window") if self.whole else tr("Ausschnitt", "Region")
-            label = "   ·   ".join(filter(None, ((self.window.get("app") or "App")[:32], area, f"{w} × {h}")))
+            label = "    ".join(filter(None, ((self.window.get("app") or "App")[:32], area, f"{w} × {h}")))
         t.label(card, label, 13, BLUE if self.window else MUTED).pack(fill="x")
         row = s.row(card, 35)
         self.permissions = []
@@ -462,15 +490,22 @@ class Live:
         t.label(row, tr("Auftrag und Folgefragen", "Requests and follow-ups"), 16, bold=True).pack(side="left")
         self.examples = Button(row, t, tr("Beispiel", "Example"), self.example, kind="link", height=30)
         self.examples.pack(side="right")
+        if s.platform == "win32" and s.companion.get("enabled"):
+            from . import studio_providers
+            self.providers_button = Button(row,t,tr("KI-Anbieter", "AI providers"),
+                                           lambda:studio_providers.open_dialog(s), kind="link", height=30)
+            self.providers_button.pack(side="right")
+            self.locked.append(self.providers_button)
         self.bar_toggle = t.check(row, tr("Schwebende Leiste", "Floating bar"), self.compact)
         self.bar_toggle.command = self.toggle_bar
         self.bar_toggle.pack(side="right", padx=d(10))
         self.entry = t.entry(card, self.text)
+        self.composer.attach(self.entry)
         self.entry.pack(fill="x", ipady=d(7))
         self.entry.bind("<Return>", self.submit)
         self.heard_row = studio_heard.HeardRow(card, s, lambda: None)
-        self.helper = t.label(card, tr("Schreibe hier oder sprich nach dem Start. Esc beendet Live.",
-                                      "Type here or speak after starting. Esc ends Live."), 13, MUTED)
+        self.helper = t.label(card, tr("Tippen oder sprechen. Mit Bildmodell auch „Was siehst du?“ fragen. Esc stoppt.",
+                                      "Type or speak. With vision, ask “What do you see?” Esc stops Live."), 13, MUTED)
         self.helper.pack(fill="x", pady=(d(7), d(3)))
         self.connection_controls = row = s.row(card, 33)
         if s.local_planner:
@@ -492,6 +527,11 @@ class Live:
                                          "SkyUse captures the selected view only after you confirm."), 13, MUTED)
         self.counters.pack(fill="x")
         row = s.row(card, 32)
+        self.phone_row = row
+        self.answer_box = tk.Text(row, height=2, width=1, relief="flat", wrap="word", borderwidth=0,
+                                  bg=CARD, fg=TEXT, font=t.f(13), state="disabled", exportselection=False)
+        self.answer_scroll = tk.Scrollbar(row, command=self.answer_box.yview)
+        self.answer_box.configure(yscrollcommand=self.answer_scroll.set)
         self.phone_button = Button(row, t, tr("Telefon…", "Phone…"), self.open_phone,
                                    width=130, kind="link", height=30)
         self.phone_button.set_enabled(False)
@@ -752,7 +792,7 @@ class Live:
             return "break"
         try:
             if s.job:
-                if s.operation != "live" or s.job.stopping or not self.ready or self.pending:
+                if s.operation != "live" or s.job.stopping or not self._can_ask() or self.pending:
                     return "break"
                 text = request_text(self.text.get())
                 if not text:
@@ -762,11 +802,15 @@ class Live:
                 self._phone_status("working", None)
                 self.sent_text = text
                 self.action.set_enabled(False)
+                self.composer.clear()
                 self.text.set("")
                 s.note(tr("Auftrag übermittelt.", "Request sent."))
                 return "break"
-            from .live_questions import is_question
+            from .live_questions import is_question, visual_question
             grant, text = live_request(self.text.get())
+            if (not grant and not self.full.get() and not self.mic.get() and not self.watch
+                    and offer_app(s, text, lambda: self.text.get().strip())):
+                return "break"
             if grant and not self.full.get():
                 self.permission(self.full)
                 if not self.full.get():
@@ -779,20 +823,46 @@ class Live:
                 if speech_step(s) != "ready":
                     setup_speech(s)
                     return "break"
-            from . import wake_store
+            from . import wake_store, wake_audio
             profile = getattr(getattr(s, "listener", None), "profile", None)
-            personal = self.mic.get() and not (profile and profile.skip_pattern) and wake_store.has(self.voice.word)
+            personal = (self.mic.get() and not (profile and profile.skip_pattern)
+                        and (wake_store.has(self.voice.word) or
+                             (s.stt.get().strip() in spec.BUNDLED_STT and wake_audio.hybrid_enabled(self.voice.word))))
             question = is_question(text)
-            if not question and studio_choices.planner_problem(s):
+            visual = visual_question(text)
+            from .provider_routes import selected, disclosure
+            image_only = visual or (not text and self.mic.get() and not self.apply.get()
+                                    and not self.activate.get() and not self.full.get() and not self.watch)
+            external = selected("image") if image_only and not s.preview_planner else ""
+            if external:
+                if not s.companion.get("enabled"):
+                    raise ValueError(tr("Zuerst Freefall einrichten.", "Set up Freefall first."))
+                question = True
+            direct = not external and studio_choices.direct_live(s, text, self.mic.get())
+            if not external and (not question or visual) and not direct and studio_choices.planner_problem(s):
                 raise ValueError(studio_choices.planner_error())
-            target = None if question else s.local_planner
+            target = None if external or direct or (question and not visual) else s.local_planner
+            if visual and not external:
+                from .protected_planner import Checked
+                if not isinstance(target, Checked):
+                    raise ValueError(tr("Für Bildfragen den geschützten Planer unter Verbindung prüfen.",
+                                        "Check the protected planner in Connection for visual questions."))
             plan = live_plan(platform=s.platform, companion=s.companion, window=self.window,
                              size=self.size, region=self.region, text=text,
                              whole_window=self.whole, full_access=self.full.get(), voice=self.voice, device=self.device,
                              device_key=self.device_key, device_name=self.device_name, personal=personal,
                              activate=self.activate.get(), apply=self.apply.get(), mic=self.mic.get(),
-                             stt=s.stt.get().strip(), provider=target.provider if target else s.provider.get(),
-                             decider="local" if target else s.decider.get(), watch="" if target else self.watch)
+                             stt=s.stt.get().strip(), provider=target.provider if target else "" if direct or external else s.provider.get(),
+                             decider="local" if target or direct or external else s.decider.get(),
+                             watch="" if target or direct or external else self.watch)
+            if external:
+                plan = replace(plan, args=(*plan.args, "--image-provider", external, "--share-image-questions"),
+                               disclosure=disclosure("image", external) + "\n\n" + plan.disclosure)
+            if direct:
+                plan = replace(plan, disclosure=tr(
+                    "Planer nicht erreichbar. Diese Sitzung verwendet nur Direktbefehle. Die gespeicherte Wahl bleibt erhalten.",
+                    "Planner unavailable. This session uses direct commands only. Your saved choice is preserved.")
+                    + "\n\n" + plan.disclosure)
             if target:
                 from .studio_bound_planner import with_target
                 plan = with_target(plan, target)
@@ -807,8 +877,12 @@ class Live:
                 for flag in (self.activate, self.apply, self.full):
                     flag.set(False)
                 self.scope_hint()
+            if external:
+                from .provider_routes import NAMES, parse
+                self.shared_provider = NAMES[parse(external)[0]]
             s.run(plan.args, tr("Live-Begleitung", "Live guidance"), self.finished)
             if s.job:
+                self.composer.clear()
                 self.text.set("")
                 if self.compact.get():
                     self.open_bar()
@@ -816,6 +890,26 @@ class Live:
                 self.reset()
                 self.s.render()
         return "break"
+
+    def show_answer(self, text):
+        self.answer.set(text)
+        if text:
+            self.counters.pack_forget()
+            self.answer_box.configure(state="normal")
+            self.answer_box.delete("1.0", "end")
+            self.answer_box.insert("1.0", text)
+            self.answer_box.configure(state="disabled")
+            self.answer_box.yview_moveto(0)
+            self.phone_row.configure(height=self.s.d(53))
+            self.answer_scroll.pack(side="right", fill="y")
+            self.answer_box.pack(side="left", fill="both", expand=True)
+        else:
+            self.answer_box.pack_forget()
+            self.answer_scroll.pack_forget()
+            self.phone_row.configure(height=self.s.d(32))
+            self.counters.pack(fill="x", before=self.phone_row)
+        if self.bar:
+            self.bar.show_answer()
 
     def receive(self, chunk):
         if self.result:
@@ -861,21 +955,25 @@ class Live:
                 if status == "listening":
                     label = status_text("ready")
             self.paused = status == "paused"
+            self.awaiting_view = self.paused and (payload.get("reason") == "vision_waiting_view"
+                                                 or self.awaiting_view)
+            if self.awaiting_view:
+                label = tr("Zur Bildfrage ins Fenster wechseln", "Switch windows for the image question")
             self.waiting = mic and status not in ("paused", "working", "busy", "activating") and wake_wait(payload)
             self.listening = (mic and payload.get("mic") is True
                               and status not in ("stopped", "error", "working", "paused"))
             self.ready = (status not in ("stopped", "error", "activating", "working", "busy")
-                          and (not self.paused or self.activate.get()))
+                          and not self.awaiting_view and (not self.paused or self.activate.get()))
             if payload.get("origin") == "stdio" or status in ("idle", "needs_input", "busy"):
                 # The worker may decline a request while the user moves from the
                 # target to the bar. Keep an unsent draft, never replay it.
-                if (self.pending and status in ("paused", "busy")
+                if (self.pending and not self.awaiting_view and status in ("paused", "busy")
                         and not self.text.get() and self.sent_text):
                     self.text.set(self.sent_text)
                 self.sent_text = ""
                 self.pending = False
             self._phone_status(status,payload.get("requests"))
-            self.action.set_enabled(self.ready and not self.pending and not self.s.job.stopping)
+            self.action.set_enabled(self._can_ask() and not self.pending and not self.s.job.stopping)
             color = WARN if status in ("error", "ambiguous", "unverified", "needs_input", "paused") else GREEN
             if status in ("listening", "ready", "idle", "tracking", "searching", "found", "applied", "guided",
                           "unverified", "needs_input", "ambiguous") and mic:
@@ -888,7 +986,23 @@ class Live:
                     label, color = detail, BLUE if self.waiting or not self.listening else GREEN
                     if payload.get("voice_notice") == "speech_unavailable":
                         color = WARN
+            if status == "needs_input":
+                label = {
+                    "full_access_required": tr("App-Wechsel braucht Vollzugriff", "Switching apps requires full access"),
+                    "question_only": tr("Live für Fragen neu starten", "Restart Live for questions only"),
+                    "vision_unavailable": tr("Bilddienst prüfen", "Check vision service"),
+                    "provider_unavailable": tr("Anbieter prüfen", "Check provider"),
+                    "vision_wait_expired": tr("Bildfrage verworfen", "Image question expired"),
+                }.get(payload.get("reason") if isinstance(payload.get("reason"), str) else "", label)
             self.state.configure(text=label, fg=color)
+            if status == "guided" and payload.get("visual_answer"):
+                from .local_vision import clean
+                try:
+                    self.show_answer(clean(payload["visual_answer"]))
+                except ValueError:
+                    self.show_answer("")
+            elif status in ("working", "needs_input", "paused") and self.answer.get():
+                self.show_answer("")
             message = feedback(payload)
             if not message and status == "working":
                 message = tr("Auftrag wird geprüft", "Checking the request")
@@ -898,6 +1012,8 @@ class Live:
                 return str(value) if type(value) is int and 0 <= value < 10**8 else "–"
             mode = (tr("Eingaben erlaubt", "Input allowed") if self.apply.get() and payload.get("mode") == "drive"
                     else tr("Nur Hinweise", "Guidance only"))
+            if self.shared_provider:
+                mode = self.shared_provider + "    " + mode
             parts = [mode, tr("Bilder ", "Frames ") + count("frames"),
                      tr("Aufträge ", "Requests ") + count("requests"), tr("Eingaben ", "Inputs ") + count("applied")]
             if self.listening and not self.waiting:
@@ -908,7 +1024,7 @@ class Live:
                           "DONE": tr("Fertig", "Done")}.get(str(payload.get("advice")))
                 if advice:
                     parts.append(tr("Rat ", "Advice ") + advice)
-            self.counters.configure(text="    ·    ".join(parts))
+            self.counters.configure(text="    ".join(parts))
             if self.bar:
                 self.bar.refresh()
 
@@ -916,21 +1032,21 @@ class Live:
         allowed = self.apply.get()
         self.reset()
         self.s.render()
-        title = (tr("Live beendet · mit Eingaberecht", "Live ended · input was allowed") if allowed else
-                 tr("Live beendet · ohne Eingaberecht", "Live ended · no input permission"))
+        title = (tr("Live mit Eingaberecht beendet", "Live ended with input enabled") if allowed else
+                 tr("Live ohne Eingaberecht beendet", "Live ended without input permission"))
         self.state.configure(text=title, fg=TEXT)
         message = tr("Alle Live-Freigaben zurückgesetzt.", "All Live permissions reset.")
         stats = [result.get(key) for key in ("frames", "requests", "applied")]
         if all(type(n) is int and 0 <= n < 10**8 for n in stats):
-            message += tr("   ·   Bilder {}    Aufträge {}    Eingaben {}",
-                          "   ·   Frames {}    Requests {}    Inputs {}").format(*stats)
+            message += tr("\nBilder {}    Aufträge {}    Eingaben {}",
+                          "\nFrames {}    Requests {}    Inputs {}").format(*stats)
         self.counters.configure(text=message)
 
     def finished(self, result):
         if result.get("effect_unknown") or result.get("check_effect_before_retry"):
             self.s.note(tr("Live beendet. Prüfe das Ergebnis, bevor du den Auftrag wiederholst.",
                            "Live ended. Check the result before repeating the request."), WARN)
-        elif result.get("reason") in ("speech_unavailable", "wake_profile_unavailable"):
+        elif result.get("reason") in ("speech_unavailable", "wake_profile_unavailable", "provider_unavailable"):
             self.s.note(feedback(result), WARN)
         elif result.get("reason") in ("manual_stop", "user_stop"):
             self.s.note(tr("Manuell gestoppt. Überprüfe das Fenster vor dem nächsten Start.",

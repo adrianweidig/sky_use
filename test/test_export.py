@@ -7,6 +7,14 @@ from check_export import check_content, reject_path
 
 
 class ExportBoundaries(unittest.TestCase):
+    def test_device_specific_accelerator_material_stays_local(self):
+        for path in ("wake-48.plan", "weights.onnx", "sample.safetensors", "graph.ENGINE",
+                     "nvinfer_lean_11.dll", "cudla.dll", "NVDLA_compiler.dll", "qualified.json",
+                     "accelerators/wake-dla-1/config.json", "tensorrt_lean/__init__.py", "native.pyd"):
+            with self.subTest(path=path):
+                self.assertTrue(reject_path(path))
+        self.assertFalse(reject_path("scripts/skydive_pipeline/wake_dla_worker.py"))
+
     def test_device_state_does_not_ship(self):
         for name in (".env", ".env.local", "profiles/a.DB-journal", "skyuse.sqlite3-shm",
                      "old.sqlite3.bak", "skyuse.db-wal", "data/managed-install.json",

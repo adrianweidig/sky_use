@@ -1,0 +1,189 @@
+{
+  "version": "4.7.3 local",
+  "date": "2026-12-28",
+  "scope": "Title-bar controls only. One verified two-click plan per app per revision. No application content.",
+  "model": "Cloudflare/clef-flash",
+  "first_attempt": {
+    "app": "Discord",
+    "state_confirmed": "restored",
+    "request_ms": 401.52,
+    "stop": "Clean session exit was not recognized. No second click. Size verified and restored separately before the paired tests."
+  },
+  "trials": [
+    {
+      "app": "Discord",
+      "size_restored": true,
+      "initial_minimized": false,
+      "final_minimized": false,
+      "worker": {
+        "request_ms": 1326.21,
+        "session_ended": true,
+        "restart_capture": true,
+        "rebind_ms": 736.89,
+        "sequence_ms": 1233.82,
+        "steps": [
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.975,
+            "decision_ms": 164.4,
+            "vision_select_ms": 191.3,
+            "applied": true,
+            "moves": 5,
+            "vision_to_input_ms": 228.85,
+            "window_state": "restored",
+            "vision_to_confirmation_ms": 251.78,
+            "elapsed_ms": 225.98,
+            "scope": "caption",
+            "capture_refreshed": false
+          },
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.975,
+            "decision_ms": 162.3,
+            "vision_select_ms": 166.09,
+            "applied": true,
+            "moves": 1,
+            "vision_to_input_ms": 169.11,
+            "window_state": "maximized",
+            "vision_to_confirmation_ms": 218.94,
+            "elapsed_ms": 216.87,
+            "scope": "caption",
+            "capture_refreshed": false
+          }
+        ]
+      },
+      "local": {
+        "request_ms": 1020.82,
+        "session_ended": true,
+        "restart_capture": true,
+        "rebind_ms": 430.98,
+        "sequence_ms": 976.37,
+        "steps": [
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.975,
+            "decision_ms": 140.6,
+            "vision_select_ms": 157.14,
+            "applied": true,
+            "moves": 5,
+            "vision_to_input_ms": 194.41,
+            "window_state": "restored",
+            "vision_to_confirmation_ms": 235.76,
+            "elapsed_ms": 220.68,
+            "scope": "caption",
+            "capture_refreshed": true
+          },
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.975,
+            "decision_ms": 172,
+            "vision_select_ms": 176.66,
+            "applied": true,
+            "moves": 1,
+            "vision_to_input_ms": 181.66,
+            "window_state": "maximized",
+            "vision_to_confirmation_ms": 235.95,
+            "elapsed_ms": 232.94,
+            "scope": "caption",
+            "capture_refreshed": false
+          }
+        ]
+      }
+    },
+    {
+      "app": "Outlook Classic",
+      "size_restored": true,
+      "initial_minimized": true,
+      "final_minimized": true,
+      "worker": {
+        "request_ms": 1398.75,
+        "session_ended": true,
+        "restart_capture": true,
+        "rebind_ms": 736.7,
+        "sequence_ms": 1313.69,
+        "steps": [
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.932,
+            "decision_ms": 163,
+            "vision_select_ms": 178.93,
+            "applied": true,
+            "moves": 5,
+            "vision_to_input_ms": 215.6,
+            "window_state": "restored",
+            "vision_to_confirmation_ms": 250.59,
+            "elapsed_ms": 235.8,
+            "scope": "caption",
+            "capture_refreshed": true
+          },
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.9766,
+            "decision_ms": 180.3,
+            "vision_select_ms": 226.03,
+            "applied": true,
+            "moves": 1,
+            "vision_to_input_ms": 228.95,
+            "window_state": "maximized",
+            "vision_to_confirmation_ms": 285.81,
+            "elapsed_ms": 242.93,
+            "scope": "caption",
+            "capture_refreshed": false
+          }
+        ]
+      },
+      "local": {
+        "request_ms": 987.17,
+        "session_ended": true,
+        "restart_capture": true,
+        "rebind_ms": 397,
+        "sequence_ms": 946.86,
+        "steps": [
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.932,
+            "decision_ms": 152.2,
+            "vision_select_ms": 168.85,
+            "applied": true,
+            "moves": 5,
+            "vision_to_input_ms": 207.06,
+            "window_state": "restored",
+            "vision_to_confirmation_ms": 252.95,
+            "elapsed_ms": 237.52,
+            "scope": "caption",
+            "capture_refreshed": true
+          },
+          {
+            "via": "clef_window",
+            "candidates": 3,
+            "confidence": 0.9766,
+            "decision_ms": 162.1,
+            "vision_select_ms": 199.88,
+            "applied": true,
+            "moves": 1,
+            "vision_to_input_ms": 202.64,
+            "window_state": "maximized",
+            "vision_to_confirmation_ms": 254.22,
+            "elapsed_ms": 217.93,
+            "scope": "caption",
+            "capture_refreshed": false
+          }
+        ]
+      }
+    }
+  ],
+  "local_files_sha256": {
+    "scripts/engine.py": "8F6D08FFAE748A74889F3DD1936E4FAA3B2A56D4C1F3CB0A8B20A1D47068510A",
+    "scripts/skytools.py": "D42C64D758B48D9CD7AF5E7654A1D08C66373EC9C1B4150E1C6DD144617EAA8A",
+    "scripts/skydive_pipeline/clef_layout.py": "021460385530CA94467AF1BB88D1E344153DE6E36F9D917E6813BBC9206968B8",
+    "scripts/skydive_pipeline/clef_caption.py": "A9C6B45E0FA393827C5D8F51B5973AB2934ED580897E363487A6218EA2689168"
+  },
+  "worker_caption_sha256": "F0A6D106D953112F6862B2E61B1D8C296369FDC98BE635373F31F01818A7B012"
+}

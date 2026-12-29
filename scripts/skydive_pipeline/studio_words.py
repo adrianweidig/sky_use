@@ -71,7 +71,7 @@ class WordBook(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", self.close)
         self.bind("<Command-s>" if studio.platform == "darwin" else "<Control-s>", self.save)
-        self.title(dictionary_label() + " · SkyUse")
+        self.title(dictionary_label() + " – SkyUse")
         self.base = tk.Frame(self, bg=BASE, padx=self.t.d(23), pady=self.t.d(20))
         self.base.pack(fill="both", expand=True)
         try:
@@ -88,7 +88,7 @@ class WordBook(tk.Toplevel):
             child.destroy()
         t, d = self.t, self.t.d
         self.items = () if editing else suggestions(self.text, self.saved or ())
-        self.title((check_label() if self.items else dictionary_label()) + " · SkyUse")
+        self.title((check_label() if self.items else dictionary_label()) + " – SkyUse")
         t.label(self.base, check_label() if self.items else dictionary_label(), 20, bold=True).pack(fill="x")
         detail = (tr("Nur markierte Wörter ändern sich. SkyUse startet keinen Auftrag.",
                      "Select spellings for this draft. No commands will run.") if self.items else
@@ -209,8 +209,8 @@ class WordBook(tk.Toplevel):
                            "Use up to 64 terms with 64 characters each, 1,024 characters in total."))
             return
         self.confirm.set_enabled(values != self.saved)
-        self.status.configure(fg=MUTED, text=tr("{n} von 64 Begriffen  ·  {size} von 1.024 Zeichen",
-                                                "{n} of 64 terms  ·  {size} of 1,024 characters").format(
+        self.status.configure(fg=MUTED, text=tr("{n} von 64 Begriffen    {size} von 1.024 Zeichen",
+                                                "{n} of 64 terms    {size} of 1,024 characters").format(
             n=len(values), size=sum(map(len,values))))
 
     def save(self, *_):

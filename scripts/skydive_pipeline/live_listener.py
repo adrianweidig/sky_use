@@ -16,9 +16,32 @@ from .live_speech import Speech
 
 
 class ListenInbox(Inbox):
-    """The channel carries stop and foreground-handshake messages, never text commands."""
+    """Single-use wake, stop and foreground handshake. No text commands."""
+    wake_button = True
+    serial = offered = pressed = 0
+
+    def offer(self, ready):
+        with self.lock:
+            if not ready or self.reason:
+                self.pressed = self.offered = 0
+            elif not self.offered:
+                self.serial += 1
+                self.offered = self.serial
+            return self.offered
+
+    def take_wake(self):
+        with self.lock:
+            if not self.pressed or self.reason or self.pressed != self.offered:
+                return False
+            self.pressed = self.offered = 0
+            return True
+
     def submit(self, op, text=None):
-        if op in ("activate", "stop") and text is None:
+        if op == "wake" and type(text) is int:
+            with self.lock:
+                if text == self.offered and not self.reason:
+                    self.pressed = text
+        elif op in ("activate", "stop") and text is None:
             super().submit(op)
         else:
             self.stop("invalid_request")
@@ -44,6 +67,11 @@ class Listener:
 
     def event(self, status, **more):
         speaking = self.speech.stage in ("listening", "quiet", "speech")
+        if (self.speech.studio and getattr(self.opts, "personal_wake", False) is True):
+            turn = self.inbox.offer(status == "listening" and self.speech.stage == "listening"
+                                    and not self.speech.armed)
+            if turn:
+                more["wake_turn"] = turn
         return dict(event="listen", status=status, full_access=self.full_access,
                     mic=status=="listening" and speaking, frames=0, requests=self.requests,
                     applied=self.applied, elapsed_ms=round((monotonic()-self.started)*1000),
@@ -117,8 +145,16 @@ class Listener:
         if not task:
             self.announce("needs_input",reason="invalid_request")
             return
+        from .live_questions import visual_question
+        if visual_question(task):
+            # Voice-only listening has no shared view, even with input permission.
+            self.announce("needs_input", reason="vision_needs_view")
+            return
         self.announce("working")
         command = parse(task)
+        self.speech.app_name = ({"outlook": "Outlook", "outlook (classic)": "Outlook",
+                                 "rechner": "Rechner", "chrome": "Chrome"}.get(command.target.casefold())
+                                if command and command.kind in ("open_app", "switch_window") else None)
         # A previous unverified launch belongs in the session summary only.
         earlier, self.uncertain = self.uncertain, False
         try:

@@ -1,0 +1,122 @@
+[
+  {
+    "mode": "fresh",
+    "frames": 10,
+    "preparation": {
+      "median_ms": 0.535,
+      "p95_ms": 0.557
+    },
+    "median_image_chars": 11583.0,
+    "retained_jpeg_data_url_bytes": 0,
+    "python_peak_KiB": 608,
+    "decision": {
+      "median_ms": 180.727,
+      "p95_ms": 437.301
+    },
+    "correct": 10,
+    "wrong": 0,
+    "abstained_or_expired": 0,
+    "expired": 0,
+    "abstained": 0
+  },
+  {
+    "mode": "rolling",
+    "frames": 10,
+    "preparation": {
+      "median_ms": 0.565,
+      "p95_ms": 0.672
+    },
+    "median_image_chars": 11583.0,
+    "retained_jpeg_data_url_bytes": 115830,
+    "python_peak_KiB": 302,
+    "decision": {
+      "median_ms": 190.941,
+      "p95_ms": 197.344
+    },
+    "correct": 10,
+    "wrong": 0,
+    "abstained_or_expired": 0,
+    "expired": 0,
+    "abstained": 0
+  },
+  {
+    "mode": "changed",
+    "frames": 10,
+    "preparation": {
+      "median_ms": 0.396,
+      "p95_ms": 1.401
+    },
+    "median_image_chars": 3405.0,
+    "retained_jpeg_data_url_bytes": 0,
+    "python_peak_KiB": 174,
+    "decision": {
+      "median_ms": 171.806,
+      "p95_ms": 192.041
+    },
+    "correct": 10,
+    "wrong": 0,
+    "abstained_or_expired": 0,
+    "expired": 0,
+    "abstained": 0
+  },
+  {
+    "mode": "pair",
+    "frames": 10,
+    "preparation": {
+      "median_ms": 0.552,
+      "p95_ms": 1.339
+    },
+    "median_image_chars": 23166.0,
+    "retained_jpeg_data_url_bytes": 115830,
+    "python_peak_KiB": 300,
+    "decision": {
+      "median_ms": 200.063,
+      "p95_ms": 313.684
+    },
+    "correct": 10,
+    "wrong": 0,
+    "abstained_or_expired": 0,
+    "expired": 0,
+    "abstained": 0
+  },
+  {
+    "mode": "ten",
+    "frames": 10,
+    "preparation": {
+      "median_ms": 0.646,
+      "p95_ms": 0.739
+    },
+    "median_image_chars": 115830.0,
+    "retained_jpeg_data_url_bytes": 115830,
+    "python_peak_KiB": 396,
+    "decision": {
+      "median_ms": 807.758,
+      "p95_ms": 840.207
+    },
+    "correct": 0,
+    "wrong": 0,
+    "abstained_or_expired": 10,
+    "expired": 10,
+    "abstained": 0
+  },
+  {
+    "mode": "overlap",
+    "frames": 10,
+    "preparation": {
+      "median_ms": 0.605,
+      "p95_ms": 2.118
+    },
+    "median_image_chars": 11583.0,
+    "retained_jpeg_data_url_bytes": 0,
+    "python_peak_KiB": 281,
+    "decision": {
+      "median_ms": 254.501,
+      "p95_ms": 330.781
+    },
+    "correct": 10,
+    "wrong": 0,
+    "abstained_or_expired": 0,
+    "expired": 0,
+    "abstained": 0
+  }
+]

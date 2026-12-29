@@ -1,0 +1,23 @@
+{
+  "scope": "Local working copy after the final painted-window series, Windows ARM64, 2026-12-28",
+  "algorithm": "SHA-256 of exact file bytes",
+  "installed": {
+    "scripts/engine.py": "053f2a7b35614ef92ac9fcc6dd0f6881cf4c6677fc6837ec47a2815bcf5687bb",
+    "scripts/skytools.py": "ae76af14737f88cb728ac22a89615f40648a5a81b987a9d6ff7209cc4c016259",
+    "scripts/stream-31.dll": "4408af2afa9d889f9ee82710efef07e7b6f0c8ea871f8a27a7c9c8a36cef2443",
+    "scripts/skydive_pipeline/clef_pixels.py": "e712ed3e7820317d19c3906aca9d367c39754d801a0e3cb8fd2963ce0c41ff5c",
+    "scripts/skydive_pipeline/clef_vision.py": "f4c9c5a575c93969b83b4332208841b090f47fd333d4b636c9ed0d5777258e2e",
+    "scripts/skydive_pipeline/window_placement.py": "22084b7a58f3cf2e4504529c1e9939d52e45d4f53a0cbeec670ecb4c80659aff",
+    "scripts/skydive_pipeline/frames.py": "501216bd34b4c21efaf1e576b353c0a54484b8c94fe137d6f926ecff22ea529d",
+    "scripts/skydive_pipeline/decision.py": "bdc7c375c6a1d3be382248f4d30ea0676aee54d9a9f1420450f3d1e3ffadc5ac",
+    "scripts/skydive_pipeline/transport.py": "6b39d02727ae8c9ab0a4099c9ab187089beb44adf2c267b8d14ab3798ab2f530"
+  },
+  "repository": {
+    "test/clef_pixel_panel.py": "07c4772743b3c8e423ae48442ad9c3328d0f6ea2d647b3a43b3df7a6a434b7cb",
+    "benchmarks/clef_pixel_lab.py": "b099c1235635c914cd94ab9e055953daabbd3857da6549b63e47229beef8fcfd",
+    "benchmarks/clef_frames.py": "60e8ef35818a689e87d50e3cb1b86ce56dd904e751de3c4666db4787e81ae29d",
+    "paper/v47/painted.json": "934ec3bad18c26b562a6c3c2fcbda7bfac2e0a168da7e5d9d3ec587609361905",
+    "paper/v47/applications.json": "a23e3fb322f4412db875b4cd9b6f9fd0f3c7fc1dffe77c0dafd922a6d595f1ec",
+    "paper/v47/inputs.json": "eb7c30228445c0d8245db6499a02e51c8fe12d2c7efe084606430b597c2d00a4"
+  }
+}

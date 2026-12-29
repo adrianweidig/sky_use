@@ -2,13 +2,39 @@
 
 Für macOS und Linux gibt es eine [separate Plattformanleitung](platforms.md).
 
-## Studio und Lauschmodus einrichten
+## Auswahl im Windows-Setup 4.7.3
 
-1. Installiere [Python 3.13 für Windows](https://www.python.org/downloads/windows/) mit Tk. Für die lokale Spracherkennung brauchst du eine 64-Bit-Version.
-2. [Lade den Installer und prüfe die Datei](distribution.md#check-before-opening). Öffne PowerShell im Downloadordner und starte `py -3.13 SkyUse-4.7.2.pyz`. Die Datei lässt sich direkt ausführen.
-3. Für Sprache wählst du **Freefall für Desktop-Aufgaben und Sprache** und **Lokale Spracherkennung**. Wähle **Installieren → Studio öffnen**. Du kannst Studio auch ohne weiteren Client verwenden.
-4. Öffne **Verbindung → Sprache und Stimme**, wähle eine Spracherkennung und bei Bedarf **Sprachmodell laden**. Bestätige den Download. Das Mikrofon bleibt aus.
-5. Mit **Strg+3** öffnest du [Live → Nur Stimme](live.de.md#lauschmodus). Wähle für den ersten Test **Zugriff → Nur Entwurf**. Erst nach **Einschalten** und deiner Bestätigung hört SkyUse zu.
+1. Lade [SkyUse-Setup-4.7.3.exe](https://github.com/adrianweidig/sky_use/releases) herunter, [prüfe die Datei](distribution.md#check-before-opening) und öffne sie. Du brauchst vorab kein Python. Falls eine passende lokale Laufzeit fehlt, zeigt das Setup Quelle und Größe an. Erst **Python herunterladen** lädt die Laufzeit von python.org und richtet sie im Benutzerordner von SkyUse ein.
+2. Wähle **Agent-Plugin**, **SkyUse Studio** oder **SkyUse Voice** in der gewünschten Kombination. Unter **Erweitert** findest du die Optionen für Startmenü und Freefall.
+3. Klicke auf **Weiter**. Prüfe die Quellen, Pakete und gegebenenfalls das Sprachmodell. Mit **Zurück** änderst du die Auswahl. Erst **Downloads erlauben und installieren** startet die Paketinstallation.
+
+Die EXE enthält den SkyUse-Programmcode einschließlich der integrierten Freefall-Module. Python, externe Python-Pakete, die Microsoft-Laufzeit und Sprachmodelle werden separat bezogen. Das Setup verwendet eine funktionierende Python-Version 3.12 oder 3.13 mit Tcl/Tk, venv und ensurepip in der passenden Architektur. Andernfalls prüft es das [offizielle Windows-Archiv](https://www.python.org/ftp/python/index-windows.json) anhand der hinterlegten SHA-256-Prüfsumme und legt es unter `%LOCALAPPDATA%\SkyUse\runtimes` ab. Der Windows-Suchpfad bleibt unverändert. Eine abgebrochene Komponentenauswahl lässt eine zuvor bestätigte Laufzeit für den nächsten Start verfügbar.
+
+Python-Pakete kommen von PyPI. Voice setzt 64 Bit voraus und benötigt zusätzlich [ONNX Runtime](https://onnxruntime.ai/docs/install/). Fehlt die passende [Microsoft Visual C++ Laufzeit](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/), führt das Setup nach der Freigabe den signierten Microsoft-Installer aus. Windows kann eine Administratorbestätigung verlangen. Für die Spracherkennung verwendet SkyUse die gespeicherte Wahl oder bei einer Neueinrichtung Parakeet V3 von Hugging Face mit rund 671 MB. Ein vorhandenes passendes Modell wird wiederverwendet.
+
+Die alternative Datei `SkyUse-4.7.3.pyz` und der Quellstarter `setup.cmd` setzen weiterhin einen vorhandenen Python-Interpreter voraus. Auf einem neuen Windows-PC verwende die EXE.
+
+| Komponente | Ergebnis |
+| --- | --- |
+| Agent-Plugin | Die erkannten Befehle für Codex, Claude Code, Hermes und Cline CLI erscheinen zur Auswahl. Wähle nur die gewünschten Agenten. Ohne erkannten Client entsteht eine `mcp.json` für den manuellen Import. Die reine Plugin-Installation enthält weder grafische Oberfläche noch Sprachlaufzeit. |
+| SkyUse Studio | Aufgaben, Fenster und Einstellungen. Die lokale Spracherkennung und die Registrierung bei Agenten sind separat wählbar. |
+| SkyUse Voice | Sprachlaufzeit mit Freefall und Start direkt in **Nur Stimme**. Voice verwendet dieselben Bedienelemente wie Studio. Bei alleiniger Auswahl sind Live und Verbindung verfügbar. Der separate Studio-Starter entfällt. |
+
+Ein Update behält installierte Komponenten. Es entfernt keine gewählten Agenten oder vorhandenen Einstellungen. Bei verwalteten ARM64-Installationen erscheinen die bereits eingerichteten Komponenten gesperrt. Der vorhandene Aktualisierungsweg verwendet PowerShell 7, Codex und Hermes. Während einer laufenden Steuerungs- oder Sprachsitzung wartet das Setup auf einen späteren Versuch.
+
+### Agent verbinden
+
+Öffne nach der Installation eine neue Agentensitzung. Lass den Agenten `skyuse_status` ohne Argumente aufrufen. Erst ein erfolgreicher Werkzeugaufruf bestätigt die Einbindung in dieser Sitzung. Das Setup entfernt keine anderen Werkzeuge des Agenten und überschreibt keine fremden Registrierungen. Für andere Clients siehe [MCP-Profile](mcp-clients.md).
+
+### Eigenes lokales Entscheidungsmodell
+
+Öffne **Verbindung → Entscheidungsmodell hinzufügen**. Die Auswahl verwendet die laufenden lokalen Dienste und die Modelle der vorhandenen Erkennung für Ollama, LM Studio und kompatible Server. Wähle ein Modell und klicke auf **Prüfen und hinzufügen**. SkyUse stellt zwei künstliche Farbfragen ohne Bild oder Ton. Nur wenn beide Antworten stimmen, übernimmt SkyUse die Verbindung. Diese Prüfung bewertet die Textauswahl. Sie sagt nichts über die Bilderkennung aus.
+
+Unter **Eigener Server** kannst du lokale Adresse und Modell-ID angeben. Unterstützt sind die Protokolle `openai`, `systemone` und `decide`. Wenn dein Dienst einen Schlüssel braucht, gib nur den Namen der Umgebungsvariable ein. Ein vom Modellmanager bereitgestellter Dienst behält seine zeitliche Freigabe. **Automatisch erkennen** entfernt auf Wunsch eine eigene lokale Bindung. Ein aktiver Planer bleibt erhalten. Wähle **Direktbefehle** und **Lokales Entscheidungsmodell**, um die Prüfung für direkte Aufträge zu verwenden.
+
+### Stimme einrichten
+
+Öffne **SkyUse Voice** oder **Live → Nur Stimme**. Das Setup hat die lokale Spracherkennung bereits eingerichtet. Über **Sprache einrichten** kannst du bei Bedarf ein anderes Modell auswählen und seinen Download bestätigen. Das Mikrofon bleibt bis zum Einschalten aus. Bei einem bereits gelernten Wort öffnet ein Klick auf den Pfeil am Wort die Einstellungen für Aktivierungswort und Antwort. Wähle für den ersten Test **Nur Entwurf**. Vollzugriff gilt nur für die bestätigte Sitzung.
 
 Wenn du eine andere Stimme möchtest, öffne **Stimme und Sprache → KI-Stimmen …**. Das [optionale Paket](voices.de.md) bietet zehn Stimmen in 31 Ausgabesprachen. Du kannst erst **Vorhören** und dann **Speichern**. Deine Befehlssprache bleibt erhalten.
 
@@ -26,7 +52,7 @@ Wer bereits die verwaltete ASUS-Installation mit dem lokalen Codex-Katalog verwe
 
 ## Aktualisierung aus dem ZIP-Archiv
 
-Lade das [ZIP-Archiv für 4.7.2](https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-4.7.2.zip) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
+Lade das [ZIP-Archiv für 4.7.3](https://github.com/adrianweidig/sky_use/releases) von GitHub und entpacke es vollständig. Führe das Setup mit den bisher verwendeten Clients aus. Das Setup prüft verwaltete Dateien vor dem Austausch. Bei einer eigenen Änderung meldet es den Konflikt. Die verwaltete ASUS-Installation und die portable Version nutzen jeweils eine eigene Installationskennung. Wechsle den Installationsweg nur nach einer bewussten Migration. Behalte den bisherigen Weg bei, um doppelte Servereinträge zu vermeiden.
 
 Öffne nach der Installation eine neue Clientsitzung. `skyuse_status` meldet die Version. Unter Windows sollten die Werkzeugbeschreibungen jetzt `task_permissions` bei `skyuse_start` sowie `route_by_label` und `task_click` bei `skyuse_run` enthalten. [Beispiele](getting-started.md#delegate-a-task) Für den lokalen Freigabedialog ist Python mit Tk nötig. Bei fehlendem Tk bleiben normale Sitzungen verfügbar.
 
@@ -89,7 +115,7 @@ Das kleine npm-Archiv enthält die Laufzeit, die Pluginvorlagen und das Whitepap
 Mit Node.js ab 18 kannst du direkt das mitgelieferte Archiv oder einen lokalen Checkout benutzen. Ein Paket aus einer öffentlichen Registry wird dafür nicht benötigt. Bei einem Checkout legt `npm install -g .` eine Verknüpfung zum Ordner an. Verwende das Archiv für eine vom Checkout unabhängige Installation.
 
 ```powershell
-npm install --global .\skyuse-4.7.2.tgz
+npm install --global .\skyuse-4.7.3.tgz
 skyuse install --client codex
 skyuse model
 skyuse check

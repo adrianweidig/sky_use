@@ -73,6 +73,19 @@ class RegionTargets(unittest.TestCase):
         self.assertFalse(self.desktop.input)
         self.assertEqual(self.desktop.calls[-1], "disarm")
 
+    def test_exact_hits_survive_both_reader_and_client_result_limits(self):
+        from skytools import inspect_targets
+        self.targets = [button([i*27, 170, 24, 20], f"Open item {i}") for i in range(72)]
+        self.targets.extend([button([42, 75, 120, 20], "Open"), button([180, 75, 120, 20], "OPEN")])
+        bridge = Mock()
+        bridge.client.side_effect = lambda _, req: self.engine.request(req, observer=True)
+        result = inspect_targets(bridge, "synthetic", dict(match="Open"))
+        self.assertEqual((result["count"], result["exact_matches"]), (74, 2))
+        self.assertTrue(result["truncated"])
+        self.assertEqual(len(result["targets"]), 16)
+        self.assertEqual([x["label"] for x in result["targets"][:3]], ["Open", "OPEN", "Open item 0"])
+        self.assertFalse(self.desktop.input)
+
     def test_duplicates_and_outside_buttons_yield_one_window_relative_click(self):
         self.targets = [button([3771, 0, 69, 48], "Close"), button([80, 20, 48, 30], " SCHLIESSEN "),
                         button(BUTTON), button(BUTTON), button([3754, 79, 60, 60], "  SCHLIESSEN  ")]

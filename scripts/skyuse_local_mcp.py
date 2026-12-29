@@ -82,8 +82,9 @@ async def _reap(child):
 
 
 class PrivateApp:
-    def __init__(self, options, home, source):
+    def __init__(self, options, home, source, *, window_pin=None):
         self.options = options
+        self.window_pin = window_pin
         self.mode = "background" if options.allow_background else "dry-run"
         self.home, self.source = Path(home), Path(source)
         self.startup = asyncio.Event()
@@ -122,6 +123,10 @@ class PrivateApp:
         env = _client_env(scratch, url)
         args = [str(exe), "--brain", url, "--private", self.options.private,
                 "--mode", self.mode, "--stay", str(self.options.seconds), "--share-app-with-mcp"]
+        if self.window_pin is not None:
+            if sys.platform != "win32":
+                raise ValueError("Window binding requires Windows.")
+            args[1:1] = ["--skyuse-window", self.window_pin]
         with native._owner_pipe(token) as (descriptor, kwargs):
             env["FREEFALL_OWNER_PIPE"] = descriptor
             if sys.platform == "win32":
@@ -206,7 +211,7 @@ class PrivateApp:
         if self.child is not None and self.child.returncode is None:
             raise RuntimeError("The native client did not confirm shutdown.")
 
-    async def call(self, operation, *, lines=None):
+    async def call(self, operation, *, lines=None, observed_table=None, observed_box=None):
         if operation == "stop":
             await self.close()
             return {"stopped": True}
@@ -226,10 +231,33 @@ class PrivateApp:
             session = self._active()
             try:
                 if operation == "observe":
-                    value = await session.call("observe")
+                    if self.window_pin is not None:
+                        value = await session.call("observe", controls_only=True)
+                    else:
+                        value = await session.call("observe")
+                elif self.window_pin is not None:
+                    if observed_table is None or session.elements.latest is not observed_table:
+                        raise ValueError("stale_target")
+                    value = await session.call("act", lines=lines, observed_table=observed_table,
+                                               observed_box=observed_box)
                 else:
                     value = await session.call("act", lines=lines)
-            except Exception:
+            except Exception as exc:
+                if operation == "observe" and self.window_pin is not None:
+                    from freefall.server.session import PostActionFramePending
+                    if isinstance(exc, PostActionFramePending):
+                        self._active()
+                        return None
+                if operation == "act" and self.window_pin is not None:
+                    # Report only a small, fixed reason set. Never echo a command,
+                    # a field value or a provider error to an agent.
+                    from skydive_pipeline.background_actions import Refused
+                    reason = {"stale_target": "target_changed", "interrupted": "stopped",
+                              "target_clarification": "clarification_required",
+                              "invalid command batch": "invalid_command"}.get(str(exc))
+                    if reason is None:
+                        reason = "action_refused" if isinstance(exc, ValueError) else "action_unavailable"
+                    raise Refused(reason) from None
                 raise ValueError("No current observation or accepted action. Check the app before retrying.") from None
             self._active()
             if operation == "observe":

@@ -4,6 +4,11 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 use std::{cell::RefCell, panic::catch_unwind, slice};
 
+// Windows provides this entry point in the stream library. macOS and Linux
+// already build this dependency-free image library for the local architecture.
+#[cfg(any(not(windows), test))]
+mod edges;
+
 pub type Row = [f32; 14];
 type Pixel = [u8; 4];
 

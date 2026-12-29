@@ -20,6 +20,16 @@ class Reply:
     pcm: bytes
     rate: int = _SAPI_RATE
 
+    def levels(self):
+        """Return visual activity at 20 ms intervals without playing this reply."""
+        from .audio_meter import levels
+        return levels(self.pcm,self.rate)
+
+    def opus(self, *, ffmpeg, bitrate=48000):
+        """Explicit local conversion. No speaker or microphone is opened."""
+        from .media_audio import encode_opus
+        return encode_opus(self.pcm,self.rate,ffmpeg=ffmpeg,bitrate=bitrate)
+
 
 def available() -> bool:
     # Importing sounddevice initializes PortAudio. Leave that to actual playback.
@@ -60,6 +70,18 @@ def capture(stream, timeout: int) -> Reply | None:
     return Reply(samples[max(0, onset - pad):end + pad].tobytes())
 
 
+def _headset(sd, options):
+    """Bluetooth endpoints may change profile as the microphone closes."""
+    if sys.platform != "win32":
+        return False
+    try:
+        device = sd.query_devices(options.get("device"), kind="output")
+        name = device["name"].casefold()
+        return any(label in name for label in ("bluetooth", "hands-free", "freisprech", "headset", "headphones", "kopfhörer", "écouteurs", "auriculares", "cuffie"))
+    except Exception:
+        return False  # optional route metadata, never switch the output
+
+
 @device_thread()
 def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None) -> bool | None:
     """Return None only if no shared standby route matched before any device open."""
@@ -75,6 +97,14 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
     options = output_options(sd, rate)
     if standby is not None and not options:
         return None
+    # BT headsets need time to switch profiles when the microphone closes.
+    # Drain real silence through the same stream before closing it. Sleeping
+    # after close cannot protect the final syllable queued by the endpoint.
+    buffered = _headset(sd, options)
+    prefix = 0
+    if buffered:
+        prefix = (rate * 650 // 1000) * 2
+        pcm = bytes(prefix) + pcm + bytes(rate)
     finished = threading.Event()
     position = 0
     underflow = False
@@ -94,7 +124,7 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
             raise sd.CallbackAbort
         chunk = pcm[position:position + size]
         out[:] = chunk.ljust(size, b"\0")
-        if not position:
+        if position <= prefix < position + len(chunk):
             cancelled.first_pcm = monotonic()
         position += len(chunk)
         if position == len(pcm):
@@ -103,7 +133,7 @@ def play(reply: Reply, cancelled: threading.Event, timeout: int, *, standby=None
     # Only update a local flag on the audio thread. The event loop sends
     # the fixed indication after playback or device-open has returned.
     cancelled.failure = "output_open_failed"
-    stream = sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16", latency="low",
+    stream = sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16", latency=.04 if buffered else "low",
                                 prime_output_buffers_using_stream_callback=True,
                                 callback=write, finished_callback=finished.set, **options)
     try:

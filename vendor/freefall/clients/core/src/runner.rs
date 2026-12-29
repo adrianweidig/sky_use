@@ -804,7 +804,12 @@ fn wait_for_task<T: Transport>(
             ));
             last_update = now;
         }
-        if refresh || now.saturating_sub(last_frame) >= Duration::from_secs(1) {
+        // A delayed repaint, an owned dialog closing or a direct value edit can
+        // arrive without a second command. Drain only the newest pending frame.
+        // Leave time for the matching controls and keep polling the stop guard.
+        let since_frame = now.saturating_sub(last_frame);
+        let pending = external && since_frame >= Duration::from_millis(32) && c.pending_update();
+        if refresh || pending || since_frame >= Duration::from_secs(1) {
             c.capture_once()?;
             last_frame = elapsed();
         }

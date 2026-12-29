@@ -87,7 +87,22 @@ class Portable(unittest.TestCase):
         required.update({self.package["bin"]["skyuse"], "setup.cmd", "bootstrap.py",
                          "requirements-core.txt", "plugins/skyuse/skills/skyuse/SKILL.md"})
         self.assertFalse(required - included, sorted(required - included))
-        self.assertIn(b'"%~dp0bootstrap.py" %*', self.files["setup.cmd"])
+        # A nonempty CLI invocation (including benchmark --graphics) must
+        # reach bootstrap with every argument. No GUI is required for Core.
+        commands = self.files["setup.cmd"].decode("utf-8-sig").splitlines()
+        assignments = [line for line in commands if 'set "entry=' in line.lower()]
+        self.assertEqual(assignments, [
+            'set "entry=bootstrap.py"',
+            'if "%~1"=="" if exist "%~dp0setup_studio.py" set "entry=setup_studio.py"',
+        ])
+        for launcher in ("py.exe -3", "python.exe"):
+            command = launcher + ' -I -B -X utf8 "%~dp0%entry%" %*'
+            self.assertIn(command, commands)
+            self.assertGreater(commands.index(command), commands.index(assignments[-1]))
+        unix = self.files["setup.sh"].decode("utf-8").splitlines()
+        self.assertIn('entry=bootstrap.py', unix)
+        self.assertIn('if [ "$#" -eq 0 ] && [ -f "$base/setup_studio.py" ]; then entry=setup_studio.py; fi', unix)
+        self.assertTrue(unix[-1].endswith(' "$base/$entry" "$@"'))
 
     def test_installed_mcp_preserves_paths_with_spaces_as_single_arguments(self):
         root = self.local / "SkyUse"

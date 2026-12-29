@@ -1,4 +1,14 @@
-# Windows · SkyUse Studio launcher
+# Windows setup and Studio launcher
+
+[Download SkyUse 4.7.3 for Windows](https://github.com/adrianweidig/sky_use/releases) and [check the download](distribution.md#check-before-opening) before opening it. The EXE has GitHub build provenance but no Windows publisher signature. The full Studio archive inside is the same file offered for Python users.
+
+1. Open the installer. It checks for a compatible Python 3.12 or 3.13 installation with Tk. If necessary it offers a separate Python download from python.org, verifies the archive and keeps the interpreter under your user profile. The system PATH stays unchanged.
+2. Select the agent integration, Studio or Voice. Check the client list and optional shortcuts. Voice requires a compatible 64-bit platform and additional packages and weights.
+3. Review sources and estimated sizes. Approve only the required downloads. Open Studio after installation and try a practice window before granting control.
+
+Use the [managed update path](updates.md#managed-windows-installations) for an existing managed installation. The EXE checks cover the package and embedded archive. A fresh online installation on a clean Windows desktop remains unverified. [German instructions](installation.md) explain the options.
+
+## Studio shortcut
 
 The optional **SkyUse Studio launcher** entry in **Settings → Apps → Installed apps** manages the Start menu shortcut for your account. The SkyUse runtime, Python environment, client connections, settings, learning data, databases, models and other shortcuts all stay installed. This is a deliberately limited response to [Freefall #1578](https://github.com/walidboulanouar/freefall/issues/1578).
 

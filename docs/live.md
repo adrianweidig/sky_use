@@ -95,6 +95,10 @@ The tip above the timeline in Studio explains the most recent problem it recogni
 | `input_short_block` or `input_too_old` | An audio block was incomplete or more than two seconds old. SkyUse discarded the request. |
 | `input_buffer_120ms`, `input_buffer_300ms`, `input_buffer_600ms` | At least this much audio was waiting to be read. Use the highest band seen. A driver overflow is logged separately. |
 | `wake_missed` | SkyUse detected a signal. Test the wake phrase on its own with the selected microphone. |
+| `wake_steady_floor` | A quiet, steady sound exceeded the initial speech threshold. SkyUse adjusted the ambient level for this stream. |
+| `wake_filtered` | The acoustic comparison attenuated steady background sound measured at both ends of this candidate. |
+| `wake_no_features`, `wake_duration`, `wake_distance` | No usable pattern, a duration mismatch or a different acoustic pattern. Optional phrase checks can still follow. |
+| `wake_primary_veto`, `wake_secondary_veto`, `wake_other_word` | A recognizer could not isolate a possible wake phrase, or both heard the same other word. |
 | `acoustic_match` → `ack_within_250ms`, `ack_within_500ms`, `ack_within_1s` or `ack_over_1s` | For a personal wake phrase, this measures the time from the acoustic match to the first reply buffer. The band appears after successful playback. Speakers and Bluetooth may add latency. |
 | `speech_worker_unavailable` or `speech_worker_lost` | The local speech process failed to start or was interrupted. If you see `rearm_required`, wait until ready and repeat the wake phrase. |
 | `wake_match` → `output_ok` → `waiting_command` | Wait for the prompt to speak, then say your request. |
@@ -107,6 +111,12 @@ The tip above the timeline in Studio explains the most recent problem it recogni
 | `missing_result` | The process exited without reporting a final result. Check the last steps and the target app before retrying. |
 
 By default Studio keeps up to six local Live reports in the `diagnostics` folder under SkyUse's per-user state directory. Each contains the start time, SkyUse version, mode, permission levels, elapsed times and fixed status codes. Long sessions keep the start and the last 144 entries. The reports exclude recordings, transcripts, screenshots, window titles, paths and model output. Nothing is uploaded. Turn off recording or delete the reports in **Live diagnostics**. If you request help, share just the relevant steps and omit the date and time.
+
+## Windows notification area
+
+While Studio is running, its icon appears by the clock or under **∧**. Choose **Run in background** to hide the main window. Click the icon to restore it. Right-click for **Test microphone**, **Stop session**, **About SkyUse**, **Check for updates** or **Quit**. Closing the main window exits Studio. The icon never starts a microphone session. A running voice session keeps its stop bar visible.
+
+**About SkyUse** shows the installed version, build and the automatic update setting for managed installations. The manual check reads the official stable release from GitHub without installing files.
 
 ## Quick wake
 
@@ -125,7 +135,27 @@ On Windows, Quick wake can take a moment to start. When voice replies are on, Sk
 
 During standby, **Stop** on the bar and **Esc** in Studio still work. The microphone listens for the trained sound only. Spoken “Stop” works after activation. In **With screen**, the selected view remains shared. Training grants no permissions. A recording or another voice can also trigger a match.
 
-SkyUse keeps one sensitive local feature file, `wake-pattern.json`, with no recording. The sound check uses no text or vision model. The microphone pauses through playback and briefly afterwards to reduce echoes. The first request can take longer while speech recognition loads. [Timing, false wakes and replay scripts](../paper/v42/keyword-spotting.md) · [Storage and limitations](voice-issues.md#quick-wake)
+### Choosing a wake phrase
+
+Choose up to five words in **Voice and language**. Try the phrase with regular local speech recognition first. Use **Voice only → Teach phrase** to enroll a sound pattern and run a negative test with a similar name.
+
+Enable **Also verify this wake phrase locally** under **Voice only → Teach phrase**. This per-phrase option is off by default and works without training. **Test phrase** and **Negative test** never run a command. Local verification ignores brief impulses and waits for about half a second of silence before ending a phrase.
+
+Even with an empty transcript, a strong acoustic keyword match can request a new turn. A single weak hint cannot. Names up to four characters require word verification or two independent strong acoustic matches. A close competing short name vetoes an acoustic match. Wait for the reply before speaking the command. Only an exact wake prefix from the primary recognizer can introduce an inline command.
+
+An installed Canary recognizer can double-check German, English, French and Spanish. If a local decision service is connected, it may compare a close spelling with the chosen phrase using the recognition language. It must return a score above 0.80. No decision service or specialized keyword model is required. Optional models under `voice-trials` must match both the configured wake phrase and its language in `wake-models.json`. Changing the phrase never retrains or downloads a model.
+
+For automatic generation of keyword tokens, use the optional local [Sherpa keyword spotter](https://k2-fsa.github.io/sherpa/onnx/kws/index.html). It uses the `sherpa_onnx` Python runtime and the matching `tokens.txt`, `encoder`, `decoder` and `joiner` files in `voice-trials/sherpa` with model suffix `-epoch-12-avg-2-chunk-16-left-64.int8.onnx`. All characters must be representable. Pronunciation depends on the model language. Other recognition paths remain available when the pack or tokens are missing.
+
+Windows arrays that reject mono and stereo can now use three input channels. During headset enrollment the input stays open between examples. If the first five are inconsistent, the next one or two can replace outliers before three independent trials with the microphone reopened each time.
+
+Open **Test microphone** from the tray. **Antwort anhören** plays the reply with the microphone off. **Nur testen** briefly shows local results without issuing commands. **Muster lernen** requires two matches out of three new attempts before it saves a pattern. If a primary profile already exists, the microphone-specific pattern is stored separately under `wake-devices`. Use **Muster entfernen** to delete that device pattern.
+
+With Quick wake active in Voice only mode, choose **Speak** on the stop bar to request one command without a wake phrase. Wait for the reply. The original session permissions still apply. Draft only never opens applications.
+
+The Windows microphone test offers **Freefall vergleichen** for a three-second comparison of MME and WASAPI on the same default microphone and **Modelle vergleichen** for keyword and speech recognition on the same input. Each comparison stays in memory and expires on screen after 45 seconds. Neither test sends a command or changes your selected recognizer. See the [German test results and model sources](live.de.md#mikrofontest-unter-windows).
+
+SkyUse keeps the primary local feature file, `wake-pattern.json`, with no recording. The acoustic-only check uses no text or vision model. The microphone pauses through playback and briefly afterwards to reduce echoes. The first request can take longer while speech recognition loads. [Timing, false wakes and replay scripts](../paper/v42/keyword-spotting.md) · [Storage and limitations](voice-issues.md#quick-wake)
 
 **From a terminal**, replace Aurora and the reply with your choices. Quotes keep spaces together. The words can appear in shell history.
 
@@ -175,7 +205,7 @@ Open **Live → Voice only** with **Ctrl+3**, **Command+3** on a Mac or `skyuse 
 ### Start and stop
 
 1. Choose **10 minutes**, **1 hour** or **Until stopped**. Keep **Access → Draft only** for the first try. Choose **Switch on**, check the microphone, duration and permissions, then confirm.
-2. Keep Studio open. The movable bar shows the listening state and **Stop** while you use other apps. It hides your request. Losing the bar stops listening.
+2. Keep Studio open. The movable bar shows **Draft only** or **Full access**, the listening state and **Stop** while you use other apps. It hides your request. Losing the bar stops listening.
 3. Say your wake phrase, wait for the reply or the on-screen cue, then say one request. For example, say `SkyUse`, wait for `I'm listening.`, then say `Open Outlook`. In **Draft only**, Studio keeps the request as text. It never launches the app.
 4. Choose **Stop** on the bar or press **Esc** in Studio. Windows also checks Esc while another app has focus. You can close Studio or say **“Stop”** while dictating a command. The microphone choice and all permissions expire when the session ends.
 
@@ -267,6 +297,20 @@ skyuse live --screen monitor-abcdef0123456789 --share-screen --text 'Show "Save"
 Use `Click "Next"`, `Type "Example"` or `Press "Tab"` for explicit local commands. The equivalent German verbs include `Klicke auf`, `Schreibe` and `Drücke`. With input off, SkyUse previews these commands. With input on, one command executes once. A sequence can wait for an intermediate label, for example `Click "Next". Wait for "Name". Type "Ada".`
 
 For a fixed window, add `--success-label "Ready"` to stop on one exact current match. After an input it must be a newer frame. A model saying “done” or an acknowledged keypress alone cannot verify the result. If the effect of an input is unknown, examine the window before issuing another command.
+
+## Choose providers by task
+
+With Freefall installed on Windows, open **Connection → AI providers** or **Live → AI providers**. Select a use, provider and model ID available to your account. **Save selection** changes only that use. Select **Local · current setup** to use your existing local setup again.
+
+- **Text questions** sends only the question you enter in the dialog. Replies cannot trigger actions.
+- **Image questions** starts a read-only Live session when you begin with “What do you see?” or “Screen question: What is wrong here?”. You can also start with an empty request, microphone enabled and no input or focus permission. Each image question shares its text and one picture of the selected view until the session ends.
+- **Window tasks** uses the chosen planner for AI tasks under **Task**. The request and several images of the selected region may be shared, including in dry-run mode.
+
+**Codex · ChatGPT** uses the signed Windows executable from the npm installation and the CLI's existing sign-in. Model ID `default` uses the CLI's model choice. **Check access** verifies sign-in and tool restrictions without a model turn.
+
+For **Google Gemini**, **OpenAI API**, **Anthropic Claude**, **OpenRouter**, **xAI Grok** or **DeepSeek**, use the masked field and **Save key** to store a key in Windows Credential Manager for the current user, or set the indicated environment variable. **Check access** checks key presence only. Model access depends on your account. Select a model with image input for image questions and window tasks.
+
+Review the destination and scope before sharing. Prefer a small region without sensitive information. Wake detection and speech recognition stay local. There is no automatic failover to a different external provider.
 
 ## Optional local models
 

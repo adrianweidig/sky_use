@@ -128,6 +128,7 @@ def check_headless(python: Path, companion: Path, run):
     # Studio tests skip when Tk is unavailable. The sandbox omits the GUI fixture opt-in.
     targets = ["session_access", "codex_migration", "update", "managed_update",
                "memory", "studio_launcher_migration", "docs_check", "export", "release_check",
+               "setup_archive", "setup_studio", "windows_isolation", "skydive_interop", "npu",
                "stdio_handoff", "compact_vision", "model_connection",
                "desktop_actions", "desktop_commands", "desktop_source", "live_desktop", "pilot_whole",
                "local_navigation", "live_scroll", "mcp_profiles", "mcpb", "studio_agents", "self_benchmark", "core_profile",

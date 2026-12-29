@@ -9,7 +9,7 @@
 //! system's own live indicator, next to the client's disclosure line.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use freefall_client_core::backend::{Capture, Frame};
@@ -24,13 +24,13 @@ use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::{HMODULE, LPARAM, RECT, S_OK};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
     D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
     ID3D11Multithread, ID3D11Texture2D,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_UNSUPPORTED, IDXGIDevice};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -62,23 +62,33 @@ struct D3d {
 
 impl D3d {
     fn new() -> Result<D3d, String> {
-        let mut device: Option<ID3D11Device> = None;
-        let mut context: Option<ID3D11DeviceContext> = None;
-        // SAFETY: out pointers are valid for the call.
-        unsafe {
-            D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )
-        }
-        .map_err(err("D3D11 device"))?;
+        // A guest may expose only the software adapter. Do not retry access
+        // failures, device loss or any failure to create a capture item.
+        let create = |driver| {
+            let mut device: Option<ID3D11Device> = None;
+            let mut context: Option<ID3D11DeviceContext> = None;
+            // SAFETY: out pointers are valid and local to this attempt.
+            unsafe {
+                D3D11CreateDevice(
+                    None,
+                    driver,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )
+            }
+            .map(|()| (device, context))
+        };
+        let (device, context) = match create(D3D_DRIVER_TYPE_HARDWARE) {
+            Err(e) if e.code() == DXGI_ERROR_UNSUPPORTED => {
+                create(D3D_DRIVER_TYPE_WARP).map_err(err("D3D11 WARP device"))?
+            }
+            result => result.map_err(err("D3D11 device"))?,
+        };
         let device = device.ok_or("capture: no D3D11 device")?;
         let context = context.ok_or("capture: no D3D11 context")?;
         // The frame pools are free-threaded: Windows uses this device from its
@@ -137,7 +147,12 @@ impl D3d {
 /// The latest update can also be a failure. Only a successful null
 /// interface (Error::empty in windows-rs) means no new pixels (#2548).
 type Pending<T> = Mutex<Option<Result<T, String>>>;
-type Newest = Arc<Pending<(Direct3D11CaptureFrame, Instant)>>;
+#[derive(Default)]
+struct FrameQueue {
+    slot: Pending<(Direct3D11CaptureFrame, Instant)>,
+    arrived: Condvar,
+}
+type Newest = Arc<FrameQueue>;
 type Sample = (Bgra, Instant);
 
 fn receive<T>(slot: &Pending<T>, mut next: impl FnMut() -> windows::core::Result<T>, mut close: impl FnMut(T)) {
@@ -220,12 +235,13 @@ impl Stream {
                     // queue. Keep that time with the pixels through readback.
                     let arrived = Instant::now();
                     receive(
-                        &slot,
+                        &slot.slot,
                         || pool.TryGetNextFrame().map(|frame| (frame, arrived)),
                         |(old, _)| {
                             let _ = old.Close();
                         },
                     );
+                    slot.arrived.notify_one();
                 }
                 Ok(())
             },
@@ -246,7 +262,7 @@ impl Stream {
                 Duration::ZERO
             };
         loop {
-            if let Some((f, acquired)) = take_update(&self.newest, &mut self.last)? {
+            if let Some((f, acquired)) = take_update(&self.newest.slot, &mut self.last)? {
                 let read = Self::read(d3d, &f);
                 let _ = f.Close(); // hands the buffer back to the pool
                 let (img, content) = read?.ok_or("capture: window temporarily has no pixels")?;
@@ -303,7 +319,7 @@ impl Stream {
     fn close(&self) {
         let _ = self.session.Close();
         let _ = self.pool.Close();
-        if let Ok(Some((f, _))) = take_update(&self.newest, &mut None::<Sample>) {
+        if let Ok(Some((f, _))) = take_update(&self.newest.slot, &mut None::<Sample>) {
             let _ = f.Close();
         }
     }
@@ -393,6 +409,7 @@ fn monitors() -> Vec<Monitor> {
 }
 
 pub struct WinCapture {
+    pub(super) pin: Option<winlist::WindowPin>,
     ocr: super::ocr::WindowsReader,
     d3d: D3d,
     jpeg: Jpeg,
@@ -420,6 +437,7 @@ impl WinCapture {
             return Err("capture: no monitor".into());
         }
         Ok(WinCapture {
+            pin: None,
             ocr: super::ocr::WindowsReader::default(),
             d3d: D3d::new()?,
             jpeg: Jpeg::new()?,
@@ -485,10 +503,23 @@ impl WinCapture {
             self.streams.insert(hwnd, Stream::open(&self.d3d, item)?);
         }
         let d3d = &self.d3d;
-        self.streams
+        let stream = self
+            .streams
             .get_mut(&hwnd)
-            .ok_or("capture: window stream unavailable")?
-            .latest(d3d)
+            .ok_or("capture: window stream unavailable")?;
+        if self.pin.is_some() && stream.last.is_some() {
+            // The one-shot client requests a frame immediately after the input
+            // acknowledgement. Windows often paints a few milliseconds later.
+            // Wake on that callback rather than waiting for the next heartbeat.
+            // A timeout never advances the acquisition timestamp.
+            let queue = &stream.newest;
+            let pending = queue.slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let _waiting = queue
+                .arrived
+                .wait_timeout_while(pending, Duration::from_millis(32), |update| update.is_none())
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        stream.latest(d3d)
     }
 
     fn encode(&self, img: Bgra, owner: Option<TargetBinding>, captured_at: Instant) -> Result<Frame, String> {
@@ -511,6 +542,19 @@ fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 }
 
 impl Capture for WinCapture {
+    fn pending_update(&self) -> bool {
+        self.pin
+            .and_then(|pin| self.streams.get(&pin.hwnd))
+            .is_some_and(|stream| {
+                stream
+                    .newest
+                    .slot
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_some()
+            })
+    }
+
     fn refresh(&mut self) {
         self.refresh_layout();
     }
@@ -543,7 +587,7 @@ impl Capture for WinCapture {
     }
 
     fn windows(&self) -> Vec<WindowInfo> {
-        probe::windows().into_iter().map(|(_, w)| w).collect()
+        probe::scoped_windows(self.pin).into_iter().map(|(_, w)| w).collect()
     }
 
     fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String> {
@@ -568,7 +612,7 @@ impl Capture for WinCapture {
         // Private mode: only the bound instance's own windows, each from its
         // own capture item. Anything missing fails closed.
         let target = self.target.ok_or("capture: Private mode without a bound target")?;
-        let windows = probe::windows();
+        let windows = probe::scoped_windows(self.pin);
         let order = winlist::paint_order(&windows, target);
         let single_surface = order.len() == 1;
         if marks.as_ref().is_some_and(|m| m.wants_text()) && !single_surface {

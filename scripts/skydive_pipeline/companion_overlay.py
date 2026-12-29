@@ -37,11 +37,11 @@ _LABELS = {
     "busy": ("Busy", "Beschäftigt", "Ocupado", "Occupé", "Ocupado", "忙碌", "Occupato"),
     "error": ("Check setup", "Einrichtung prüfen", "Revisa los ajustes", "Vérifier les réglages", "Ver configurações", "检查设置", "Verifica le impostazioni"),
     "stopped": ("Stopped", "Angehalten", "Detenido", "Arrêté", "Pausado", "已停止", "Interrotto"),
-    "WAIT": ("AI · Wait", "KI · Warten", "IA · Espera", "IA · Patientez", "IA · Aguarde", "AI · 等待", "IA · Attendi"),
-    "ACT": ("AI · Looks ready", "KI · Wirkt bereit", "IA · Parece listo", "IA · Semble prêt", "IA · Parece pronto", "AI · 似乎已就绪", "IA · Sembra pronto"),
-    "DONE": ("AI · Check result", "KI · Ergebnis prüfen", "IA · Comprueba", "IA · Vérifier", "IA · Confira", "AI · 查看结果", "IA · Verifica l’esito"),
-    "REPLAN": ("AI · Review step", "KI · Schritt prüfen", "IA · Revisa el paso", "IA · Revoir l’étape", "IA · Rever etapa", "AI · 检查步骤", "IA · Verifica il passo"),
-    "SAFETY_BLOCK": ("AI · Hold", "KI · Stopp", "IA · Pausa", "IA · Pause", "IA · Pausa", "AI · 暂停", "IA · Stop"),
+    "WAIT": ("AI    Wait", "KI    Warten", "IA    Espera", "IA    Patientez", "IA    Aguarde", "AI    等待", "IA    Attendi"),
+    "ACT": ("AI    Looks ready", "KI    Wirkt bereit", "IA    Parece listo", "IA    Semble prêt", "IA    Parece pronto", "AI    似乎已就绪", "IA    Sembra pronto"),
+    "DONE": ("AI    Check result", "KI    Ergebnis prüfen", "IA    Comprueba", "IA    Vérifier", "IA    Confira", "AI    查看结果", "IA    Verifica l’esito"),
+    "REPLAN": ("AI    Review step", "KI    Schritt prüfen", "IA    Revisa el paso", "IA    Revoir l’étape", "IA    Rever etapa", "AI    检查步骤", "IA    Verifica il passo"),
+    "SAFETY_BLOCK": ("AI    Hold", "KI    Stopp", "IA    Pausa", "IA    Pause", "IA    Pausa", "AI    暂停", "IA    Stop"),
 }
 _W, _H = 280, 50
 _LOCALES = ("en", "de", "es", "fr", "pt", "zh", "it")
@@ -127,7 +127,7 @@ def badge(status, lang, drive, mic, dpi, scope="LIVE", word="SkyUse"):
     else:
         img.alpha_composite(arrow(38 * scale, small=True), (-2 * scale, -2 * scale))
     index = _language(lang)
-    title(45, 16, "SKYUSE  ·  " + scope + ("  ·  MIC" if mic else ""), 9, "#a9badc")
+    title(45, 16, "SKYUSE    " + scope + ("    MIC" if mic else ""), 9, "#a9badc")
     title(45, 33, _LABELS.get(status, _LABELS["idle"])[index].format(word=word), 11.6, "#f5f8ff")
     rect(174, 13, 228, 37, 12, fill="#121d35")
     title(201, 25, (_DRIVE if drive else _GUIDE)[index],
@@ -186,6 +186,9 @@ def caption(text, lang, dpi):
 
 
 def outline(shape, dpi):
+    from .annotations import Layer
+    if isinstance(shape,Layer):
+        return shape.raster(2 if sys.platform=="darwin" else 1)
     kind, (x1, y1), (x2, y2) = shape
     ratio = 2 if sys.platform == "darwin" else 1
     left, top = min(x1, x2), min(y1, y2)

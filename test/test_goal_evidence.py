@@ -126,6 +126,29 @@ class GoalEvidence(unittest.TestCase):
         self.assertEqual((proof["frame"], proof["source"], proof["matches"]), (2, "controls", 1))
         self.ocr.assert_not_called()
 
+    def test_explicit_background_wait_after_an_external_action(self):
+        # The observer never acquired control, so task.performed stays zero.
+        w = self.win
+        self.ocr.return_value = dict(targets=[], frame=2)
+        original = w._native_event
+        waits = []
+
+        def repaint(stats, after, timeout):
+            if after == 1:
+                return original(stats, after, timeout)
+            waits.append(timeout)
+            if timeout < 1:
+                return None
+            self.stats["frames"] = 3
+            self.controls.return_value = dict(targets=[row()])
+            return {"frame": 3, "source": "native"}
+
+        with patch.object(w, "_native_event", side_effect=repaint):
+            proof = self.check(w, "verified", timeout_ms=2700)
+        self.assertEqual(len(waits), 1)
+        self.assertTrue(1.0 <= waits[0] <= 2.7)
+        self.assertEqual((proof["source"], proof["frame"], w.task.performed), ("controls", 3, 0))
+
     def test_ocr_needs_its_own_current_frame(self):
         for worker in (self.win, self.portable):
             for frame in (None, True, 2.0, 1, 3):

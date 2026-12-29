@@ -1,8 +1,12 @@
-# Review SkyUse 4.7.2
+# Review SkyUse 4.7.3
 
 [GitHub source](https://github.com/adrianweidig/sky_use/tree/main) · [Raw copy of this guide](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/review.md) · [Security reporting](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md) · [License](https://raw.githubusercontent.com/adrianweidig/sky_use/main/LICENSE)
 
 The source links below open plain files without GitHub HTML. They follow `main`, which changes over time. For a repeatable review, record the commit with `git rev-parse HEAD` and replace `/main/` in each raw URL with that commit.
+
+## Review the new paths
+
+Start with [Windows setup](distribution.md), [pixel-only target selection](../paper/v47/README.md), the [local interoperability matrix](skydive-coverage.md) and [wake detection on CPU and DLA](../paper/v47/acceleration.md). The [privacy review](security-review.md#review-of-the-473-changes) records the limits. For an offline check use the stored [visual](../paper/v47/check.py) and [acceleration](../paper/v47/check_acceleration.py) observations.
 
 ## Follow one request
 

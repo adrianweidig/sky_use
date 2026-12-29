@@ -137,7 +137,7 @@ class Meter:
         top.withdraw()
         top.transient(owner)
         title = tr("Mikrofon testen", "Test microphone")
-        top.title(title + " · SkyUse")
+        top.title(title + " – SkyUse")
         top.protocol("WM_DELETE_WINDOW", self.close)
         top.bind("<Escape>", self.close)
         top.bind("<Unmap>", self._hidden)

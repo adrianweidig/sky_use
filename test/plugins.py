@@ -216,7 +216,7 @@ try:
     binding=None
     for client,label in [(h,"Hermes"),(c,"Codex")]:
         info=call(client,"status")
-        assert info.get("name")=="SkyUse" and info.get("version")=="4.7.2"
+        assert info.get("name")=="SkyUse" and info.get("version")==json.loads((Path(__file__).resolve().parents[1]/"package.json").read_bytes())["version"]
         assert info["model_management"]=="external" and "live_model_on_demand" not in info
         assert isinstance(info["models"]["decision"]["capabilities"],list)
         if DECISION:

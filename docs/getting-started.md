@@ -6,21 +6,29 @@
 
 ## Install once
 
-Use Python 3.13 and check the [platform requirements](#platforms). Setup downloads Python packages for your account. Screen capture, the microphone and the app scan stay off. Keep your existing [update method](updates.md) if you already have SkyUse.
+**Windows**   [Download the Windows installer](https://github.com/adrianweidig/sky_use/releases), [verify it](distribution.md#check-before-opening) and open it. If needed, approve the private Python download. Choose your components and review the additional downloads before installation. Read the [Windows setup guide](windows-setup.md).
 
-Download [Core](https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-Core-4.7.2.pyz) for agents or [the full installer](https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-4.7.2.pyz) for Studio and Voice. [Verify the file](distribution.md#check-before-opening) and run **one command** in your download folder.
+**Python archives on all platforms**   Use Python 3.13 and check the [platform requirements](#platforms). Setup downloads Python packages for your account. Screen capture, the microphone and the app scan stay off. Keep your existing [update method](updates.md) if you already have SkyUse.
+
+Download [Core](https://github.com/adrianweidig/sky_use/releases) for agents or [the full installer](https://github.com/adrianweidig/sky_use/releases) for Studio and Voice. [Verify the file](distribution.md#check-before-opening) and run **one command** in your download folder.
 
 | Profile | Windows PowerShell | macOS or Linux |
 |---|---|---|
-| **Core** · MCP and CLI, no Tk required | `py -3.13 SkyUse-Core-4.7.2.pyz install` | `python3.13 SkyUse-Core-4.7.2.pyz install` |
-| **Studio** · adds the interface and tutorial, requires Tk | `py -3.13 SkyUse-4.7.2.pyz install --profile studio --shortcut` | `python3.13 SkyUse-4.7.2.pyz install --profile studio --shortcut` |
-| **Voice** · adds Freefall and speech libraries, requires 64-bit Python 3.12 or 3.13 with Tk | `py -3.13 SkyUse-4.7.2.pyz install --profile voice --shortcut` | `python3.13 SkyUse-4.7.2.pyz install --profile voice --shortcut` |
+| **Core** · MCP and CLI, no Tk required | `py -3.13 SkyUse-Core-4.7.3.pyz install` | `python3.13 SkyUse-Core-4.7.3.pyz install` |
+| **Studio** · adds the interface and tutorial, requires Tk | `py -3.13 SkyUse-4.7.3.pyz install --profile studio --shortcut` | `python3.13 SkyUse-4.7.3.pyz install --profile studio --shortcut` |
+| **Voice** · adds Freefall and speech libraries, requires 64-bit Python 3.12 or 3.13 with Tk | `py -3.13 SkyUse-4.7.3.pyz install --profile voice --shortcut` | `python3.13 SkyUse-4.7.3.pyz install --profile voice --shortcut` |
 
 Use the full package to add Studio or Voice to a [Core installation](core.md). Speech models download separately.
 
+### Installing from the full Windows source tree
+
+With PowerShell 7, run `.\Install.ps1 -LocalSpeech -Shortcut` to install the voice profile and launcher. New installations use the same installer as `setup.cmd install --profile voice --shortcut`. No local model server or agent client is required. Speech models are separate downloads.
+
+Existing managed installations keep their registration and update path. The optional `-Managed` and `-Commands` switches select that integration for Windows ARM64 with Hermes and Codex. The updater only includes Hermes profiles that already contain the integration. The separate `Desktop-Standard.ps1` preference tool accepts explicitly named profiles with `-HermesProfile`.
+
 ### Installed launcher
 
-If you prefer the [source ZIP](https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-4.7.2.zip), extract the complete folder and replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. If your terminal cannot find `skyuse` elsewhere, use its full path.
+If you prefer the [source ZIP](https://github.com/adrianweidig/sky_use/releases), extract the complete folder and replace `skyuse` with `.\setup.cmd` on Windows or `sh setup.sh` on macOS and Linux. If your terminal cannot find `skyuse` elsewhere, use its full path.
 
 | Platform | Command prefix |
 |---|---|

@@ -24,8 +24,15 @@ LANGS = tuple(SAY_YES)
 SAY_YES.update({code: items["wake"] for code, items in EXTRA_REPLIES.items()})
 REPLY_LANGS = tuple(SAY_YES)
 # No speech, wake phrase or recognizer output can grant capabilities.
-STOP = re.compile(r"(?:stop|stopp|cancel|abbrechen|arrête|arrêter|annuler|parar|pare|detener|cancelar|"
-                  r"dừng(?: lại)?|停止|取消|ferma|fermati|annulla|interrompi|annuleren|zatrzymaj|anuluj)[.!?。！？]*", re.I)
+# Some recognizers separate punctuation with spaces or split a correction
+# into short sentences. Only entire stop utterances qualify, never a word
+# embedded in a command, a dictation or a negative instruction.
+STOP = re.compile(r"(?:(?:(?:nein|warte|bitte|wait|no|please|stop|stopp)[\s,.:!?，。：！？]+)?"
+                  r"(?:stop|stopp|stoppe|stoppen|stoppt)|cancel|abbrechen|arrête|arrêter|annuler|parar|pare|detener|cancelar|"
+                  r"dừng(?: lại)?|停止|取消|ferma|fermati|annulla|interrompi|annuleren|zatrzymaj|anuluj)"
+                  r"[\s,.!?，。！？]*", re.I)
+_NEWLY_RESERVED = re.compile(r"(?:interrompi|stoppen?|stoppt|(?:nein|warte|bitte|wait|no|please|stop|stopp)"
+                             r" +(?:stop|stopp|stoppe|stoppen|stoppt))",re.I)
 
 
 def safe_line(value, limit, *, empty=False):
@@ -134,11 +141,13 @@ def load():
             if isinstance(obj, dict):
                 obj.setdefault("alternate", "")
             if isinstance(obj, dict) and set(obj) == {field.name for field in fields(Voice)}:
-                # This phrase was a valid wake phrase in 4.2.0. It now stops a
-                # session. Preserve the old voice, volume and muted preference.
-                # The UI shows the replacement before asking to start listening.
-                if isinstance(obj["word"], str) and obj["word"].casefold() == "interrompi":
+                # Previous versions allowed some of today's stop phrases as
+                # wake names. Preserve output language, device-independent
+                # voice preferences and mute when replacing a reserved name.
+                if isinstance(obj["word"], str) and _NEWLY_RESERVED.fullmatch(obj["word"]):
                     obj["word"] = Voice.word
+                    obj["alternate"] = ""
+                if isinstance(obj["alternate"], str) and _NEWLY_RESERVED.fullmatch(obj["alternate"]):
                     obj["alternate"] = ""
                 return Voice(**obj)
     except (OSError, KeyError, TypeError, ValueError, RuntimeError, RecursionError):

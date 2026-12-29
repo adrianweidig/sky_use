@@ -58,7 +58,7 @@ class InputWindow:
             raise Halt("window_not_found")
         if listener and row["window"] != self.live.spoken_window:
             raise Halt("target_not_in_foreground")
-        if not listener and not _inside(row.get("bounds"), self.live.target["bounds"]):
+        if not listener and switch != "app" and not _inside(row.get("bounds"), self.live.target["bounds"]):
             raise Halt("window_outside_screen")
         pid = int(row["window"].partition(".")[2])
         if pid == os.getpid() or not switch and (pid == os.getppid() or
@@ -160,10 +160,12 @@ def _follow(live, result):
 
 def execute(live, command):
     from .desktop_actions import execute as perform
-    target = bind(live, switch=command.kind != "type_text")
+    # Only app launch/focus can cross displays. Typing, folders and drafts stay scoped.
+    switch = "app" if command.kind in ("open_app", "switch_window") else command.kind != "type_text"
+    target = bind(live, switch=switch)
     try:
         result = perform(command, target.desktop, token=target.token, lease=target.lease,
-                         full_access=live.full_access, check=target.check)
+                         full_access=live.full_access, check=target.check, screen=live.screen)
         live.uncertain |= result["check_effect_before_retry"]
         if result["applied"]:
             live.actions += 1

@@ -28,7 +28,7 @@ VENV=ROOT/"pipeline-venv"
 PYTHON=VENV/("Scripts/python.exe" if WIN else "bin/python")
 SCRIPT=ROOT/"scripts"/"skytools.py"
 MARKER=ROOT/"install.json"
-VERSION="4.7.2"
+VERSION="4.7.3"
 FLAGS=["-I","-B","-X","utf8"]
 CLIENTS=("codex","claude","hermes","hermes-mcp","hermes-plugin","cline-cli")
 sys.path.insert(0,str(SOURCE/"scripts"))
@@ -154,8 +154,9 @@ def payload(*, core=False):
     return files
 
 
-def deploy(folder,files,marker):
-    old=json.loads(marker.read_text(encoding="utf-8"))["files"] if marker.is_file() else {}
+def deploy(folder,files,marker, *, interface=None):
+    receipt=json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
+    old=receipt["files"] if receipt else {}
     new={name:digest(data) for name,data in files.items()}
     todo=[]
     for name,data in files.items():
@@ -182,16 +183,22 @@ def deploy(folder,files,marker):
         if previous.is_symlink() or digest(previous.read_bytes())!=old[retired]:
             raise RuntimeError("Alter Modellstarter wurde während der Installation geändert.")
         previous.unlink()
-    if todo or not marker.exists() or old!=new:
-        write(marker,dump({"version":VERSION,"files":new}))
+    updated={"version":VERSION,"files":new}
+    if interface:
+        updated["interface"]=interface
+    if todo or receipt!=updated:
+        write(marker,dump(updated))
     return len(todo)
 
 
-def install(*, core=False):
+def install(*, core=False, voice_only=False):
     if WIN and (ROOT/"managed-install.json").exists():
         raise RuntimeError("Die lokale SkyUse-Laufzeit wird bereits verwaltet. Bitte SkyUse update oder Install.ps1 verwenden.")
     if core and ((ROOT/"scripts/skyuse_studio.py").exists() or companion.manifest(ROOT).exists()):
         raise RuntimeError("This profile already has Studio or a companion. Use the full SkyUse installer to update it.")
+    if voice_only and (ROOT/"scripts/skyuse_studio.py").exists():
+        from skyuse_profiles import voice_interface
+        voice_only=voice_interface(ROOT)  # updates never hide an existing Studio
     files=payload(core=core)
     if not PYTHON.is_file():
         extra=["--system-site-packages"] if sys.platform=="linux" else []
@@ -203,17 +210,36 @@ def install(*, core=False):
         run([PYTHON,*FLAGS,"-m","pip","install","--disable-pip-version-check","--no-input",
              "--prefer-binary" if sys.platform=="linux" else "--only-binary=:all:",
              *(value for name in deps for value in ("-r",SOURCE/name))])
-    updated=deploy(ROOT,files,MARKER)
-    print(f"SkyUse {VERSION} · {updated} Dateien aktualisiert · {ROOT}",flush=True)
+    updated=deploy(ROOT,files,MARKER,interface="voice" if voice_only else None)
+    print(f"SkyUse {VERSION} hat {updated} Dateien aktualisiert.\n{ROOT}",flush=True)
     print("MCP für weitere Clients",ROOT/"mcp.json",flush=True)
 
 
 def client_path(client):
-    if os.name=="nt":
-        for name in (client+".exe",client+".cmd"):
-            path=shutil.which(name)
-            if path:return path
-    return shutil.which(client)
+    if client=="cline-cli":
+        client="cline"
+    if client not in ("codex","hermes","claude","cline"):
+        return None
+    names=(client+".exe",client+".cmd") if WIN else (client,)
+    for name in names:
+        path=shutil.which(name)
+        if path and Path(path).is_absolute() and Path(path).parent.resolve()!=Path.cwd().resolve():
+            return path
+    # App-menu launches may have a shorter PATH than the user's shell.
+    folders=[Path.home()/".local/bin"]
+    if WIN:
+        folders += [Path(os.environ.get("APPDATA",Path.home()/"AppData/Roaming"))/"npm",
+                    BASE/"Microsoft/WindowsApps"]
+    else:
+        folders += [Path("/usr/local/bin"),Path("/opt/homebrew/bin")]
+    for folder in folders:
+        if not folder.is_absolute() or folder.resolve()==Path.cwd().resolve():
+            continue
+        for name in names:
+            binary=folder/name
+            if binary.is_file() and os.access(binary,os.X_OK):
+                return str(binary)
+    return None
 
 
 def hermes_state(home):
@@ -278,7 +304,7 @@ def connect_hermes(binary,client):
             if hermes_state(home)!="linked":
                 raise RuntimeError("Hermes hat die MCP-Verbindung nicht aktiviert. Auswahl oder Profil prüfen.")
         deploy(skills,{"SKILL.md":(folder/"skills"/"skyuse"/"SKILL.md").read_bytes()},marker)
-        print("Hermes · MCP und SkyUse-Skill registriert. Neue Sitzung öffnen.")
+        print("MCP und SkyUse-Skill in Hermes registriert. Neue Sitzung öffnen.")
         return
     if state=="linked":
         raise RuntimeError("Hermes nutzt bereits SkyUse per MCP. Keine zweite Registrierung.")
@@ -292,7 +318,7 @@ def connect_hermes(binary,client):
     except RuntimeError as exc:
         raise RuntimeError("Hermes konnte das Plugin nicht aktivieren. Bei einem fehlgeschlagenen "
                            "Umgebungsaufbau den Hermes-Status prüfen und connect --client hermes-mcp verwenden.") from exc
-    print("Hermes · portables SkyUse-Plugin registriert. Neue Sitzung öffnen.")
+    print("Portables SkyUse-Plugin in Hermes registriert. Neue Sitzung öffnen.")
 
 
 def connect(client):
@@ -329,7 +355,7 @@ def connect(client):
             raise RuntimeError("Gleichnamiger Claude-Katalog ist bereits anderweitig registriert.")
         if not existing:run([binary,"plugin","marketplace","add",ROOT])
         run([binary,"plugin","install","skyuse@skyuse-local"])
-    print("Registriert für",client,"· neue Sitzung öffnen.")
+    print(f"Registriert für {client}. Neue Sitzung öffnen.")
 
 
 def main():
@@ -346,12 +372,12 @@ def main():
         from skydive_pipeline.mcp_profiles import cli
         return cli(server(),sys.argv[2:])
     parser=argparse.ArgumentParser(prog="setup.cmd" if WIN else "./setup.sh",description="SkyUse desktop tools.",
-        epilog="After installation: status, capabilities, config --client vscode, benchmark, studio, shortcut, learn, memory, windows, pilot, live, listen, dictate, voice, freefall <command>, references, native, local-mcp, app, companion status. Run freefall --help for the compatible CLI.")
+        epilog="After installation: status, capabilities, config --client vscode, benchmark, studio, shortcut, learn, memory, windows, pilot, live, listen, dictate, voice, freefall <command>, references, native, local-mcp, background, app, companion status. Run freefall --help for the compatible CLI.")
     parser.add_argument("--version",action="version",version="SkyUse "+VERSION)
     parser.add_argument("action",nargs="?",choices=("install","setup","model","check","mcp","config","connect"))
     parser.add_argument("--client",choices=CLIENTS,action="append",default=[])
-    parser.add_argument("--profile",choices=("core","studio","voice"),
-                        help="Core installs only MCP and its local tools. Studio adds the GUI. Voice adds local speech.")
+    parser.add_argument("--profile",choices=("core","studio","voice","voice-only"),
+                        help="Core installs only MCP and its local tools. Studio adds the GUI. Voice adds local speech. Voice-only opens just the voice workspace.")
     parser.add_argument("--with-freefall",action="store_true",help="Include the isolated Freefall CLI and nine extra MCP tools.")
     parser.add_argument("--shortcut",action="store_true",help="Add a per-user SkyUse Studio launcher.")
     parser.add_argument("--register-launcher", action="store_true",
@@ -371,23 +397,30 @@ def main():
         parser.error("Use a full Studio or Voice installer for these options.")
     if action=="install" and not core and core_only(SOURCE):
         parser.error("Download the full SkyUse installer to add Studio or Voice.")
-    if args.profile=="voice":
+    if args.profile in ("voice","voice-only"):
         if sys.version_info[:2] not in ((3,12),(3,13)) or (WIN and sys.maxsize<2**32):
             parser.error("The Voice profile needs 64-bit Python 3.12 or 3.13.")
         args.local_stt=True
-    if args.register_launcher and (not WIN or not args.shortcut):
+    if args.register_launcher and (not WIN or not args.shortcut or args.profile=="voice-only"):
         parser.error("--register-launcher requires Windows and --shortcut")
     if (args.with_freefall or args.local_stt or args.shortcut) and action not in (None,"setup","install"):
         parser.error("--with-freefall, --local-stt and --shortcut are install options")
     if action in (None,"setup","install"):
         if SOURCE==ROOT and action is not None:
             raise RuntimeError("Für Updates das Setup im entpackten Paket verwenden.")
-        if SOURCE!=ROOT:install(core=core)
+        if SOURCE!=ROOT:
+            if args.profile=="voice-only":install(voice_only=True)
+            elif core:install(core=True)
+            else:install()
         current={} if core else companion.recorded(ROOT)
         if args.with_freefall or args.local_stt or current.get("enabled"):
             companion.install(ROOT,local_stt=args.local_stt or current.get("local_stt",False))
         if args.shortcut:
-            run([PYTHON,*FLAGS,ROOT/"scripts"/"skyuse_companion.py","shortcut","install"])
+            shortcut=[PYTHON,*FLAGS,ROOT/"scripts"/"skyuse_companion.py","shortcut","install"]
+            if args.profile!="voice-only":
+                run(shortcut)
+            if args.profile in ("voice","voice-only"):
+                run([*shortcut,"--voice"])
             if args.register_launcher:
                 run([PYTHON,*FLAGS,ROOT/"scripts"/"skyuse_companion.py","launcher","register"])
         if action in (None,"setup") and not args.client:
@@ -421,5 +454,5 @@ def main():
 if __name__=="__main__":
     try:main()
     except (OSError,ValueError,RuntimeError,KeyError,EOFError,subprocess.SubprocessError) as exc:
-        print("SkyUse ·",exc,file=sys.stderr)
+        print("SkyUse",exc,file=sys.stderr)
         raise SystemExit(1)

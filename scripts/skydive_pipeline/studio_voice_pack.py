@@ -104,7 +104,7 @@ def label(key):
 
 def display_name(name):
     alias = neural_catalog.alias(name)
-    return f"{alias} · {label('voice')}" if alias else name
+    return f"{alias} ({label('voice')})" if alias else name
 
 
 def _license():
@@ -124,7 +124,7 @@ class VoicePack:
         self.top = top = tk.Toplevel(owner, bg=BASE)
         top.withdraw()
         top.transient(owner)
-        top.title(label("heading") + " · SkyUse")
+        top.title(label("heading") + " – SkyUse")
         top.protocol("WM_DELETE_WINDOW", self.close)
         top.bind("<Escape>", self.close)
         top.bind("<Destroy>", self._destroyed)

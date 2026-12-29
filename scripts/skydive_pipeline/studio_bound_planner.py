@@ -23,14 +23,14 @@ def _identity(action, target):
 
 def with_target(plan: Plan, target: Target) -> Plan:
     notice = tr(
-        "Lokaler Planer · {url}\nNur lokale Prüfregeln, kein Ausweichdienst. Der Server erhält den Auftrag und Ausschnitte.",
-        "Local planner · {url}\nLocal rules only, no fallback. The server receives the task and window regions.",
+        "Lokaler Planer\n{url}\nNur lokale Prüfregeln, kein Ausweichdienst. Der Server erhält den Auftrag und Ausschnitte.",
+        "Local planner\n{url}\nLocal rules only, no fallback. The server receives the task and window regions.",
     ).format(url=target.url)
     if plan.args[:2] == ("freefall", "run") or "--whole-window" in plan.args or "--screen" in plan.args:
         notice = tr(
-            "Lokaler Planer · {url}\nDer geprüfte lokale Dienst erhält den Auftrag und das vollständige "
+            "Lokaler Planer\n{url}\nDer geprüfte lokale Dienst erhält den Auftrag und das vollständige "
             "Bild der freigegebenen Fläche. Die Prüfregeln bleiben lokal.",
-            "Local planner · {url}\nThe checked local service receives the task and the complete "
+            "Local planner\n{url}\nThe checked local service receives the task and the complete "
             "image of the shared area. Checks stay local.",
         ).format(url=target.url)
     args = (*plan.args, OPTION, target.url)
@@ -126,6 +126,9 @@ def resolve_marker(action, target):
 
 def build_brain(factory, cfg, *args, **kwargs):
     """Keep anonymous and local-only instant commands on Freefall's normal path."""
+    if isinstance(getattr(cfg, "_skyuse_external", None), str):
+        from .provider_service import brain
+        return brain(factory, cfg, *args, **kwargs)
     target = getattr(cfg, "_skyuse_checked", None)
     if not isinstance(target, Checked):
         return factory(*args, **kwargs)

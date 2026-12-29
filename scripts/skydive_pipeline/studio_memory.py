@@ -106,13 +106,13 @@ def memory_page(studio):
     Button(line, t, tr("Pausieren", "Pause") if enabled else tr("Einschalten", "Enable"),
            lambda: safe(toggle), kind="" if enabled else "primary", height=34).pack(side="right")
     count = tr("{n} Einträge", "{n} entries").format(n=info["notes"])
-    desc = tr("SQLite   ·   {n}   ·   Nur Notizen und bestätigte Prüfungen",
-              "SQLite   ·   {n}   ·   Notes and verified checks only").format(n=count)
+    desc = tr("{n} in SQLite. Nur Notizen und bestätigte Prüfungen",
+              "{n} in SQLite. Notes and verified checks only").format(n=count)
     t.label(card, desc, 13, MUTED).pack(fill="x")
     line = studio.row(card, 55)
     t.label(line, "Hindsight", 14, bold=True).pack(side="left")
     waiting = info["queued"] + info["deletions"]
-    detail = (tr("Lokal   ·   {n} offen", "Local   ·   {n} pending").format(n=waiting) if linked
+    detail = (tr("{n} lokal offen", "{n} pending locally").format(n=waiting) if linked
               else tr("Optional", "Optional"))
     t.label(line, detail, 13, GREEN if linked and enabled else MUTED).pack(side="left", padx=d(12))
     if linked or enabled:
@@ -203,7 +203,7 @@ def memory_page(studio):
             text = item["body"]
             if item["kind"] == "verified":
                 method = text.rsplit(" ", 1)[-1].rstrip(".")
-                text = tr("Ziel bestätigt", "Verified target") + "   ·   " + item["topic"] + "   ·   " + method
+                text = tr("Ziel bestätigt", "Verified target") + "    " + item["topic"] + "    " + method
             tree.insert("", "end", iid=key, values=(text, stamp, item["uses"]))
         caption.configure(text=tr("{n} Treffer", "{n} results").format(n=len(entries)))
         if not entries:

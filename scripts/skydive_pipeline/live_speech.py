@@ -5,12 +5,13 @@ import asyncio
 import unicodedata
 
 from .live_voice import Voice, decode_heard
+from .wake_decision import check_phrase, check_recording, transcribe as transcribe_wake
 from .spoken_languages import EXTRA_REPLIES
 
-# Fixed messages. Do not speak screen text, addresses, draft contents or model reasoning.
+# Fixed status messages. Explicit local image questions have a separate, filtered answer path.
 _MESSAGES = {
     "draft": {
-        "de": "Auftrag als Entwurf übernommen.", "en": "Command kept as a draft.",
+        "de": "Nur Entwurf. Ich habe nichts ausgeführt.", "en": "Kept as a draft. No action was taken.",
         "es": "Instrucción en borrador.", "fr": "Commande gardée en brouillon.",
         "pt": "Comando guardado como rascunho.", "zh": "指令已暂存为草稿。", "it": "Il comando è in bozza.",
         "nl": "Opdracht als concept bewaard.", "pl": "Polecenie w wersji roboczej.",
@@ -93,8 +94,13 @@ def response(key, language):
 def _echo(text):
     if not isinstance(text, str):
         return ""
-    words = "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
-    return "jasir" if words in ("yasir", "jassir", "yessir") else words
+    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
+
+
+def _echo_matches(expected, text):
+    from .voice_matching import one_edit
+    heard = _echo(text)
+    return heard == expected or (5 <= len(expected) <= 20 and one_edit(heard, expected))
 
 
 def _attention(volume):
@@ -106,6 +112,11 @@ def _attention(volume):
     samples = (round(65 * volume * min(1., i / 240, (length - 1 - i) / 240)
                      * math.sin(2 * math.pi * 740 * i / rate)) for i in range(length))
     return Reply(struct.pack(f"<{length}h", *samples), rate)
+
+
+def opts_local(opts):
+    from .studio_commands import BUNDLED_STT
+    return getattr(opts, "stt", None) in BUNDLED_STT
 
 
 class Speech:
@@ -121,7 +132,9 @@ class Speech:
         self.detector = self.reply = None
         self.warmed = False
         self.worker = None
+        self.app_name = None
         self._worker_attempted = False
+        self.inline = None
         self._fallback = self._on_demand = False
 
     @property
@@ -157,7 +170,6 @@ class Speech:
         if not self.live.opts.mic or self.voice.mode != "replies":
             return
         if status in ("searching", "tracking", "paused", "working"):
-            self.queued = None
             self.last_found = -1
             return
         if status == "found":
@@ -172,10 +184,36 @@ class Speech:
         # A new turn invalidates the previous result. Never speak stale advice
         # or keep repeating a readiness message while the microphone is idle.
         if key != "ready" and key in _MESSAGES and self.live.requests:
-            self.queued = response(key, self.voice.lang(self.live.opts.lang))
+            from .live_feedback import messages
+            lang = self.voice.lang(self.live.opts.lang)
+            detail = messages(lambda de, en: de if lang == "de" else en).get(reason) if lang in ("de", "en") else None
+            if lang == "de" and self.app_name and reason == "window_focused":
+                detail = f"{self.app_name} ist geöffnet und im Vordergrund."
+            self.queued = detail or response(key, lang)
+            self.app_name = None
+
+    def queue_answer(self, text):
+        # Only the response to an explicit local image question. Never parse it.
+        if self.live.opts.mic and self.voice.mode == "replies":
+            self.queued = text
 
     async def say(self, text, *, prepared=None):
         if self.voice.mode == "off":
+            return True
+        if prepared is None and len(text) > 160:
+            import re
+            import textwrap
+            parts = []
+            for sentence in re.split(r"(?<=[.!?。！？])\s+", text):
+                if parts and len(parts[-1]) + len(sentence) < 160:
+                    parts[-1] += " " + sentence
+                else:
+                    parts.extend(textwrap.wrap(sentence, width=160, break_on_hyphens=False))
+            for part in parts:
+                self.live.check()
+                if not await self.say(part):
+                    return False
+            self.echo = _echo(text)
             return True
         from .local_speech_output import play_reply, speak
         self.progress("speaking")
@@ -238,23 +276,30 @@ class Speech:
         if synthetic and self.stage == "warming":
             self.progress("opening")
 
+    def _wake_options(self):
+        if self.studio and getattr(self.live, "listening_only", False) is True:
+            return dict(button=self.live.inbox.take_wake)
+        return {}
+
     async def _wake(self):
-        """No STT, foreground query or command text before an acoustic match."""
+        """Use local phrase verification only for explicitly enabled profiles."""
         from skyuse_pilot import Halt
         from . import wake_audio
         from .neural_catalog import alias
         self.progress("opening")
         early = None
+        self.inline = None
+        self.hybrid = bool(self.studio and opts_local(self.live.opts) and wake_audio.hybrid_enabled(self.voice.word))
         if self.detector is None:
             try:
-                detector = wake_audio.load(self.voice.word)
+                detector = wake_audio.load(self.voice.word, optional=self.hybrid)
             except (OSError, ValueError, ImportError):
                 raise Halt("wake_profile_unavailable") from None
-            if self.studio and self.voice.mode != "off" and alias(self.voice.name):
+            if not self.hybrid and self.studio and self.voice.mode != "off" and alias(self.voice.name):
                 # The enrolled detector can start while the local cue warms.
                 # It closes its single input stream on a hit. No command
                 # recognition or foreground access until the cue succeeds.
-                early = asyncio.create_task(wake_audio.wait(detector, self.progress))
+                early = asyncio.create_task(wake_audio.wait(detector, self.progress, **self._wake_options()))
         try:
             if self.detector is None:
                 await self._prepare_cue(personal=True)
@@ -264,6 +309,38 @@ class Speech:
             if early is not None:
                 early.cancel()
                 await asyncio.gather(early, return_exceptions=True)
+
+    async def _verify(self, pcm, *, acoustic=False):
+        self.live.check()
+        self.progress("speech")
+        spec = self.live.opts.stt
+        try:
+            if self.worker:
+                if not self.warmed:
+                    await self.worker.preload(spec)
+                    self.warmed = True
+                text = await self.worker.transcribe(spec, pcm, 16000, self.voice.hear)
+            else:
+                text = await transcribe_wake(spec, pcm, self.voice.hear, self._mark)
+        except Exception:
+            self._mark("wake_decode_failed")
+            if self.worker and self.worker.process is None:
+                self._drop_worker()
+            text = ""
+        self.live.check()
+        # The hybrid path decodes before the normal command loop. A stop
+        # must take precedence here too, without waiting for any model.
+        if decode_heard(text, self.voice.word, alternate=self.voice.alternate)[0] == "stop":
+            from skyuse_pilot import Halt
+            self.inline = None
+            raise Halt("voice_stop")
+        matched, self.inline = await check_recording(text, pcm, self.voice, self._mark, primary=spec, acoustic=acoustic)
+        self.live.check()
+        if matched:
+            self._mark("wake_inline" if self.inline else "wake_local")
+        if not matched:
+            self.progress("listening")
+        return matched
 
     async def _match(self, early):
         from skyuse_pilot import Halt
@@ -275,7 +352,10 @@ class Speech:
         async def detect():
             if early is not None:
                 return await early
-            return await wake_audio.wait(self.detector, self.progress)
+            if self.hybrid:
+                return await wake_audio.wait(self.detector, self.progress, verify=self._verify, mark=self._mark,
+                                             **self._wake_options())
+            return await wake_audio.wait(self.detector, self.progress, **self._wake_options())
 
         live.check()
         try:
@@ -285,6 +365,8 @@ class Speech:
                 live.check()
                 try:
                     matched = await listen_with_reply(pending, detect)
+                except Halt:
+                    raise
                 except standby_output.Unavailable:
                     raise
                 except Exception:
@@ -295,6 +377,8 @@ class Speech:
                 self.echo = self.notice = ""
                 if getattr(opts, "studio_heard", False) is True:
                     live.emit({"event": "wake_match"})
+                if self.inline:
+                    return
                 if not await self.say(answer, prepared=pending):
                     # Never collect the next utterance if an expected cue failed.
                     raise Halt("speech_unavailable")
@@ -394,6 +478,11 @@ class Speech:
         self.armed = False
         if getattr(opts, "personal_wake", False) is True:
             await self._wake()
+            if self.inline:
+                live.check()
+                task, self.inline = self.inline, None
+                self._mark("command_detected")
+                return task
         else:
             # Normal listening can prepare the greeting while the recognizer loads.
             await self._prepare_cue()
@@ -455,9 +544,16 @@ class Speech:
             if kind == "stop":
                 raise Halt("voice_stop")
             echo, self.echo = self.echo, ""
-            if echo and _echo(raw) == echo:
+            if echo and _echo_matches(echo, raw):
                 self.notice = "echo_ignored"
                 return None
+            if kind == "ignore" and not self.armed and self.studio and opts_local(opts):
+                from .wake_audio import hybrid_enabled
+                if hybrid_enabled(self.voice.word):
+                    matched, inline = await check_phrase(raw, self.voice, self._mark)
+                    live.check()
+                    if matched and inline is None:
+                        kind = "wake"
             if kind == "wake" and not self.armed:
                 self.notice = ""
                 ok = await self.say(self.voice.acknowledgment(opts.lang), prepared=self.reply)
@@ -474,7 +570,7 @@ class Speech:
             if self.notice != "speech_unavailable":
                 self.notice = ""
             # Treat a repeated acknowledgement as echo, even after a device delay.
-            if self.armed and echo and _echo(task) == echo:
+            if self.armed and echo and _echo_matches(echo, task):
                 self.notice = "echo_ignored"
                 return None
             self._mark("command_detected")

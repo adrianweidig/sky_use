@@ -1,0 +1,141 @@
+{
+  "version": "4.7.3",
+  "steps": [
+    {
+      "confidence": 0.9401,
+      "decision_ms": 167.2,
+      "model_calls": 1,
+      "group_size": 9,
+      "source": "window_pixels",
+      "via": "clef_window",
+      "model": "Cloudflare/clef-flash",
+      "model_input": "image",
+      "point": [
+        879,
+        64
+      ],
+      "vision_frame": 1,
+      "window_items": 9,
+      "candidates": 9,
+      "search_size": [
+        1000,
+        600
+      ],
+      "vision_select_ms": 192.26,
+      "action": "click",
+      "applied": true,
+      "step": 1,
+      "reused_confirmation": false,
+      "checked_frame": 1,
+      "moves": 5,
+      "vision_to_input_ms": 234.73,
+      "input_frame": 1,
+      "effect": "next_target",
+      "effect_frame": 2,
+      "effect_confidence": 0.9756,
+      "effect_decision_ms": 157.4,
+      "effect_model_calls": 1,
+      "vision_to_confirmation_ms": 453.64,
+      "elapsed_ms": 442.22,
+      "capture_refreshed": true
+    },
+    {
+      "confidence": 0.9756,
+      "decision_ms": 157.4,
+      "model_calls": 1,
+      "group_size": 3,
+      "source": "window_pixels",
+      "via": "clef_window",
+      "model": "Cloudflare/clef-flash",
+      "model_input": "image",
+      "point": [
+        169,
+        318
+      ],
+      "vision_frame": 2,
+      "window_items": 7,
+      "candidates": 3,
+      "search_size": [
+        1000,
+        600
+      ],
+      "vision_select_ms": 167.61,
+      "action": "click",
+      "applied": true,
+      "step": 2,
+      "reused_confirmation": true,
+      "checked_frame": 2,
+      "moves": 5,
+      "vision_to_input_ms": 212.14,
+      "input_frame": 2,
+      "effect": "next_target",
+      "effect_frame": 3,
+      "effect_confidence": 0.9607,
+      "effect_decision_ms": 150.0,
+      "effect_model_calls": 1,
+      "vision_to_confirmation_ms": 428.06,
+      "elapsed_ms": 256.99,
+      "capture_refreshed": true
+    },
+    {
+      "confidence": 0.9607,
+      "decision_ms": 150.0,
+      "model_calls": 1,
+      "group_size": 3,
+      "source": "window_pixels",
+      "via": "clef_window",
+      "model": "Cloudflare/clef-flash",
+      "model_input": "image",
+      "point": [
+        892,
+        401
+      ],
+      "vision_frame": 3,
+      "window_items": 7,
+      "candidates": 3,
+      "search_size": [
+        1000,
+        600
+      ],
+      "vision_select_ms": 159.64,
+      "action": "click",
+      "applied": true,
+      "step": 3,
+      "reused_confirmation": true,
+      "checked_frame": 3,
+      "moves": 5,
+      "vision_to_input_ms": 201.85,
+      "input_frame": 3,
+      "effect": "expected_visual",
+      "effect_frame": 4,
+      "effect_confidence": 0.9888,
+      "effect_decision_ms": 175.3,
+      "effect_model_calls": 1,
+      "vision_to_confirmation_ms": 436.19,
+      "elapsed_ms": 273.64,
+      "capture_refreshed": true
+    }
+  ],
+  "model": "Cloudflare/clef-flash",
+  "accessibility_targets": 0,
+  "preview_ms": 251.94,
+  "request_ms": 1023.77,
+  "clicks": 3,
+  "events": [
+    {
+      "hit": "Men\u00fc",
+      "matched": true
+    },
+    {
+      "hit": "Ansicht",
+      "matched": true
+    },
+    {
+      "hit": "Dunkel",
+      "matched": true
+    }
+  ],
+  "wrong": 0,
+  "double": 0,
+  "model_calls": 4
+}

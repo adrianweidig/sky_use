@@ -15,7 +15,7 @@ window.SKY_LANG = {
     "codexPreview": "Codex plugin preview",
     "download": "Download setup",
     "requirements": "Setup guide",
-    "reqLine": "Python 3.13 with Tk · Windows, macOS and Linux",
+    "reqLine": "Python 3.13 with Tk",
     "demo": "Live",
     "tour": "Tutorial",
     "voice": "Voice",
@@ -152,7 +152,15 @@ window.SKY_LANG = {
     "sourceReview": "Review the source",
     "agentDetail": "For the default install on this computer. Choose your OS above.",
     "directPath": "SkyUse direct",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Windows setup",
+    "reqWin": "Windows can install a private Python runtime if needed.",
+    "installWin": "Download the EXE and open it or run the command below in its folder. Review the downloads, choose Studio and open Tutorial.",
+    "releaseHeading": "Visual targets and wake words",
+    "releaseCopy": "SkyUse checks a target again before clicking. On one Windows ARM64 PC, reusing audio features on the CPU accounted for most of the reduction in wake processing time.",
+    "visualPaper": "Visual tests",
+    "devicePaper": "CPU, GPU and NPU results",
+    "pyArchive": "Python archive"
   },
   "de": {
     "skip": "Zum Inhalt",
@@ -169,7 +177,7 @@ window.SKY_LANG = {
     "codexPreview": "Vorschau des Codex-Plugins",
     "download": "Setup laden",
     "requirements": "Einrichtung",
-    "reqLine": "Python 3.13 mit Tk · Windows, macOS und Linux",
+    "reqLine": "Python 3.13 mit Tk",
     "demo": "Live",
     "tour": "Tutorial",
     "voice": "Stimme",
@@ -306,7 +314,15 @@ window.SKY_LANG = {
     "sourceReview": "Quellcode prüfen",
     "agentDetail": "Für den Standardpfad auf diesem Computer. Wähle oben dein Betriebssystem.",
     "directPath": "SkyUse direkt",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Windows-Setup",
+    "reqWin": "Bei Bedarf richtet das Setup Python für dein Benutzerkonto ein.",
+    "installWin": "Öffne die EXE oder führe den Befehl im Download-Ordner aus. Prüfe die Downloads, wähle Studio und öffne das Tutorial.",
+    "releaseHeading": "Bildsuche und Weckwörter",
+    "releaseCopy": "SkyUse prüft das Ziel vor dem Klick erneut. Auf einem Windows-ARM64-PC brachte die Wiederverwendung von Audiomerkmalen auf der CPU den größten Zeitgewinn beim Weckwortvergleich.",
+    "visualPaper": "Bildtests",
+    "devicePaper": "Messwerte zu CPU, GPU und NPU",
+    "pyArchive": "Python-Archiv"
   },
   "es": {
     "skip": "Saltar al contenido",
@@ -323,7 +339,7 @@ window.SKY_LANG = {
     "codexPreview": "Vista previa del plugin de Codex",
     "download": "Descargar instalador",
     "requirements": "Guía de instalación",
-    "reqLine": "Python 3.13 con Tk · Windows, macOS y Linux",
+    "reqLine": "Python 3.13 con Tk",
     "demo": "En directo",
     "tour": "Tutorial",
     "voice": "Voz",
@@ -460,7 +476,15 @@ window.SKY_LANG = {
     "sourceReview": "Revisar el código fuente",
     "agentDetail": "Para la ruta predeterminada en este equipo. Elija su sistema operativo arriba.",
     "directPath": "SkyUse directo",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Instalador para Windows",
+    "reqWin": "El instalador puede añadir Python para tu cuenta si hace falta.",
+    "installWin": "Abre el archivo EXE o ejecuta el comando en la carpeta de descargas. Revisa las descargas, elige Studio y abre el tutorial.",
+    "releaseHeading": "Objetivos visuales y palabras de activación",
+    "releaseCopy": "SkyUse comprueba el objetivo de nuevo antes de hacer clic. En un equipo con Windows ARM64, reutilizar los datos de audio en la CPU produjo la mayor parte del ahorro de tiempo.",
+    "visualPaper": "Pruebas visuales",
+    "devicePaper": "Resultados de CPU, GPU y NPU",
+    "pyArchive": "Archivo de Python"
   },
   "fr": {
     "skip": "Aller au contenu",
@@ -477,7 +501,7 @@ window.SKY_LANG = {
     "codexPreview": "Aperçu du plugin Codex",
     "download": "Télécharger l’installateur",
     "requirements": "Guide d’installation",
-    "reqLine": "Python 3.13 avec Tk · Windows, macOS et Linux",
+    "reqLine": "Python 3.13 avec Tk",
     "demo": "Live",
     "tour": "Tutoriel",
     "voice": "Voix",
@@ -614,7 +638,15 @@ window.SKY_LANG = {
     "sourceReview": "Consulter le code source",
     "agentDetail": "Pour une installation standard sur ce poste. Choisissez votre système ci-dessus.",
     "directPath": "SkyUse en direct",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Installer pour Windows",
+    "reqWin": "Si nécessaire, le programme installe Python pour votre compte.",
+    "installWin": "Ouvrez le fichier EXE ou lancez la commande dans le dossier du téléchargement. Vérifiez les téléchargements, choisissez Studio et ouvrez le tutoriel.",
+    "releaseHeading": "Cibles visuelles et mots d’activation",
+    "releaseCopy": "SkyUse vérifie à nouveau la cible avant de cliquer. Sur un PC Windows ARM64, le gain de temps provient surtout de la réutilisation des caractéristiques audio sur le processeur.",
+    "visualPaper": "Tests visuels",
+    "devicePaper": "Résultats CPU, GPU et NPU",
+    "pyArchive": "Archive Python"
   },
   "it": {
     "skip": "Vai al contenuto",
@@ -631,7 +663,7 @@ window.SKY_LANG = {
     "codexPreview": "Anteprima del plugin per Codex",
     "download": "Scarica l’installer",
     "requirements": "Come installare",
-    "reqLine": "Python 3.13 a 64 bit con Tk · Windows, macOS e Linux",
+    "reqLine": "Python 3.13 a 64 bit con Tk",
     "demo": "Live",
     "tour": "Tutorial",
     "voice": "Voce",
@@ -768,7 +800,15 @@ window.SKY_LANG = {
     "sourceReview": "Esamina il codice sorgente",
     "agentDetail": "Per il percorso standard su questo computer. Scegli il sistema operativo qui sopra.",
     "directPath": "SkyUse diretto",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Installer per Windows",
+    "reqWin": "Se necessario, il programma può installare Python per il tuo account.",
+    "installWin": "Apri il file EXE o esegui il comando nella cartella dei download. Verifica i download, scegli Studio e apri il tutorial.",
+    "releaseHeading": "Obiettivi visivi e parole di attivazione",
+    "releaseCopy": "SkyUse verifica di nuovo il bersaglio prima del clic. Su un PC Windows ARM64, il riutilizzo delle caratteristiche audio sulla CPU ha prodotto il maggior risparmio di tempo.",
+    "visualPaper": "Test visivi",
+    "devicePaper": "Risultati CPU, GPU e NPU",
+    "pyArchive": "Archivio Python"
   },
   "pt": {
     "skip": "Ir para o conteúdo",
@@ -785,7 +825,7 @@ window.SKY_LANG = {
     "codexPreview": "Prévia do plugin do Codex",
     "download": "Baixar o instalador",
     "requirements": "Guia de instalação",
-    "reqLine": "Python 3.13 com Tk · Windows, macOS e Linux",
+    "reqLine": "Python 3.13 com Tk",
     "demo": "Live",
     "tour": "Tutorial",
     "voice": "Voz",
@@ -922,7 +962,15 @@ window.SKY_LANG = {
     "sourceReview": "Revisar o código-fonte",
     "agentDetail": "Para a instalação padrão neste computador. Escolha o sistema acima.",
     "directPath": "SkyUse direto",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Instalador do Windows",
+    "reqWin": "Se necessário, o instalador pode adicionar o Python à sua conta.",
+    "installWin": "Abra o EXE ou execute o comando na pasta de downloads. Confira os downloads, escolha Studio e abra o tutorial.",
+    "releaseHeading": "Alvos visuais e palavras de ativação",
+    "releaseCopy": "O SkyUse verifica novamente o alvo antes de clicar. Em um PC com Windows ARM64, a maior economia de tempo veio da reutilização de características de áudio na CPU.",
+    "visualPaper": "Testes visuais",
+    "devicePaper": "Resultados de CPU, GPU e NPU",
+    "pyArchive": "Arquivo Python"
   },
   "zh": {
     "skip": "跳到内容",
@@ -1076,6 +1124,14 @@ window.SKY_LANG = {
     "sourceReview": "查看源代码",
     "agentDetail": "适用于本机的默认安装路径。请先在上方选择操作系统。",
     "directPath": "SkyUse 直接执行",
-    "withDecision": "SkyUse + Nemotron"
+    "withDecision": "SkyUse + Nemotron",
+    "setupWin": "Windows 安装程序",
+    "reqWin": "如有需要，安装程序可为当前用户安装独立的 Python 运行环境。",
+    "installWin": "打开 EXE 文件，或在下载目录中运行下方命令。确认下载内容后，选择 Studio 并打开教程。",
+    "releaseHeading": "视觉目标与唤醒词",
+    "releaseCopy": "SkyUse 在点击前会再次确认目标。在一台 Windows ARM64 电脑上，唤醒词检测的主要提速来自 CPU 对音频特征的复用。",
+    "visualPaper": "视觉测试",
+    "devicePaper": "CPU、GPU 和 NPU 测试结果",
+    "pyArchive": "Python 安装包"
   }
 };

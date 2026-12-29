@@ -6,8 +6,8 @@ int main(int argc,char** argv){
     init();
     const bool slow=argc==2 && std::string(argv[1])=="--slow";
     unsigned failures=0;
-    int x=GetSystemMetrics(SM_XVIRTUALSCREEN)-4000, y=GetSystemMetrics(SM_YVIRTUALSCREEN);
-    // Always behind other windows and wholly outside the virtual screen.
+    // One corner must intersect a monitor for the real DPI and display guard.
+    int x=GetSystemMetrics(SM_CXSCREEN)-1, y=GetSystemMetrics(SM_CYSCREEN)-1;
     HWND win=CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,L"STATIC",
         L"SkyUse neutral benchmark",WS_POPUP|WS_CLIPCHILDREN,x,y,3840,2088,
         nullptr,nullptr,nullptr,nullptr);
@@ -30,6 +30,7 @@ int main(int argc,char** argv){
         sample.win=win; sample.pid=GetCurrentProcessId();
         try{
             sample.area=bounds(win);
+            sample.monitor.bind(win);
             sample.check();
             require(sample.area.w==3840 && sample.area.h==2088,L"Unexpected window dimensions.");
             if(slow){

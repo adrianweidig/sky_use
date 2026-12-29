@@ -18,6 +18,7 @@ import uuid
 
 
 SHORTCUT_NAME = "SkyUse Studio"
+VOICE_NAME = "SkyUse Voice"
 IDENTIFIER = "io.github.skyuse.Studio"
 
 
@@ -193,7 +194,7 @@ def _windows_link(home: Path, argv: list[str], icon: Path) -> bytes:
             call(link, 20, (wide,), argv[0])  # SetPath
             call(link, 11, (wide,), subprocess.list2cmdline(argv[1:]))
             call(link, 9, (wide,), str(home))  # SetWorkingDirectory
-            call(link, 7, (wide,), SHORTCUT_NAME)  # SetDescription
+            call(link, 7, (wide,), VOICE_NAME if argv[-1] == "--listen" else SHORTCUT_NAME)  # SetDescription
             call(link, 17, (wide, ctypes.c_int32), str(icon), 0)
             _set_link_identity(link, call)
             call(link, 0, (ptr, ctypes.POINTER(ptr)), guid("0000010b"), ctypes.byref(storage))
@@ -216,39 +217,43 @@ def _desktop(argv: list[str], icon: Path) -> bytes:
 
     command = " ".join(quote(arg) for arg in argv)
     image = str(icon).replace("\\", "\\\\")
-    return (f"[Desktop Entry]\nType=Application\nName={SHORTCUT_NAME}\nExec={command}\nIcon={image}\n"
+    return (f"[Desktop Entry]\nType=Application\nName={VOICE_NAME if argv[-1] == '--listen' else SHORTCUT_NAME}\nExec={command}\nIcon={image}\n"
             "Terminal=false\nCategories=Utility;Accessibility;\nStartupNotify=false\n").encode("utf-8")
 
 
-def _layout(home: Path):
+def _layout(home: Path, *, voice=False):
+    label = VOICE_NAME if voice else SHORTCUT_NAME
     if sys.platform == "win32":
         menu = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"
-        entry = menu / (SHORTCUT_NAME + ".lnk")
-        files = {"entry": entry, "icon": home / "studio.ico"}
+        entry = menu / (label + ".lnk")
+        files = {"entry": entry, "icon": home / ("voice.ico" if voice else "studio.ico")}
     elif sys.platform == "darwin":
-        entry = Path.home() / "Applications" / (SHORTCUT_NAME + ".app")
+        entry = Path.home() / "Applications" / (label + ".app")
         contents = entry / "Contents"
         files = {"entry": contents / "MacOS/SkyUseStudio", "icon": contents / "Resources/Studio.icns",
                  "info": contents / "Info.plist"}
     elif sys.platform.startswith("linux"):
         data = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share")
-        entry = data / "applications" / (IDENTIFIER + ".desktop")
-        files = {"entry": entry, "icon": home / "studio.png"}
+        entry = data / "applications" / (IDENTIFIER + (".voice.desktop" if voice else ".desktop"))
+        files = {"entry": entry, "icon": home / ("voice.png" if voice else "studio.png")}
     else:
         raise ValueError("This platform has no Studio launcher.")
     return entry, files
 
 
-def _payload(home: Path, files: dict[str, Path]) -> dict[str, bytes]:
+def _payload(home: Path, files: dict[str, Path], *, voice=False) -> dict[str, bytes]:
     python = home / "pipeline-venv" / ("Scripts/pythonw.exe" if sys.platform == "win32" else "bin/python")
     studio = home / "scripts/skyuse_studio.py"
     if not (python.is_file() and studio.is_file() and os.access(python, os.X_OK)):
         raise ValueError("Install the SkyUse Studio runtime first.")
     argv = [str(python), "-I", "-B", "-X", "utf8", str(studio)]
+    if voice:
+        argv.append("--listen")
     if sys.platform == "win32":
         return {"icon": _image("ICO"), "entry": _windows_link(home, argv, files["icon"])}
     if sys.platform == "darwin":
-        info = dict(CFBundleName=SHORTCUT_NAME, CFBundleDisplayName=SHORTCUT_NAME, CFBundleIdentifier=IDENTIFIER,
+        name = VOICE_NAME if voice else SHORTCUT_NAME
+        info = dict(CFBundleName=name, CFBundleDisplayName=name, CFBundleIdentifier=IDENTIFIER + (".voice" if voice else ""),
                     CFBundlePackageType="APPL", CFBundleVersion="1", CFBundleShortVersionString="1.0",
                     CFBundleIconFile="Studio.icns", CFBundleExecutable="SkyUseStudio",
                     NSHighResolutionCapable=True)
@@ -449,12 +454,14 @@ def _adopt_windows_link(home: Path, marker: Path, entry: Path, files: dict[str, 
 def cli(home: Path, args: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="skyuse shortcut", description=__doc__)
     parser.add_argument("action", choices=("status", "install", "remove"), nargs="?", default="status")
-    action = parser.parse_args(args).action
+    parser.add_argument("--voice", action="store_true", help="Manage the Voice launcher independently.")
+    opts = parser.parse_args(args)
+    action, voice = opts.action, opts.voice
     try:
-        entry, files = _layout(home)
-        marker = home / ".studio-shortcut.json"
+        entry, files = _layout(home, voice=True) if voice else _layout(home)
+        marker = home / (".voice-shortcut.json" if voice else ".studio-shortcut.json")
         status = _inspect(marker, entry, files)
-        if (action == "install" and status == "conflict" and sys.platform == "win32"
+        if (not voice and action == "install" and status == "conflict" and sys.platform == "win32"
                 and _adopt_windows_link(home, marker, entry, files)):
             status = _inspect(marker, entry, files)
         if action != "status" and status == "conflict":
@@ -462,13 +469,16 @@ def cli(home: Path, args: list[str]) -> int:
         if action == "install" and status == "incomplete":
             raise ValueError("The shortcut is incomplete. Run skyuse shortcut remove before reinstalling.")
         if action == "install" and status == "absent":
-            _install(home, marker, entry, files)
+            if voice:
+                _install(home, marker, entry, files, content=_payload(home, files, voice=True))
+            else:
+                _install(home, marker, entry, files)
             status = _inspect(marker, entry, files)
-        elif action == "install" and status == "installed" and sys.platform == "win32":
+        elif not voice and action == "install" and status == "installed" and sys.platform == "win32":
             _upgrade_windows_link(home, marker, entry, files)
             status = _inspect(marker, entry, files)
         elif action == "remove" and status in {"installed", "incomplete"}:
-            if sys.platform == "win32":
+            if not voice and sys.platform == "win32":
                 from .studio_installation import check_shortcut_removal
                 check_shortcut_removal(home)
             for path in files.values():
@@ -479,7 +489,7 @@ def cli(home: Path, args: list[str]) -> int:
                         folder.rmdir()
             marker.unlink()
             status = "absent"
-        print(json.dumps(dict(name=SHORTCUT_NAME, platform=sys.platform, status=status, installed=status == "installed")))
+        print(json.dumps(dict(name=VOICE_NAME if voice else SHORTCUT_NAME, platform=sys.platform, status=status, installed=status == "installed")))
         return 0
     except (ImportError, KeyError, OSError, ValueError) as exc:
         error = str(exc) if isinstance(exc, ValueError) else "Cannot manage the per-user SkyUse Studio launcher."

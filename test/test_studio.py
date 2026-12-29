@@ -50,8 +50,11 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(argv[6:],list(plan.args))
         self.assertIn("320 × 200",plan.disclosure)
         self.assertFalse(plan.interactive)
+        # Scrolling is supported by the model-free command parser.
+        local_scroll = CROP.plan(enabled=False, platform="win32")
+        self.assertIn("kein Modelldienst", local_scroll.disclosure)
         with self.assertRaises(ValueError):
-            CROP.plan(enabled=False)
+            replace(CROP, text="Describe this window").plan(enabled=False, platform="win32")
         core = replace(CROP,text="Drücke „Tab“").plan(enabled=False,platform="win32")
         self.assertIn("kein Modelldienst",core.disclosure)
         with self.assertRaises(ValueError):
@@ -105,13 +108,17 @@ class CommandTests(unittest.TestCase):
 
     def test_provider_permission_is_separate_from_activation_and_live(self):
         for fields in ({"provider":"openai:example"}, {"decider":"openai:example"}):
-            plan = self.plan(**fields)
+            # Exercise the provider with a task that actually needs a model.
+            plan = self.plan(text="Describe this window", **fields)
             self.assertNotIn("--allow-hosted",plan.args)
-            granted = self.plan(allow_hosted=True,**fields)
+            granted = self.plan(text="Describe this window",allow_hosted=True,**fields)
             self.assertIn("--allow-hosted",granted.args)
             self.assertIn("openai:example",granted.disclosure)
             self.assertNotIn("--live",granted.args)
             self.assertNotIn("--activate",granted.args)
+        bounded = self.plan(decider="openai:example", allow_hosted=True)
+        self.assertNotIn("--allow-hosted", bounded.args)
+        self.assertNotIn("openai:example", bounded.args)
         local = self.plan(decider="skyuse",allow_hosted=True,mode=spec.LIVE)
         self.assertNotIn("--allow-hosted",local.args)
         self.assertIn("--live",local.args)

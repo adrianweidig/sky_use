@@ -91,14 +91,14 @@ class VoiceDialogTests(unittest.TestCase):
             with self.subTest(code=code):
                 studio_i18n.set_language(code)
                 names, _ = ui._catalog(WITH_PACK)
-                self.assertEqual(names[AI], "Mira · " + ui.pack.label("voice"))
+                self.assertEqual(names[AI], "Mira (" + ui.pack.label("voice") + ")")
                 self.assertNotIn("mul", names[AI])
                 self.assertNotIn(AI, self.d._names({}, AI)[AI])
                 self.assertIn("401", ui.pack.label("download"))
                 self.assertIn("Hugging Face", ui.pack.label("download"))
                 self.assertIn("OpenRAIL-M", ui.pack.label("accept"))
         studio_i18n.set_language("de")
-        self.assertEqual(ui.pack.display_name(AI), "Mira · KI-generierte Stimme")
+        self.assertEqual(ui.pack.display_name(AI), "Mira (KI-generierte Stimme)")
         self.assertEqual(ui.pack.display_name("Test Two"), "Test Two")
         ambiguous = dict(WITH_PACK, voices=[*WITH_PACK["voices"], {"name": AI, "language": "de"}])
         self.assertNotIn(AI, ui._catalog(ambiguous)[0])
@@ -108,14 +108,14 @@ class VoiceDialogTests(unittest.TestCase):
         self.d.name.get.return_value = AI
         self.d.output.get.return_value = "nl"
         self.d._selection_note()
-        self.assertIn("Mira · AI-generated voice", self.d.status.configure.call_args.kwargs["text"])
+        self.assertIn("Mira (AI-generated voice)", self.d.status.configure.call_args.kwargs["text"])
         self.d.start(preview=True)
         self.assertIn("--voice-name=" + AI, self.studio.runner.call_args.args[0])
-        self.assertIn("Mira · AI-generated voice", self.d.status.configure.call_args.kwargs["text"])
+        self.assertIn("Mira (AI-generated voice)", self.d.status.configure.call_args.kwargs["text"])
         self.d.name.get.return_value = "Test Two"
         self.d._selection_note()
         self.finish({"ok": True})
-        self.assertIn("Mira · AI-generated voice", self.d.status.configure.call_args.kwargs["text"])
+        self.assertIn("Mira (AI-generated voice)", self.d.status.configure.call_args.kwargs["text"])
         self.save.assert_not_called()
         self.d.name.get.return_value = AI
         self.d.output.get.return_value = "pl"
@@ -294,7 +294,7 @@ class VoiceDialogTests(unittest.TestCase):
         names, devices = ui._catalog(bad)
         self.assertEqual(names, {"Test Two": "Test Two (Français)"})
         self.assertEqual(list(devices), [SECOND])
-        self.assertIn("Unavailable", self.d._names(names, "Test One")["Test One"])
+        self.assertIn("(unavailable)", self.d._names(names, "Test One")["Test One"])
         self.assertIn("unavailable", self.d._inputs(devices, FIRST)[FIRST])
         self.assertEqual(self.d._inputs(devices, None)[None], "Default microphone")
         with patch.object(ui.ttk, "Combobox") as box:
@@ -321,7 +321,7 @@ class VoiceDialogTests(unittest.TestCase):
             self.assertNotIn(token[1], label)
         self.assertEqual(ui._catalog(dict(LIST, inputs=items[::-1]))[1], devices)
         self.assertEqual(self.d._inputs(None, FIRST, "Desk microphone")[FIRST], "Desk microphone")
-        self.assertIn("Unavailable", self.d._inputs({}, FIRST, "Desk microphone")[FIRST])
+        self.assertIn("(unavailable)", self.d._inputs({}, FIRST, "Desk microphone")[FIRST])
         alias = dict(items[0], name="Default microphone")
         aliases = self.d._inputs(ui._catalog(dict(LIST, inputs=[alias]))[1], FIRST)
         self.assertNotEqual(aliases[FIRST], aliases[None])
@@ -449,7 +449,7 @@ class VoiceDialogTests(unittest.TestCase):
         self.assertIn("save", self.d.status.configure.call_args.kwargs["text"])
         choices, selected = self.d.device.replace.call_args.args
         self.assertEqual(selected, FIRST)
-        self.assertIn("Unavailable", choices[FIRST])
+        self.assertIn("(unavailable)", choices[FIRST])
         self.assertNotIn(SECOND, choices)
         self.studio.runner.side_effect = None
         for payload, code in (("not json", 0), ({"voices": {}}, 0), (LIST, 1)):
@@ -468,7 +468,7 @@ class VoiceDialogTests(unittest.TestCase):
         self.finish(dict(LIST, inputs=[replacement]))
         choices, selected = self.d.device.replace.call_args.args
         self.assertEqual(selected, FIRST)
-        self.assertIn("Unavailable", choices[FIRST])
+        self.assertIn("(unavailable)", choices[FIRST])
         self.assertIn("Input (1)", choices[FIRST])
         self.assertEqual(choices[0, replacement["key"]], "Input")
         self.d.save()

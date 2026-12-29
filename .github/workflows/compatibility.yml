@@ -49,6 +49,7 @@ jobs:
         run: |
           python -I -B -X utf8 tools/check_export.py
           python -I -B -X utf8 tools/check_docs.py --check
+          python -I -B -X utf8 tools/check_release_links.py
           python -I -B -X utf8 tools/freefall_coverage.py
           python -I -B -X utf8 benchmarks/costs.py --check
           python -I -B -X utf8 paper/v41/reproduce.py --check
@@ -58,6 +59,9 @@ jobs:
           python -I -B -S -X utf8 paper/v45/test_selection.py
           python -I -B -S -X utf8 paper/v45/selection.py
           python -I -B -S -X utf8 paper/v45/regression.py
+          python -I -B -S -X utf8 paper/v47/check.py
+          python -I -B -S -X utf8 paper/v47/check_window.py
+          python -I -B -S -X utf8 paper/v47/check_acceleration.py
           python -I -B -S -X utf8 tools/readme_chart.py
           python -I -B -S -X utf8 test/test_benchmark_data.py -v
           python -I -B -S -X utf8 test/test_benchmark_page.py -v
@@ -68,6 +72,39 @@ jobs:
 
       - name: Install SkyUse and Freefall, check MCP and learning, build and test Swift on macOS
         run: python -I -B -X utf8 test/ci_compatibility.py --swift-tests --type-check
+
+      - name: Build Windows setup around the verified Studio archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid version' }
+          python -I -m pip install --only-binary=:all: --disable-pip-version-check 'pillow>=11.3,<14'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I -B -X utf8 distribution/build_setup.py "SkyUse-$version.pyz"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I -B -X utf8 "SkyUse-$version.pyz" --verify
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I -B -X utf8 distribution/build_windows.py "SkyUse-$version.pyz" "SkyUse-Setup-$version.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = [Reflection.Assembly]::LoadFile((Resolve-Path "SkyUse-Setup-$version.exe").Path)
+          $stream = $exe.GetManifestResourceStream('setup.pyz')
+          try {
+            if (!$stream -or (Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash "SkyUse-$version.pyz").Hash) {
+              throw 'Wrong Studio payload'
+            }
+          } finally { if ($stream) { $stream.Dispose() } }
+
+      - name: Pass the verified Windows launcher to the provenance job
+        if: runner.os == 'Windows' && github.event_name == 'push' && github.repository == 'adrianweidig/sky_use'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skyuse-windows-setup
+          path: SkyUse-Setup-*.exe
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Check PipeWire source selection and shutdown on synthetic video
         if: matrix.os == 'ubuntu-latest'
@@ -87,6 +124,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
+      actions: read
       id-token: write
       attestations: write
     steps:
@@ -121,21 +159,42 @@ jobs:
           for file in vendor/freefall/scripts/ci/{requirements-tools.txt,tools.sh}; do
             cmp "$file" "$pkg/package/$file"
           done
+      - name: Check that the Windows launcher contains this exact Studio archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n skyuse-windows-setup -D "$RUNNER_TEMP/setup"
+          python -I -B - <<'PY'
+          import json, os, pathlib
+          version = json.loads(pathlib.Path("package.json").read_bytes())["version"]
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "setup"
+          launcher = folder / f"SkyUse-Setup-{version}.exe"
+          if list(folder.iterdir()) != [launcher] or launcher.is_symlink() or launcher.stat().st_size > 32*1024**2:
+              raise SystemExit("Unexpected Windows artifact")
+          data = launcher.read_bytes()
+          studio = pathlib.Path(f"SkyUse-{version}.pyz").read_bytes()
+          if not data.startswith(b"MZ") or data.count(studio) != 1:
+              raise SystemExit("Windows setup must embed the tested Studio archive")
+          pathlib.Path(launcher.name).write_bytes(data)
+          PY
       - name: Bind package digests to the official workflow and commit
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
+            SkyUse-Setup-*.exe
             SkyUse-*.zip
             SkyUse-*.pyz
             skyuse-*.tgz
             SkyUse-*.mcpb
             server.json
           create-storage-record: false
-      - name: Retain the seven attested files for release
+      - name: Retain the eight attested files for release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: skyuse-attested-source
           path: |
+            SkyUse-Setup-*.exe
             SkyUse-*.zip
             SkyUse-*.pyz
             skyuse-*.tgz

@@ -8,14 +8,14 @@ def main():
     from tkinter import ttk
     data = json.loads(sys.stdin.buffer.read(8192))
     root = tk.Tk()
-    root.title("SkyUse   ·   Lokale Testfreigabe")
+    root.title("SkyUse Testfreigabe")
     root.resizable(False,False)
     box = ttk.Frame(root,padding=24)
     box.grid()
     def line(text, **kw):
         ttk.Label(box,text=text,justify="left",wraplength=640,**kw).pack(anchor="w",pady=4)
     line("Nur für eine isolierte Simulation",font=("TkDefaultFont",15,"bold"))
-    line(f"Anwendung  ·  {data['app']}       Fenster  ·  {data['window']}")
+    line(f"Anwendung    {data['app']}       Fenster    {data['window']}")
     line("Jeder Klick verlangt beide Texte im selben Fensterausschnitt. Gültig für diese Sitzung. Esc beendet die Sitzung.")
     ttk.Separator(box).pack(fill="x",pady=10)
     for rule in data["items"]:

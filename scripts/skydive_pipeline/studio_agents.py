@@ -13,7 +13,7 @@ from .studio_theme import BASE, BLUE, CARD, GREEN, MUTED, WARN, Button
 # Display hints only. Studio never resolves or opens client configuration files.
 DESTINATIONS = {
     "vscode": ("VS Code", "mcp.json"),
-    "cline": ("Cline · VS Code", "cline_mcp_settings.json"),
+    "cline": ("Cline (VS Code)", "cline_mcp_settings.json"),
     "cline-cli": ("Cline CLI 3", "cline_mcp_settings.json"),
     "cursor": ("Cursor", "~/.cursor/mcp.json"),
     "claude": ("Claude Code", ".mcp.json"),

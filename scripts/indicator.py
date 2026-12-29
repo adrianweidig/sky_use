@@ -9,6 +9,7 @@ import threading
 import time
 from PIL import Image,ImageDraw,ImageFilter,ImageFont
 from skydive_pipeline.pointer import Pointer
+from skydive_pipeline.cursor_gpu import CursorGPU, Sprite, plan as cursor_plan
 from skydive_pipeline.brand import MAX_DPI,arrow,gradient
 from skydive_pipeline.indicator_activity import LIST_SECONDS, Slot, activity, animate, placement
 
@@ -254,8 +255,8 @@ class Layer:
     def __init__(self,title=""):
         self.hwnd=checked(create(0x080800A8,"STATIC",title,0x80000000,
                                 0,0,1,1,None,None,None,None))
-    def paint(self,x,y,img):
-        w,h=img.size
+    def paint(self,x,y,img,*,premultiplied=None):
+        w,h=img.width,img.height
         dc=checked(createDC(None))
         bitmap=old=None
         try:
@@ -263,7 +264,11 @@ class Layer:
             bits=P()
             bitmap=checked(makeDib(dc,head,0,C.byref(bits),None,0))
             old=checked(select(dc,bitmap))
-            C.memmove(bits,img.convert("RGBa").tobytes("raw","BGRa"),w*h*4)
+            if premultiplied is not None:
+                if C.sizeof(premultiplied)!=w*h*4:raise ValueError("invalid_cursor_buffer")
+                C.memmove(bits,premultiplied,w*h*4)
+            else:
+                C.memmove(bits,img.convert("RGBa").tobytes("raw","BGRa"),w*h*4)
             src,dest,size=W.POINT(0,0),W.POINT(x,y),W.SIZE(w,h)
             blend=Blend(0,0,255,1)
             checked(update(self.hwnd,None,C.byref(dest),C.byref(size),dc,C.byref(src),0,C.byref(blend),2))
@@ -285,10 +290,65 @@ class Layer:
 
 class CursorLayer:
     """Same click-through style as the perimeter. The window never takes focus."""
-    def __init__(self):
+    def __init__(self,library=None):
         self.layer=Layer()
         self.image=None
         self.point=None
+        self.gpu=None
+        self._empty=None
+        mode=os.environ.get("SKYUSE_CURSOR_RENDERER","d3d11")
+        if library is not None and mode in ("d3d11","directcomposition"):
+            try:
+                target=self.layer.hwnd if mode=="directcomposition" else None
+                self.gpu=CursorGPU(library,target=target)
+            except (OSError,AttributeError):
+                pass
+
+    @property
+    def mode(self):
+        return self.gpu.mode if self.gpu and self.gpu.edge else "pillow"
+
+    def prepare(self,dpi):
+        if self.gpu:
+            if self.image is not None:
+                show(self.layer.hwnd,0)
+            try:
+                self.gpu.prepare(dpi)
+            except (RuntimeError,ValueError,OSError):
+                self.gpu.close()
+                self.gpu=None
+            self.image=None
+            self._empty=None
+
+    def _render(self,x,y,image):
+        if self.gpu and isinstance(image,Sprite):
+            if isinstance(self.image,Sprite) and image.values==self.image.values:
+                if self.point!=(x,y):checked(position(self.layer.hwnd,P(-1),x,y,0,0,0x251))
+                return image
+            try:
+                pixels=self.gpu.draw(image)
+            except (RuntimeError,ValueError,OSError):
+                self.gpu.close()
+                self.gpu=None
+                self._empty=None
+                image=image.software()
+            else:
+                if pixels is None:
+                    # Preserve the click-through layered window. Move the
+                    # existing window only. Its extra visual is owned by DComp.
+                    if self._empty is None:
+                        self._empty=Image.new("RGBA",(image.width,image.height))
+                        self.layer.paint(x,y,self._empty)
+                    elif self.image is None or self.point!=(x,y):
+                        checked(position(self.layer.hwnd,P(-1),x,y,0,0,0x251))
+                else:
+                    self.layer.paint(x,y,image,premultiplied=pixels)
+                return image
+        if self.image is not image:
+            self.layer.paint(x,y,image)
+        elif self.point!=(x,y):
+            checked(position(self.layer.hwnd,P(-1),x,y,0,0,0x251))
+        return image
 
     def draw(self,frame):
         if frame is None:
@@ -296,13 +356,10 @@ class CursorLayer:
             self.image=self.point=None
             return
         x,y,image=frame
-        if self.image is not image:
-            self.layer.paint(x,y,image)
-        elif self.point!=(x,y):
-            checked(position(self.layer.hwnd,P(-1),x,y,0,0,0x251))
-        self.point,self.image=(x,y),image
+        self.point,self.image=(x,y),self._render(x,y,image)
 
     def close(self):
+        if self.gpu:self.gpu.close()
         self.layer.close()
 
 
@@ -457,7 +514,7 @@ class _Standby(threading.Thread):
 
 
 class Indicator:
-    def __init__(self,target,phase,appearance=None,*,access="control"):
+    def __init__(self,target,phase,appearance=None,*,access="control",cursor_dll=None):
         if access not in ("observe","control"):
             raise ValueError("Unbekannter SkyUse-Zugriff.")
         self.access=access
@@ -476,6 +533,8 @@ class Indicator:
         self.closed=threading.Event()
         self.change=threading.Event()
         self.pointer=Pointer(access=="control" and getattr(appearance,"cursor",True),self.change)
+        self.cursor_dll=cursor_dll
+        self.cursor_renderer="pillow" if self.pointer.enabled else "off"
         self.cursor_visible=False
         self.cursor_hwnd=None
         self.activity=("starting",clock()+.35)
@@ -527,7 +586,7 @@ class Indicator:
             sensor=Layer()
             layers.append(sensor)
             if self.pointer.enabled:
-                cursor=CursorLayer()
+                cursor=CursorLayer(self.cursor_dll)
                 self.cursor_hwnd=cursor.layer.hwnd
             last_frame=painted=None
             next_check=0.
@@ -567,7 +626,9 @@ class Indicator:
                         layer.reveal()
                     next_check=now+1
                 if cursor is not None and warm!=dpi:
-                    arrow(2*round(34*dpi/96))
+                    self.pointer.prepare(dpi)
+                    cursor.prepare(dpi)
+                    self.cursor_renderer=cursor.mode
                     warm=dpi
                 sprite=None
                 if cursor is not None and (self.pointer.last or self.cursor_visible):
@@ -579,8 +640,10 @@ class Indicator:
                         if (fore()!=self.target or not physical(C.byref(current))
                                 or hotspot!=(current.x,current.y)):
                             hotspot=None
-                    sprite=self.pointer.frame(hotspot,hotspot is not None,dpi)
+                    sprite=self.pointer.frame(hotspot,hotspot is not None,dpi,
+                                              renderer=cursor_plan if cursor.gpu else None)
                     cursor.draw(sprite)
+                    self.cursor_renderer=cursor.mode
                     self.cursor_visible=sprite is not None
                 img=render(key,dpi,self.access)
                 location=placement(screen,img.size,index,sprite)

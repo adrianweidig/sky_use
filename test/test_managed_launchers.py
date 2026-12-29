@@ -105,6 +105,46 @@ class ManagedLaunchers(unittest.TestCase):
         self.assertCountEqual(json.loads((self.root / "changed.json").read_bytes()),
                               ["case.cmd", "mixed.cmd", "bytes.cmd", "binary.cmd", "other.py", "fresh.cmd"])
 
+    def test_edited_registered_skill_survives_without_becoming_installer_owned(self):
+        skill = self.root / "skills" / "skyuse" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_bytes(b"local preferences")
+        (self.root / "new" / "SKILL.md").write_bytes(b"updated guidance")
+        (self.root / "script.py").write_bytes(b"old")
+        (self.root / "new" / "script.py").write_bytes(b"updated")
+        script = r"""
+$ErrorActionPreference='Stop'
+$skill=Join-Path $PSScriptRoot 'skills/skyuse/SKILL.md'
+$code=Join-Path $PSScriptRoot 'script.py'
+$src=Join-Path $PSScriptRoot 'new'
+$files=@{$skill='SKILL.md';$code='script.py'}
+$prior=@{$code=(Get-FileHash -LiteralPath $code).Hash}
+function Get-TestPlan {
+    & $env:SKYUSE_TEST_PLAN -SourceRoot $src -Files $files -Previous $prior
+}
+function Test-PlanRefusal {
+    try { Get-TestPlan | Out-Null }
+    catch {
+        if($_.Exception.Message -like 'Abweichende vorhandene Datei*'){return}
+        throw
+    }
+    throw 'Expected a conflict'
+}
+Test-PlanRefusal
+$prior[$skill]='A'*64
+$plan=Get-TestPlan
+if($plan.Updates.Count -ne 1 -or $plan.Updates[0] -ne $code -or
+   $plan.PreservedSkills.Count -ne 1 -or $plan.PreservedSkills[0] -ne $skill -or
+   $plan.Hashes[$skill] -cne $prior[$skill]){throw 'Wrong ownership or update plan'}
+$prior=$plan.Hashes
+$prior[$code]='B'*64
+Test-PlanRefusal
+"""
+        (self.root / "fixture.ps1").write_text(script, encoding="utf-8")
+        result = self.apply_plan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(skill.read_bytes(), b"local preferences")
+
     def test_unowned_or_modified_launcher_is_preserved_and_update_fails(self):
         for previous in (None, "0" * 64):
             with self.subTest(previous=previous):

@@ -473,6 +473,10 @@ impl<T: Transport> Client<T> {
         }
     }
 
+    pub(crate) fn pending_update(&self) -> bool {
+        self.b.capture.pending_update()
+    }
+
     /// Capture and send one frame if the scope allows it, then the target's
     /// element table (Private mode). Returns whether a frame was sent.
     pub fn capture_once(&mut self) -> Result<bool, String> {

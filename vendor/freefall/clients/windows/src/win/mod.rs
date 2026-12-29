@@ -55,10 +55,27 @@ pub fn find_target(name: &str) -> Result<TargetBinding, String> {
 /// Capture, UI Automation, input and the process probe. `target` is the
 /// bound instance in Private mode; None for full screen.
 pub fn backends(target: Option<TargetBinding>, background: bool) -> Result<Backends, String> {
+    scoped_backends(target, background, None)
+}
+
+pub(super) fn scoped_backends(
+    target: Option<TargetBinding>,
+    background: bool,
+    pin: Option<winlist::WindowPin>,
+) -> Result<Backends, String> {
+    if pin.is_some_and(|pin| Some(pin.owner) != target) {
+        return Err("off_target_window".into());
+    }
+    let mut capture = capture::WinCapture::new(target)?;
+    let mut ax = ax::WinAx::new(background)?;
+    let mut input = input::WinInput::default();
+    capture.pin = pin;
+    ax.pin = pin;
+    input.elements_only = pin.is_some();
     Ok(Backends {
-        capture: Box::new(capture::WinCapture::new(target)?),
-        ax: Box::new(ax::WinAx::new(background)?),
-        input: Box::new(input::WinInput::default()),
+        capture: Box::new(capture),
+        ax: Box::new(ax),
+        input: Box::new(input),
         probe: Box::new(probe::WinProbe),
     })
 }

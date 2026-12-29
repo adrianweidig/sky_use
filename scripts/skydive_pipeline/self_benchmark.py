@@ -231,7 +231,10 @@ def _reference(home, filename, samples):
 
 
 def cli(home, args):
-    parser = argparse.ArgumentParser(prog="skyuse benchmark", description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(
+        prog="skyuse benchmark", description=__doc__, allow_abbrev=False,
+        epilog="Use 'skyuse benchmark --graphics --help' for offline image timings. "
+               "Use 'skyuse benchmark --npu' to check local NPU support.")
     parser.add_argument("--samples", type=int, default=50, help="Timed round trips, 20 to 200 (default 50).")
     parser.add_argument("--json", action="store_true", help="Print a machine-readable report including raw timings.")
     parser.add_argument("--compare", metavar="FILE", help="Compare with your earlier local --json report.")
@@ -257,14 +260,14 @@ def cli(home, args):
     if opts.json:
         print(json.dumps(report, allow_nan=False))
     else:
-        print(f"SkyUse {__version__} · local MCP over stdio · {report['platform']} · {report['tool_count']} tools")
+        print(f"SkyUse {__version__} on {report['platform']}\nLocal MCP over stdio with {report['tool_count']} tools")
         print(f"Process start through initialize (one run)  {report['startup_initialize_ms']:.3f} ms")
         print(f"Warm tools/list ({opts.samples} samples after {WARMUP} warmups)  "
-              f"median {report['median_ms']:.3f} ms · p95 {report['p95_ms']:.3f} ms")
+              f"median {report['median_ms']:.3f} ms    p95 {report['p95_ms']:.3f} ms")
         if previous:
             change = report["comparison"]["current_minus_previous_ms"]
             print(f"Current minus SkyUse {previous['skyuse_version']} baseline  "
-                  f"startup {change['startup_initialize']:+.3f} ms · median {change['median']:+.3f} ms · "
+                  f"startup {change['startup_initialize']:+.3f} ms    median {change['median']:+.3f} ms    "
                   f"p95 {change['p95']:+.3f} ms")
         print("Discovery only. No desktop action, agent or model was timed.")
     return 0

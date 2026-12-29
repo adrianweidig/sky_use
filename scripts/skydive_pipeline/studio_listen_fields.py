@@ -24,6 +24,7 @@ class Profile:
         self.skip_pattern = False
         self.menu = self.frame = None
         self.sync(s.live.voice)
+        self.expanded = not self.enrolled
         for value in (self.word, self.answer):
             value.trace_add("write", self.changed)
 
@@ -83,14 +84,15 @@ class Profile:
         self.learn.pack(side="right", padx=(d(6), d(8)))
         self.save_button = Button(row, t, tr("Speichern", "Save"), self.save, icon="check",
                                   kind="primary", height=34)
-        t.label(row, tr("Aktivierung", "Activation"), 17, TEXT, True).pack(side="left")
-        row = s.row(frame, 61, 12)
+        self.toggle = Button(row, t, "", self.fold, kind="link", height=34)
+        self.toggle.pack(side="left")
+        row = self.phrase_row = s.row(frame, 61, 12)
         self.wake = self._entry(row, tr("Aktivierungswort", "Wake phrase"), self.word, 0)
         self.reply = self._entry(row, tr("Gesprochene Antwort", "Spoken reply"), self.answer, 1)
         self.fallback = t.label(self.reply.master, size=14, color=MUTED, bg=FIELD)
         self.fallback.bind("<Button-1>", lambda _: self.reply.focus_set())
         self.reply.bind("<FocusIn>", self.changed, add="+")
-        row = s.row(frame, 61)
+        row = self.audio_row = s.row(frame, 61)
         left = self._box(row, tr("Mikrofon", "Microphone"), 0)
         key = "Listen.TCombobox"
         t.choice_style(left, key)
@@ -107,7 +109,28 @@ class Profile:
         self.output.bind("<<ComboboxSelected>>", self.select)
         self.output.bind("<MouseWheel>", lambda _: "break")
         right.winfo_children()[0].bind("<Button-1>", lambda _: self.output.focus_set())
+        self.arrange()
         self.changed()
+
+    def fold(self):
+        if self.s.job is None:
+            self.expanded = not self.expanded
+            self.arrange()
+
+    def arrange(self):
+        d = self.s.d
+        self.frame.master.configure(height=d(219 if self.expanded else 146))
+        if self.expanded:
+            self.phrase_row.pack(before=self.audio_row, fill="x", pady=(0,d(12)))
+        else:
+            self.phrase_row.pack_forget()
+        label = tr("Aktivierung", "Activation")
+        word = self.word.get().strip()
+        if word and not self.expanded:
+            label = word if len(word) <= 21 else word[:20] + "…"
+        self.toggle.text = ("▾  " if self.expanded else "▸  ") + label
+        self.toggle.configure(width=self.toggle.face.measure(self.toggle.text) + d(30))
+        self.toggle.draw()
 
     def select(self, *_):
         if self.s.job is None and self.output.current() >= 0:
@@ -121,6 +144,7 @@ class Profile:
         self.output.configure(state="disabled" if busy else "readonly")
         self.reply.configure(state="disabled" if busy or self.mode == "off" else "normal")
         self.menu.set_enabled(not busy)
+        self.toggle.set_enabled(not busy)
         self.advanced.set_enabled(not busy)
         self.learn.set_enabled(not busy)
         self.save_button.set_enabled(not busy)
@@ -129,7 +153,8 @@ class Profile:
         if not self.visible():
             return
         active = self.s.job is None
-        trained = self.enrolled and self.word.get().strip() == self.saved.word
+        from .wake_audio import hybrid_enabled
+        trained = self.word.get().strip() == self.saved.word and (self.enrolled or hybrid_enabled(self.saved.word))
         text = (tr("Schnellstart", "Quick wake") if trained else tr("Wort lernen", "Teach phrase"))
         self.learn.text = text
         self.learn.icon = "check" if trained and not self.skip_pattern else "mic"
@@ -146,6 +171,10 @@ class Profile:
             self.fallback.lift()
         else:
             self.fallback.place_forget()
+        if not self.expanded:
+            if self.dirty:
+                self.expanded = True
+            self.arrange()
         if self.dirty:
             if not self.save_button.winfo_manager():
                 self.save_button.pack(side="right", padx=self.s.d(10))
@@ -200,7 +229,9 @@ class Profile:
             live.edit_voice = None
 
     def uses_pattern(self, voice):
-        return self.enrolled and self.saved.word == voice.word and not self.skip_pattern
+        from .wake_audio import hybrid_enabled
+        return (self.saved.word == voice.word and not self.skip_pattern
+                and (self.enrolled or hybrid_enabled(voice.word)))
 
     def teach(self):
         from .studio_pattern import Pattern

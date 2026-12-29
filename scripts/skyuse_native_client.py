@@ -158,6 +158,10 @@ def _revision(workspace: Path) -> str:
         key = item.relative_to(workspace)
         if "target" in key.parts or "tests" in key.parts:
             continue
+        # The managed runtime excludes JSON fixtures used only by integration
+        # tests. A release built from the full checkout must have the same ID.
+        if item.suffix == ".json" and "fixtures" in key.parts:
+            continue
         digest.update(key.as_posix().encode())
         digest.update(hashlib.sha256(item.read_bytes()).digest())
     return digest.hexdigest()

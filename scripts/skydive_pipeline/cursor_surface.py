@@ -200,8 +200,9 @@ def main():
         pool=nullcontext
         layer=XLayer()
     else:raise SystemExit(2)
-    print("window",layer.number,flush=True)
     pointer=Pointer()
+    pointer.prepare(layer.dpi)
+    print("window",layer.number,flush=True)
     import select
     last=None
     pending=b""

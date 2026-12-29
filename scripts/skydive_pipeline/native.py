@@ -16,6 +16,18 @@ def stream_error(cmd, result):
     return result["error"]
 
 
+def finish_move(call, before, point):
+    """Fence only the acknowledged destination. Older streams return ordinary stats."""
+    generation = before["generation"]
+    state = call("stats", after_move=True, generation=generation, x=point[0], y=point[1])
+    frame = state.get("frames")
+    if (state.get("generation") != generation or state.get("window") != before["window"]
+            or state.get("foreground") is not True or type(frame) is not int
+            or frame < before["frames"] or state.get("input_frame", frame) != frame):
+        raise RuntimeError("Zeigerbewegung nicht bestätigt. Wirkung vor weiterer Eingabe prüfen.")
+    return state
+
+
 class Native:
     def __init__(self,appearance=None):
         self.appearance=appearance
@@ -68,7 +80,7 @@ class Native:
             import sys
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from indicator import Indicator
-            self.hud = Indicator(hwnd, lambda: "live",self.appearance)
+            self.hud = Indicator(hwnd, lambda: "live",self.appearance,cursor_dll=self.dll)
             r = self.call("open", hwnd=hwnd, pid=pid, activate=activate, indicator=True)
             self.opened = True
             self.thread = threading.Thread(target=self._watch, daemon=True)
@@ -132,6 +144,52 @@ class Native:
             return {"window":window,"app":Path(buf.value).name.casefold()}
         finally:
             self.k.CloseHandle(handle)
+
+    def _video_guard(self, generation, region, capability):
+        self.check()
+        state = self.call("stats")
+        if (state["generation"] != generation or state.get("foreground") is not True
+                or capability and not state.get(capability)):
+            raise RuntimeError("video_source_unavailable")
+        target = state["window"],tuple(state["bounds"])
+        width,height = target[1][2:]
+        x,y,w,h = region
+        if (not all(type(n) is int and n >= 0 for n in region) or min(w,h)<8 or w*h>4_000_000
+                or x+w>width or y+h>height or (w,h)==(width,height)):
+            raise ValueError("invalid_video_crop")
+        def verify():
+            self.check()
+            current = self.call("stats")
+            if (current.get("foreground") is not True or current["generation"]!=generation
+                    or (current["window"],tuple(current["bounds"]))!=target):
+                raise RuntimeError("video_source_changed")
+        return verify
+
+    def video_stream(self, generation, region, size):
+        """Use only the current authorised capture. No new window or audio source."""
+        from .frames import VideoStream
+        guard = self._video_guard(generation,region,"nv12_region")
+        return VideoStream(self.dll,generation,region,size,check=guard)
+
+    def encoded_stream(self, generation, region, size, options=None):
+        """Pull encoded crops only while this same capture remains authorized."""
+        from .encoded_video import EncodedStream
+        capability = None if getattr(options, "codec", None) == "jpeg" else "encoded_region"
+        guard = self._video_guard(generation,region,capability)
+        return EncodedStream(self.dll, generation, region, size, options, check=guard)
+
+    def approach(self, point, *, state=None):
+        from .cursor_motion import Flight, move_sink
+        if state is None:
+            state = self.call("stats")
+        if not state.get("timed_pointer"):
+            return 0
+        origin = self.call("motion_origin").get("local")
+        if origin is None:
+            return 0
+        path = Flight.plan(origin,point,dpi=state["dpi"])
+        emit = move_sink(self.dll, state, lambda x,y: self.call("send",kind="move",x=x,y=y), self.hud)
+        return path.play(emit, self.check)
 
     def frame(self, generation=0, serial=0):
         packet = bytearray(8 + 320 * 192 * 4)

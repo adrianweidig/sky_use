@@ -10,6 +10,10 @@ SkyUse adds a local decider adapter, selection, transport restrictions, disclosu
 
 From the SkyUse root, verify with `python benchmarks/freefall_manifest.py --upstream PATH_TO_PINNED_CHECKOUT`. The output lists omitted and modified upstream paths. See the [feature matrix](../../docs/freefall-coverage.md) for supported modes and validation boundaries.
 
+For the optional SkyUse background command, the Windows client can narrow private capture and UI Automation to one HWND, PID and process creation time. This path accepts accessibility actions only. The local bridge checks the observed element table again before dispatch. Ordinary Freefall sessions retain their original scope. The pinned Windows client forwards a new pending capture after a bounded interval even when no further command arrives. The acquisition timestamp stays attached to the original frame. SkyUse's optional local flow uses the same pinned client for observation and checked button presses. The Windows draft and common file dialog adapters live outside this tree.
+
+Both Windows capture clients try a D3D11 WARP device only if hardware device creation reports `DXGI_ERROR_UNSUPPORTED`. The chosen window, access checks and Windows Graphics Capture requirements are unchanged.
+
 The Windows test fixture opts into the same per-monitor DPI handling as the capture client. This keeps resize assertions in physical pixels at fractional display scaling.
 
 On Unix, a control socket path of 104 bytes or more moves to a short, owner-only directory in /tmp. The server, MCP and brain_ctl share this rule. Task data stays in the user profile. The launcher distinguishes socket errors from occupied ports and watches the parent pipe without holding Python's buffered stdin lock at shutdown.

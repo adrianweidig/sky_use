@@ -38,6 +38,7 @@ use crate::winlist;
 /// skips it and `release_all` lets go of it.
 #[derive(Default)]
 pub struct WinInput {
+    pub(super) elements_only: bool,
     held: Held,
     /// The layout the keys in `held` went down with (public #1561).
     held_layout: keys::HeldLayout<HKL>,
@@ -550,6 +551,9 @@ impl Input for WinInput {
         target: Option<TargetBinding>,
     ) -> Result<&'static str, String> {
         self.edit_changed = false;
+        if self.elements_only {
+            return Err("bad_command: pinned windows only accept accessibility actions".into());
+        }
         match mode {
             Mode::Background => background(
                 events,

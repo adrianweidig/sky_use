@@ -1,0 +1,103 @@
+// CUDA only repacks the scaled BGRX data, then reads the DLA response.
+// The two convolutions, bias, ReLU and score sum run in the TensorRT engine.
+// One thread per pixel. No pixel comparisons with adjacent samples occur here.
+.version 6.0
+.target sm_52
+.address_size 64
+
+.visible .entry pack_rgb(
+    .param .u64 bgrx, .param .u64 screen,
+    .param .u32 count, .param .u32 packed)
+{
+    .reg .b64 %d<7>;
+    .reg .b32 %r<13>;
+    .reg .f32 %f<3>;
+    .reg .b16 %h<4>;
+    .reg .pred %p<2>;
+    ld.param.u64 %d0,[bgrx];
+    ld.param.u64 %d1,[screen];
+    ld.param.u32 %r0,[count];
+    ld.param.u32 %r1,[packed];
+    mov.u32 %r2,%ctaid.x;
+    mov.u32 %r3,%ntid.x;
+    mov.u32 %r4,%tid.x;
+    mad.lo.u32 %r5,%r2,%r3,%r4;
+    setp.ge.u32 %p0,%r5,%r0;
+    @%p0 bra done;
+    mul.wide.u32 %d2,%r5,4;
+    add.u64 %d3,%d0,%d2;
+    ld.global.v4.u8 {%r6,%r7,%r8,%r9},[%d3];
+    cvt.rn.f32.u32 %f0,%r8;
+    cvt.rn.f32.u32 %f1,%r7;
+    cvt.rn.f32.u32 %f2,%r6;
+    setp.ne.u32 %p1,%r1,0;
+    @%p1 bra vector;
+    add.u64 %d4,%d1,%d2;
+    mul.wide.u32 %d5,%r0,4;
+    st.global.f32 [%d4],%f0;
+    add.u64 %d4,%d4,%d5;
+    st.global.f32 [%d4],%f1;
+    add.u64 %d4,%d4,%d5;
+    st.global.f32 [%d4],%f2;
+    bra done;
+vector:
+    mul.wide.u32 %d6,%r5,32;
+    add.u64 %d4,%d1,%d6;
+    cvt.rn.f16.f32 %h0,%f0;
+    cvt.rn.f16.f32 %h1,%f1;
+    cvt.rn.f16.f32 %h2,%f2;
+    mov.b16 %h3,0;
+    mov.b32 %r10,{%h0,%h1};
+    mov.b32 %r11,{%h2,%h3};
+    mov.u32 %r12,0;
+    st.global.v4.u32 [%d4],{%r10,%r11,%r12,%r12};
+    st.global.v4.u32 [%d4+16],{%r12,%r12,%r12,%r12};
+done:
+    ret;
+}
+
+.visible .entry read_score(
+    .param .u64 score, .param .u64 mask,
+    .param .u32 count, .param .u32 packed, .param .u32 width)
+{
+    .reg .b64 %d<6>;
+    .reg .b32 %r<10>;
+    .reg .f32 %f;
+    .reg .b16 %h;
+    .reg .pred %p<8>;
+    ld.param.u64 %d0,[score];
+    ld.param.u64 %d1,[mask];
+    ld.param.u32 %r0,[count];
+    ld.param.u32 %r1,[packed];
+    ld.param.u32 %r2,[width];
+    mov.u32 %r3,%ctaid.x;
+    mov.u32 %r4,%ntid.x;
+    mov.u32 %r5,%tid.x;
+    mad.lo.u32 %r6,%r3,%r4,%r5;
+    setp.ge.u32 %p0,%r6,%r0;
+    @%p0 bra done;
+    setp.ne.u32 %p1,%r1,0;
+    selp.u32 %r7,32,4,%p1;
+    mul.wide.u32 %d2,%r6,%r7;
+    add.u64 %d3,%d0,%d2;
+    @%p1 ld.global.b16 %h,[%d3];
+    @%p1 cvt.f32.f16 %f,%h;
+    @!%p1 ld.global.f32 %f,[%d3];
+    rem.u32 %r8,%r6,%r2;
+    setp.ne.u32 %p2,%r8,0;
+    setp.ge.u32 %p3,%r6,%r2;
+    setp.gt.f32 %p4,%f,0f3f000000;
+    and.pred %p4,%p4,%p2;
+    and.pred %p4,%p4,%p3;
+    selp.u32 %r9,255,0,%p4;
+    // 127 cannot match a reference mask. Reject NaN, Inf and invalid scores.
+    setp.ge.f32 %p5,%f,0f00000000;
+    setp.le.f32 %p6,%f,0f44ae0000;
+    and.pred %p7,%p5,%p6;
+    @!%p7 mov.u32 %r9,127;
+    cvt.u64.u32 %d4,%r6;
+    add.u64 %d5,%d1,%d4;
+    st.global.u8 [%d5],%r9;
+done:
+    ret;
+}

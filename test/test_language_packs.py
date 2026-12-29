@@ -14,7 +14,8 @@ from skydive_pipeline.studio_strings import EN
 def labels():
     result = set(EN.values())
     directory = SCRIPTS / "skydive_pipeline"
-    for filename in [SCRIPTS / "skyuse_studio.py", *sorted(directory.glob("studio*.py"))]:
+    for filename in [SCRIPTS / "skyuse_studio.py", directory / "live_feedback.py",
+                     directory / "provider_routes.py", *sorted(directory.glob("studio*.py"))]:
         tree = ast.parse(filename.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
@@ -38,6 +39,13 @@ class LanguagePackTests(unittest.TestCase):
     def setUp(self):
         self.addCleanup(studio_i18n.set_language, studio_i18n.language())
 
+    def test_visual_labels_do_not_join_details_with_middle_dots(self):
+        for label in labels():
+            self.assertNotIn(chr(183),label)
+        for file in [SCRIPTS/"skyuse_studio.py",SCRIPTS.parent/"setup_studio.py",
+                     *(SCRIPTS/"skydive_pipeline").glob("studio*.py")]:
+            self.assertNotIn(chr(183),file.read_text(encoding="utf-8"),file.name)
+
     def catalogue(self, code):
         messages = studio_i18n._catalogue(code)
         self.assertEqual(set(messages), labels())
@@ -58,7 +66,7 @@ class LanguagePackTests(unittest.TestCase):
             self.assertEqual(local_commands.parse(text(title), rect), [dict(action="key", key=key)])
         self.assertTrue(companion_live._GUIDE.fullmatch(text('Show "Save"')))
         self.assertIn(text('Save'), text('Show "Save"'))
-        self.assertIn(text('Page 2 of 4'), text('Sky Notes   ·   Page 2 of 4'))
+        self.assertIn(text('Page 2 of 4'), text('Sky Notes    Page 2 of 4'))
         stop = {"es": "Detener", "fr": "Arrêter", "it": "Ferma", "pt": "Parar", "zh": "停止"}[code]
         self.assertEqual(live_voice.decode_heard(stop, "SkyUse"), ("stop", ""))
         self.assertFalse(live_voice.valid_word(stop))

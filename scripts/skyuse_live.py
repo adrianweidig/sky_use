@@ -65,6 +65,9 @@ def arguments(argv=None):
                    "Requires --mic and local STT, without another planner, decider or watcher.")
     p.add_argument("--provider", help="Explicit local planner, e.g. vllm:model. Only loopback endpoints.")
     p.add_argument("--studio-local-url", help=argparse.SUPPRESS)
+    p.add_argument("--image-provider", help="One named external provider for a read-only image question session.")
+    p.add_argument("--share-image-questions", action="store_true",
+                   help="Share only the requested image questions and their selected views for this session.")
     p.add_argument("--decider", choices=("local", "skyuse"), default="local",
                    help="Companion task checks, default local. SkyUse uses the configured local decision service.")
     p.add_argument("--watch", help="Continuously assess a proposed next step with a local vision service. "
@@ -110,6 +113,18 @@ def arguments(argv=None):
         if (not opts.studio_local_url or not opts.provider or opts.watch or opts.ground
                 or opts.prepare_direct or opts.decider != "local" or opts.core_only):
             p.error("invalid_local_session")
+    if opts.image_provider is not None or opts.share_image_questions:
+        from skydive_pipeline.live_questions import visual_question
+        from skydive_pipeline.provider_routes import parse
+        if (not opts.share_image_questions or not opts.image_provider or opts.core_only or opts.provider
+                or opts.watch or opts.ground or opts.apply or opts.activate or opts.full_access
+                or opts.prepare_direct or opts.decider != "local" or opts.success_label
+                or not (visual_question(opts.text) or not opts.text and opts.mic)):
+            p.error("invalid_image_scope")
+        try:
+            parse(opts.image_provider)
+        except ValueError:
+            p.error("invalid_image_provider")
     if opts.provider is not None:
         try:
             spec = model(opts.provider, "provider")

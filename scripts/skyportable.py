@@ -185,6 +185,7 @@ class Desktop:
         self.until = clock()+self.idle
         self.guard = Guard(self.io, self.window, self.dll,
                            lambda: float("inf") if self.busy or not self.idle else self.until)
+        self.guard.cursor_speed=getattr(self.task,"cursor_speed","balanced")
         if self.access=="control" and self.task.settings.appearance.cursor:self.guard.enable_cursor()
         self.lookup = Lookup(self.io, self.window, self.dll, self.task)
         threading.Thread(target=self._expire, args=(self.token,self.dll), daemon=True).start()
@@ -204,7 +205,10 @@ class Desktop:
                 raise
             self.access = "observe"
 
-    def start(self, window, goal, success_label=None, activate=False, idle_seconds=600, access=None, **opts):
+    def start(self, window, goal, success_label=None, activate=False, idle_seconds=600, access=None,
+              cursor_speed="balanced", **opts):
+        from skydive_pipeline.cursor_motion import preset
+        preset(cursor_speed)
         if self.token and self.dll.closed.is_set():
             self.close()
         require(not self.token, "Live-Sitzung belegt.")
@@ -220,6 +224,7 @@ class Desktop:
         schedule = live_schedule(settings, opts.get("parallel"), opts.get("stagger_ms"),
                                  opts.get("latency_target_ms"))
         self.task = Task(goal, settings, success_label)
+        self.task.cursor_speed=cursor_speed
         if question is not None:
             from skydive_pipeline.connection import require_input
             require_input(settings,"image")
@@ -258,6 +263,7 @@ class Desktop:
         require(win.bounds[2:] == self.dll.size, "Fenstergröße geändert. Neu prüfen.")
         frame = self.dll.read()
         result = dict(window=win.token,bounds=list(win.bounds),generation=self.generation,
+                      cursor_speed=getattr(self.task,"cursor_speed","balanced"),
                       foreground=self.io.foreground() == win.xid, frames=frame.frame,
                       last_frame_age_ms=round((clock()-frame.at)*1000,1), backend=self.io.name,
                       input=bool(self.io.input and self.access=="control" and not self.io.read_only),task=self.task.describe())
@@ -458,6 +464,22 @@ class Desktop:
             result["verification"] = goal_evidence.bound(proof, state, result["stream"], after)
         return result
 
+    def local_control(self,region,*,safety,approve=None,label=None,calibration=None):
+        """Bind only the existing desktop owner, with its immutable access mode."""
+        from skydive_pipeline.local_interop import LocalControl
+        owner=self.task
+        def state():
+            require(owner is not None and owner is self.task and self.token,"Aufnahme beendet.")
+            return self.stats()
+        def ask(name,**args):
+            state()
+            return self.invoke(name,dict(session=self.token,**args))
+        state()
+        return LocalControl(state=state,observe=lambda opts:ask("observe",**opts),
+                            run=lambda step:ask("run",plan=[step],apply=True),validate=validate,
+                            anchors=owner.anchors,region=region,access=self.access,safety=safety,
+                            approve=approve,label=label,calibration=calibration)
+
     def run_route(self, args):
         from skydive_pipeline.goal_route import Route
         def scan(box,source):
@@ -472,7 +494,7 @@ class Desktop:
             if permit:
                 permit.spend(step)
                 meta[permit.scope.flag]=True
-            self.guard.mouse(step,point)
+            self.guard.mouse(step,point,immediate=True)
             return dict(action="click",window=self.window.token,applied=True,
                         point=list(point),input_frame=current["frames"],**meta)
         return path.follow(self.guard.arm,send)
@@ -530,9 +552,12 @@ class Desktop:
                             if action in MOUSE:
                                 extra = {"permit":permit} if permit else {}
                                 point, meta = self.lookup.resolve(self.stats(), step,**extra)
+                                original = step
+                                route_points = meta.pop("route_points",None)
                                 item.update(point=list(point), **meta)
                                 if action == "drag":
                                     if "end_point" in meta:step=dict(step,to=meta["end_point"])
+                                    if route_points:step=dict(step,waypoints=route_points)
                                     require(all(t < cap for t,cap in zip(step["to"],self.dll.size)),
                                             "Endpunkt außerhalb des Fensters.")
                             if apply:
@@ -543,15 +568,31 @@ class Desktop:
                                 if permit:
                                     permit.spend(step)
                                     item[permit.scope.flag]=True
-                                if action=="drag":
-                                    gesture=Drag()
-                                    self.guard.mouse(step,point,gesture)
-                                    item.update(end_point=step["to"],moves=gesture.moves)
-                                elif action in MOUSE:
-                                    self.guard.mouse(step, point)
+                                if action in MOUSE:
+                                    def recheck():
+                                        nonlocal previous
+                                        if guard:guard.check()
+                                        p,checked=self.lookup.resolve(self.stats(),original)
+                                        require(tuple(p)==tuple(point) and checked["source"]==meta["source"]
+                                                and checked.get("end_point")==meta.get("end_point")
+                                                and checked.get("route_points")==route_points,
+                                                "Ziel während der Bewegung verändert.")
+                                        if "anchor" in original:
+                                            self.task.anchors.restrict(self.stats(),original)
+                                        previous=self.dll.read()
+                                        item["checked_frame"]=checked["checked_frame"]
+                                    if action=="drag":gesture=Drag()
+                                    self.guard.mouse(step,point,gesture if action=="drag" else None,
+                                                     recheck=recheck,immediate=bool(permit))
+                                    if action=="drag":item.update(end_point=step["to"],moves=gesture.moves)
                                 else:
                                     self.guard.keyboard(step)
-                                item.update(applied=True, input_frame=previous.frame)
+                                # A reviewed single step needs the boundary after
+                                # release. Multi-step plans keep their pre-action
+                                # sample for the existing change detector.
+                                from skydive_pipeline import input_review
+                                boundary=self.dll.read() if input_review.active() else previous
+                                item.update(applied=True, input_frame=boundary.frame)
                     self.task.progress([item])
                     steps.append(item)
                     if guard:guard.sent(item)

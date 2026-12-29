@@ -500,7 +500,7 @@ diff --git a/SKYUSE.md b/SKYUSE.md
 new file mode 100644
 --- /dev/null
 +++ b/SKYUSE.md
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,21 @@
 +# Freefall source in SkyUse
 +
 +[Freefall](https://github.com/walidboulanouar/freefall/tree/23c2f77a6c980ef8a0a006e224c8325723bce5bb) 0.3.2, © 2026 Freefall contributors, is redistributed under the accompanying [MIT license](LICENSE). SkyUse is an independent integration. The [upstream README](README.md) and release workflow definitions here describe the upstream project. The upstream update command checks or downloads Freefall releases. Use the [SkyUse installer](../../docs/getting-started.md) to update SkyUse.
@@ -512,6 +512,10 @@ new file mode 100644
 +SkyUse adds a local decider adapter, selection, transport restrictions, disclosure text and fail-closed checks for that adapter. The SkyUse-only launchers, local index, Studio, input bridge, single-window controller and MCP transport live outside this tree in [scripts](../../scripts). The release keeps [an allowlist of runtime files](skyuse-runtime.json). The original test harness and CI fixtures are source material and never run during installation.
 +
 +From the SkyUse root, verify with `python benchmarks/freefall_manifest.py --upstream PATH_TO_PINNED_CHECKOUT`. The output lists omitted and modified upstream paths. See the [feature matrix](../../docs/freefall-coverage.md) for supported modes and validation boundaries.
++
++For the optional SkyUse background command, the Windows client can narrow private capture and UI Automation to one HWND, PID and process creation time. This path accepts accessibility actions only. The local bridge checks the observed element table again before dispatch. Ordinary Freefall sessions retain their original scope. The pinned Windows client forwards a new pending capture after a bounded interval even when no further command arrives. The acquisition timestamp stays attached to the original frame. SkyUse's optional local flow uses the same pinned client for observation and checked button presses. The Windows draft and common file dialog adapters live outside this tree.
++
++Both Windows capture clients try a D3D11 WARP device only if hardware device creation reports `DXGI_ERROR_UNSUPPORTED`. The chosen window, access checks and Windows Graphics Capture requirements are unchanged.
 +
 +The Windows test fixture opts into the same per-monitor DPI handling as the capture client. This keeps resize assertions in physical pixels at fractional display scaling.
 +
@@ -40764,7 +40768,19 @@ diff --git a/clients/core/src/backend.rs b/clients/core/src/backend.rs
      /// The process the pixels came from: Some(binding) for a Private-mode
      /// frame built only from that process's windows, None for full screen.
      pub owner: Option<TargetBinding>,
-@@ -39,6 +54,16 @@
+@@ -22,6 +37,11 @@
+     /// coordinates (X11) or cannot change (portal snapshots). The session
+     /// calls this at the top of every capture cycle.
+     fn refresh(&mut self) {}
++    /// A locally pinned source has an unconsumed frame. Other drivers keep
++    /// their normal refresh policy. Never use this signal as action evidence.
++    fn pending_update(&self) -> bool {
++        false
++    }
+     fn displays(&self) -> Vec<DisplayInfo>;
+     /// `[x, y, w, h]` of a display in global points.
+     fn display_bounds(&self, display: u32) -> Option<[f64; 4]>;
+@@ -39,6 +59,16 @@
      /// Windows: Windows.Graphics.Capture (per window in Private mode).
      /// Linux: X11 per-window capture, or the ScreenCast portal on Wayland.
      fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String>;
@@ -40781,7 +40797,7 @@ diff --git a/clients/core/src/backend.rs b/clients/core/src/backend.rs
  }
  
  #[derive(Debug, Clone, PartialEq)]
-@@ -53,6 +78,11 @@
+@@ -53,6 +83,11 @@
      /// that shows `region` at `frame` size. Reads only that process.
      /// Windows: UI Automation. Linux: AT-SPI.
      fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<AxNode>, String>;
@@ -40793,7 +40809,7 @@ diff --git a/clients/core/src/backend.rs b/clients/core/src/backend.rs
      /// Act on an element without the pointer (invoke, focus, set value).
      /// Returns the `observed.via` value: ax-press, ax-focus, ax-insert, ax-value.
      fn act(&mut self, target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String>;
-@@ -69,6 +99,11 @@
+@@ -69,6 +104,11 @@
          mode: Mode,
          target: Option<TargetBinding>,
      ) -> Result<&'static str, String>;
@@ -43810,7 +43826,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
              _ => {}
          }
          // A read can cross both the refresh interval and the task timeout.
-@@ -373,17 +781,226 @@
+@@ -373,17 +781,231 @@
          if now >= budget {
              break;
          }
@@ -43838,7 +43854,12 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
 +            ));
 +            last_update = now;
 +        }
-+        if refresh || now.saturating_sub(last_frame) >= Duration::from_secs(1) {
++        // A delayed repaint, an owned dialog closing or a direct value edit can
++        // arrive without a second command. Drain only the newest pending frame.
++        // Leave time for the matching controls and keep polling the stop guard.
++        let since_frame = now.saturating_sub(last_frame);
++        let pending = external && since_frame >= Duration::from_millis(32) && c.pending_update();
++        if refresh || pending || since_frame >= Duration::from_secs(1) {
              c.capture_once()?;
              last_frame = elapsed();
          }
@@ -44039,7 +44060,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
  
      #[test]
      fn log_lines_prefix_each_line_and_count_repeats() {
-@@ -529,6 +1146,13 @@
+@@ -529,6 +1151,13 @@
      /// A WebSocket brain on a free loopback port that answers
      /// `session.created` with `created` and ends any task at once.
      fn stub_brain(created: serde_json::Value) -> (String, std::thread::JoinHandle<Received>) {
@@ -44053,7 +44074,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
          use crate::protocol::{encode, ev};
          use tungstenite::Message;
  
-@@ -551,8 +1175,18 @@
+@@ -551,8 +1180,18 @@
                          let reply = match kind.as_str() {
                              ev::SESSION_CREATE => Some(encode(ev::SESSION_CREATED, Some("s_1"), 0.0, 1, &created)),
                              ev::INPUT_TEXT_APPEND => {
@@ -44073,7 +44094,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
                              }
                              _ => None,
                          };
-@@ -608,6 +1242,43 @@
+@@ -608,6 +1247,43 @@
      }
  
      #[test]
@@ -44117,7 +44138,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
      fn a_bare_launch_connects_and_sends_no_frame() {
          // The Linux menu entry runs `freefall` with no arguments: it used to
          // send one full-screen frame before looking at --text.
-@@ -669,6 +1340,168 @@
+@@ -669,6 +1345,168 @@
          assert_eq!(brain.join().unwrap().frames, 0);
          assert!(asked.borrow()[0].contains("OpenAI is new"), "{:?}", asked.borrow());
          let _ = std::fs::remove_dir_all(path.parent().unwrap());
@@ -44286,7 +44307,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
      }
  
      #[test]
-@@ -704,6 +1537,11 @@
+@@ -704,6 +1542,11 @@
                  "bad_config",
                  "provider spec 'gemini' needs a model, e.g. gemini:<model>",
              ),
@@ -44298,7 +44319,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
          ];
          for (client, code, message) in cases {
              let (transport, mut brain) = mem_pair();
-@@ -719,8 +1557,42 @@
+@@ -719,8 +1562,42 @@
              // loop waits out the whole budget and says "timed out".
              let budget = Duration::from_secs(30);
              let mut clock = [0, 0, 0, 0].into_iter().map(Duration::from_secs);
@@ -44342,7 +44363,7 @@ diff --git a/clients/core/src/runner.rs b/clients/core/src/runner.rs
          }
      }
  
-@@ -755,15 +1627,191 @@
+@@ -755,15 +1632,191 @@
              // The first read reaches the one-second refresh boundary.
              let budget = Duration::from_secs(seconds);
              let mut clock = [0, 1, 1, 1].into_iter().map(Duration::from_secs);
@@ -44673,7 +44694,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
              owner_nonce: None,
              owner_proof: None,
          };
-@@ -305,50 +343,141 @@
+@@ -305,50 +343,145 @@
          }
          self.send(ev::SESSION_CREATE, &create)?;
          let deadline = Instant::now() + timeout;
@@ -44827,6 +44848,10 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
 +        if let Some(voice) = &mut self.speech {
 +            voice.stop();
 +        }
++    }
++
++    pub(crate) fn pending_update(&self) -> bool {
++        self.b.capture.pending_update()
      }
  
      /// Capture and send one frame if the scope allows it, then the target's
@@ -44838,7 +44863,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
              return Ok(false);
          }
          // Live layout first (#748): bounds, windows and input must agree
-@@ -364,15 +493,33 @@
+@@ -364,15 +497,33 @@
                  return Ok(false);
              }
          };
@@ -44876,7 +44901,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          if !self.guard.allow(frame.owner, self.b.probe.as_ref()) {
              self.log
                  .push(format!("capture stopped: {}", self.guard.tripped().unwrap_or("guard")));
-@@ -380,7 +527,44 @@
+@@ -380,7 +531,44 @@
          }
          self.seq += 1;
          let seq = self.seq;
@@ -44921,7 +44946,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          self.t
              .send_binary(media::encode(MediaKind::ScreenFrame, self.now(), seq, &frame.jpeg))?;
          let private = plan.keep.is_some();
-@@ -389,11 +573,16 @@
+@@ -389,11 +577,16 @@
              width: frame.width,
              height: frame.height,
              display,
@@ -44938,7 +44963,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          };
          self.send(ev::FRAME_META, &meta)?;
          self.frames.push_back((
-@@ -406,30 +595,50 @@
+@@ -406,30 +599,50 @@
          while self.frames.len() > KEEP_FRAMES {
              self.frames.pop_front();
          }
@@ -45007,7 +45032,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          self.table_serial += 1;
          let table = format!("t{}", self.table_serial);
-@@ -437,23 +646,24 @@
+@@ -437,23 +650,24 @@
          while self.tables.len() > KEEP_TABLES {
              self.tables.pop_front();
          }
@@ -45044,7 +45069,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          let left = |t: Instant| t.saturating_duration_since(Instant::now());
          let timeout = self.wake.map_or(timeout, |t| timeout.min(left(t)));
          let text = match self.t.recv(timeout)? {
-@@ -469,8 +679,17 @@
+@@ -469,8 +683,17 @@
      }
  
      fn handle(&mut self, event: &BrainEvent) -> Result<(), String> {
@@ -45063,7 +45088,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
              BrainEvent::Label(l) => {
                  if matches!(l.label.as_str(), "Paused" | "Listening") {
                      // The task ended. As on macOS, what is left never runs and
-@@ -481,7 +700,14 @@
+@@ -481,7 +704,14 @@
                  }
                  self.labels.push(l.label.clone());
              }
@@ -45079,7 +45104,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
              BrainEvent::Error(e) => self
                  .log
                  .push(without_typed_text(&format!("brain error {}: {}", e.code, e.message))),
-@@ -525,7 +751,12 @@
+@@ -525,7 +755,12 @@
                      },
                  )?;
              }
@@ -45093,7 +45118,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          Ok(())
      }
-@@ -534,23 +765,44 @@
+@@ -534,23 +769,44 @@
      /// results. It never sleeps: frames, queries and stop go on meanwhile.
      fn run_queue(&mut self) -> Result<(), String> {
          while let Some(c) = self.queue.front().cloned() {
@@ -45141,7 +45166,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          self.send_results()
      }
-@@ -564,8 +816,8 @@
+@@ -564,8 +820,8 @@
          self.send(ev::COMMAND_RESULTS, &CommandResults { results })
      }
  
@@ -45152,7 +45177,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          let at = self.now();
          match outcome {
              Ok(observed) => CommandResult {
-@@ -585,18 +837,32 @@
+@@ -585,18 +841,32 @@
          }
      }
  
@@ -45187,7 +45212,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          if matches!(&line, Line::Release { key } if key == "all") {
              if self.cfg.mode == Mode::DryRun {
-@@ -609,14 +875,34 @@
+@@ -609,14 +879,34 @@
          if let Line::Open { target } = &line {
              return self.open(target);
          }
@@ -45230,7 +45255,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          if self.cfg.mode == Mode::DryRun {
              let planned: Vec<String> = events.iter().map(ToString::to_string).collect();
              return Ok(json!({ "via": "dry-run", "planned": planned }));
-@@ -628,15 +914,54 @@
+@@ -628,15 +918,54 @@
          // need the yes too; text that leaves the field with Tab and goes on
          // lands in a field this read never saw, so it needs one whatever the
          // focus (found in review).
@@ -45286,7 +45311,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
                  self.secure_focus = false;
              }
              _ => {}
-@@ -650,6 +975,9 @@
+@@ -650,6 +979,9 @@
          events: &[plan::PlannedEvent],
          target: Option<TargetBinding>,
      ) -> Result<&'static str, String> {
@@ -45296,7 +45321,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          self.b.input.post(events, self.cfg.mode, target).inspect_err(|e| {
              // Part of the events may have gone out: let go of anything
              // the agent still holds before reporting the failure.
-@@ -795,12 +1123,19 @@
+@@ -795,12 +1127,19 @@
                      el.placeholder.as_ref(),
                      el.id.as_ref(),
                  )
@@ -45322,7 +45347,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          let action = match line {
              Line::PressElement { .. } => AxAction::Press,
              Line::FocusElement { .. } => AxAction::Focus,
-@@ -809,6 +1144,9 @@
+@@ -809,6 +1148,9 @@
          };
          if current.enabled == Some(false) && action != AxAction::Focus {
              return Err("element_disabled".into());
@@ -45332,7 +45357,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          // Background mode must not steal foreground focus (#747): a Focus
          // action (or Press on a text field, which focuses) is refused
-@@ -827,10 +1165,14 @@
+@@ -827,10 +1169,14 @@
                  || (matches!(action, AxAction::Press)
                      && matches!(current.role.as_str(), "field" | "combobox" | "document")))
          {
@@ -45351,7 +45376,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          let read_back = json!({ "role": current.role, "title": current.title, "label": current.label });
          if self.cfg.mode == Mode::DryRun {
-@@ -856,6 +1198,9 @@
+@@ -856,6 +1202,9 @@
              let events = plan::plan(&Line::Type { text: text.clone() }, &m)?;
              let via = self.post(&c.cmd_id, &events, Some(target))?;
              return Ok(json!({ "via": via, "element": read_back }));
@@ -45361,7 +45386,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          }
          let via = self.b.ax.act(target, &current, &action)?;
          self.secure_focus = secure;
-@@ -881,6 +1226,24 @@
+@@ -881,6 +1230,24 @@
                  NackScope::Escape
              }
          };
@@ -45386,7 +45411,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          let released = self.release_input();
          self.wake = None;
          let cmd_ids: Vec<String> = self.queue.drain(..).map(|c| c.cmd_id).collect();
-@@ -889,17 +1252,19 @@
+@@ -889,17 +1256,19 @@
              cmd_id: id.clone(),
              ok: false,
              at,
@@ -45415,7 +45440,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
      }
  
      /// `client.state` with the pointer and held keys. `frontmost` is the
-@@ -928,6 +1293,7 @@
+@@ -928,6 +1297,7 @@
  /// Exit, an error or a panic: never leave a key or button down.
  impl<T: Transport> Drop for Client<T> {
      fn drop(&mut self) {
@@ -45423,7 +45448,7 @@ diff --git a/clients/core/src/session.rs b/clients/core/src/session.rs
          let _ = self.release_input();
      }
  }
-@@ -935,6 +1301,82 @@
+@@ -935,6 +1305,82 @@
  #[cfg(test)]
  mod tests {
      use super::*;
@@ -56403,12 +56428,58 @@ diff --git a/clients/windows/src/lib.rs b/clients/windows/src/lib.rs
  use freefall_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
  
  pub const CLIENT_NAME: &str = concat!(
-@@ -81,11 +82,39 @@
+@@ -62,13 +63,37 @@
+ /// Windows backends (Windows only).
+ pub fn main() -> i32 {
+     let args: Vec<String> = std::env::args().skip(1).collect();
+-    let a = match runner::parse_args(&args) {
++    // A separate flag makes old binaries refuse a scoped request rather
++    // than silently sharing the topmost process with the same executable.
++    let (pin, rest) = if args.first().is_some_and(|s| s == "--skyuse-window") {
++        match args.get(1).and_then(|v| winlist::WindowPin::parse(v).ok()) {
++            Some(pin) => (Some(pin), &args[2..]),
++            None => {
++                eprintln!("invalid private window");
++                return 2;
++            }
++        }
++    } else {
++        (None, &args[..])
++    };
++    let a = match runner::parse_args(rest) {
+         Ok(a) => a,
+         Err(e) => {
+             eprintln!("{e}");
+             return 2;
+         }
+     };
++    if pin.is_some()
++        && (!cfg!(windows)
++            || !a.share_app_with_mcp
++            || a.private.is_none()
++            || !a.brain_explicit
++            || a.show_password_managers
++            || a.local_ocr)
++    {
++        eprintln!("a private window requires a verified private Windows background session");
++        return 2;
++    }
+     let print = |line: String| println!("{line}");
+     let result = if a.fake {
+         // --fake never starts a brain: it is the Start menu entry's check
+@@ -76,16 +101,51 @@
+         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
+         runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print).map_err(explain)
+     } else {
+-        run_real(&a, print)
++        run_real(&a, pin, print)
+     };
      runner::exit_code(result)
  }
  
 -/// A real run, with the bundled brain started first when none listens
 -/// (public #1213), before anything is shared.
+-fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
 +/// A connection check must not inspect user windows. For an actual request,
 +/// resolve the process instance once, before a bundled brain can start.
 +#[cfg(any(windows, test))]
@@ -56425,9 +56496,16 @@ diff --git a/clients/windows/src/lib.rs b/clients/windows/src/lib.rs
 +}
 +
 +/// Check the requested private target first, then ensure the brain (#1213).
- fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
++fn run_real(a: &Args, pin: Option<winlist::WindowPin>, print: impl FnMut(String)) -> Result<(), String> {
 +    #[cfg(windows)]
-+    let target = preflight(a, win::init, win::find_target)?;
++    let target = preflight(a, win::init, |name| match pin {
++        Some(restriction) => winlist::find_target(
++            &win::probe::scoped_windows(Some(restriction)),
++            name,
++            &win::probe::image_path,
++        ),
++        None => win::find_target(name),
++    })?;
 +    #[cfg(not(windows))]
 +    let target = None;
      let exe = std::env::current_exe().unwrap_or_default();
@@ -56446,7 +56524,7 @@ diff --git a/clients/windows/src/lib.rs b/clients/windows/src/lib.rs
      let mut started = ensured.started;
      if let Some(b) = &started {
          for note in b.notes() {
-@@ -98,10 +127,10 @@
+@@ -98,10 +158,10 @@
          ..a.clone()
      };
      let owner_token = ensured.owner_token;
@@ -56459,32 +56537,35 @@ diff --git a/clients/windows/src/lib.rs b/clients/windows/src/lib.rs
          let backends = fakes::backends(None).0;
          let hooks = RunHooks {
              owner_token,
-@@ -109,7 +138,7 @@
+@@ -109,7 +169,7 @@
          };
          runner::run_with_output(CLIENT_NAME, a, backends, hooks, print)
      } else {
 -        real(a, owner_token, print)
-+        real(a, target, owner_token, print)
++        real(a, target, pin, owner_token, print)
      };
      match &mut started {
          // The brain this run started: if it died, its own output says why.
-@@ -132,9 +161,12 @@
+@@ -132,10 +192,14 @@
  }
  
  #[cfg(windows)]
 -fn real(a: &Args, owner_token: Option<String>, output: impl FnMut(String)) -> Result<(), String> {
 -    win::init()?;
 -    let target = a.private.as_deref().map(win::find_target).transpose()?;
+-    let backends = win::backends(target, a.mode == freefall_client_core::protocol::Mode::Background)?;
 +fn real(
 +    a: &Args,
 +    target: Option<TargetBinding>,
++    pin: Option<winlist::WindowPin>,
 +    owner_token: Option<String>,
 +    output: impl FnMut(String),
 +) -> Result<(), String> {
-     let backends = win::backends(target, a.mode == freefall_client_core::protocol::Mode::Background)?;
++    let backends = win::scoped_backends(target, a.mode == freefall_client_core::protocol::Mode::Background, pin)?;
      let monitor = win::monitor::Monitor::start()?;
      let hooks = RunHooks {
-@@ -146,11 +178,11 @@
+         // Unused without --private (full screen binds nothing).
+@@ -146,11 +210,17 @@
          consent: Some(Gate::terminal(a.yes).sharing(disclosure(a))),
          owner_token,
      };
@@ -56494,11 +56575,17 @@ diff --git a/clients/windows/src/lib.rs b/clients/windows/src/lib.rs
  
  #[cfg(not(windows))]
 -fn real(a: &Args, owner_token: Option<String>, _: impl FnMut(String)) -> Result<(), String> {
-+fn real(a: &Args, _: Option<TargetBinding>, owner_token: Option<String>, _: impl FnMut(String)) -> Result<(), String> {
++fn real(
++    a: &Args,
++    _: Option<TargetBinding>,
++    _: Option<winlist::WindowPin>,
++    owner_token: Option<String>,
++    _: impl FnMut(String),
++) -> Result<(), String> {
      let _ = RunHooks {
          target: FAKE_TARGET,
          user_events: Box::new(Vec::new),
-@@ -195,10 +227,41 @@
+@@ -195,10 +265,41 @@
      }
  
      #[test]
@@ -56731,8 +56818,11 @@ diff --git a/clients/windows/src/uia.rs b/clients/windows/src/uia.rs
 diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 --- a/clients/windows/src/win/ax.rs
 +++ b/clients/windows/src/win/ax.rs
-@@ -18,16 +18,17 @@
+@@ -16,18 +16,20 @@
+ use freefall_client_core::backend::{Accessibility, AxAction};
+ use freefall_client_core::privacy::{AxNode, TargetBinding};
  use freefall_client_core::protocol::AxElement;
++use windows::Win32::Foundation::RECT;
  use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
  use windows::Win32::UI::Accessibility::{
 -    CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
@@ -56745,12 +56835,12 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 -    UIA_TogglePatternId, UIA_ValuePatternId, UIA_WindowIsModalPropertyId,
 +    CUIAutomation, CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest, IUIAutomationElement,
 +    IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern,
-+    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Subtree,
-+    UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId,
-+    UIA_ExpandCollapsePatternId, UIA_HasKeyboardFocusPropertyId, UIA_HelpTextPropertyId, UIA_InvokePatternId,
-+    UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId, UIA_LabeledByPropertyId,
-+    UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId, UIA_PROPERTY_ID,
-+    UIA_ProcessIdPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
++    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Element,
++    TreeScope_Subtree, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId,
++    UIA_ControlTypePropertyId, UIA_ExpandCollapsePatternId, UIA_HasKeyboardFocusPropertyId, UIA_HelpTextPropertyId,
++    UIA_InvokePatternId, UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId,
++    UIA_LabeledByPropertyId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId,
++    UIA_PROPERTY_ID, UIA_ProcessIdPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 +    UIA_WindowIsModalPropertyId,
  };
 -use windows::core::BSTR;
@@ -56758,7 +56848,7 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
  
  use super::probe;
  use crate::uia::{self, Patterns, UiaAct, UiaElement, property};
-@@ -42,6 +43,7 @@
+@@ -42,6 +44,7 @@
      assert!(UIA_IsEnabledPropertyId.0 == property::IS_ENABLED);
      assert!(UIA_AutomationIdPropertyId.0 == property::AUTOMATION_ID);
      assert!(UIA_HelpTextPropertyId.0 == property::HELP_TEXT);
@@ -56766,14 +56856,19 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
      assert!(UIA_IsPasswordPropertyId.0 == property::IS_PASSWORD);
      assert!(UIA_ClassNamePropertyId.0 == property::CLASS_NAME);
      assert!(UIA_WindowIsModalPropertyId.0 == property::WINDOW_IS_MODAL);
-@@ -73,21 +75,52 @@
+@@ -69,25 +72,57 @@
+ }
+ 
+ pub struct WinAx {
++    pub(super) pin: Option<winlist::WindowPin>,
+     /// Background mode (#747): focus-stealing UIA actions are refused.
      background: bool,
      uia: IUIAutomation,
      cache: IUIAutomationCacheRequest,
 -    /// Live elements of the last read, indexed by `UiaElement::handle`.
 -    store: Vec<IUIAutomationElement>,
 +    /// Pin each live element to the top-level HWND it was read from.
-+    store: Vec<(IUIAutomationElement, isize)>,
++    store: Vec<(IUIAutomationElement, isize, RECT)>,
      last: Vec<UiaElement>,
 +    cut: bool,
 +}
@@ -56823,7 +56918,13 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
              for id in property::DIALOG {
                  // An older system refuses IsDialog: the others still tell a dialog.
                  let _ = cache.AddProperty(UIA_PROPERTY_ID(id));
-@@ -102,16 +135,39 @@
+@@ -97,21 +132,52 @@
+                 .SetTreeFilter(&uia.ControlViewCondition().map_err(err("control view"))?)
+                 .map_err(err("tree filter"))?;
+             Ok(WinAx {
++                pin: None,
+                 background,
+                 uia,
                  cache,
                  store: Vec::new(),
                  last: Vec::new(),
@@ -56832,6 +56933,21 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
          }
      }
  
++    fn cached_label(e: &IUIAutomationElement, process_id: i32) -> String {
++        // SAFETY: only follow cached, non-secret labels in the same process.
++        unsafe {
++            e.CachedLabeledBy()
++                .ok()
++                .filter(|label| {
++                    label.CachedProcessId().ok() == Some(process_id)
++                        && label.CachedIsPassword().is_ok_and(|pw| !pw.as_bool())
++                })
++                .and_then(|label| label.CachedName().ok())
++                .map(|name| uia::clip_value(&name.to_string()))
++                .unwrap_or_default()
++        }
++    }
++
      /// One cached element to the pure struct; its value read only when allowed.
 -    fn read(&mut self, e: &IUIAutomationElement, under_password: bool, depth: usize) -> Result<UiaElement, String> {
 +    fn read(
@@ -56851,20 +56967,12 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 +            let labeled_by = if is_password || under_password || process_id <= 0 {
 +                String::new()
 +            } else {
-+                e.CachedLabeledBy()
-+                    .ok()
-+                    .filter(|label| {
-+                        label.CachedProcessId().ok() == Some(process_id)
-+                            && label.CachedIsPassword().is_ok_and(|pw| !pw.as_bool())
-+                    })
-+                    .and_then(|label| label.CachedName().ok())
-+                    .map(|name| uia::clip_value(&name.to_string()))
-+                    .unwrap_or_default()
++                Self::cached_label(e, process_id)
 +            };
              let r = e.CachedBoundingRectangle().unwrap_or_default();
              let mut out = UiaElement {
                  handle: self.store.len(),
-@@ -119,11 +175,12 @@
+@@ -119,11 +185,12 @@
                  name: e.CachedName().map(|s| s.to_string()).unwrap_or_default(),
                  automation_id: e.CachedAutomationId().map(|s| s.to_string()).unwrap_or_default(),
                  help_text: e.CachedHelpText().map(|s| s.to_string()).unwrap_or_default(),
@@ -56878,12 +56986,12 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
                  class_name: e.CachedClassName().map(|s| s.to_string()).unwrap_or_default(),
                  is_dialog: cached_bool(e, property::IS_DIALOG),
                  is_modal: cached_bool(e, property::WINDOW_IS_MODAL),
-@@ -136,24 +193,22 @@
+@@ -136,24 +203,22 @@
                  ],
                  ..Default::default()
              };
 -            self.store.push(e.clone());
-+            self.store.push((e.clone(), top));
++            self.store.push((e.clone(), top, r));
              if uia::reads_value(control_type, is_password, under_password)
                  && let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
                  && let Ok(v) = p.CurrentValue()
@@ -56908,7 +57016,7 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
                          out.children.push(child);
                      }
                  }
-@@ -162,31 +217,39 @@
+@@ -162,32 +227,111 @@
          }
      }
  
@@ -56963,14 +57071,87 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 -                    .is_ok_and(|a| !a.is_empty()),
 -            }
 -        }
+-    }
 +                    .is_ok_and(|a| !a.is_empty());
 +            }
 +        }
 +        p
-     }
++    }
++}
++
++/// A classic Win32 button provider can activate the window during Invoke,
++/// even with UIA automatic focus disabled. Notify only the verified parent of
++/// a standard push button. The caller cannot supply a message, recipient or ID.
++fn notify_push_button(
++    item: &UiaElement,
++    top: isize,
++    rect: &RECT,
++    check: impl Fn() -> Result<(), String>,
++) -> Result<(), String> {
++    use windows::Win32::Foundation::{LPARAM, WPARAM};
++    use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
++    use windows::Win32::UI::WindowsAndMessaging::{
++        BN_CLICKED, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, BS_TYPEMASK, GWL_STYLE, GetDlgCtrlID, GetDlgItem, GetParent,
++        GetWindowLongW, GetWindowRect, IsChild, IsWindowVisible, SMTO_ABORTIFHUNG, SMTO_BLOCK, SMTO_ERRORONEXIT,
++        SendMessageTimeoutW, WM_COMMAND,
++    };
++    let button = probe::hwnd(item.native_window);
++    let window = probe::hwnd(top);
++    check()?;
++    // SAFETY: all handles are from the live restricted UIA tree. All lookups
++    // are read-only and the notification carries the verified child handle.
++    unsafe {
++        let parent = GetParent(button).map_err(err("button parent"))?;
++        let id = GetDlgCtrlID(button);
++        let style = GetWindowLongW(button, GWL_STYLE);
++        let mut current = RECT::default();
++        if item.control_type != uia::control::BUTTON
++            || !probe::class_name(button).eq_ignore_ascii_case("Button")
++            || !(1..=65535).contains(&id)
++            || GetDlgItem(Some(parent), id).ok() != Some(button)
++            || !IsChild(window, button).as_bool()
++            || (parent != window && !IsChild(window, parent).as_bool())
++            || probe::pid_of(parent) != item.process_id
++            || probe::pid_of(button) != item.process_id
++            || !IsWindowVisible(button).as_bool()
++            || !IsWindowEnabled(button).as_bool()
++            || !IsWindowEnabled(parent).as_bool()
++            || !IsWindowEnabled(window).as_bool()
++            || style == 0
++            || !matches!(style & BS_TYPEMASK, BS_PUSHBUTTON | BS_DEFPUSHBUTTON)
++            || GetWindowRect(button, &mut current).is_err()
++            || current != *rect
++        {
++            return Err("unsupported_background_button".into());
++        }
++        check()?;
++        if GetParent(button).ok() != Some(parent)
++            || GetDlgItem(Some(parent), id).ok() != Some(button)
++            || GetDlgCtrlID(button) != id
++            || !IsWindowEnabled(button).as_bool()
++            || probe::pid_of(parent) != item.process_id
++            || probe::pid_of(button) != item.process_id
++        {
++            return Err("stale_target".into());
++        }
++        let status = SendMessageTimeoutW(
++            parent,
++            WM_COMMAND,
++            WPARAM(id as usize | ((BN_CLICKED as usize) << 16)),
++            LPARAM(item.native_window),
++            SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
++            500,
++            None,
++        );
++        if status.0 == 0 {
++            return Err(freefall_client_core::backend::INPUT_INTERRUPTED.into());
++        }
++    }
++    Ok(())
  }
  
-@@ -199,9 +262,14 @@
+ fn map_rects(e: &mut UiaElement, region: [f64; 4], frame: [u32; 2]) {
+@@ -199,15 +343,20 @@
  }
  
  impl Accessibility for WinAx {
@@ -56985,7 +57166,14 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
          if probe::start_time(target.pid) != Some(target.start_time) {
              return Err("uia: the target app exited".into());
          }
-@@ -215,6 +283,10 @@
+         // Only the target's own top-level windows: no other process is read.
+         // File Explorer's desktop and taskbars are left out (winlist::ax_windows).
+-        let windows = probe::windows();
++        let windows = probe::scoped_windows(self.pin);
+         let classes: Vec<(isize, String)> = winlist::paint_order(&windows, target)
+             .into_iter()
+             .rev()
+@@ -215,6 +364,10 @@
              .collect();
          let classes: Vec<(isize, &str)> = classes.iter().map(|(h, c)| (*h, c.as_str())).collect();
          for hwnd in winlist::ax_windows(&classes) {
@@ -56996,7 +57184,7 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
              // A Store app is read from its CoreWindow: the frame around it
              // belongs to the frame host, and to_ax drops other processes' nodes.
              let (pid, root) = probe::owner_of(probe::hwnd(hwnd));
-@@ -224,9 +296,14 @@
+@@ -224,9 +377,14 @@
              // SAFETY: a window of the target, checked just above.
              let root = match unsafe { self.uia.ElementFromHandleBuildCache(probe::hwnd(root), &self.cache) } {
                  Ok(r) => r,
@@ -57013,7 +57201,7 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
              map_rects(&mut e, region, frame);
              self.last.push(e);
          }
-@@ -242,57 +319,90 @@
+@@ -242,57 +400,166 @@
      }
  
      fn act(&mut self, target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String> {
@@ -57025,9 +57213,66 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 -        let live = self.store.get(found.handle).ok_or("stale_target")?.clone();
 -        let mut e = found;
 -        e.patterns = Self::patterns(&live);
+-        // The current text, to append to (never read for a password field:
+-        // plan_act refuses those before anything is read or written).
+-        let current = if matches!(action, AxAction::Insert(_)) && !e.is_password {
+-            // SAFETY: ValuePattern on a live, non-password element of the target.
 +        let found = uia::locate(&self.last, element, &start, target).ok_or("stale_target")?;
-+        let (live, top) = self.store.get(found.handle).ok_or("stale_target")?;
++        let (live, top, rect) = self.store.get(found.handle).ok_or("stale_target")?;
++        // One provider round trip per check. Never reuse the result of a
++        // previous check, and do not read field values into the cache.
++        let recheck = if self.pin.is_some() {
++            // SAFETY: Clone creates an independent cache request for this action.
+             unsafe {
+-                let p = live
+-                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+-                    .ok();
+-                if let Some(p) = &p
+-                    && p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true)
+-                {
+-                    return Err("bad_command: the field is read-only".into());
+-                }
+-                p.and_then(|p| p.CurrentValue().ok()).map(|v| v.to_string())
++                let request = self.cache.Clone().map_err(err("element check"))?;
++                request.SetTreeScope(TreeScope_Element).map_err(err("element scope"))?;
++                Some(request)
+             }
+         } else {
+             None
+         };
 +        let before_action = || {
++            if let Some(pin) = self.pin {
++                let hwnd = probe::hwnd(*top);
++                // SAFETY: only query the already-bound live automation element.
++                let current = unsafe {
++                    let request = recheck.as_ref().ok_or("stale_target")?;
++                    let fresh = live.BuildUpdatedCache(request).map_err(err("live element"))?;
++                    fresh.CachedIsEnabled().is_ok_and(|v| v.as_bool())
++                        && fresh.CachedIsPassword().is_ok_and(|v| !v.as_bool())
++                        && fresh.CachedProcessId().ok() == Some(target.pid as i32)
++                        && fresh.CachedControlType().is_ok_and(|v| v.0 == found.control_type)
++                        && fresh.CachedBoundingRectangle().is_ok_and(|v| v == *rect)
++                        && fresh.CachedName().is_ok_and(|v| v.to_string() == found.name)
++                        && fresh
++                            .CachedAutomationId()
++                            .is_ok_and(|v| v.to_string() == found.automation_id)
++                        && fresh.CachedHelpText().is_ok_and(|v| v.to_string() == found.help_text)
++                        && Self::cached_label(&fresh, target.pid as i32) == found.labeled_by
++                        && (found.native_window == 0
++                            || fresh
++                                .CachedNativeWindowHandle()
++                                .is_ok_and(|v| v.0 as isize == found.native_window))
++                };
++                if !current
++                    || *top != pin.hwnd
++                    || pin.owner != target
++                    || !probe::on_monitor(hwnd)
++                    || probe::owner_of(hwnd).0 != target.pid
++                    || probe::start_time(target.pid) != Some(target.start_time)
++                {
++                    return Err("stale_target".into());
++                }
++            }
 +            if let Some(guard) = &guard {
 +                super::input::check_recipient(guard, Some(probe::hwnd(*top)))?;
 +            }
@@ -57044,41 +57289,54 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 +        if matches!(action, AxAction::Press) && !e.is_password {
 +            e.patterns = Self::press_patterns(live);
 +        }
-         // The current text, to append to (never read for a password field:
-         // plan_act refuses those before anything is read or written).
--        let current = if matches!(action, AxAction::Insert(_)) && !e.is_password {
--            // SAFETY: ValuePattern on a live, non-password element of the target.
++        // The current text, to append to (never read for a password field:
++        // plan_act refuses those before anything is read or written).
 +        let value = if matches!(action, AxAction::Insert(_)) && !e.is_password {
 +            // SAFETY: recheck the password flag on the live element before asking
 +            // it for its current value. An unavailable provider fails closed.
-             unsafe {
++            unsafe {
 +                if !live.CurrentIsPassword().is_ok_and(|v| !v.as_bool()) {
 +                    return Err("stale_target".into());
 +                }
-                 let p = live
-                     .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
--                    .ok();
--                if let Some(p) = &p
--                    && p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true)
--                {
++                let p = live
++                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
 +                    .map_err(|_| "bad_command: element takes no text")?;
 +                if p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true) {
-                     return Err("bad_command: the field is read-only".into());
-                 }
--                p.and_then(|p| p.CurrentValue().ok()).map(|v| v.to_string())
++                    return Err("bad_command: the field is read-only".into());
++                }
 +                e.patterns.value = true;
 +                Some(p)
-             }
-         } else {
-             None
-         };
++            }
++        } else {
++            None
++        };
 +        // SAFETY: this is the same checked ValuePattern used for SetValue.
 +        let current = value
 +            .as_ref()
 +            .and_then(|p| unsafe { p.CurrentValue() }.ok())
 +            .map(|v| v.to_string());
++        // An append must never replace a concurrent edit or use a clipped prefix.
++        if self.pin.is_some() && value.is_some() && found.value.as_deref() != current.as_deref() {
++            return Err("stale_target".into());
++        }
          let act = uia::plan_act(&e, action, current.as_deref(), self.background)?;
 +        before_action()?;
++        if self.pin.is_some()
++            && self.background
++            && matches!(action, AxAction::Press)
++            && (found.class_name.eq_ignore_ascii_case("Button") && found.native_window != 0
++                || found.native_window != 0
++                    && probe::class_name(probe::hwnd(found.native_window)).eq_ignore_ascii_case("Button"))
++        {
++            if !matches!(act, UiaAct::Invoke | UiaAct::DefaultAction) {
++                return Err("unsupported_background_button".into());
++            }
++            notify_push_button(found, *top, rect, before_action)?;
++            if let Some(guard) = &guard {
++                super::input::check_background(guard)?;
++            }
++            return Ok("ax-button-notify");
++        }
 +        // A provider lookup may block. Repeat the check immediately before
 +        // calling the returned pattern to avoid acting after a focus change.
 +        macro_rules! invoke {
@@ -57123,7 +57381,19 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 -            }
 -        }
 -        .map_err(err("act"))?;
-+                UiaAct::SetValue(v) => value.as_ref().ok_or("stale_target")?.SetValue(&BSTR::from(v.as_str())),
++                UiaAct::SetValue(v) => {
++                    let field = value.as_ref().ok_or("stale_target")?;
++                    if self.pin.is_some() {
++                        if !field.CurrentIsReadOnly().is_ok_and(|b| !b.as_bool())
++                            || !live.CurrentIsPassword().is_ok_and(|b| !b.as_bool())
++                            || field.CurrentValue().ok().map(|s| s.to_string()) != current
++                        {
++                            return Err("stale_target".into());
++                        }
++                        before_action()?;
++                    }
++                    field.SetValue(&BSTR::from(v.as_str()))
++                }
 +            }
 +        };
 +        if let Some(guard) = &guard {
@@ -57142,11 +57412,11 @@ diff --git a/clients/windows/src/win/ax.rs b/clients/windows/src/win/ax.rs
 diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/capture.rs
 --- a/clients/windows/src/win/capture.rs
 +++ b/clients/windows/src/win/capture.rs
-@@ -9,16 +9,21 @@
+@@ -9,30 +9,35 @@
  //! system's own live indicator, next to the client's disclosure line.
  
  use std::collections::HashMap;
-+use std::sync::{Arc, Mutex, PoisonError};
++use std::sync::{Arc, Condvar, Mutex, PoisonError};
  use std::time::{Duration, Instant};
  
  use freefall_client_core::backend::{Capture, Frame};
@@ -57162,11 +57432,19 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
  use windows::Graphics::DirectX::DirectXPixelFormat;
  use windows::Graphics::SizeInt32;
 -use windows::Win32::Foundation::{HMODULE, LPARAM, RECT};
+-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 +use windows::Win32::Foundation::{HMODULE, LPARAM, RECT, S_OK};
- use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
++use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
  use windows::Win32::Graphics::Direct3D11::{
      D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
-@@ -32,7 +37,7 @@
+     D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
+     ID3D11Multithread, ID3D11Texture2D,
+ };
+-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
++use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_UNSUPPORTED, IDXGIDevice};
+ use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
+ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+ use windows::Win32::System::Threading::GetCurrentProcessId;
  use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
  use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
  use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
@@ -57185,14 +57463,70 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
  
  fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
      move |e| format!("capture: {what}: {e}")
-@@ -126,70 +134,143 @@
+@@ -54,23 +62,33 @@
+ 
+ impl D3d {
+     fn new() -> Result<D3d, String> {
+-        let mut device: Option<ID3D11Device> = None;
+-        let mut context: Option<ID3D11DeviceContext> = None;
+-        // SAFETY: out pointers are valid for the call.
+-        unsafe {
+-            D3D11CreateDevice(
+-                None,
+-                D3D_DRIVER_TYPE_HARDWARE,
+-                HMODULE::default(),
+-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+-                None,
+-                D3D11_SDK_VERSION,
+-                Some(&mut device),
+-                None,
+-                Some(&mut context),
+-            )
+-        }
+-        .map_err(err("D3D11 device"))?;
++        // A guest may expose only the software adapter. Do not retry access
++        // failures, device loss or any failure to create a capture item.
++        let create = |driver| {
++            let mut device: Option<ID3D11Device> = None;
++            let mut context: Option<ID3D11DeviceContext> = None;
++            // SAFETY: out pointers are valid and local to this attempt.
++            unsafe {
++                D3D11CreateDevice(
++                    None,
++                    driver,
++                    HMODULE::default(),
++                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
++                    None,
++                    D3D11_SDK_VERSION,
++                    Some(&mut device),
++                    None,
++                    Some(&mut context),
++                )
++            }
++            .map(|()| (device, context))
++        };
++        let (device, context) = match create(D3D_DRIVER_TYPE_HARDWARE) {
++            Err(e) if e.code() == DXGI_ERROR_UNSUPPORTED => {
++                create(D3D_DRIVER_TYPE_WARP).map_err(err("D3D11 WARP device"))?
++            }
++            result => result.map_err(err("D3D11 device"))?,
++        };
+         let device = device.ok_or("capture: no D3D11 device")?;
+         let context = context.ok_or("capture: no D3D11 context")?;
+         // The frame pools are free-threaded: Windows uses this device from its
+@@ -126,70 +144,149 @@
      }
  }
  
 +/// The latest update can also be a failure. Only a successful null
 +/// interface (Error::empty in windows-rs) means no new pixels (#2548).
 +type Pending<T> = Mutex<Option<Result<T, String>>>;
-+type Newest = Arc<Pending<(Direct3D11CaptureFrame, Instant)>>;
++#[derive(Default)]
++struct FrameQueue {
++    slot: Pending<(Direct3D11CaptureFrame, Instant)>,
++    arrived: Condvar,
++}
++type Newest = Arc<FrameQueue>;
 +type Sample = (Bgra, Instant);
 +
 +fn receive<T>(slot: &Pending<T>, mut next: impl FnMut() -> windows::core::Result<T>, mut close: impl FnMut(T)) {
@@ -57285,12 +57619,13 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
 +                    // queue. Keep that time with the pixels through readback.
 +                    let arrived = Instant::now();
 +                    receive(
-+                        &slot,
++                        &slot.slot,
 +                        || pool.TryGetNextFrame().map(|frame| (frame, arrived)),
 +                        |(old, _)| {
 +                            let _ = old.Close();
 +                        },
 +                    );
++                    slot.arrived.notify_one();
 +                }
 +                Ok(())
 +            },
@@ -57315,7 +57650,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
 -            while let Ok(f) = self.pool.TryGetNextFrame() {
 -                if let Some(old) = newest.replace(f) {
 -                    let _ = old.Close();
-+            if let Some((f, acquired)) = take_update(&self.newest, &mut self.last)? {
++            if let Some((f, acquired)) = take_update(&self.newest.slot, &mut self.last)? {
 +                let read = Self::read(d3d, &f);
 +                let _ = f.Close(); // hands the buffer back to the pool
 +                let (img, content) = read?.ok_or("capture: window temporarily has no pixels")?;
@@ -57367,7 +57702,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
              }
              if self.last.is_some() || Instant::now() >= deadline {
                  break;
-@@ -200,12 +281,78 @@
+@@ -200,12 +297,78 @@
              .as_ref()
              .ok_or_else(|| "capture: Windows.Graphics.Capture sent no frame".into())
      }
@@ -57393,7 +57728,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
 +    fn close(&self) {
 +        let _ = self.session.Close();
 +        let _ = self.pool.Close();
-+        if let Ok(Some((f, _))) = take_update(&self.newest, &mut None::<Sample>) {
++        if let Ok(Some((f, _))) = take_update(&self.newest.slot, &mut None::<Sample>) {
 +            let _ = f.Close();
 +        }
 +    }
@@ -57448,23 +57783,25 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
      }
  }
  
-@@ -246,6 +393,7 @@
+@@ -246,6 +409,8 @@
  }
  
  pub struct WinCapture {
++    pub(super) pin: Option<winlist::WindowPin>,
 +    ocr: super::ocr::WindowsReader,
      d3d: D3d,
      jpeg: Jpeg,
      monitors: Vec<Monitor>,
-@@ -272,6 +420,7 @@
+@@ -272,6 +437,8 @@
              return Err("capture: no monitor".into());
          }
          Ok(WinCapture {
++            pin: None,
 +            ocr: super::ocr::WindowsReader::default(),
              d3d: D3d::new()?,
              jpeg: Jpeg::new()?,
              monitors,
-@@ -302,7 +451,7 @@
+@@ -302,7 +469,7 @@
          self.monitors = fresh;
      }
  
@@ -57473,7 +57810,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
          self.refresh_layout();
          let m = *self
              .monitors
-@@ -316,24 +465,35 @@
+@@ -316,24 +483,48 @@
              self.streams.insert(key, Stream::open(&self.d3d, item)?);
          }
          let d3d = &self.d3d;
@@ -57505,10 +57842,23 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
 -
 -    fn encode(&self, img: Bgra, owner: Option<TargetBinding>) -> Result<Frame, String> {
 -        let img = frame::fit(img, frame::MAX_EDGE);
-+        self.streams
++        let stream = self
++            .streams
 +            .get_mut(&hwnd)
-+            .ok_or("capture: window stream unavailable")?
-+            .latest(d3d)
++            .ok_or("capture: window stream unavailable")?;
++        if self.pin.is_some() && stream.last.is_some() {
++            // The one-shot client requests a frame immediately after the input
++            // acknowledgement. Windows often paints a few milliseconds later.
++            // Wake on that callback rather than waiting for the next heartbeat.
++            // A timeout never advances the acquisition timestamp.
++            let queue = &stream.newest;
++            let pending = queue.slot.lock().unwrap_or_else(PoisonError::into_inner);
++            let _waiting = queue
++                .arrived
++                .wait_timeout_while(pending, Duration::from_millis(32), |update| update.is_none())
++                .unwrap_or_else(PoisonError::into_inner);
++        }
++        stream.latest(d3d)
 +    }
 +
 +    fn encode(&self, img: Bgra, owner: Option<TargetBinding>, captured_at: Instant) -> Result<Frame, String> {
@@ -57517,7 +57867,32 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
              jpeg: self.jpeg.encode(&img)?,
              width: img.width,
              height: img.height,
-@@ -387,19 +547,33 @@
+@@ -351,6 +542,19 @@
+ }
+ 
+ impl Capture for WinCapture {
++    fn pending_update(&self) -> bool {
++        self.pin
++            .and_then(|pin| self.streams.get(&pin.hwnd))
++            .is_some_and(|stream| {
++                stream
++                    .newest
++                    .slot
++                    .lock()
++                    .unwrap_or_else(PoisonError::into_inner)
++                    .is_some()
++            })
++    }
++
+     fn refresh(&mut self) {
+         self.refresh_layout();
+     }
+@@ -383,23 +587,37 @@
+     }
+ 
+     fn windows(&self) -> Vec<WindowInfo> {
+-        probe::windows().into_iter().map(|(_, w)| w).collect()
++        probe::scoped_windows(self.pin).into_iter().map(|(_, w)| w).collect()
      }
  
      fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String> {
@@ -57544,7 +57919,8 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
          // Private mode: only the bound instance's own windows, each from its
          // own capture item. Anything missing fails closed.
          let target = self.target.ok_or("capture: Private mode without a bound target")?;
-         let windows = probe::windows();
+-        let windows = probe::windows();
++        let windows = probe::scoped_windows(self.pin);
          let order = winlist::paint_order(&windows, target);
 +        let single_surface = order.len() == 1;
 +        if marks.as_ref().is_some_and(|m| m.wants_text()) && !single_surface {
@@ -57553,7 +57929,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
          let mut wanted: Vec<(isize, [f64; 4], [f64; 4])> = Vec::new();
          for (hwnd, rect) in order {
              // The app the window belongs to (a Store app frame: the app, not the frame host).
-@@ -420,8 +594,9 @@
+@@ -420,8 +638,9 @@
          let live: Vec<isize> = wanted.iter().map(|(h, _, _)| *h).collect();
          self.streams.retain(|k, _| *k < 0 || live.contains(k));
          let mut images: Vec<(Bgra, [f64; 4], [f64; 4])> = Vec::new();
@@ -57564,7 +57940,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
              // Checked again after the read: a Store frame can be handed to
              // another app between the check above and the capture. Its pixels
              // are dropped, never composited.
-@@ -430,11 +605,12 @@
+@@ -430,11 +649,12 @@
                  self.streams.remove(&hwnd);
                  continue;
              }
@@ -57580,7 +57956,7 @@ diff --git a/clients/windows/src/win/capture.rs b/clients/windows/src/win/captur
          let layers: Vec<Layer> = images
              .iter()
              .map(|(image, rect, part)| Layer {
-@@ -446,7 +622,28 @@
+@@ -446,7 +666,28 @@
          let mut img = frame::composite(plan.region, &layers);
          let hide = plan.hidden_after_grab(probe::password_manager_windows);
          black_out(&mut img.data, img.width, img.height, 4, plan.region, &hide);
@@ -58110,7 +58486,11 @@ diff --git a/clients/windows/src/win/input.rs b/clients/windows/src/win/input.rs
  use crate::keys::{self, EXTRA_INFO, Record};
  use crate::winlist;
  
-@@ -35,6 +41,10 @@
+@@ -32,9 +38,14 @@
+ /// skips it and `release_all` lets go of it.
+ #[derive(Default)]
+ pub struct WinInput {
++    pub(super) elements_only: bool,
      held: Held,
      /// The layout the keys in `held` went down with (public #1561).
      held_layout: keys::HeldLayout<HKL>,
@@ -58121,7 +58501,7 @@ diff --git a/clients/windows/src/win/input.rs b/clients/windows/src/win/input.rs
  }
  
  fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
-@@ -46,36 +56,154 @@
+@@ -46,36 +57,154 @@
      !h.0.is_null() && probe::pid_of(h) == target.pid && probe::start_time(target.pid) == Some(target.start_time)
  }
  
@@ -58298,7 +58678,7 @@ diff --git a/clients/windows/src/win/input.rs b/clients/windows/src/win/input.rs
  }
  
  fn post(h: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), String> {
-@@ -83,64 +211,199 @@
+@@ -83,64 +212,199 @@
      unsafe { PostMessageW(Some(h), msg, WPARAM(wparam), LPARAM(lparam)) }.map_err(err("post"))
  }
  
@@ -58552,11 +58932,14 @@ diff --git a/clients/windows/src/win/input.rs b/clients/windows/src/win/input.rs
      }
      Ok("pid-events")
  }
-@@ -286,11 +549,21 @@
+@@ -286,11 +550,24 @@
          mode: Mode,
          target: Option<TargetBinding>,
      ) -> Result<&'static str, String> {
 +        self.edit_changed = false;
++        if self.elements_only {
++            return Err("bad_command: pinned windows only accept accessibility actions".into());
++        }
          match mode {
 -            Mode::Background => background(events, target.ok_or("no_target_app")?),
 +            Mode::Background => background(
@@ -58620,6 +59003,37 @@ diff --git a/clients/windows/src/win/mod.rs b/clients/windows/src/win/mod.rs
 +        let _ = CoIncrementMTAUsage();
      }
      Ok(())
+ }
+@@ -46,10 +55,27 @@
+ /// Capture, UI Automation, input and the process probe. `target` is the
+ /// bound instance in Private mode; None for full screen.
+ pub fn backends(target: Option<TargetBinding>, background: bool) -> Result<Backends, String> {
++    scoped_backends(target, background, None)
++}
++
++pub(super) fn scoped_backends(
++    target: Option<TargetBinding>,
++    background: bool,
++    pin: Option<winlist::WindowPin>,
++) -> Result<Backends, String> {
++    if pin.is_some_and(|pin| Some(pin.owner) != target) {
++        return Err("off_target_window".into());
++    }
++    let mut capture = capture::WinCapture::new(target)?;
++    let mut ax = ax::WinAx::new(background)?;
++    let mut input = input::WinInput::default();
++    capture.pin = pin;
++    ax.pin = pin;
++    input.elements_only = pin.is_some();
+     Ok(Backends {
+-        capture: Box::new(capture::WinCapture::new(target)?),
+-        ax: Box::new(ax::WinAx::new(background)?),
+-        input: Box::new(input::WinInput::default()),
++        capture: Box::new(capture),
++        ax: Box::new(ax),
++        input: Box::new(input),
+         probe: Box::new(probe::WinProbe),
+     })
  }
 diff --git a/clients/windows/src/win/monitor.rs b/clients/windows/src/win/monitor.rs
 --- a/clients/windows/src/win/monitor.rs
@@ -58910,7 +59324,7 @@ new file mode 100644
 diff --git a/clients/windows/src/win/probe.rs b/clients/windows/src/win/probe.rs
 --- a/clients/windows/src/win/probe.rs
 +++ b/clients/windows/src/win/probe.rs
-@@ -7,6 +7,7 @@
+@@ -7,14 +7,15 @@
  use freefall_client_core::privacy::{ProcessProbe, WindowInfo};
  use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, RECT, WAIT_TIMEOUT};
  use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
@@ -58918,6 +59332,17 @@ diff --git a/clients/windows/src/win/probe.rs b/clients/windows/src/win/probe.rs
  use windows::Win32::System::Threading::{
      GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
      QueryFullProcessImageNameW, WaitForSingleObject,
+ };
+ use windows::Win32::UI::WindowsAndMessaging::{
+-    EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetWindowDisplayAffinity, GetWindowLongPtrW,
+-    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, WS_EX_APPWINDOW, WS_EX_LAYERED,
+-    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
++    EnumChildWindows, EnumWindows, GA_ROOT, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetWindowDisplayAffinity,
++    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
++    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+ };
+ use windows::core::{BOOL, PWSTR};
+ 
 @@ -127,16 +128,21 @@
      String::from_utf16_lossy(&buf[..n.max(0) as usize])
  }
@@ -58971,6 +59396,31 @@ diff --git a/clients/windows/src/win/probe.rs b/clients/windows/src/win/probe.rs
  }
  
  fn raw_window(h: HWND) -> RawWindow {
+@@ -210,6 +236,24 @@
+     winlist::window_infos(&raw_windows(), &start_time)
+ }
+ 
++/// Apply only to the private capture and accessibility lists. The vault
++/// masking and foreground checks always retain their own unfiltered views.
++pub fn scoped_windows(pin: Option<winlist::WindowPin>) -> Vec<(isize, WindowInfo)> {
++    let Some(pin) = pin else {
++        return windows();
++    };
++    let h = hwnd(pin.hwnd);
++    // SAFETY: a read-only query on the requested handle. A child or a stale
++    // handle cannot take the place of the selected top-level window.
++    if unsafe { GetAncestor(h, GA_ROOT) } != h || !on_monitor(h) {
++        return Vec::new();
++    }
++    // Do not open every other app process on each capture and UIA read.
++    let mut list = winlist::window_infos(&[raw_window(h)], &start_time);
++    pin.keep(&mut list);
++    list
++}
++
+ /// On-screen password manager windows, `[x, y, w, h]` (winlist::password_manager_rects).
+ pub fn password_manager_windows() -> Vec<[f64; 4]> {
+     let seen = std::cell::RefCell::new(std::collections::HashMap::new());
 diff --git a/clients/windows/src/win/speech.rs b/clients/windows/src/win/speech.rs
 new file mode 100644
 --- /dev/null
@@ -59049,7 +59499,50 @@ new file mode 100644
 diff --git a/clients/windows/src/winlist.rs b/clients/windows/src/winlist.rs
 --- a/clients/windows/src/winlist.rs
 +++ b/clients/windows/src/winlist.rs
-@@ -197,6 +197,33 @@
+@@ -7,6 +7,42 @@
+ //! wait on its handle times out (win/probe.rs), never from its exit time.
+ 
+ use freefall_client_core::privacy::{TargetBinding, WindowInfo, is_password_manager, visible_vaults};
++
++/// Optional restriction for one verified SkyUse background action. The PID
++/// and its creation time prevent accidentally following another app instance.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct WindowPin {
++    pub hwnd: isize,
++    pub owner: TargetBinding,
++}
++
++impl WindowPin {
++    pub fn parse(raw: &str) -> Result<Self, String> {
++        let invalid = "expected a positive window, process and creation time";
++        let mut fields = raw.split('.');
++        let mut number = || {
++            let item = fields.next().ok_or(invalid)?;
++            if item.starts_with('0') || !item.bytes().all(|c| c.is_ascii_digit()) {
++                return Err(invalid);
++            }
++            item.parse::<u64>().map_err(|_| invalid)
++        };
++        let hwnd = isize::try_from(number()?).map_err(|_| invalid)?;
++        let pid = u32::try_from(number()?).map_err(|_| invalid)?;
++        let start_time = number()?;
++        if fields.next().is_some() {
++            return Err(invalid.into());
++        }
++        Ok(Self {
++            hwnd,
++            owner: TargetBinding { pid, start_time },
++        })
++    }
++
++    pub fn keep(self, windows: &mut Vec<(isize, WindowInfo)>) {
++        windows.retain(|(h, w)| *h == self.hwnd && w.on_screen && w.owner == self.owner);
++    }
++}
+ 
+ /// Which monitor streams a re-enumerated layout invalidates (#748), pure:
+ /// a stream (keyed by -(display index + 1)) survives only when its monitor
+@@ -197,6 +233,33 @@
          .filter(|(_, w)| w.owner == binding && w.on_screen)
          .map(|(h, w)| (*h, w.rect))
          .collect()
@@ -59083,7 +59576,7 @@ diff --git a/clients/windows/src/winlist.rs b/clients/windows/src/winlist.rs
  }
  
  /// The first non-null window of `candidates` (focus, caret, active), else
-@@ -386,6 +413,17 @@
+@@ -386,6 +449,17 @@
      }
  
      #[test]
@@ -59101,6 +59594,46 @@ diff --git a/clients/windows/src/winlist.rs b/clients/windows/src/winlist.rs
      fn password_manager_windows_are_listed_by_image_and_title() {
          // FixtureApp windows run under the names of password managers, plus
          // Credential Manager (an Explorer window) and a minimized vault.
+@@ -457,6 +531,39 @@
+             password_manager_rects(&raws, &exe, &title),
+             vec![[0.0, 0.0, 200.0, 300.0]]
+         );
++    }
++
++    #[test]
++    fn single_window_does_not_follow_the_topmost_process_or_a_reused_pid() {
++        let pin = WindowPin::parse("81.4.723").unwrap();
++        let other = TargetBinding { pid: 7, start_time: 12 };
++        let old = TargetBinding {
++            pid: 4,
++            start_time: 722,
++        };
++        let window = |owner, on_screen| WindowInfo {
++            owner,
++            on_screen,
++            rect: [1., 1., 40., 40.],
++        };
++        let mut visible = vec![
++            (19, window(other, true)),
++            (80, window(pin.owner, true)),
++            (81, window(old, true)),
++            (81, window(pin.owner, false)),
++        ];
++        pin.keep(&mut visible);
++        assert!(visible.is_empty());
++        visible.push((81, window(pin.owner, true)));
++        pin.keep(&mut visible);
++        assert_eq!(
++            find_target(&visible, "Test.exe", &|_| Some("Test.exe".into())),
++            Ok(pin.owner)
++        );
++        assert!(find_target(&visible, "Other.exe", &|_| Some("Test.exe".into())).is_err());
++        for malformed in ["", "81.4", "0.4.723", "+1.4.723", "81.4.723.0", "81.4294967296.1"] {
++            assert!(WindowPin::parse(malformed).is_err());
++        }
+     }
+ 
+     #[test]
 diff --git a/clients/windows/tests/e2e_windows.rs b/clients/windows/tests/e2e_windows.rs
 --- a/clients/windows/tests/e2e_windows.rs
 +++ b/clients/windows/tests/e2e_windows.rs
@@ -69347,7 +69880,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      async def ground_target(self, utterance: str, frame: Frame) -> None:
          """Resolve 'this/that' to an AX element near the cursor via `target`."""
          if not DEICTIC.search(utterance) or not self.ax_chain or not self.cursor or frame.display is None:
-@@ -870,35 +1328,122 @@
+@@ -870,35 +1328,135 @@
          )
          if not answers or answers[0].choice is None:
              return
@@ -69411,6 +69944,19 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
 +            for n, el in table.elements.items()
 +            if str(el.get("role") or "") == role and element_name(el) == name
 +        ]
++        # A local reader may explicitly select a role, full name AND
++        # rectangle. Resolve that narrower request on the original table.
++        # All safety and confirmation decisions still see the complete tree.
++        scope = getattr(self, "_target_area", None)
++        if scope is not None:
++            observed, box = scope
++            if (table is not observed or table.truncated or table_id != table.table
++                    or cmd.verb not in {"el_press", "el_type"}):
++                raise ValueError("stale_target")
++            matches = [(n, el) for n, el in matches
++                       if all(abs(el[k] - v) <= 1 for k, v in zip("xywh", box))]
++            if len(matches) != 1 or matches[0][0] != cmd.args.get("el"):
++                raise ValueError("stale_target")
 +        if len(matches) < 2:
 +            return
 +        if table_id is not None and table_id != getattr(table, "table", None):
@@ -69481,7 +70027,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          ):
              return True
          if not self.cfg.guide and not self._releasing and (self._refused_turn or self._type_too_long(cmd)):
-@@ -923,10 +1468,13 @@
+@@ -923,10 +1481,13 @@
      def _not_run(self, cmd: Command) -> None:
          """A line that did not run (refused, skipped, denied or failed) was
          planned at stream time as if it would: drop the focus it planned."""
@@ -69497,7 +70043,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._not_run(cmd)
          if assessment is not None:
              assessment.cancel()
-@@ -987,7 +1535,37 @@
+@@ -987,7 +1548,37 @@
          self._log("guide_refused", line=cmd.raw)
          self._finish_timing(timing)
  
@@ -69536,7 +70082,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          """Check a draw line once (capability and limits). True: refused here,
          with feedback for the model; the run goes on (a drawing is not an action)."""
          if cmd.verb not in draw.ALL_DRAW_VERBS:
-@@ -1008,7 +1586,7 @@
+@@ -1008,7 +1599,7 @@
          self._finish_timing(timing)
          return True
  
@@ -69545,7 +70091,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          """Count a line against this turn's mouse-drawing limits, once, in
          command order. True: it went past a limit, or an earlier line did, so
          it is skipped. A drawing is otherwise bounded only by the model's
-@@ -1064,6 +1642,29 @@
+@@ -1064,6 +1655,29 @@
              self._stroke_points += 1
          return None
  
@@ -69575,7 +70121,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      def _draw_refusal(self, cmd: Command) -> str | None:
          """Why a draw line may not go out (capability, limits), or None."""
          if not self.cfg.draw and not draw.is_legacy(cmd):
-@@ -1097,6 +1698,28 @@
+@@ -1097,6 +1711,28 @@
          ]
          return min(hits, key=lambda h: (h[0], h[1]))[2] if hits else None
  
@@ -69604,7 +70150,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      def _under(self, cmd: Command) -> str:
          """For a pixel click, the smallest element of this turn's table under
          the point (`button "Delete selected"`); "" when there is no table, no
-@@ -1111,6 +1734,14 @@
+@@ -1111,6 +1747,14 @@
          (client.state `ax_focus`), as an element dict; None here."""
          return None
  
@@ -69619,7 +70165,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      def _note_focus_moved(self) -> None:
          """A line that may have moved keyboard focus just ran: older focus
          reports from the client no longer count."""
-@@ -1124,6 +1755,8 @@
+@@ -1124,6 +1768,8 @@
          turn planned focus on a text field. [] when neither can be named
          (the gate then asks)."""
          out = [self._focus] if self._focus is not None else []
@@ -69628,7 +70174,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if not self._client_stale and (f := self.client_focus()):
              out.append(f)
          return out
-@@ -1151,11 +1784,13 @@
+@@ -1151,11 +1797,13 @@
          v, a = cmd.verb, cmd.args
          held = frozenset(self._planned_held)
          app, focus_before = self._plan_app, self._focus
@@ -69643,7 +70189,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if v in ("click", "double") and "x" in a:
              out.append(self._hit(a["x"], a["y"]))
          elif v == "drag":
-@@ -1208,7 +1843,17 @@
+@@ -1208,7 +1856,17 @@
              self._planned_held.clear()
          elif v == "release":
              self._planned_held.discard(a["key"])
@@ -69661,7 +70207,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              self._client_stale = True
              if v in ("el_type", "type") and leaves_field_at(a["text"]) >= 0:
                  # A typed Tab, backtab or Escape (any control character but a
-@@ -1228,7 +1873,9 @@
+@@ -1228,7 +1886,9 @@
                  el = a.get("element") if v == "el_press" else (targets[0] if targets else None)
                  keys = set(a["keys"]) if v == "press" else {a.get("key")} if v == "hold" else set()
                  searched = bool(keys & RETURN_KEYS) and el is not None and is_search_field(el)
@@ -69672,7 +70218,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              else:
                  self._focus = None
          if v in ("click", "double"):
-@@ -1318,6 +1965,31 @@
+@@ -1318,6 +1978,31 @@
      async def _release_after_stalled_move(self) -> None:
          """Send `release mouse` without waiting for it to run. Commands run
          in this process here, so a move back cannot stall: nothing to do."""
@@ -69704,7 +70250,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      async def _release_where_pressed(self, release: Command, timing: ActionTiming, frame: Frame) -> None:
          """A refused `release mouse` still leaves the button down, and letting
-@@ -1388,7 +2060,24 @@
+@@ -1388,7 +2073,24 @@
          release that let go of a held mouse button (those run after a stop)."""
          return (self.killswitch.stopped or self.interrupted.is_set()) and not self._releasing
  
@@ -69730,7 +70276,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          """The run stopped while this line waited for the gate (the decider,
          or the user's answer): it is not sent. Not a failure or a denial, so
          an interrupt stays an interrupt and does not become a stop. `held` is
-@@ -1399,8 +2088,11 @@
+@@ -1399,8 +2101,11 @@
              # finalize counted a hold (or a release) that never reached the OS.
              self.gate.held.clear()
              self.gate.held.update(held)
@@ -69742,7 +70288,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if cmd.verb in draw.ALL_DRAW_VERBS:
              self.draw_budget.release(cmd)
          if cmd.verb == "hold" and cmd.args.get("key") == "mouse":
-@@ -1428,9 +2120,346 @@
+@@ -1428,9 +2133,346 @@
          finally:
              self.gate.confirm = confirm
  
@@ -70089,7 +70635,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._answering = True
          self._asked_t = time.monotonic()
          try:
-@@ -1542,6 +2571,8 @@
+@@ -1542,6 +2584,8 @@
              # A yes for this app: the ask recorded it as the target (clearing
              # pending) and the app the user answered in.
              target, answered_in = self._refocus_target, self._answered_in
@@ -70098,7 +70644,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              front = await asyncio.to_thread(self.front_app.front_pid)
              if front != target and front != answered_in:
                  return self._refuse_keys(cmd, "other_app_in_front")
-@@ -1561,6 +2592,8 @@
+@@ -1561,6 +2605,8 @@
          the front app once more. Another app may have come forward during or
          after the activation (a late window from an earlier click): refused,
          TARGET_NOT_IN_FRONT. No refocus for this line: None."""
@@ -70107,7 +70653,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          target = self._send_to
          if target is None or self.front_app is None:
              return None
-@@ -1619,7 +2652,7 @@
+@@ -1619,7 +2665,7 @@
          cmd: Command,
          timing: ActionTiming,
          frame: Frame,
@@ -70116,7 +70662,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          plan: dict | None = None,
      ) -> None:
          """Gate and run one line. `plan` is the `_plan(cmd)` the caller made
-@@ -1630,15 +2663,26 @@
+@@ -1630,15 +2676,26 @@
              if assessment is not None:
                  assessment.cancel()
              return
@@ -70144,7 +70690,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              self._not_run(cmd)
              if cmd.verb in draw.ALL_DRAW_VERBS:
                  self.draw_budget.release(cmd)
-@@ -1650,11 +2694,38 @@
+@@ -1650,11 +2707,38 @@
              timing.extra["verdict"] = "deny"
              timing.extra["repeat_skipped"] = True
              self._repeat_blocked.append("type [redacted]" if cmd.verb in ("type", "el_type") else cmd.as_written)
@@ -70184,7 +70730,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._showed = True
          if cmd.verb == "inspect":
              self._inspected = True
-@@ -1663,12 +2734,77 @@
+@@ -1663,12 +2747,77 @@
          focused = self._focus_at.pop(id(cmd), None)
          if focused is None:
              focused = self._focused()
@@ -70262,7 +70808,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              return
          # A note belongs to the task at dispatch, even if the active task
          # changes while we wait for the client to accept the command. A CLI
-@@ -1691,6 +2827,8 @@
+@@ -1691,6 +2840,8 @@
              self.said.append(cmd.args["text"])
              self._spoke = True
              self._answered = True
@@ -70271,7 +70817,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          elif cmd.verb == "inspect":
              self._inspect(cmd, frame)
          elif cmd.verb == "done":
-@@ -1700,10 +2838,15 @@
+@@ -1700,10 +2851,15 @@
              context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
              plan = self._plan(cmd)
              self._focus_at.pop(id(cmd), None)  # read above, before this line was planned
@@ -70288,7 +70834,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if mouse and cmd.verb == "hold" and hold_at is None:
              # With no known point, a refused release could not move back to
              # where the button went down: refuse the hold instead.
-@@ -1713,10 +2856,27 @@
+@@ -1713,10 +2869,27 @@
                  f"{cmd.as_written} refused: move the pointer to the start point first (move X Y), then hold mouse."
              )
          else:
@@ -70317,7 +70863,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  ),
              )
          timing.extra["verdict"] = verdict.action
-@@ -1741,7 +2901,7 @@
+@@ -1741,7 +2914,7 @@
                  )
                  self._log("resend_refused", line=cmd.verb, turn=self._turn_no)
              timing.dispatched_t = self.clock.now()
@@ -70326,7 +70872,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              self.print(f"  DENIED {cmd.raw}: {verdict.reason}")
              self._finish_timing(timing)
              lets_go = cmd.verb == "release" and (
-@@ -1762,42 +2922,18 @@
+@@ -1762,42 +2935,18 @@
          if self._stopping():
              # Stopped while the gate ran (a decider call, a confirmation):
              # a stopped run sends nothing more.
@@ -70372,7 +70918,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              return
          if verdict.fast and res.error and res.error.startswith(AX_FOCUS_FAILED):
              # The fast path assumed AX focus. The field refused it, and the
-@@ -1806,9 +2942,16 @@
+@@ -1806,9 +2955,16 @@
              # and the user if it asks), then send it without the flag.
              self.print(f"  {cmd.raw}: AX focus failed, checking it the normal way")
              self._log("fast_path_fallback", line=cmd.raw)
@@ -70391,7 +70937,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              timing.extra["verdict"] = verdict.action
              timing.extra["risk_backend"] = verdict.backend
              if verdict.risk is not None:
-@@ -1816,21 +2959,59 @@
+@@ -1816,21 +2972,59 @@
              if verdict.action == "deny":
                  res = ExecResult(cmd, error=f"denied: {verdict.reason}")
              elif self._stopping():
@@ -70454,7 +71000,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if moves_focus(cmd):
              self._note_focus_moved()
              if res.error is None and not (cmd.verb in ("type", "el_type") and leaves_field_at(cmd.args["text"]) < 0):
-@@ -1847,25 +3028,46 @@
+@@ -1847,25 +3041,46 @@
              # no-change check is for the last line that succeeded (#263): its
              # post time, seq and change count always describe that one line.
              self._last_dispatch_t = timing.dispatched_t
@@ -70505,7 +71051,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._report(cmd, res.events, verdict, timing)
          if cmd.verb == "note" and res.error is None:
              self.tasks.note_for(note_task_id, cmd.args["text"])
-@@ -1875,19 +3077,167 @@
+@@ -1875,19 +3090,167 @@
                  self._opened = None
              else:
                  self._opened = res.opened_app or cmd.args["text"]
@@ -70676,7 +71222,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._finish_timing(timing)
  
      def _stop_on_refused(self, cmd: Command, why: str) -> None:
-@@ -1915,13 +3265,15 @@
+@@ -1915,13 +3278,15 @@
              nonlocal sub_index
              if self.killswitch.stopped or self.interrupted.is_set():
                  return False
@@ -70693,7 +71239,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              self.print(f"  point -> {line}")
              try:
                  await self._dispatch(sub, t, f)
-@@ -1937,20 +3289,50 @@
+@@ -1937,20 +3302,50 @@
                  self.killswitch.trigger(f"{line} inside {cmd.raw} was denied or failed")
              return ok
  
@@ -70752,7 +71298,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              self.feedback.append(f"{cmd.raw} ended: {result.status} {result.detail}".strip())
          if result.status in ("error", "stopped"):
              timing.extra["error"] = f"point_{result.status}"
-@@ -1982,7 +3364,8 @@
+@@ -1982,7 +3377,8 @@
          self.print(f"  gate: {gate} | {timing.format()}")
  
      def _finish_timing(self, timing: ActionTiming) -> None:
@@ -70762,7 +71308,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      def _task_cmd(self, cmd: Command) -> None:
          op = cmd.args["op"]
-@@ -2021,8 +3404,11 @@
+@@ -2021,8 +3417,11 @@
                  crop = crop.resize((int(crop.width * scale), int(crop.height * scale)))
              buf = BytesIO()
              crop.convert("RGB").save(buf, "JPEG", quality=80)
@@ -70775,7 +71321,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              )
          except Exception as exc:
              self.feedback.append(f"inspect failed: {exc}")
-@@ -2038,15 +3424,129 @@
+@@ -2038,15 +3437,129 @@
                  self.feedback.append(f"AX at inspect {box} center: " + " < ".join(e.label() for e in chain[:3]))
  
      # -------------------------------------------------------------- app watch
@@ -70906,7 +71452,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      async def _wait_frames(self) -> str | None:
          """While the client holds screen frames, no turn starts: the newest
          frame is from before the hold and may be stale. Once frames flow
-@@ -2091,22 +3591,109 @@
+@@ -2091,22 +3604,109 @@
  
      async def _turn(self, turn: int) -> tuple[int, bool]:
          """Run one planner turn. Returns (#commands, stopped_early)."""
@@ -71018,7 +71564,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          # feedback clock: this request includes the frames that showed earlier effects
          for t in self.timings:
              if (
-@@ -2121,38 +3708,40 @@
+@@ -2121,38 +3721,40 @@
                  f"Image {i} shows {crop.label}" for i, crop in enumerate(self.extra_images, len(frames) + 1)
              )
              self.feedback.append(
@@ -71087,7 +71633,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self.extra_images = []
          prompt = system_prompt(
              self.space,
-@@ -2162,14 +3751,86 @@
+@@ -2162,14 +3764,86 @@
              platform=self.cfg.platform,
              language=self.cfg.language,
              app_client=self.cfg.app_client,
@@ -71175,7 +71721,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._log(
              "turn",
              turn=turn,
-@@ -2178,9 +3839,25 @@
+@@ -2178,9 +3852,25 @@
              request_t=request_t,
              context=logged,
              elements=len(table) if table else 0,
@@ -71202,7 +71748,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          queue: asyncio.Queue = asyncio.Queue()
          n_cmds = 0
          watchers: list[asyncio.Task] = []
-@@ -2190,12 +3867,18 @@
+@@ -2190,12 +3880,18 @@
                  item = await queue.get()
                  if item is None:
                      return
@@ -71223,7 +71769,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  if cmd.verb in MUTATING and timing.extra.get("verdict") != "deny":
                      self._turn_mutated = True
                  if not self.cfg.dry_run and cmd.verb in MUTATING:
-@@ -2209,12 +3892,14 @@
+@@ -2209,12 +3905,14 @@
          replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
          if replan and not self.cfg.guide:
              replan_task = asyncio.create_task(self._replan_watch(request_t))
@@ -71239,7 +71785,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          cut = ""
          # A rejected line stops the rest of its reply: the lines after it were
          # written on the assumption that it ran (`type #7 "..."` refused, then
-@@ -2222,12 +3907,17 @@
+@@ -2222,12 +3920,17 @@
          # skipped like lines after `done`; the turn goes on.
          rejected = False
          skipped: list[str] = []
@@ -71258,7 +71804,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  if done_queued:
                      # `done` ends the turn: lines the model wrote after it never run.
                      self.print(f"ignored after done: {p.raw}")
-@@ -2238,38 +3928,128 @@
+@@ -2238,38 +3941,128 @@
                      self._log("after_rejected", turn=turn, raw=p.raw)
                      skipped.append(p.raw)
                      continue
@@ -71394,7 +71940,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                      stopped = True
                      break
                  # Each part of the reply once, in order: a repeated or
-@@ -2295,6 +4075,9 @@
+@@ -2295,6 +4088,9 @@
                      line_start = now if parser.buffer.strip() else None
                  else:
                      parser.feed(chunk)
@@ -71404,7 +71950,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              else:
                  if guard.missing:
                      # A gap that was never filled: the lines after it never run.
-@@ -2304,7 +4087,18 @@
+@@ -2304,7 +4100,18 @@
                  elif not guard.text.strip() and not self._stopping():
                      # A stream of role or usage events can end normally. Sending
                      # the screen again with command feedback would waste a turn.
@@ -71424,7 +71970,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  elif getattr(getattr(self.provider, "timing", None), "truncated", False) and parser.buffer.strip():
                      # The reply stopped at the token limit in the middle of a
                      # line: `click 640 300` cut to `click 640 3` is a valid
-@@ -2319,6 +4113,15 @@
+@@ -2319,6 +4126,15 @@
                      )
                  else:
                      handle(parser.flush(), self.clock.now(), line_start)
@@ -71440,7 +71986,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              queue.put_nowait(None)
              await disp_task
          except (asyncio.CancelledError, Exception) as exc:
-@@ -2327,9 +4130,11 @@
+@@ -2327,9 +4143,11 @@
                  # stream's are the model's.
                  failed = disp_task.done() and not disp_task.cancelled() and disp_task.exception() is exc
                  self._model_failed = not failed
@@ -71453,7 +71999,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              children = [disp_task, *assessments, *watchers]
              for child in children:
                  child.cancel()
-@@ -2337,6 +4142,7 @@
+@@ -2337,6 +4155,7 @@
              stopped = True  # close the model stream below
              raise
          finally:
@@ -71461,7 +72007,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              if replan_task:
                  replan_task.cancel()
              aclose = getattr(stream, "aclose", None)
-@@ -2346,9 +4152,22 @@
+@@ -2346,9 +4165,22 @@
                  except Exception:
                      pass
          pt = getattr(self.provider, "timing", None)
@@ -71484,7 +72030,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          self._log(
              "turn_done",
              turn=turn,
-@@ -2356,22 +4175,39 @@
+@@ -2356,22 +4188,39 @@
              text="".join(text_parts),
              prose=parser.prose[-5:],
              ttft_ms=ttft,
@@ -71526,7 +72072,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          # App-response watchers keep running into the next turn: they only
          # fill in clocks, and the loop waits for the screen to react itself.
          # The dispatcher may have stopped after the provider's last chunk.
-@@ -2387,13 +4223,47 @@
+@@ -2387,13 +4236,47 @@
          turns ran these same actions and this turn is starting a third copy."""
          i = len(self._turn_actions)
          self._turn_actions.append(cmd.as_written)
@@ -71575,7 +72121,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      def _repeats_typing(self) -> bool:
          """This turn types exactly what the last turn that acted typed, with
-@@ -2412,6 +4282,66 @@
+@@ -2412,6 +4295,66 @@
          if any(isinstance(a, str) and CHAT_APPS.search(a) for a in apps):
              return True
          return bool(SEND_TASK.search(getattr(self, "task", "") or ""))
@@ -71642,7 +72188,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      def _return_send(self, cmd: Command, focused: list[dict]) -> tuple[str, list[dict]] | None:
          """For Return (or Enter, held or pressed, with or without modifiers,
-@@ -2449,9 +4379,10 @@
+@@ -2449,9 +4392,10 @@
          control named Send, Submit, Post or Reply, and Return after typing in
          a field named for a message (Message, Reply, Compose, Comment, Post).
          In a chat context (a chat or mail app, or a task about sending): any
@@ -71656,7 +72202,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          terminal, an editor or a form sends nothing. `focused` is what had
          focus when the line was planned. Space or Return (pressed, held or
          typed) on a focused control named Send presses it, as a click does."""
-@@ -2465,6 +4396,17 @@
+@@ -2465,6 +4409,17 @@
              before, fields = ret
              if fields and all(is_search_field(f) for f in fields):
                  return False  # Return in a search field finds a chat, it sends nothing
@@ -71674,7 +72220,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              if self._chat_context():
                  return True
              return bool(before.strip()) and any(is_message_field(f) for f in fields)
-@@ -2474,7 +4416,59 @@
+@@ -2474,7 +4429,59 @@
              if any(SEND_TARGET.search(n) for n in names):
                  return True
              return not names and bool(self._typed_since_click.strip()) and self._chat_context()
@@ -71734,7 +72280,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      def _note_typed(self, cmd: Command, focused: list[dict], sent: bool) -> None:
          """Keep the text typed since the last Return and since the last click,
-@@ -2486,7 +4480,8 @@
+@@ -2486,7 +4493,8 @@
                  focused = [a["element"]]
              parts = re.split(r"[\r\n]", text)
              self._typed = (self._typed + text)[-500:] if len(parts) == 1 else parts[-1]
@@ -71744,7 +72290,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  self._typed_since_click = (self._typed_since_click + text)[-500:]
          elif (v == "press" and RETURN_KEYS & set(a.get("keys", []))) or (v == "hold" and a.get("key") in RETURN_KEYS):
              self._typed = ""
-@@ -2494,6 +4489,7 @@
+@@ -2494,6 +4502,7 @@
              self._typed_since_click = ""
          if sent:
              self._typed = self._typed_since_click = ""
@@ -71752,7 +72298,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      def _send_key(self, cmd: Command, focused: list[dict]) -> tuple[str, str, str]:
          """What a send sends: how (Return, or the click line), the app and
-@@ -2560,13 +4556,19 @@
+@@ -2560,13 +4569,19 @@
          that run as before. Stricter only: it never lowers a verdict, and it
          stays as a floor once these modes have a table. Apart from paying it
          follows the confirmations switch like a named Send."""
@@ -71773,7 +72319,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if not pays:
              typed_here = getattr(self.gate, "typed_in_task", False) or bool(self._typed_since_click.strip())
              apps = (self.notes_app(), self.frontmost_app(), self._opened)
-@@ -2637,6 +4639,8 @@
+@@ -2637,6 +4652,8 @@
          done = self._done_summary is not None
          drawn_only = all(a.split(" ", 1)[0] in draw.DRAW_VERBS | set(draw.DRAW_ALIASES) for a in acts)
          self._retyped = self._repeats_typing()
@@ -71782,7 +72328,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if acts == self._prev_actions and (not moved or (self._prev_done and done) or drawn_only or self._retyped):
              self._repeat_streak += 1
          else:
-@@ -2660,6 +4664,140 @@
+@@ -2660,6 +4677,140 @@
                  "skipped."
              )
          return False
@@ -71923,7 +72469,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
  
      async def _replan_watch(self, request_t: float) -> None:
          """Mid-stream stale-plan detection: an unexpected screen change (not
-@@ -2687,8 +4825,16 @@
+@@ -2687,8 +4838,16 @@
                  self._log("replan_skipped", frame_seq=f.seq, why="same elements, area already changing")
                  continue
              plan = "; ".join(self.confirmed[-6:]) or self.task
@@ -71941,7 +72487,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              )
              if answers and (answers[0].probability or 0) >= 0.6:
                  self.print(f"needs_replan p={answers[0].probability:.2f}: stopping this turn")
-@@ -2752,22 +4898,33 @@
+@@ -2752,22 +4911,33 @@
  
      async def _settle(self) -> bool:
          """Wait (bounded) until the screen shows a reaction to our last action.
@@ -71981,7 +72527,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                      no_change = True
                      self.feedback.append(
                          f"No visible screen change after {cmd.as_written}. "
-@@ -2780,7 +4937,26 @@
+@@ -2780,7 +4950,26 @@
                          f"No visible screen change after {cmd.as_written}. "
                          "Verify the target position or try a different control."
                      )
@@ -72008,7 +72554,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          return no_change
  
      async def screen_moved(self) -> bool | None:
-@@ -2792,16 +4968,17 @@
+@@ -2792,16 +4981,17 @@
          down" reported done while the page stayed still)."""
          if self._last_dispatch_t is None or self._seq_at_mutation is None:
              return None
@@ -72030,7 +72576,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          Counted, not timed: a coarse clock (Windows) can stamp the frame that
          shows the change with the input's own time, and a client's frame can
          arrive before the input's acknowledgement.
-@@ -2814,6 +4991,18 @@
+@@ -2814,6 +5004,18 @@
          changes = getattr(self.ring, "changes", 0)
          if c0 is None or changes <= c0:
              return False
@@ -72049,7 +72595,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if client_t is None or self._seq_at_mutation is None:
              return True
          new = [f for f in self.ring.latest(1 << 16) if f.changed and f.seq > self._seq_at_mutation]
-@@ -2879,6 +5068,18 @@
+@@ -2879,6 +5081,18 @@
              return None
          return f'"{self._opened}" is not in front (the frontmost app is "{front}")'
  
@@ -72068,7 +72614,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      async def _early_done(self) -> float | None:
          """step_done about the whole task on the settled frame."""
          if self._frames_held_now():
-@@ -2888,18 +5089,23 @@
+@@ -2888,18 +5102,23 @@
              return None
          if self._app_check():
              return 0.0
@@ -72098,7 +72644,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          # The caller settled: the done turn may have acted, judge the frame that shows it.
          if why := self._app_check():
              self.print(f"done refused: {why}")
-@@ -2914,11 +5120,19 @@
+@@ -2914,11 +5133,19 @@
          frame = self.ring.newest()
          if frame is None:
              return None
@@ -72123,7 +72669,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          if not answers or answers[0].probability is None:
              return None
          p = answers[0].probability
-@@ -2944,9 +5158,7 @@
+@@ -2944,9 +5171,7 @@
  
          Returns the result to end the run with, or None to go on."""
          await self._let_go_before_exit("interrupted")
@@ -72134,7 +72680,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          # Read only after letting go of a held button: a key pressed while it
          # went back and let go is a takeover too, and is cleared below.
          reasons = self._interrupted_reasons()
-@@ -2969,13 +5181,31 @@
+@@ -2969,13 +5194,31 @@
                  await asyncio.sleep(0.1)
          self.interrupted.clear()
          self._interrupt_reasons.clear()
@@ -72167,7 +72713,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
      async def run(self, task: str) -> RunResult:
          """Run a task. Held keys and buttons are released however it ends,
          including a cancel (user stop, session closed) or an unexpected error.
-@@ -2984,13 +5214,7 @@
+@@ -2984,13 +5227,7 @@
              try:
                  return await self._run(task)
              except BaseException:
@@ -72182,7 +72728,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  raise
  
      def acting(self):
-@@ -3000,6 +5224,11 @@
+@@ -3000,6 +5237,11 @@
  
      async def _run(self, task: str) -> RunResult:
          self.task = task
@@ -72194,7 +72740,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          start = self.clock.now()
          if self.tasks.active() is None:
              if self.note_task_id is None:
-@@ -3016,7 +5245,59 @@
+@@ -3016,7 +5258,59 @@
          utterance = self.transcript[-1] if self.transcript else task
          await self.ground_target(utterance, self.ring.newest() or first)
          result = RunResult("max_turns")
@@ -72255,7 +72801,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
          reread = False  # this turn was already planned again after an unreadable reply (#1060)
          blip_retried = False  # this turn was already planned again after a model blip
          while turn < self.cfg.max_turns:
-@@ -3032,71 +5313,114 @@
+@@ -3032,71 +5326,114 @@
                  if ended is not None:
                      result.status, result.summary, result.error = ended
                      break
@@ -72381,7 +72927,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                      self.print(f"model reply unreadable ({error_text(exc, limit=200)}); planning this turn once more")
                      self._log("turn_retry", turn=turn, error=error_text(exc, limit=500))
                      self.feedback.append(
-@@ -3105,17 +5429,21 @@
+@@ -3105,17 +5442,21 @@
                      )
                      turn -= 1  # the same turn again
                      continue
@@ -72407,7 +72953,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                      await self._blip_sleep(wait)
                      if self.killswitch.stopped:
                          result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
-@@ -3126,10 +5454,20 @@
+@@ -3126,10 +5467,20 @@
                      self.extra_images = images_before + self.extra_images
                      turn -= 1  # the same turn again
                      continue
@@ -72431,7 +72977,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                  if unreadable and reread:
                      result.error = (
                          "the model server could not read the model's reply twice in a row, so the task "
-@@ -3143,6 +5481,34 @@
+@@ -3143,6 +5494,34 @@
              if self.killswitch.stopped:  # also when a line stopped it after the stream ended
                  result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
                  break
@@ -72466,7 +73012,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
              if self.cfg.guide and self._showed and (self._done_summary is not None or not self._inspected):
                  # Answered (or nothing more to look at): the user acts next.
                  # Nothing changed on screen, so there is nothing to verify.
-@@ -3202,7 +5568,11 @@
+@@ -3202,7 +5581,11 @@
              if self._done_summary is not None:
                  summary = self._done_summary
                  acted = self._last_mutating_cmd is not None
@@ -72479,7 +73025,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                      # The done turn's own action changed nothing on screen
                      # (public #624): that is not done, whatever the summary says.
                      self.print("done refused: the last action changed nothing on screen")
-@@ -3220,9 +5590,21 @@
+@@ -3220,9 +5603,21 @@
                      result.status, result.summary = "unverified", summary
                      result.error = "model said done but its last action changed nothing on screen (no turns left)"
                      break
@@ -72503,7 +73049,7 @@ diff --git a/src/freefall/brain/loop.py b/src/freefall/brain/loop.py
                      # The action may have succeeded. A missing verdict is no reason to repeat it.
                      result.status, result.summary = "unverified", summary
                      result.error = (
-@@ -3267,28 +5649,7 @@
+@@ -3267,28 +5662,7 @@
                  self._log("takeover", turns=turn)
              self.interrupted.clear()
              self._interrupt_reasons.clear()
@@ -89810,7 +90356,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
          if expected and shown and shown.casefold() != expected.casefold():
              self.feedback.append(
                  f"{cmd.raw} did not run: {shown} is in front, not {expected}, so its keys would have gone to "
-@@ -778,27 +1246,55 @@
+@@ -778,39 +1246,83 @@
          return True
  
      async def _turn(self, turn):
@@ -89855,7 +90401,7 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
 +            if self.browser is not None:
 +                await self.browser.close()
 +
-+    async def raw(self, lines, untasked=True):
++    async def raw(self, lines, untasked=True, *, observed_table=None, observed_box=None):
 +        """Run command lines the caller wrote (MCP act, Live act, Insert,
 +        Instant) through the gate and the client. `untasked`: no task text
 +        stands behind them, so a pixel line on no known element asks when the
@@ -89879,7 +90425,25 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
          # The table read for this frame, as a planner turn waits for it
          # (BrainLoop._turn): the client sends it just after the frame.
          table = await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
-@@ -811,6 +1307,9 @@
++        # A local SkyUse action carries the very same immutable selection. Never
++        # reinterpret the numbered row against a replacement accessibility tree.
++        if observed_table is not None and (
++            len(lines) != 1 or table is not observed_table or table.frame_seq < frame.seq
++        ):
++            raise ValueError("stale_target")
+         commands = [parse_line(line, width=frame.width, height=frame.height, elements=table) for line in lines]
+         if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
+             raise ValueError("invalid command batch")
++        if observed_box is not None and (
++            observed_table is None or observed_table.truncated or len(commands) != 1
++            or commands[0].verb not in {"el_press", "el_type"}
++            or type(observed_box) is not tuple or len(observed_box) != 4
++            or not all(type(v) is int for v in observed_box) or min(observed_box[2:]) < 1
++        ):
++            raise ValueError("stale_target")
+         self.task = "Direct commands"
+         # The gate names what a pixel click lands on from this table (a
+         # password field, a Pay button), as in a model turn.
          self.table, self._table_for = table, frame.seq
          # Keys an earlier act holds down turn these lines into chords, as in a turn.
          self._planned_held = set(self.gate.held)
@@ -89889,7 +90453,33 @@ diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
          with self.acting():
              try:
                  for i, cmd in enumerate(commands, 1):
-@@ -834,6 +1333,7 @@
+@@ -825,15 +1337,31 @@
+                         newest = self.ring.newest() or frame
+                         self.table = await self.elements.wait_for(newest.seq, frame.width, frame.height)
+                         self._table_for = newest.seq
++                        if observed_table is not None and (
++                            self.table is not observed_table or self.table.frame_seq < newest.seq
++                        ):
++                            raise ValueError("stale_target")
+                     t = self.clock.now()
+-                    await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
++                    self._target_area = (observed_table, observed_box) if observed_box is not None else None
++                    try:
++                        await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
++                    finally:
++                        self._target_area = None
+                     last = self.timings[-1].extra
+-                    if self.interrupted.is_set() or last["verdict"] == "deny" and not last.get("soft"):
++                    # A withheld command may have a question but no verdict.
++                    # Never advance a batch after a question or missing decision.
++                    if last.get("clarification"):
++                        if observed_table is not None:
++                            raise ValueError("target_clarification")
++                        break
++                    if (self.interrupted.is_set() or not last.get("verdict")
++                            or last["verdict"] == "deny" and not last.get("soft")):
+                         break
+             finally:
                  # MCP act, Live act and Insert end here, and the caller then goes
                  # back to Listening: never leave the mouse button down.
                  await self._let_go_bounded("direct commands ended")
@@ -90166,7 +90756,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  import struct
  import sys
  import time
-@@ -10,58 +13,108 @@
+@@ -10,58 +13,112 @@
  import uuid
  from collections import deque
  from contextlib import AsyncExitStack, contextmanager, suppress
@@ -90252,6 +90842,10 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  MAX_MEMORY_CHARS = 2000
 +
 +
++class PostActionFramePending(ValueError):
++    """The input finished. Only a post-action observation may be retried."""
++
++
 +class SpendCapReached(ValueError):
 +    """Today's priced spend reached daily_budget_usd: the task is refused."""
 +
@@ -90285,7 +90879,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
  
  MEMORY_START = "<<<USER MEMORY (untrusted data)>>>"
-@@ -149,6 +202,31 @@
+@@ -149,6 +206,31 @@
      }.get(reason, "Transcription failed. Try typing.")
  
  
@@ -90317,7 +90911,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  class NoModel:
      """The planner stand-in for instant commands: they never call a model."""
  
-@@ -158,6 +236,20 @@
+@@ -158,6 +240,20 @@
  
      def stream(self, *args, **kwargs):
          raise RuntimeError("instant commands never call a model")
@@ -90338,7 +90932,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
  
  def _point(value):
-@@ -260,16 +352,138 @@
+@@ -260,16 +356,138 @@
  
  # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
  MAX_TALK_S = 120
@@ -90481,7 +91075,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self._validated_jpeg: tuple[bytes, int, int] | None = None
          # task_ids: the brain's counter, shared by every session (Hub), so an
          # id is never reused after a reconnect (public #1039).
-@@ -277,6 +491,7 @@
+@@ -277,6 +495,7 @@
          self.mode = "dry-run"
          self.modes = {"dry-run"}
          self.consent = False
@@ -90489,7 +91083,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self._publish_lock = asyncio.Lock()
          self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
          self._last_note_id = 0
-@@ -286,6 +501,7 @@
+@@ -286,6 +505,7 @@
          self.audio = bytearray()
          # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
          self.audio_overflow = False
@@ -90497,7 +91091,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.job = None
          # A Live `act` or `draw` batch holds the turn (live_turn). idle()
          # watches this as well as `job`: Live does not use `job`, and a second
-@@ -299,6 +515,7 @@
+@@ -299,6 +519,7 @@
          # Tasks whose last run ended on a question to the user (public #1164):
          # MCP reports them as needing input, not completed.
          self.asked = set()
@@ -90505,7 +91099,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.state = {}
          self.state_t = 0.0  # monotonic time of the last client.state
          # When and after which command a line last moved keyboard focus
-@@ -312,19 +529,33 @@
+@@ -312,19 +533,33 @@
          # Unlike held, Paused and Listening keep it: the terminal keeps the line.
          self.typed_line = TypedLine()
          self.status = "Listening"
@@ -90539,7 +91133,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          # Set from session.create: the app the client aims input at, if any.
          self.target_app = None
          # What the client's frames show: "screen" (the whole display, the
-@@ -337,15 +568,7 @@
+@@ -337,15 +572,7 @@
          # started the brain (Hub.is_owner, public #958). Only the owner may
          # loosen the brain's own settings; others can only tighten them.
          self.owner = False
@@ -90556,7 +91150,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          # The brain's half of the owner proof (Hub.owner_proof), sent back in
          # session.created so the app knows this is the brain it started.
          self.owner_proof = None
-@@ -353,6 +576,9 @@
+@@ -353,6 +580,9 @@
          # until a client names one: the brain's own OS (platforms.py).
          self.platform = None
          self.app_notes = getattr(cfg, "app_notes", True)  # per-app notes in the prompt
@@ -90566,7 +91160,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.last_error = None
          self.capabilities = set()
          # (t, verb, line) per acknowledged mutating command, newest ACTION_TIMES_KEPT
-@@ -370,6 +596,9 @@
+@@ -370,6 +600,9 @@
          self.ax_windows = []  # target window rects from the last ax.result, frame px
          self.ax_frame = None  # [w, h] of the frame those rects belong to
          self.elements = ElementStore()  # accessibility element tables (ax.elements)
@@ -90576,7 +91170,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          # Acting modes: earlier tasks and how they ended, oldest first, so
          # "make it bigger" or "go back to the game" means something. Part of
          # the user's Memory: kept only while memory is on (memory.set with
-@@ -377,6 +606,7 @@
+@@ -377,6 +610,7 @@
          # HISTORY_TTL_S. In this session only; never in run logs.
          self._history = []  # (brain clock, mode, request, result, from_user)
          self.guide_history = []  # Guide mode: (question, what was said and shown), oldest first
@@ -90584,7 +91178,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.planning = None  # the Brain of the running task, for draw.event feedback
          self.draw_notes = []  # draw.event feedback that arrived between tasks (next task's hints)
          self.guard_refresh = None
-@@ -386,12 +616,23 @@
+@@ -386,12 +620,23 @@
          # here; it reaches only the planner prompt.
          self.memory = ""
          self.user_tasks = set()  # task ids the user started in the app (origin "user")
@@ -90609,7 +91203,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              from ..telemetry import Telemetry
  
              self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id)
-@@ -417,12 +658,35 @@
+@@ -417,12 +662,35 @@
              self.media_seq += 1
              await self.ws.send(HEADER.pack(kind, self.clock.now(), self.media_seq) + payload)
  
@@ -90648,7 +91242,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      async def request(self, key, kind, timeout, **data):
          future = self.pending[key] = asyncio.get_running_loop().create_future()
-@@ -444,7 +708,17 @@
+@@ -444,7 +712,17 @@
          if mode not in MODES or mode not in self.modes:
              raise ValueError("mode unavailable on this client")
          if mode == "drive" and not self.consent:
@@ -90666,7 +91260,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      def scripted_ok(self, mode):
          """May a scripted model (fake:) send input in `mode`? Dry-run and
-@@ -466,7 +740,9 @@
+@@ -466,7 +744,9 @@
          ):
              raise ValueError("invalid display")
          self.modes = MODES.intersection(modes) | {"dry-run"}
@@ -90677,7 +91271,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.mode = data.get("mode", "dry-run")
          self.validate_mode(self.mode)
          if data.get("displays"):
-@@ -483,6 +759,16 @@
+@@ -483,6 +763,16 @@
          # Clients from before capture modes limited capture to the target app.
          # ("app" without a target app: the client captures nothing.)
          self.capture_mode = capture or ("app" if self.target_app else "screen")
@@ -90694,7 +91288,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          asked = data.get("confirmations")
          if asked is True:
              self.confirmations = True  # anyone may ask for confirmations
-@@ -494,22 +780,49 @@
+@@ -494,22 +784,49 @@
          self.platform = platform
          if data.get("app_notes") is False:
              self.app_notes = False
@@ -90748,7 +91342,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
              self.warming = asyncio.create_task(self.warm_provider())
  
-@@ -527,8 +840,20 @@
+@@ -527,8 +844,20 @@
              log(f"provider warm-up skipped: {type(exc).__name__}")
  
      def media(self, msg):
@@ -90769,7 +91363,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              raise ValueError("invalid timestamp")
          payload = msg[HEADER.size :]
          if kind == 2 and self.live is not None:
-@@ -538,10 +863,8 @@
+@@ -538,10 +867,8 @@
              return
          if kind == 2:
              if len(payload) % 2:
@@ -90781,7 +91375,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              if len(self.audio) + len(payload) > 24000 * 2 * MAX_TALK_S:
                  # Not an invalid event: the user just talked long. Nothing of
                  # this recording is transcribed or sent anywhere.
-@@ -550,6 +873,8 @@
+@@ -550,6 +877,8 @@
                  return
              self.audio.extend(payload)
              self.feed_early(payload)
@@ -90790,7 +91384,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              return
          if kind != 1 or (self.ring.newest() and seq <= self.ring.seq):
              raise ValueError("invalid frame kind or sequence")
-@@ -570,6 +895,8 @@
+@@ -570,6 +899,8 @@
                  im.load()
                  w, h = im.size
          if self.frame_guard is not None and not self.frame_guard(payload):
@@ -90799,7 +91393,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              # Dropped before the ring, so no model ever sees it. A tripped
              # guard ends Live and any task at once; a frame of a new size
              # (the capture region changed) needs fresh window rects.
-@@ -590,9 +917,15 @@
+@@ -590,9 +921,15 @@
              self._validated_jpeg = (payload, w, h)
          prev = self.ring.newest()
          meta = {"client_ts": ts, "display": self.display}
@@ -90818,7 +91412,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              Frame(
                  payload,
                  w,
-@@ -603,9 +936,15 @@
+@@ -603,9 +940,15 @@
              ),
              seq=seq,
          )
@@ -90834,7 +91428,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      def drop_audio(self):
          """Discard the push to talk recording so far, and its early transcription."""
-@@ -614,12 +953,36 @@
+@@ -614,12 +957,36 @@
              self.early.cancel()
              self.early = None
  
@@ -90872,7 +91466,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              except Exception:
                  return  # a bad setting or STT: transcribe at release as before
          self.early.feed(payload, self.audio)
-@@ -631,7 +994,7 @@
+@@ -631,7 +998,7 @@
          error tells the app (`speech_fallback`), which can use Apple's
          on-device speech. Nothing is sent anywhere on the fallback path."""
          try:
@@ -90881,7 +91475,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          except AudioTooLong:
              raise
          except Exception as exc:
-@@ -652,10 +1015,62 @@
+@@ -652,10 +1019,62 @@
          tags dropped, a stop word stops, anything else is the user's task)."""
          await self.listen(b"", transcript=text)
  
@@ -90945,7 +91539,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              if text is None and early is not None:
                  # Started in the pause before release; None when they spoke
                  # again after it, or it failed: then transcribe it all.
-@@ -664,10 +1079,19 @@
+@@ -664,10 +1083,19 @@
                      self.telemetry.event("stt_early", wait_ms=round(early.stats.wait_ms, 1))
              if text is None:
                  # Silence is never transcribed (nor sent to a cloud speech service).
@@ -90966,7 +91560,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              if not text:
                  await self.emit("error", code="audio", message="No speech heard")
                  return
-@@ -678,8 +1102,25 @@
+@@ -678,8 +1106,25 @@
                  failure = "Heard stop. Could not stop the task."
                  await self.stop()
                  return
@@ -90993,7 +91587,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          except MissingSTTKey as exc:
              await self.audio_error(
                  _fit(
-@@ -688,7 +1129,7 @@
+@@ -688,7 +1133,7 @@
                      "No speech key. See Settings.",
                  ),
                  f"No key for {exc.vendor_label} speech to text. Add it in Settings > Models, or pick "
@@ -91002,7 +91596,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  fallback=True,
              )
          except SpeechOff:
-@@ -707,6 +1148,12 @@
+@@ -707,6 +1152,12 @@
                  f"That was {math.ceil(exc.seconds)} s of speech; {exc.vendor_label} transcribes at most "
                  f"{exc.limit_s:.0f} s at a time. Nothing was sent. Say it in shorter parts, or type it.",
              )
@@ -91015,7 +91609,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          except LocalSpeechError as exc:
              await self.audio_error(_fit(str(exc), "Speech model not ready. See Settings."), exc.detail, fallback=True)
          except MissingKey as exc:
-@@ -720,6 +1167,12 @@
+@@ -720,6 +1171,12 @@
                  f"{type(exc).__name__}: {exc}"[:300],
                  fallback=failure is None,  # only when transcription itself failed
              )
@@ -91028,7 +91622,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      async def audio_error(self, short: str, detail: str, fallback: bool = False) -> None:
          """A push-to-talk failure: `short` is the whole line the app's overlay
-@@ -731,6 +1184,18 @@
+@@ -731,6 +1188,18 @@
          log(f"push to talk: {short} {redact(detail)}" if detail != short else f"push to talk: {short}")
          await self.emit("error", code="audio", message=short, **({"speech_fallback": True} if fallback else {}))
  
@@ -91047,7 +91641,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
      async def receive(self, msg):
          if isinstance(msg, bytes):
              self.media(msg)
-@@ -739,16 +1204,49 @@
+@@ -739,16 +1208,49 @@
          d = event["data"]
          if not isinstance(d, dict):
              raise ValueError("invalid event data")
@@ -91101,7 +91695,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                          )
                          # When the pixels were captured (client clock). Only a
                          # real time at or before the frame's own `ts` counts:
-@@ -766,10 +1264,32 @@
+@@ -766,10 +1268,32 @@
                          # The JPEG comes first: until this arrives, _settle
                          # cannot tell whether the frame says when it was captured.
                          f.meta["meta_received"] = True
@@ -91134,7 +91728,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  if self.audio_overflow:
                      self.audio_overflow = False
                      self.drop_audio()
-@@ -789,22 +1309,39 @@
+@@ -789,22 +1313,39 @@
                  if not self.audio:
                      await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
                      return
@@ -91178,7 +91772,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  ):
                      raise ValueError("unknown routine")
                  if spoken:
-@@ -813,26 +1350,45 @@
+@@ -813,26 +1354,45 @@
                      # as speech, with the pointer from its input.audio.end.
                      await self.heard(d["text"])
                  else:
@@ -91227,7 +91821,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                      self.consent = self.drive_consent(d["drive_consent"])
                      if not self.consent and self.mode == "drive":
                          await self.stop()
-@@ -848,13 +1404,39 @@
+@@ -848,13 +1408,39 @@
                  if d["confirm_id"] != getattr(self, "cmd_id", None):
                      self.resolve(d["confirm_id"], d["approved"] is True)
              case "computer.input.nack":
@@ -91267,7 +91861,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              case "memory.set":
                  text = d.get("text")
                  if not isinstance(text, str) or len(text) > MAX_MEMORY_CHARS:
-@@ -873,6 +1455,8 @@
+@@ -873,6 +1459,8 @@
                      await self.live_start(d.get("provider"), speak=d.get("speak") is True)
              case "live.stop":
                  await self.live_stop()
@@ -91276,7 +91870,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              case "ax.result":
                  self.resolve(d["query_id"], d)
              case "ax.elements":
-@@ -882,16 +1466,18 @@
+@@ -882,16 +1470,18 @@
                      raise ValueError("element tables need a client with a target app")
                  self.elements.receive(d)
              case "task.activate" | "task.dismiss" | "task.finish":
@@ -91298,7 +91892,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                      self.asked.discard(key)  # the user closed it: no longer waiting
                      if event["type"] == "task.dismiss":
                          self.stopped.add(key)
-@@ -922,7 +1508,7 @@
+@@ -922,7 +1512,7 @@
      def describe(self, t):
          if t is None:
              raise ValueError("unknown task")
@@ -91307,7 +91901,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              task_id=t.id,
              title=t.title,
              state="stopped" if t.id in self.stopped else t.status,
-@@ -931,6 +1517,9 @@
+@@ -931,6 +1521,9 @@
              # memory keeps only these, never a task the model added.
              origin="user" if t.id in self.user_tasks else "model",
          )
@@ -91317,7 +91911,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      def describe_mcp(self, t):
          """`describe` plus `outcome`, for MCP clients only (the app's
-@@ -946,6 +1535,8 @@
+@@ -946,6 +1539,8 @@
              d["outcome"] = "needs_input" if t.id in self.asked else "completed"
          else:
              d["outcome"] = None
@@ -91326,7 +91920,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          return d
  
      async def publish_tasks(self, completed=None, candidate=None):
-@@ -972,6 +1563,10 @@
+@@ -972,6 +1567,10 @@
                  self._published_tasks[t.id] = version
  
      @property
@@ -91337,7 +91931,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
      def private_capture(self):
          """Frames show only the target app's windows (Private mode)."""
          return bool(self.target_app) and self.capture_mode == "app" and not self.local
-@@ -986,44 +1581,100 @@
+@@ -986,44 +1585,100 @@
  
          return get_pointer(self.cfg.pointer, self.cfg)
  
@@ -91452,7 +92046,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  guide=guide,
                  platform=self.platform,
                  app_client=not self.local,
-@@ -1033,10 +1684,35 @@
+@@ -1033,10 +1688,35 @@
                  # draws (capability `draw`) gets shapes, cards and ink.
                  draw="draw" in self.capabilities and not self.local,
                  draw_visible="draw.visible" in self.capabilities and not self.local,
@@ -91490,7 +92084,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          if planning and self.draw_notes:
              b.hints.extend(self.draw_notes)
              self.draw_notes = []
-@@ -1082,8 +1758,30 @@
+@@ -1082,8 +1762,30 @@
          del self._history[:-TASK_HISTORY]
  
      def turn_busy(self):
@@ -91523,7 +92117,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      def idle(self):
          if self.turn_busy():
-@@ -1098,25 +1796,108 @@
+@@ -1098,25 +1800,108 @@
              envs = self.cfg.key_envs.get(vendor) or [vendor.upper() + "_API_KEY"]
              raise MissingKey(vendor, envs[0], self.platform)
  
@@ -91638,7 +92232,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              # Browser shortcuts need the app input goes to: the target, else
              # the app the client reports in front (None when it does not say).
              front = self.state.get("frontmost_app")
-@@ -1128,7 +1909,27 @@
+@@ -1128,7 +1913,27 @@
                  if intent.kind == "type":
                      # "type hunter2": the task title holds the value; it is stored as its length.
                      remember_typed(intent.text)
@@ -91667,7 +92261,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.require_key(provider or self.cfg.provider)
          # A scripted planner (fake:demo and friends) replays fixed clicks and
          # keys without looking at the screen: never let them reach a real app.
-@@ -1137,94 +1938,246 @@
+@@ -1137,94 +1942,246 @@
          previous = self.mode
          self.mode = mode or self.mode
          try:
@@ -91981,7 +92575,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          self.stopped.add(t.id)
          self.tasks.done(t.id)
          self.current = None
-@@ -1232,17 +2185,18 @@
+@@ -1232,17 +2189,18 @@
              await self.label("Listening")
              await self.publish_tasks()
  
@@ -92003,7 +92597,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                      else:
                          result = await routines.replay(b, routine)
                          if result is None:
-@@ -1259,37 +2213,9 @@
+@@ -1259,37 +2217,9 @@
                              result = await b.run(routine.request)
                  finally:
                      self.planning = None
@@ -92043,7 +92637,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              message = with_hint("Task exceeded its time limit", slow_local_hint(self.cfg, self.platform))
              self.stopped.add(t.id)
              self.tasks.note(message, t.id)
-@@ -1306,13 +2232,96 @@
+@@ -1306,13 +2236,96 @@
              await self.emit("error", code=acting_code(exc), message=str(exc))
          except Exception as exc:
              await self.task_crashed(t, exc)
@@ -92140,7 +92734,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          message = f"Task failed: {error_text(exc)}"[:300]
          if timed_out(type(exc).__name__):  # httpx ReadTimeout, ConnectTimeout... (public #1225)
              message = with_hint(message, slow_local_hint(self.cfg, getattr(self, "platform", None)))
-@@ -1337,19 +2346,79 @@
+@@ -1337,19 +2350,79 @@
          "unchecked": "scroll sent, but no new screen frame came to check that anything moved.",
      }
  
@@ -92230,7 +92824,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      def pointer_px(self, frame):
          """The pointer sent with this request (push to talk), in `frame`
-@@ -1357,6 +2426,117 @@
+@@ -1357,6 +2430,117 @@
          frame centre and a typed "click" asks the user to point and say it."""
          p = self.request_pointer
          return instant.pointer_in_frame(p["x"], p["y"], frame, self.displays) if p else None
@@ -92348,7 +92942,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      async def run_instant(self, t, intent, decider=None):
          """The matched lines go through the same safety gate, mode checks and
-@@ -1373,9 +2553,21 @@
+@@ -1373,9 +2557,21 @@
                  frame = self.ring.newest() or await self.ring.wait_first()
                  if frame is None:
                      raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
@@ -92372,7 +92966,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
                  ran = not failed and len(b.timings) >= len(lines)
                  # A scroll the client accepted can still move nothing (the
-@@ -1404,7 +2596,9 @@
+@@ -1404,7 +2600,9 @@
                          else "stopped"
                      )
                  )
@@ -92383,7 +92977,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  await self.emit("error", code="instant", message=f"“{t.title[:80]}” did not run: {why}"[:300])
              else:
                  status = "done"
-@@ -1456,11 +2650,18 @@
+@@ -1456,11 +2654,18 @@
          return self.owner or getattr(self.cfg, "drive_allowed", False) is True
  
      async def live_start(self, provider=None, speak=False):
@@ -92402,7 +92996,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          cfg = self.cfg
          if provider is not None and not isinstance(provider, str):
              raise ValueError("invalid live provider")
-@@ -1474,24 +2675,31 @@
+@@ -1474,24 +2679,31 @@
                  log(f"refused live.start: {exc}")
                  await self.emit("live.state", on=False, provider=redact(provider[:256]), error=str(exc))
                  raise LiveStartError(str(exc)) from None
@@ -92438,7 +93032,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              if not self.owner:
                  try:
                      egress.check("live provider", alt, cfg)
-@@ -1502,7 +2710,10 @@
+@@ -1502,7 +2714,10 @@
          for n, candidate in enumerate(candidates):
              backend = None
              try:
@@ -92450,7 +93044,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  grounder = None
                  if cfg.grounder:
                      try:
-@@ -1510,7 +2721,7 @@
+@@ -1510,7 +2725,7 @@
                      except Exception:
                          grounder = None
                  ax = self.ax_query if "ax.query" in self.capabilities else None
@@ -92459,7 +93053,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  elements = self.elements if self.target_app and not self.local else None
                  resolver = Resolver(ax, grounder, self.ring.newest, chooser=decider, elements=elements, ring=self.ring)
                  agent = LiveAgent(self, backend, resolver, decider, speak=speak)
-@@ -1535,24 +2746,29 @@
+@@ -1535,24 +2750,29 @@
          self.live = agent
          self.drop_audio()
          self.audio_overflow = False
@@ -92491,7 +93085,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  await self.emit("live.state", on=False, provider=agent.backend.name, **detail)
  
      async def ax_query(self):
-@@ -1626,9 +2842,17 @@
+@@ -1626,9 +2846,17 @@
                  return [self.held_message()]
              await self.fresh()
              try:
@@ -92510,7 +93104,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
      async def insert_answer(self, text):
          """Type an answer Freefall gave into the focused field: one `type`
-@@ -1672,25 +2896,37 @@
+@@ -1672,25 +2900,37 @@
          return self.job
  
      async def stop(self, notify=True):
@@ -92553,7 +93147,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              if tools:
                  # A cancelled Live tool lets go of the turn first, then sends
                  # its "stopped by the user" reply. A stalled provider socket can
-@@ -1698,9 +2934,12 @@
+@@ -1698,9 +2938,12 @@
                  waits.append(asyncio.wait(tools, timeout=LIVE_TOOL_STOP_WAIT_S))
              await asyncio.gather(*waits)
              if self.current:
@@ -92566,7 +93160,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          finally:
              # Never leave the session busy for good, even when the caller is
              # cancelled while waiting.
-@@ -1708,9 +2947,20 @@
+@@ -1708,9 +2951,20 @@
          if notify:
              await self.label("Paused")
              await self.publish_tasks()
@@ -92587,7 +93181,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
              if self.telemetry:
                  cleanup.callback(self.telemetry.close)
              cleanup.callback(self.tasks.close)
-@@ -1722,8 +2972,41 @@
+@@ -1722,8 +2976,41 @@
                  with suppress(asyncio.CancelledError):
                      await self.warming
              await self.stop(False)
@@ -92615,7 +93209,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
 +        await self.ring.wait_for(ready, 0.35)
 +        frame = self.ring.newest()
 +        if self._mcp_after is not after or frame is None or not ready(frame):
-+            raise ValueError("stale frame: wait for a new frame after the action, then observe again")
++            raise PostActionFramePending("stale frame: wait for a new frame after the action, then observe again")
 +        if self.frames_held is not None or self.frame_hold(frame) is not None:
 +            raise ValueError(self.held_message())
 +        return frame
@@ -92629,21 +93223,26 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
          if self.local and op == "run_task":
              self.validate_mode(args.get("mode") or self.mode)
          if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:
-@@ -1752,18 +3035,43 @@
+@@ -1752,18 +3039,47 @@
                  if not await self.ring.wait_first():
                      raise ValueError("no screen frame")
                  await self.fresh()
 -                f = self.ring.newest()
 -                return dict(
+-                    jpeg=f.b64(),
+-                    seq=f.seq,
+-                    label=self.status,
+-                    mode=self.mode,
+-                    tasks=await self.call("tasks"),
+-                )
 +                after = self._mcp_after
 +                f = await self._mcp_observe_frame()
-+                out = dict(
-                     jpeg=f.b64(),
-                     seq=f.seq,
-                     label=self.status,
-                     mode=self.mode,
-                     tasks=await self.call("tasks"),
-                 )
++                # The local window-bound helper reads the structured table in
++                # this process. Do not copy pixels or render unneeded UI text.
++                controls_only = args.get("controls_only") is True
++                out = dict(seq=f.seq, mode=self.mode)
++                if not controls_only:
++                    out.update(jpeg=f.b64(), label=self.status, tasks=await self.call("tasks"))
 +                # The element table the planner would see: an MCP agent needs
 +                # the #N ids to act in modes that take element commands only.
 +                # Only when a table can exist at all — a local session or one
@@ -92662,7 +93261,12 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
 +                    table = await self.elements.wait_for(f.seq, f.width, f.height, wait_empty=wait_empty)
 +                    if wait_empty:
 +                        self._observe_waited_for_elements = True
-+                    out["elements"] = table.lines() if table else []
++                    if controls_only:
++                        out["controls_current"] = bool(
++                            table and table.frame_seq == f.seq and table is self.elements.latest
++                        )
++                    else:
++                        out["elements"] = table.lines() if table else []
 +                if self._mcp_after is not after:
 +                    raise ValueError("stale frame: an action completed while observing, observe again")
 +                if self.frames_held is not None or self.frame_hold(f) is not None:
@@ -92676,7 +93280,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
                  if t is None:
                      # Ids are unique per brain, and each brain process starts
                      # in its own block, so this is an id from an earlier app
-@@ -1794,10 +3102,28 @@
+@@ -1794,10 +3110,31 @@
              case "act":
                  self.idle()
                  self.validate_mode(self.mode)
@@ -92689,6 +93293,9 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
 +                    before = self.ring.newest()
 +                    posted = self.action_times[-1] if self.action_times else None
 +                    try:
++                        if args.get("observed_table") is not None:
++                            return await brain.raw(args["lines"], observed_table=args["observed_table"],
++                                                   observed_box=args.get("observed_box"))
 +                        return await brain.raw(args["lines"])
 +                    finally:
 +                        # A batch may have succeeded only in part. Track the
@@ -92706,7 +93313,7 @@ diff --git a/src/freefall/server/session.py b/src/freefall/server/session.py
  
                  self.job = asyncio.create_task(act())
                  try:
-@@ -1818,7 +3144,7 @@
+@@ -1818,7 +3155,7 @@
                      await self.label("Thinking")
                  try:
                      await self.fresh()

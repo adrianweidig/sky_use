@@ -3,6 +3,8 @@ import ctypes as C
 import base64
 from ctypes import wintypes as W
 from collections import deque
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -11,9 +13,10 @@ import sys
 import time
 from risk import SYSTEM_APPS, category as risk_category, plan_warning
 from skydive_pipeline.motion import architecture, library
-from skydive_pipeline.native import stream_error
+from skydive_pipeline.native import finish_move, stream_error
 from skydive_pipeline.gesture import Drag
-from skydive_pipeline import goal_evidence
+from skydive_pipeline.cursor_motion import DragPath, Flight, move_sink, validate_speed
+from skydive_pipeline import draft, goal_evidence, owned_dialog, clef_vision, input_review
 from skydive_pipeline.preview_target import ChangedTarget, MissingTarget
 from skydive_pipeline.feedback import GuardStop, OBSERVATIONS, OPTIONS as FEEDBACK_OPTIONS
 from skydive_pipeline.label_wait import LabelGate, LabelStop, validate_label
@@ -64,6 +67,27 @@ class ConfirmationNeeded(ValueError):
 indicator=None
 task=None
 watcher=None
+_reviewed_field=ContextVar("reviewed_field",default=None)
+
+
+def review_keys():
+    """Bind the owner-approved keyboard operation without exposing any handles."""
+    binding=native("key_recipient").get("binding")
+    # Older local libraries provide five fields. Current libraries also
+    # bind the keyboard layout of the focused control's thread.
+    ensure(type(binding) is str and re.fullmatch(r"[1-9][0-9]{0,19}(?:\.[1-9][0-9]{0,19}){4,5}",binding),
+           "Tastaturziel nicht prüfbar.")
+
+    @contextmanager
+    def scoped():
+        ensure(_reviewed_field.get() is None and native("key_recipient").get("binding")==binding,
+               "Tastaturziel seit Freigabe gewechselt.")
+        token=_reviewed_field.set(binding)
+        try:
+            yield
+        finally:
+            _reviewed_field.reset(token)
+    return scoped()
 
 
 def notice(activity,seconds=1.15):
@@ -71,9 +95,17 @@ def notice(activity,seconds=1.15):
 
 
 def native(cmd, **args):
+    if cmd in ("arm","keyboard") or (cmd=="send" and args.get("kind")!="up") or (cmd=="chord" and args.get("codes")):
+        input_review.check()
+    if cmd in ("keyboard","chord") and _reviewed_field.get() is not None:
+        args["reviewed_field"]=_reviewed_field.get()
     if cmd in ("open","switch"):
         args["indicator"]=bool(indicator and indicator.hwnd)
-    raw = dll.sky_call(json.dumps(dict(cmd=cmd, **args), ensure_ascii=True, allow_nan=False))
+    if cmd=="keyboard" and "text" in args and input_review.active():
+        with input_review.cancel_handle(K) as signal:
+            raw=dll.sky_call(json.dumps(dict(cmd=cmd,review_stop=signal,**args),ensure_ascii=True,allow_nan=False))
+    else:
+        raw = dll.sky_call(json.dumps(dict(cmd=cmd, **args), ensure_ascii=True, allow_nan=False))
     result = json.loads(raw)
     if "error" in result:
         if cmd=="controls" and result.get("uia_timeout") is True and "hresult" not in result:
@@ -89,14 +121,18 @@ def native(cmd, **args):
     return result
 
 
-def windows(query="", titles=False):
+def windows(query="", titles=False, include_minimized=False):
+    if include_minimized:
+        ensure(not titles and query.lower().endswith(".exe") and len(query)>4,
+               "Minimierte Fenster nur mit exaktem EXE-Namen und ohne Titel suchen.")
     desktop=native("desktop")["desktop"]
     ensure(desktop!="locked","Windows ist gesperrt. Nach dem Entsperren die Fenster abfragen.")
     ensure(desktop=="interactive","Kein aktiver Windows-Desktop. Lokale Anmeldung prüfen.")
     items = []
     @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
     def visit(hwnd, _):
-        if not U.IsWindowVisible(hwnd) or U.IsIconic(hwnd) or not U.GetWindowTextLengthW(hwnd):
+        iconic=bool(U.IsIconic(hwnd))
+        if not U.IsWindowVisible(hwnd) or (iconic and not include_minimized) or not U.GetWindowTextLengthW(hwnd):
             return True
         cloaked = W.DWORD()
         D.DwmGetWindowAttribute(hwnd, 14, C.byref(cloaked), 4)
@@ -105,7 +141,7 @@ def windows(query="", titles=False):
         pid = W.DWORD()
         U.GetWindowThreadProcessId(hwnd, C.byref(pid))
         title = C.create_unicode_buffer(256)
-        if titles or query:
+        if not include_minimized and (titles or query):
             U.GetWindowTextW(hwnd, title, len(title))
         path = C.create_unicode_buffer(1024)
         handle = K.OpenProcess(0x1000, False, pid.value)
@@ -115,8 +151,12 @@ def windows(query="", titles=False):
             finally:
                 K.CloseHandle(handle)
         exe = Path(path.value).name
+        if include_minimized and query.casefold()!=exe.casefold():return True
         if query.casefold() in (title.value+" "+exe).casefold():
             entry = dict(window=f"{hwnd}.{pid.value}", app=exe, active=hwnd==U.GetForegroundWindow())
+            if iconic:
+                items.append(dict(entry,minimized=True))
+                return True
             box = W.RECT()
             if D.DwmGetWindowAttribute(hwnd, 9, C.byref(box), C.sizeof(box)) == 0 or U.GetWindowRect(hwnd, C.byref(box)):
                 entry["bounds"] = [box.left, box.top, box.right-box.left, box.bottom-box.top]
@@ -140,7 +180,7 @@ def status():
     from skydive_pipeline.config import Settings
     return dict(**connection_status(Settings.load()),
                 desktop=native("desktop")["desktop"],
-                capture="Windows.Graphics.Capture · D3D11",
+                capture="Windows.Graphics.Capture (D3D11)",
                 architecture=architecture(), executable=str(ROOT))
 
 
@@ -192,15 +232,25 @@ _grounding={}
 
 
 def describe():
-    s=native("stats")
+    from skydive_pipeline import image_compute
+    s=owned_dialog.annotate(native("stats"))
+    s["image_compute"]=image_compute.status()
     if getattr(task,"simulation",None):
         if not s.get("foreground"):task.simulation.close()
         s[task.simulation.field]=task.simulation.status()
     s["vision_stream"]=live.report() if live else {"state":"native_only"}
+    s["fps_scope"]="capture_average"
+    s["cursor_speed"]=getattr(task,"cursor_speed","balanced")
+    if "age_ms" in s:
+        s["recent_presentation"]=s["age_ms"]<1000
+    if (live and s["vision_stream"].get("state")=="live"
+            and s["vision_stream"].get("generation")!=s.get("generation")):
+        s["vision_stream"]={"state":"switching","generation":s.get("generation")}
     s["indicator"]=bool(indicator and indicator.hwnd)
     if indicator:s["overlay"]={"style":"compact","glow":getattr(indicator,"current_glow",indicator.appearance.glow),"edges":indicator.edge_count,
                                "access":getattr(indicator,"access","control"),"visible":bool(getattr(indicator,"painted",False)),
-                               "cursor":indicator.pointer.enabled,"cursor_visible":indicator.cursor_visible}
+                               "cursor":indicator.pointer.enabled,"cursor_visible":indicator.cursor_visible,
+                               "cursor_renderer":getattr(indicator,"cursor_renderer","pillow")}
     if task:s["task"]=task.describe()
     if watcher:s["model_stream"]=watcher.report()
     return s
@@ -317,9 +367,24 @@ def window_id(value):
 
 def validate(step):
     ensure(type(step) is dict,"Erwartet wird ein Aktionsobjekt.")
+    validate_speed(step)
     op=step.get("action")
+    if step.get("via")=="clef_window":
+        if "window_state" in step:
+            from skydive_pipeline import clef_caption
+            return clef_caption.validate(step)
+        from skydive_pipeline import clef_window
+        return clef_window.validate(step)
+    if step.get("via")=="clef_pixels":
+        from skydive_pipeline import clef_pixels
+        return clef_pixels.validate(step)
     if op=="wait_label":
         return validate_label(step,accessibility="uia")
+    if op=="draft":
+        ensure(set(step)<={"action","target","region","text","wait_ms"},"Unpassendes Feld bei draft.")
+        number(step.get("wait_ms",0),0,10000,"wait_ms")
+        draft.validate(step.get("target"),step.get("region"),step.get("text"))
+        return
     if op in ("key","hold","type","focus","wait_change"):
         fields={"key":{"key"},"hold":{"keys","duration_ms"},"type":{"text"},"focus":{"window"},"wait_change":{"threshold","timeout_ms","region"}}
         ensure(set(step)<=fields[op]|{"action","wait_ms"},"Unpassendes Feld bei "+op)
@@ -332,7 +397,7 @@ def validate(step):
             s=step.get("text")
             ensure(type(s) is str and 0<len(s.encode("utf-16-le"))<=8192 and
                    all(ord(c)>=32 and ord(c)!=127 for c in s),
-                   "Einzeiliger Text mit bis zu 4096 UTF-16-Einheiten. Enter und Tab als key senden.")
+                   "Einzeiliger Text mit bis zu 4096 UTF-16-Einheiten. Mehrzeilige Entwürfe mit draft einfügen.")
         elif op=="focus":window_id(step.get("window"))
         else:
             number(step.get("timeout_ms",3000),1,60000,"timeout_ms")
@@ -341,14 +406,14 @@ def validate(step):
             if "region" in step:validate({"target":"read","region":step["region"]})
         return
     allowed={"target","action","via","region","colors","tolerance","ticks","follow_ms","history",
-             "to","wait_ms","choices","duration_ms","anchor","point"}
+             "to","wait_ms","choices","duration_ms","anchor","point","speed","waypoints"}
     ensure(isinstance(step,dict) and set(step)<=allowed,"Unbekannte Felder im Schritt.")
     goal=step.get("target")
     ensure(isinstance(goal,str) and 0<len(goal.strip())<=200,"Kurze Zielbeschreibung fehlt.")
     action=step.get("action","click")
     via=step.get("via","auto")
-    ensure(action in ("move","click","right","double","wheel","drag"),"Unbekannte Mausaktion.")
-    ensure(via in ("auto","uia","ocr","decision","vision","color","preview"),"Unbekannter Auswahlmodus.")
+    ensure(action in ("move","click","right","middle","double","wheel","hwheel","drag"),"Unbekannte Mausaktion.")
+    ensure(via in ("auto","uia","ocr","decision","clef","vision","color","preview"),"Unbekannter Auswahlmodus.")
     from skydive_pipeline.preview_target import validate_point
     validate_point(step)
     if "anchor" in step:
@@ -361,9 +426,9 @@ def validate(step):
     number(step.get("wait_ms",0),0,10000,"wait_ms")
     number(step.get("history",1),1,3,"history")
     if "history" in step: ensure(via=="vision","history erfordert vision.")
-    if action=="wheel":
+    if action in ("wheel","hwheel"):
         ensure(number(step.get("ticks",0),-12,12,"ticks")!=0,"ticks darf nicht 0 sein.")
-    else: ensure("ticks" not in step,"ticks erfordert wheel.")
+    else: ensure("ticks" not in step,"ticks erfordert wheel oder hwheel.")
     if action=="drag":
         point=step.get("to")
         ensure(type(point) is list and len(point)==2 and all(type(v) is int and 0<=v<=32768 for v in point),
@@ -386,7 +451,7 @@ def validate(step):
            "Nachführung erfordert move oder click mit color oder vision.")
     if "choices" in step:
         names=step["choices"]
-        ensure(via=="decision" and isinstance(names,list) and 1<=len(names)<=32 and
+        ensure(via in ("decision","clef") and isinstance(names,list) and 1<=len(names)<=32 and
                all(isinstance(s,str) and 0<len(s)<=100 for s in names),"choices erfordert decision und Beschriftungen.")
 
 
@@ -414,6 +479,7 @@ def locate(step,*,permit=None,route=None):
         ensure(tuple(raw["box"])==view.region,"Bildbereich geändert.")
         point,end=view.verify(base64.b64decode(raw["jpeg"],validate=True),step)
         return point,dict(source="preview",label=step["target"],frame=raw["frame"],compare_radius=view.compare_radius,
+                          **({"route_points":view.route_points} if step.get("waypoints") else {}),
                           **({"end_point":list(end),"end_compare_radius":view.end_compare_radius} if end else {}))
     if "anchor" in step:
         ensure(task is not None,"Aktive Sitzung erforderlich.")
@@ -430,9 +496,9 @@ def locate(step,*,permit=None,route=None):
         try:
             candidates=visible_controls(region)
         except RuntimeError:
-            if via=="uia" or dll.sky_watch(0):raise
+            if via in ("uia","clef") or dll.sky_watch(0):raise
     target=find_exact(candidates,goal)
-    if via=="ocr" or (via!="uia" and (not candidates or (not target and via=="auto"))):
+    if via=="ocr" or (via not in ("uia","clef") and (not candidates or (not target and via=="auto"))):
         source="ocr"
         try:
             raw=native("ocr",**region)
@@ -458,17 +524,40 @@ def locate(step,*,permit=None,route=None):
         ready=model_status(task.settings)
         if ready["grounding"]["ready"] and ready["decision"]["ready"]:
             return visual(goal,region)
-    if via=="decision":
+    if via in ("decision","clef"):
         if "choices" in step:
             allowed={norm(n) for n in step["choices"]}
             candidates=[c for c in candidates if norm(c["label"]) in allowed]
             ensure(bool(candidates),"Keine zugelassene Beschriftung sichtbar.")
-        if target:
+        if target and via!="clef":
             ensure(target in candidates,"Ziel außerhalb der zulässigen Auswahl.")
             candidates=[target]
         opts=[f'{c["role"]} {json.dumps(c["label"],ensure_ascii=False)} bei {center(c["box"])}'
               for c in candidates]
-        if target is not None:
+        if via=="clef":
+            clef_vision.binding(task.settings)
+            ensure(opts and len(opts)==len(step["choices"]) and
+                   len({norm(c["label"]) for c in candidates})==len(opts),
+                   "Clef-Auswahl unvollständig oder mehrdeutig.")
+            rx,ry,rw,rh=step["region"]
+            ensure(rw>=4 and rh>=4,"Clef-Ausschnitt zu klein.")
+            opts=[f'{c["role"]} {json.dumps(c["label"],ensure_ascii=False)} '
+                  f'at image x={(center(c["box"])[0]-rx)/rw:.1%}, y={(center(c["box"])[1]-ry)/rh:.1%}'
+                  for c in candidates]
+            with task.inference:
+                head,started,image,raw,signature=clef_vision.sample(
+                    getattr(task,"last_visual_click",None),lambda:model_image(region),
+                    lambda:native("stats"),lambda:dll.sky_watch(0),step["region"])
+                selected,info=task.choose(image,goal,opts)
+                ensure(type(selected) is int and 0<=selected<len(opts),"Ungültige Bildauswahl.")
+                clef_vision.current(head,native("stats"),started,dll.sky_watch(0))
+                ensure(target is None or candidates[selected]==target,"Clef widerspricht dem eindeutigen Ziel.")
+                info["vision_frame"]=raw["frame"]
+            clef_vision.binding(task.settings)
+            target=candidates[selected]
+            meta.update(info,model_input="image",vision_select_ms=timing(started),
+                        _started=started,_target=target,_signature=signature)
+        elif target is not None:
             meta["decision"]="exact-label"
         else:
             ensure(bool(opts),"Keine sichtbaren Ziele für die Auswahl.")
@@ -482,13 +571,20 @@ def locate(step,*,permit=None,route=None):
         from skydive_pipeline.anchors import check_match
         check_match(expected,target)
     if source=="controls":
+        if via=="clef":
+            x,y=center(target["box"])
+            ensure(native("compare",x=x,y=y,radius=24)["change"]==0,"Clef-Bild geändert.")
         if meta.get("model"):
             fresh=find_exact(visible_controls(region),target["label"])
             ensure(target==fresh,"Windows-Bedienelement hat sich geändert.")
         x,y=center(target["box"])
-        bounds=native("stats")["bounds"]
-        a,b=max(0,x-56),max(0,y-56)
-        meta["frame"]=native("pin",region=[a,b,min(113,bounds[2]-a),min(113,bounds[3]-b)])["frame"]
+        if via=="clef":
+            # Never replace the model's reference with a possibly changed crop.
+            meta["frame"]=meta["vision_frame"]
+        else:
+            bounds=native("stats")["bounds"]
+            a,b=max(0,x-56),max(0,y-56)
+            meta["frame"]=native("pin",region=[a,b,min(113,bounds[2]-a),min(113,bounds[3]-b)])["frame"]
     meta.update(source="uia" if source=="controls" else "ocr",label=target["label"])
     return center(target["box"]),meta
 
@@ -625,7 +721,59 @@ def follow(step,apply,method,spec,meta):
     return point,meta
 
 
-def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None,route=None):
+def motion_guard(guard):
+    input_review.check()
+    ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+    if guard:guard.check()
+
+
+def sample_sender(before):
+    return move_sink(dll,before,lambda x,y:native("send",kind="move",x=x,y=y),indicator)
+
+
+def separate_reviewed_click(before,step,point,guard):
+    """Keep distinct reviewed singles outside the user's double-click interval."""
+    if not input_review.active() or task is None:
+        return None
+    kind=step.get("action")
+    if kind not in ("click","right","middle","double"):
+        return None
+    button="click" if kind=="double" else kind
+    interval=U.GetDoubleClickTime()
+    extent=(U.GetSystemMetrics(36),U.GetSystemMetrics(37))
+    ensure(type(interval) is int and 0<interval<=5000 and
+           all(type(v) is int and v>0 for v in extent),"Klickabstand nicht prüfbar.")
+    last=getattr(task,"reviewed_click",None)
+    if last and last[3]==button:
+        deadline=clef_vision.repeat_deadline(last,before,point,extent)
+        if deadline>clock():
+            input_review.check(deadline-clock())
+            def stable():
+                motion_guard(guard)
+                state=native("stats")
+                ensure(state["foreground"] and all(state[k]==before[k] for k in ("window","generation","bounds")),
+                       "Fenster während der Klickpause verändert.")
+                task.anchors.restrict(state,step)
+            clef_vision.wait_until(deadline,stable)
+            stable()
+    return button,interval/1000+.016
+
+
+def pointer_approach(before,point,step,guard):
+    if not before.get("timed_pointer"):
+        return 0
+    origin=native("motion_origin").get("local")
+    if origin is None:return 0
+    path=Flight.plan(origin,point,dpi=before["dpi"],
+                     speed=step.get("speed",getattr(task,"cursor_speed","balanced")))
+    if not path.seconds:return 0
+    input_review.check(path.seconds)
+    moves=path.play(sample_sender(before),lambda:motion_guard(guard))
+    motion_guard(guard)
+    return moves
+
+
+def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None,route=None,flow=None):
     t=clock()
     pause=step.get("wait_ms",0)
     if pause:
@@ -657,22 +805,43 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
                              key=step.get("key","") if kind=="key" else "")
         if effect and not permit:raise ConfirmationNeeded(effect,"request")
     notice(kind if apply else "preview")
+    if step.get("via")=="clef_window":
+        if "window_state" in step:
+            from skydive_pipeline import clef_caption
+            ensure(not (permit or guard or route),"Fenstergröße nur als eigener Bildplan.")
+            return clef_caption.execute(sys.modules[__name__],step,apply,before)
+        ensure(flow is not None and not (permit or guard or route),"Fenstersuche nur als eigene Bildfolge.")
+        return flow.step(step,apply)
+    if step.get("via")=="clef_pixels":
+        from skydive_pipeline import clef_pixels
+        ensure(not (permit or guard or route),"Bildklick separat ohne Zielpfad ausführen.")
+        return clef_pixels.execute(sys.modules[__name__],step,apply,before)
     if kind=="focus":
         if getattr(task,"simulation",None):task.simulation.close()
         _color_motion.clear()
         _grounding.clear()
         changed=native("switch",activate=apply,**window_id(step["window"]))
         return dict(action=kind,window=changed["window"],activation=changed["activation"],applied=apply,elapsed_ms=timing(t))
+    if kind=="draft":
+        def check():
+            ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
+            if guard:guard.check()
+        info=draft.transact(dll,before["window"],before["bounds"],step["target"],step["region"],
+                            step["text"],check,mode="write" if apply else "preview",focused=True)
+        return dict(action=kind,window=before["window"],applied=apply,elapsed_ms=timing(t),**info,
+                    **({"input_frame":before["frames"]} if apply else {}))
     if kind=="hold":
         codes=holdcodes(step["keys"])
         ms=step["duration_ms"]
         if apply:
             if guard:guard.check()
             notice("hold",ms/1000+.25)
+            input_review.check(ms/1000)
             native("chord",codes=codes,ttl_ms=ms+80)
             try:
                 until=clock()+ms/1000
                 while True:
+                    input_review.check()
                     ensure(not dll.sky_watch(0),"Manuelle Übernahme oder Stopp.")
                     left=until-clock()
                     if left<=0:break
@@ -698,8 +867,12 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
     else:
         point,meta=locate(step,permit=permit,route=route) if permit or route else locate(step)
     x,y=point
+    visual_start=meta.pop("_started",None)
+    visual_target=meta.pop("_target",None)
+    signature=meta.pop("_signature",None)
     effect=risk_category(label=meta.get("label",""))
     if effect and not permit:raise ConfirmationNeeded(effect,"visible_label")
+    spacing=separate_reviewed_click(before,step,point,guard) if apply else None
     if not tracking:
         radius=meta.pop("compare_radius",46)
         check=native("compare",x=x,y=y,radius=radius)
@@ -710,6 +883,10 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
     if kind=="drag":
         x2,y2=meta.get("end_point",step["to"])
         ensure(x2<before["bounds"][2] and y2<before["bounds"][3],"Endpunkt außerhalb des Fensters.")
+        drag_path=DragPath.plan((x,y),(x2,y2),bounds=before["bounds"][2:],
+                                waypoints=meta.pop("route_points",step.get("waypoints",())),
+                                dpi=before.get("dpi",96),speed=step.get("speed",getattr(task,"cursor_speed","balanced")),
+                                duration_ms=step.get("duration_ms"))
     send=apply and not step.get("follow_ms")
     if send:
         notice(kind)
@@ -724,6 +901,20 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
             meta.pop("label",None)
             meta[permit.scope.flag]=True
         meta["input_frame"]=current["frames"]
+    if send and not (tracking or permit or route or visual_start is not None):
+        # Never route across other windows, or turn a game/look event into a glide.
+        approach=pointer_approach(before,point,step,guard)
+        if approach:
+            meta["approach_moves"]=approach
+            if kind!="move":
+                current=native("stats")
+                if "anchor" in step:task.anchors.restrict(current,step)
+                check=native("compare",x=x,y=y,radius=radius)
+                ensure(check["change"]<.025 and check["contrast"]>=12
+                       and (radius<=46 or check["change"]==0),
+                       "Ziel hat sich während der Bewegung verändert.")
+                meta["checked_frame"]=check["frame"]
+                meta["input_frame"]=current["frames"]
     if kind=="drag" and step.get("via")=="preview":
         # Only a preview pins both locations. Recheck the drop area last, before button down.
         end=native("compare",x=x2,y=y2,radius=meta.pop("end_compare_radius"))
@@ -732,27 +923,70 @@ def execute_step(step,apply,after_input=None,gesture=None,guard=None,permit=None
         if send:meta["input_frame"]=end["frame"]
     if send:
         start=clock()
+        if visual_start is not None:
+            def stable():
+                clef_vision.current(before,native("stats"),visual_start,dll.sky_watch(0))
+                if guard:guard.check()
+            stable()
+            cursor=W.POINT()
+            ensure(U.GetPhysicalCursorPos(C.byref(cursor)),"Mausposition fehlt.")
+            left,top,w,h=before["bounds"]
+            origin=cursor.x-left,cursor.y-top
+            ensure(0<=origin[0]<w and 0<=origin[1]<h,"Zeiger außerhalb des Zielfensters.")
+            meta["moves"]=clef_vision.motion(origin,point,sample_sender(before),stable,
+                dpi=before.get("dpi",96),speed=getattr(task,"cursor_speed","balanced"),
+                budget=visual_start+.450-clock())
+            due=clef_vision.repeat_deadline(getattr(task,"last_visual_click",None),before,point,
+                    (U.GetSystemMetrics(36),U.GetSystemMetrics(37)))  # SM_CX/YDOUBLECLK
+            if due>clock():
+                waiting=clock()
+                clef_vision.wait_until(due,stable)
+                meta["single_click_wait_ms"]=timing(waiting)
+                stable()
+            ensure(visual_target==find_exact(visible_controls(region_of(step)),visual_target["label"]),
+                   "Clef-Ziel verschoben.")
+            check=native("compare",x=x,y=y,radius=46)
+            ensure(check["change"]==0 and check["contrast"]>=12,"Clef-Ziel geändert.")
+            clef_vision.binding(task.settings)
+            stable()
+            meta["vision_to_input_ms"]=timing(visual_start)
+            meta["_vision_start"]=visual_start
         if kind=="drag":
             gesture=gesture or Drag()
+            sample=sample_sender(before)
+            input_review.check(sum(p.seconds for p in drag_path.segments))
             gesture.begin()
             native("send",kind="down",x=x,y=y)
             gesture.pressed((x,y))
-            duration=step.get("duration_ms",180)/1000
-            down_at=clock()
-            while True:
-                fraction=min(1.,(clock()-down_at)/duration)
-                px,py=round(x+(x2-x)*fraction),round(y+(y2-y)*fraction)
-                native("send",kind="move",x=px,y=py)
+            def drag_move(px,py):
+                sample(px,py)
                 gesture.moved((px,py))
-                if fraction>=1:break
-                time.sleep(.007)
+            motion_guard(guard)
+            # Confirm the held origin after the down receipt. Preserve the
+            # Windows 7 ms cadence for explicitly timed legacy drags.
+            drag_move(x,y)
+            drag_path.play(drag_move,lambda:motion_guard(guard),clock=clock,sleep=time.sleep,
+                           tick=.007 if "duration_ms" in step else .008)
+            motion_guard(guard)
             receipt=native("send",kind="up",x=x2,y=y2)
             gesture.released()
             meta.update(end_point=[x2,y2],moves=gesture.moves)
-        else:
+        elif kind!="move" or not meta.get("approach_moves"):
+            input_review.check()
             receipt=native("send",kind=kind,x=x,y=y,ticks=step.get("ticks",0))
-        meta["input_frame"]=input_boundary(receipt,meta["input_frame"])
+            if spacing:
+                task.reviewed_click=(before["window"],before["generation"],point,spacing[0],clock()+spacing[1])
+            if visual_start is not None:
+                task.last_visual_click=(before["window"],before["generation"],point,signature,
+                                        clock()+U.GetDoubleClickTime()/1000+.016)
+        if kind!="move":meta["input_frame"]=input_boundary(receipt,meta["input_frame"])
         meta["input_ms"]=timing(start)
+    if apply and kind=="move":
+        # A timed approach or follow already sent the destination. Never resend it.
+        motion_guard(guard)
+        current=finish_move(native,before,point)
+        if "anchor" in step:task.anchors.restrict(current,step)
+        meta["input_frame"]=current["frames"]
     meta.update(action=kind, point=[x,y], applied=apply, elapsed_ms=timing(t), first_frame=before["frames"])
     return meta
 
@@ -794,6 +1028,27 @@ def run(plan,apply,*,guard=None,permit=None):
         ensure(not apply or "action" in step,"Für eine Eingabe muss action ausdrücklich angegeben sein.")
         ensure(live is not None or step.get("action")!="wait_change",
                "wait_change erfordert den Live-Encoder. Kein Schritt ausgeführt.")
+    clef_vision.check_plan(plan,apply)
+    window_search=any(s.get("via")=="clef_window" for s in plan)
+    pixels=window_search or any(s.get("via")=="clef_pixels" for s in plan)
+    if window_search:
+        from skydive_pipeline import clef_window
+        ensure(not (guard or permit or getattr(task,"simulation",None)),
+               "Fenstersuche ohne zusätzliche Eingabefreigaben ausführen.")
+        caption=any("window_state" in s for s in plan)
+        if caption:
+            ensure(len(plan)==1 and plan[0].get("via")=="clef_window",
+                   "Nach Größenänderungen die Aufnahme im Client erneuern.")
+        else:
+            clef_window.check_plan(plan,apply)
+    elif pixels:
+        ensure(len(plan)==1 and not (guard or permit or getattr(task,"simulation",None)),
+               "Reine Bildauswahl einzeln und ohne zusätzliche Eingabefreigaben ausführen.")
+        ensure(not apply or "effect_region" in plan[0] or "window_state" in plan[0],
+               "Für den Bildklick ist ein Kontrollbereich oder Fensterzustand erforderlich.")
+    if pixels or any(s.get("via")=="clef" for s in plan):
+        ensure(task is not None,"Sitzung mit Auftragsziel erforderlich.")
+        clef_vision.binding(task.settings)
     if permit:
         ensure(apply and plan==[permit.step],"Ein Zielverweis gilt nur für einen einzelnen Klick.")
     else:
@@ -806,20 +1061,34 @@ def run(plan,apply,*,guard=None,permit=None):
                        lambda:bool(dll.sky_watch(0)),dll)
     results=[]
     gesture=Drag()
+    visual_clock=None
     try:
+        if pixels:
+            from skydive_pipeline import clef_pixels
+            capture_refreshed=clef_pixels.prepare(sys.modules[__name__],native("stats"))
+            if window_search:
+                flow=None if caption else clef_window.WindowFlow(sys.modules[__name__],native("stats"),plan)
         if apply and plan[0].get("action")!="focus":
             state=native("stats")
             if not state["foreground"]:
+                if owned_dialog.annotate(state).get("modal"):
+                    return {"error":"Zielfenster durch Dialog blockiert.","code":"dialog_pending",
+                            "stream":state,"steps":[],"check_effect_before_retry":True}
                 return {"error":"Zielfenster im Hintergrund. Keine Eingabe ausgeführt.","code":"focus_required",
                         "stream":state,"steps":[],"focus_step":{"action":"focus","window":state["window"]}}
             native("arm")
         for i,step in enumerate(plan):
             try:
-                if step.get("via") in ("uia","color","decision","ocr") or step.get("action") in ("type","key","hold"):
+                if step.get("via") in ("uia","color","decision","clef","clef_pixels","clef_window","ocr") or step.get("action") in ("type","draft","key","hold"):
                     _grounding.clear()
                 # The UI may repaint before the input call returns. Include those frames in wait_change.
+                if apply and step.get("via")=="clef":
+                    evidence=plan[i+1]
+                    rows,_=scan_label(evidence["region"],evidence.get("via","ocr"))
+                    ensure(not find_exact(rows,evidence["target"]),"Erfolgsmerkmal bereits vor dem Klick sichtbar.")
                 args=(step,apply,results[-1].get("input_frame") if results else None)
                 kwargs={"guard":guard} if guard else {}
+                if window_search:kwargs["flow"]=flow
                 if permit:kwargs["permit"]=permit
                 if step.get("action")=="wait_label":
                     _grounding.clear()
@@ -829,21 +1098,47 @@ def run(plan,apply,*,guard=None,permit=None):
                     gesture=Drag()
                     result=execute_step(*args,gesture=gesture,**kwargs)
                 else:result=execute_step(*args,**kwargs)
+                if pixels:
+                    result["capture_refreshed"]=capture_refreshed
+                if apply and step.get("via")=="clef":
+                    visual_clock=result.pop("_vision_start")
+                elif visual_clock is not None and step.get("action")=="wait_label":
+                    result["vision_to_confirmation_ms"]=timing(visual_clock)
+                    visual_clock=None
                 results.append(result)
                 if guard:guard.sent(result)
                 if task:task.progress([result])
+                if pixels and result.get("effect_error"):
+                    return {"error":result["effect_error"],"code":"pixel_effect_unconfirmed",
+                            "steps":results,"stopped":True,"check_effect_before_retry":True}
+                if pixels and result.get("restart_capture"):
+                    return {"steps":results,"restart_capture":True,
+                            "next":"Größe bestätigt. Sitzung schließen und vor weiteren Eingaben neu aufnehmen."}
+                if window_search:
+                    # Each confirmation already used a frame strictly after dispatch.
+                    if not apply:break
+                    continue
                 if apply and not guard and i+1<len(plan):
                     nxt=plan[i+1].get("action")
                     if result["action"] not in ("move","focus",*OBSERVATIONS) and nxt not in ("key","type","hold",*OBSERVATIONS):
-                        seq=native("stats")["frames"]
+                        # A repaint during the input already counts. Never discard it and then
+                        # wait an extra timeout on a now static surface.
+                        seq=result.get("input_frame")
+                        if seq is None:seq=native("stats")["frames"]
                         native("wait",after=seq,ms=55 if nxt=="focus" else 140)
                     elif nxt in ("type","key") and result["action"] in ("click","double","key"):
-                        native("wait",after=native("stats")["frames"],ms=22)
+                        seq=result.get("input_frame")
+                        if seq is None:seq=native("stats")["frames"]
+                        native("wait",after=seq,ms=22)
             finally:
-                if not dll.sky_watch(0) and not _grounding:native("forget")
+                if not pixels and not dll.sky_watch(0) and not _grounding:native("forget")
         return {"steps":results,"stream":describe()}
     except Exception as exc:
-        detail=exc.details if isinstance(exc,(ChangedTarget,ConfirmationNeeded,GuardStop,LabelStop)) else gesture.error()
+        detail=exc.details if isinstance(exc,(ChangedTarget,ConfirmationNeeded,GuardStop,LabelStop,draft.DraftError)) else gesture.error()
+        if apply and (pixels or any(s.get("via")=="clef" for s in plan)):
+            detail["check_effect_before_retry"]=True
+        if isinstance(exc,draft.DraftError) and any(r.get("applied") for r in results):
+            detail["check_effect_before_retry"]=True
         if isinstance(exc,MissingTarget):
             detail=dict(code="preview_no_target",
                         next="Den vollständigen Zielrand in einen neuen Ausschnitt aufnehmen und das Ziel prüfen.")
@@ -860,9 +1155,12 @@ def run(plan,apply,*,guard=None,permit=None):
         native("disarm")
 
 
-def verify_goal(region, timeout_ms):
+def verify_goal(region, timeout_ms, *, wait_for_effect=False):
     """Wait for a repaint after input, without ever replaying the input."""
-    deadline=clock()+min(timeout_ms/1000,1.5 if task.performed else .2)
+    # An observer records zero actions even after another authorized worker
+    # changed its window. Honour an explicit wait, preserving quick probes.
+    limit = 15.0 if wait_for_effect else (1.5 if task.performed else .2)
+    deadline=clock()+min(timeout_ms/1000,limit)
     stats=native("stats")
     while True:
         for source in ("controls","ocr"):
@@ -1047,7 +1345,7 @@ def _request(req, *, observer=False):
             notice("verify")
             try:
                 remaining=max(0,req.get("timeout_ms",30000)-1000*(clock()-started))
-                proof=verify_goal(region,remaining)
+                proof=verify_goal(region,remaining,wait_for_effect=observer and "timeout_ms" in req)
                 result["stream"]=describe()
                 result["verification"]=goal_evidence.bound(proof,observed,result["stream"],after or 0)
             finally:native("forget")
@@ -1099,12 +1397,24 @@ def _request(req, *, observer=False):
                 if min(w,h)<4 or x+w>width or y+h>height or (w,h)==(width,height):
                     raise
                 return _read_after_timeout(before,region["region"],match)
-            targets=[e for e in targets if match in norm(e["label"])]
+            # Rank matches over the whole scan before either output limit.
+            # Keep source order within each group and preserve ambiguous hits.
+            details={}
+            if match:
+                exact, partial = [], []
+                for item in targets:
+                    name = norm(item["label"])
+                    if name == match:
+                        exact.append(item)
+                    elif match in name:
+                        partial.append(item)
+                targets = exact + partial
+                details["exact_matches"] = len(exact)
             state=describe()
             shown=targets[:64]
             if task is not None and hasattr(task,"anchors"):
                 shown=task.anchors.issue(state,shown,"ocr" if req.get("ocr") else "uia",req.get("region"))
-            return {"stream":state,"count":len(targets),"targets":shown,"truncated":len(targets)>64}
+            return {"stream":state,"count":len(targets),"targets":shown,"truncated":len(targets)>64,**details}
         finally:
             _grounding.clear()
             native("forget")

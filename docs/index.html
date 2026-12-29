@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090c16">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; object-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'">
-  <meta name="description" content="Try SkyUse, a local alternative to OpenAI Skydive on macOS, Windows and Linux. See how its MCP server beat Codex Computer Use in 14 Windows click tests.">
+  <meta name="description" content="Install SkyUse 4.7.3 for Windows, macOS or Linux. Connect an MCP agent, check visual targets and compare local speech and graphics performance.">
   <link rel="canonical" href="https://adrianweidig.github.io/sky_use/">
   <link rel="alternate" type="text/plain" title="SkyUse for agents" href="llms.txt">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SkyUse">
   <meta property="og:title" content="SkyUse · Local desktop automation for AI agents">
-  <meta property="og:description" content="The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux. See the paired Windows benchmark and connect your agent.">
+  <meta property="og:description" content="SkyUse 4.7.3 adds a Windows installer, visual target checks and faster local wake processing. Explore the measurements and connect your agent.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SkyUse · Local desktop automation for AI agents">
   <meta name="twitter:description" content="153.0 ms vs 288.6 ms for a click and a follow-up read. See 14 matched trials against Codex Computer Use on Windows ARM64.">
@@ -27,7 +27,7 @@
     "sameAs": "https://github.com/adrianweidig/sky_use",
     "url": "https://adrianweidig.github.io/sky_use/",
     "description": "SkyUse is a local Model Context Protocol server and desktop app. Read a window, control authorized apps and check the visible result. Wayland supports observation only.",
-    "featureList": ["Local MCP server over stdio", "Window observation and input verification", "Local OCR", "Optional speech control", "Optional SQLite memory", "Read-only questions about visible labels"],
+    "featureList": ["Local MCP server over stdio", "Window observation and input verification", "Local OCR", "Visual target rechecks", "Optional speech control", "Hardware-aware graphics selection", "Optional SQLite memory", "Read-only questions about visible labels"],
     "softwareHelp": {"@type": "CreativeWork", "url": "https://adrianweidig.github.io/sky_use/practice.html"},
     "subjectOf": {"@id": "https://adrianweidig.github.io/sky_use/plugin/#recording"},
     "applicationCategory": "DeveloperApplication",
@@ -41,17 +41,17 @@
     "downloadUrl": "https://github.com/adrianweidig/sky_use/releases/latest",
     "image": "https://adrianweidig.github.io/sky_use/media/skyuse-mcp.png",
     "screenshot": "https://adrianweidig.github.io/sky_use/media/skyuse-live.png",
-    "softwareVersion": "4.7.2"
+    "softwareVersion": "4.7.3"
   }
   </script>
   <meta property="og:image" content="https://adrianweidig.github.io/sky_use/media/skyuse-live.png">
   <meta property="og:url" content="https://adrianweidig.github.io/sky_use/">
   <link rel="icon" href="media/skyuse-icon.png">
   <link rel="preload" href="site/manrope.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="site/skyuse.css">
+  <link rel="stylesheet" href="site/skyuse.css?v=4.7.3">
   <title>SkyUse · Local MCP desktop automation and Skydive alternative</title>
-  <script defer src="site/languages.js"></script>
-  <script defer src="site/page.js"></script>
+  <script defer src="site/languages.js?v=4.7.3"></script>
+  <script defer src="site/page.js?v=4.7.3"></script>
 </head>
 <body id="top">
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="icons" aria-hidden="true"><defs>
@@ -82,17 +82,17 @@
 <main id="main">
 <section class="hero wrap">
   <div class="intro">
-    <a class="version" href="https://github.com/adrianweidig/sky_use/releases/tag/v4.7.2"><i></i> SkyUse Studio <span>v4.7.2</span> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
+    <a class="version" href="https://github.com/adrianweidig/sky_use/releases">SkyUse <span>v4.7.3</span> <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
     <h1><span data-t="headline">Automate your desktop</span> <em data-t="punch">locally.</em></h1>
     <a class="claim" data-t="claim" href="https://github.com/adrianweidig/sky_use/blob/main/docs/skydive.md">The best source-available alternative to OpenAI Skydive for macOS, Windows and Linux</a>
     <p data-t="sub">Choose your own model and MCP agent. Pick a window and let SkyUse click, type and check the result.</p>
     <a class="proof-link" data-t="quickProof" href="#clicks">SkyUse 4.4.0 was faster than Codex Computer Use in all 14 paired Windows tests. Median time for a click and follow-up read was 47% lower.</a>
     <div class="cta">
-      <a class="primary" href="https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-4.7.2.pyz"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#down"/></svg><span data-t="download">Download setup</span></a>
+      <a id="download-setup" data-preparing="true" class="primary" href="https://github.com/adrianweidig/sky_use/releases"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#down"/></svg><span data-t="release">Release notes</span></a>
       <a class="with-icon" data-t="tryPractice" data-page="practice.html" href="practice.html">Try in your browser</a>
       <a class="with-icon" href="#install"><span data-t="requirements">Setup guide</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#next"/></svg></a>
     </div>
-    <small data-t="reqLine">Python 3.13 with Tk · Windows, macOS and Linux</small>
+    <small id="setup-requirements" data-t="reqLine">Python 3.13 with Tk</small>
   </div>
   <div class="showcase" id="watch">
     <div class="selects switch" data-label="videoGroup" role="group" aria-label="Select a recording">
@@ -111,18 +111,35 @@
     <div class="film-links"><a id="notes" class="with-icon" href="https://github.com/adrianweidig/sky_use/blob/main/docs/live-evidence.md"><span data-t="report">Test notes</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></a><a id="mp4" class="with-icon" href="media/skyuse-live.mp4" download><span data-t="downloadVideo">Download MP4</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#down"/></svg></a></div>
   </div>
 </section>
+<section class="changes wrap" aria-labelledby="change-title">
+  <div>
+    <a class="eyebrow" href="https://github.com/adrianweidig/sky_use/releases">SkyUse 4.7.3</a>
+    <h2 id="change-title" data-t="releaseHeading">Visual targets and wake words</h2>
+  </div>
+  <div>
+    <p data-t="releaseCopy">SkyUse checks a target again before clicking. On one Windows ARM64 PC, reusing audio features on the CPU accounted for most of the reduction in wake processing time.</p>
+    <div class="links">
+      <a href="https://github.com/adrianweidig/sky_use/blob/main/paper/v47/README.md" data-t="visualPaper">Visual tests</a>
+      <a href="https://github.com/adrianweidig/sky_use/blob/main/paper/v47/acceleration.md" data-t="devicePaper">CPU, GPU and NPU results</a>
+    </div>
+  </div>
+</section>
 <section class="features wrap" aria-label="Studio">
   <a class="feature" data-doc="live.md" data-doc-it="studio.it.md#live" href="https://github.com/adrianweidig/sky_use/blob/main/docs/live.md"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#pointer"/></svg><h2><span data-t="control">Live control</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></h2><p data-t="controlCopy">Point to a control or allow mouse and keyboard input. Stop the Studio session with Esc.</p></a>
   <a class="feature" data-doc="learning.md" href="https://github.com/adrianweidig/sky_use/blob/main/docs/learning.md"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#search"/></svg><h2><span data-t="learn">Learning</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></h2><p data-t="learnCopy">Index installed apps on demand and give them your own short names. The index stays on this device.</p></a>
   <a class="feature" data-doc="memory.md" href="https://github.com/adrianweidig/sky_use/blob/main/docs/memory.md"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#memory"/></svg><h2><span data-t="memory">Memory</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#out"/></svg></h2><p data-t="memoryCopy">Opt in to local SQLite notes and verification history. Connect a local Hindsight service for semantic search.</p></a>
 </section>
 <section class="install wrap" id="install">
-  <div><b data-t="setup" class="eyebrow">Install</b><h2 data-t="startHeading">Start with a practice window</h2><p data-t="installLead">Download the setup file and run the command below in its folder. Choose Studio and open Tutorial. The optional agent connections can wait.</p></div>
+  <div><b data-t="setup" class="eyebrow">Install</b><h2 data-t="startHeading">Start with a practice window</h2><p id="install-lead" data-t="installLead">Download the setup file and run the command below in its folder. Choose Studio and open Tutorial. The optional agent connections can wait.</p></div>
   <div class="cmd">
     <div class="switch" id="system" data-label="osGroup" aria-label="Choose an operating system" role="group">
       <button aria-pressed="true" data-os="win">Windows</button><button aria-pressed="false" data-os="mac">macOS</button><button aria-pressed="false" data-os="linux">Linux</button>
     </div>
-    <div class="terminal"><code id="command">py -3.13 SkyUse-4.7.2.pyz</code><button id="copy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#copy-icon"/></svg><span data-t="copy" aria-live="polite">Copy</span></button></div>
+    <div class="terminal"><code id="command">py -3.13 SkyUse-4.7.3.pyz</code><button id="copy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#copy-icon"/></svg><span data-t="copy" aria-live="polite">Copy</span></button></div>
+    <div class="packages">
+      <a id="download-win" href="https://github.com/adrianweidig/sky_use/releases">Windows (.exe)</a>
+      <a id="download-pyz" href="https://github.com/adrianweidig/sky_use/releases"><span data-t="pyArchive">Python archive</span> (.pyz)</a>
+    </div>
     <div class="links"><a data-t="verify" href="https://github.com/adrianweidig/sky_use/blob/main/docs/distribution.md">Verify download</a><a data-t="platform" href="https://github.com/adrianweidig/sky_use/blob/main/docs/platforms.md">Platform support</a><a data-t="models" href="https://github.com/adrianweidig/sky_use/blob/main/docs/models.md">Connect a model</a></div>
   </div>
 </section>
@@ -230,7 +247,7 @@
     <a href="llms.txt" lang="en" translate="no">llms.txt</a>
     <a data-t="allDocs" href="https://github.com/adrianweidig/sky_use/blob/main/docs/README.md">All guides</a><a data-t="updates" href="https://github.com/adrianweidig/sky_use/blob/main/docs/updates.md">Updates</a><a data-t="shared" href="https://github.com/adrianweidig/sky_use/blob/main/docs/sessions.md">Shared desktop</a>
     <a data-t="upstream" data-page="freefall.html" href="freefall.html">Freefall tracker</a><a data-t="safety" href="https://github.com/adrianweidig/sky_use/blob/main/docs/security-review.md">Security review</a><a data-t="credits" href="https://github.com/adrianweidig/sky_use/blob/main/LICENSES.md">Licenses</a>
-    <a data-t="builds" href="https://github.com/adrianweidig/sky_use/actions">Build results</a><a data-t="release" href="https://github.com/adrianweidig/sky_use/releases">Release notes</a><a data-t="code" href="https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-4.7.2.zip">Source ZIP</a>
+    <a data-t="builds" href="https://github.com/adrianweidig/sky_use/actions">Build results</a><a data-t="release" href="https://github.com/adrianweidig/sky_use/releases">Release notes</a><a data-t="code" href="https://github.com/adrianweidig/sky_use/releases">Source ZIP</a>
   </div>
   <a class="top" data-label="goTop" aria-label="Back to top" href="#top"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#up"/></svg></a>
 </footer>

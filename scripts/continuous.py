@@ -31,6 +31,7 @@ class Encoder:
         self.since=self.latest=0
         self.count=self.skipped=self.generation=self.serial=0
         self.recent=deque(maxlen=96)
+        self.arrivals=deque(maxlen=1024)  # Local processing timestamps, current window only.
         self.changes=[0]*CELLS
         self.costs=deque(maxlen=90)
         self.job=threading.Thread(target=self.pump,name="skydive-vision",daemon=True)
@@ -44,7 +45,10 @@ class Encoder:
             d=dict(self.info,state=self.state,processed=self.count,skipped=self.skipped,
                    generation=self.generation,frame=self.serial,grid=[10,6])
             if self.since:
-                d.update(last_ms=round((clock()-self.latest)*1000,1),
+                now=clock()
+                d.update(last_ms=round((now-self.latest)*1000,1),
+                         processed_last_second=sum(stamp>now-1 for stamp in self.arrivals),
+                         rate_scope="session_average",
                          frames_per_second=round((self.count-1)/max(.001,self.latest-self.since),1),
                          compute_ms=round(sum(x[0] for x in self.costs)/len(self.costs),2),
                          pipe_ms=round(sum(x[1] for x in self.costs)/len(self.costs),2))
@@ -89,36 +93,57 @@ class Encoder:
 class NativeEncoder(Encoder):
     """Local visual change ranking over GPU-downscaled capture frames."""
 
-    def pump(self):
-        from PIL import Image, ImageChops, ImageFilter
+    def __init__(self,dll):
+        self.grid=getattr(dll,"sky_motion_grid",None)
+        if self.grid is not None:
+            self.grid.argtypes=[C.c_uint,C.c_uint,C.POINTER(C.c_uint),C.c_uint]
+            self.grid.restype=C.c_int
+        super().__init__(dll)
 
-        packet=bytearray(8+WIDTH*HEIGHT*4)
-        target=(C.c_char*len(packet)).from_buffer(packet)
+    def pump(self):
+        if self.grid is not None:
+            target=(C.c_uint*64)()
+        else:
+            from PIL import Image, ImageChops, ImageFilter
+            packet=bytearray(8+WIDTH*HEIGHT*4)
+            target=(C.c_char*len(packet)).from_buffer(packet)
         previous=None
         generation=serial=0
         try:
             while not self.closed.is_set():
-                result=self.api(generation,serial,target)
+                result=(self.grid(generation,serial,target,len(target)) if self.grid is not None
+                        else self.api(generation,serial,target))
                 if self.closed.is_set():break
                 if result<0:raise RuntimeError("GPU-Stream unterbrochen (%08x)."%(result&0xffffffff))
                 if not result:continue
-                gen,seq=HEADER.unpack_from(packet)
                 t=clock()
-                frame=Image.frombytes("RGB",(WIDTH,HEIGHT),bytes(packet[8:]),"raw","RGBX")
-                if previous is None or gen!=generation:
-                    scores=[0.0]*CELLS
+                native_ms=0.
+                if self.grid is not None:
+                    gen,seq,driver,micros=target[:4]
+                    if (not gen or not seq or gen==generation and seq<=serial or driver not in (1,2)
+                            or max(target[4:])>255 or gen!=generation and any(target[4:])):
+                        raise RuntimeError("Ungültiges Änderungsraster.")
+                    scores=[v/255.0 for v in target[4:]]
+                    method="d3d11" if driver==1 else "warp"
+                    native_ms=micros/1000
                 else:
-                    delta=ImageChops.difference(frame,previous)
-                    red,green,blue=delta.split()
-                    delta=ImageChops.lighter(ImageChops.lighter(red,green),blue)
-                    # Preserve small moving targets within each of the 10x6 cells.
-                    peaks=delta.resize((40,24),Image.Resampling.BOX).filter(ImageFilter.MaxFilter(5))
-                    scores=[v/255.0 for v in peaks.resize((10,6),Image.Resampling.NEAREST).tobytes()]
-                previous=frame
+                    gen,seq=HEADER.unpack_from(packet)
+                    method="pillow"
+                    frame=Image.frombytes("RGB",(WIDTH,HEIGHT),bytes(packet[8:]),"raw","RGBX")
+                    if previous is None or gen!=generation:
+                        scores=[0.0]*CELLS
+                    else:
+                        delta=ImageChops.difference(frame,previous)
+                        red,green,blue=delta.split()
+                        delta=ImageChops.lighter(ImageChops.lighter(red,green),blue)
+                        peaks=delta.resize((40,24),Image.Resampling.BOX).filter(ImageFilter.MaxFilter(5))
+                        scores=[v/255.0 for v in peaks.resize((10,6),Image.Resampling.NEAREST).tobytes()]
+                    previous=frame
                 with self.condition:
                     now=clock()
                     if self.generation!=gen:
                         self.recent.clear()
+                        self.arrivals.clear()
                         self.changes=[0]*CELLS
                     else:self.skipped+=max(0,seq-self.serial-1)
                     if not self.since:
@@ -128,11 +153,14 @@ class NativeEncoder(Encoder):
                     self.generation,self.serial=gen,seq
                     self.count+=1
                     self.state="live"
-                    self.costs.append(((now-t)*1000,(now-t)*1000))
+                    cost=native_ms+(now-t)*1000
+                    self.costs.append((cost,cost))
+                    self.arrivals.append(now)
                     self.recent.append((seq,scores))
                     self.changes=[seq if v>=.055 else old for old,v in zip(self.changes,scores)]
                     self.info.update(backend="native-motion",change=round(max(scores),4),
-                                     drift=0.0)
+                                     drift=0.0,motion_method=method,
+                                     readback_bytes=240 if self.grid is not None else WIDTH*HEIGHT*4)
                     self.condition.notify_all()
                 generation,serial=gen,seq
         except Exception as exc:

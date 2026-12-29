@@ -12,7 +12,7 @@ from time import monotonic
 from types import SimpleNamespace
 
 from skyuse_pilot import Halt, Portal, config as pilot_config
-from .live_questions import GUIDE as _GUIDE, SHOW as _SHOW, is_question, lookup
+from .live_questions import GUIDE as _GUIDE, SHOW as _SHOW, is_question, lookup, visual_question
 from .local_commands import _QUOTED, _TYPING
 from .session_end import End, classify
 from . import live_scope, live_control, live_scroll
@@ -77,8 +77,8 @@ def spoken(text, *, planner=False):
     return task if printable(task) else None
 
 
-def instruction(data):
-    """Parse only the four permitted operations. An ask can never change session options."""
+def instruction(data, *, wake_button=False):
+    """Only the voice-only channel supports a single-use wake button."""
     def unique(entries):
         if len(dict(entries)) != len(entries):
             raise ValueError("duplicate")
@@ -88,6 +88,9 @@ def instruction(data):
             raise ValueError("oversized")
         obj = json.loads(data.decode("utf-8"), object_pairs_hook=unique)
         if type(obj) is dict:
+            if (wake_button and obj.get("op") == "wake" and set(obj) == {"op", "turn"}
+                    and type(obj["turn"]) is int and 0 < obj["turn"] < 2**31):
+                return "wake", obj["turn"]
             if obj.get("op") == "ask" and set(obj) == {"op", "text"} and printable(obj["text"]):
                 return "ask", obj["text"]
             if set(obj) == {"op"} and obj.get("op") in ("stop", "status", "activate"):
@@ -197,7 +200,7 @@ class Inbox:
                 parts = (line + chunk).split(b"\n")
                 line = parts.pop()
                 for data in parts:
-                    self.submit(*instruction(data))
+                    self.submit(*instruction(data, wake_button=getattr(self, 'wake_button', False)))
                 if len(line) > 8192:
                     return self.stop("invalid_request")
         except OSError:
@@ -248,13 +251,21 @@ def prepare(opts):
         raise Halt("invalid_local_preparation")
     if (opts.mic or opts.provider) and opts.core_only:
         raise Halt("companion_required")
+    if getattr(opts, "image_provider", None):
+        from .provider_service import cloud_config
+        if not opts.share_image_questions or opts.apply or opts.activate or opts.provider or opts.watch:
+            raise Halt("permission_changed")
+        try:
+            cloud_config(opts.image_provider)
+        except (ValueError, OSError):
+            raise Halt("provider_unavailable") from None
     if opts.mic:
         from freefall.audio import local_speech
         if not local_speech.is_local(opts.stt) or local_speech.problem(opts.stt):
             raise Halt("dictation_model")
     # Only a question skips the planner preflight. The explicit, quoted
     # Show command can open an ordinary session for later model requests.
-    if opts.provider and not is_question(opts.text or ""):
+    if opts.provider and (not is_question(opts.text or "") or visual_question(opts.text)):
         config = _local_config(request_options(opts, opts.text or "Live"))
     if opts.watch:
         from .config import Settings
@@ -385,12 +396,14 @@ class Live:
         self.screen = getattr(desktop, "is_screen", False)
         # A new question-only window needs no input reservation. Questions in
         # an already authorized control session leave its scope unchanged.
+        self.image_provider = getattr(opts, "image_provider", None)
         self.reader = (not self.screen and not opts.apply and not opts.activate
-                       and is_question(opts.text or ""))
+                       and (bool(self.image_provider) or is_question(opts.text or "")))
         self.full_access = bool(getattr(opts, "full_access", False) and opts.apply and opts.activate)
         self.speech = Speech(self)
         self.controller = None
         self.inbox = Inbox(opts.text or opts.ground)
+        self.waiting_view = None
         self.grounder = self.decider = None
         self.started = monotonic()
         self.token = self.lease = self.generation = None
@@ -697,8 +710,14 @@ class Live:
         previous, self.scroll, self.scroll_candidate = self.scroll, None, None
         self.requests += 1
         self.origin = origin
+        if visual_question(text):
+            self.clear_guide()
+            self.label = None
+            self.announce("working")
+            self.job = asyncio.create_task(self._answer_image(text))
+            return
         label = lookup(text)
-        if self.reader and label is None:
+        if (self.reader or self.image_provider or self.screen and not self.opts.apply and is_question(self.opts.text or "")) and label is None:
             self.clear_guide()
             self.label = None
             self.inbox.done()
@@ -750,6 +769,9 @@ class Live:
         from .desktop_commands import parse
         grant, text = live_scope.split_grant(text)
         command = parse(text)
+        self.speech.app_name = ({"outlook": "Outlook", "outlook (classic)": "Outlook",
+                                 "rechner": "Rechner", "chrome": "Chrome"}.get(command.target.casefold())
+                                if command and command.kind in ("open_app", "switch_window") else None)
         if grant and not self.full_access:
             self.inbox.done()
             self.announce("needs_input", reason="full_access_required")
@@ -832,6 +854,39 @@ class Live:
         self.announce("working")
         self.job = asyncio.create_task(self.portal.run(config, target.target["app"]))
 
+    async def _answer_image(self, question):
+        from . import local_vision
+        from .protected_planner import Checked, require
+        target = getattr(self.config, "_skyuse_checked", None)
+        external = self.image_provider
+        if external:
+            if (not getattr(self.opts, "share_image_questions", False) or self.opts.apply
+                    or self.opts.activate or self.full_access or not (self.reader or self.screen)):
+                raise Halt("permission_changed")
+        elif not isinstance(target, Checked):
+            return None
+        try:
+            if not external:
+                require(target)
+            reply = _BoundDesktop(self).invoke("skyuse_observe", session=self.token, preview=True,
+                                                region=self.opts.region, timeout_ms=300)
+            self.validate(reply["stream"])
+            jpeg = local_vision.crop(reply, self.opts.region)
+            if external:
+                if not self.state().get("foreground"):
+                    raise Halt("target_not_in_foreground")
+                text = await local_vision.answer(None, jpeg, question, self.opts.lang, external=external)
+            else:
+                text = await local_vision.answer(target, jpeg, question, self.opts.lang)
+            if not self.state().get("foreground"):
+                raise Halt("target_not_in_foreground")
+            return text
+        except Halt:
+            raise
+        except Exception:
+            self.check()
+            return None
+
     def collect(self):
         if self.portal:
             self.applied += self.portal.applied
@@ -843,6 +898,18 @@ class Live:
 
     def settle(self):
         job, self.job = self.job, None
+        if self.portal is None:
+            # Image replies are separate from action receipts and never reach a Portal.
+            try:
+                answer = job.result()
+            finally:
+                self.inbox.done()
+            if answer is None:
+                self.announce("needs_input", reason="provider_unavailable" if self.image_provider else "vision_unavailable")
+            else:
+                self.announce("guided", visual_answer=answer)
+                self.speech.queue_answer(answer)
+            return
         decision = self.portal.live_decider
         try:
             result = job.result()
@@ -893,6 +960,22 @@ class Live:
         elif notice:
             self.emit(self.event("busy" if notice == "busy" else "needs_input",
                                  reason="busy" if notice == "busy" else "invalid_request"))
+        # Typing in Studio takes focus. Keep only a new read-only image question
+        # while the user switches back. Never bring a window forward, take a
+        # background preview, or replay an action. state() checks the same window,
+        # generation, size and session on every tick, including after a switch.
+        if self.waiting_view:
+            question, deadline = self.waiting_view
+            if monotonic() >= deadline or self.inbox.conflicts != self.inbox.at_claim:
+                self.waiting_view = None
+                self.inbox.done()
+                self.announce("needs_input", reason="vision_wait_expired")
+                return
+            if state.get("foreground"):
+                self.waiting_view = None
+                pending = question
+            else:
+                return
         if not state.get("foreground"):
             await self.silence()
             self.hud.hide()
@@ -903,6 +986,12 @@ class Live:
                 self.grounder = None
             if self.job:
                 raise Halt("target_not_in_foreground")
+            if (pending and pending[0] in ("text", "stdio") and visual_question(pending[1])
+                    and (self.image_provider or getattr(self.config, "_skyuse_checked", None))):
+                self.origin = pending[0]
+                self.waiting_view = (pending, monotonic() + 15)
+                self.announce("paused", reason="vision_waiting_view")
+                return
             if (not pending or pending[0] != "stdio" or not self.opts.activate
                     or is_question(pending[1]) or live_scroll.request(pending[1]) is not None):
                 if pending:

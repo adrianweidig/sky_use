@@ -107,8 +107,8 @@ class TutorialListeningTests(unittest.TestCase):
         p = self.lesson
         self.s.live.voice = live_voice.Voice(word="Orbit", answer="Hidden sample", mode="off")
         with patch.object(live_voice.Voice, "acknowledgment", side_effect=AssertionError):
-            for language, expected in (("de", "Nur Text · Sprachausgabe aus"),
-                                       ("en", "Text only · Spoken feedback off")):
+            for language, expected in (("de", "Nur Text ohne Sprachausgabe"),
+                                       ("en", "Text without spoken feedback")):
                 studio_i18n.set_language(language)
                 p.listen_button.invoke()
                 p.primary()

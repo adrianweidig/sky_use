@@ -77,11 +77,16 @@ def _directory(name: str) -> str:
 
 
 def _open(value: str) -> DesktopCommand | None:
-    item = re.fullmatch(rf"({_OPEN}|{_SWITCH}) +(?:(?:bitte|please) +)?(.+)", value, re.I)
+    item = re.fullmatch(rf"({_OPEN}|{_SWITCH}) +(?:(?:bitte|please),? +)?(.+)", value, re.I)
     if not item:
         return None
     switch = bool(re.fullmatch(_SWITCH, item[1], re.I))
     name = item[2].removesuffix(".").removesuffix("!").strip()
+    # A missing comma or a recognition error can turn a question such as
+    # "Öffne ich den Rechner" into a plausible verb followed by an app name.
+    # Leave an explicitly quoted title alone.
+    if re.match(r"(?:ich|du|wir|ihr|nichts|niemand(?:en)?)\b",name,re.I):
+        return None
     if switch:
         name = re.sub(r"^(?:(?:dem |das )?fenster|(?:the )?window|finestra) +", "", name, flags=re.I)
         name = re.sub(r"^(?:the )?(.+) window$", r"\1", name, flags=re.I)

@@ -220,6 +220,47 @@ class PrivateLoopbackTests(unittest.IsolatedAsyncioTestCase):
             await self.app.call("observe")
         self.app._executable.assert_called_once()
 
+    async def test_observed_area_resolves_only_the_matching_button(self):
+        from freefall.elements import ElementTable
+        self.app.window_pin = "123.456.789"
+        await self.app.call("observe")
+        controls = {n: dict(role="button", title="Option", x=x, y=12, w=60, h=20)
+                    for n, x in [(1, 8), (2, 94)]}
+        tree = ElementTable("t1", 1, 192, 112, controls)
+        self.app.session.elements.put(tree)
+        reply = await self.app.call("observe")
+        self.assertTrue(reply["controls_current"])
+        with self.assertRaisesRegex(ValueError, "target_changed"):
+            await self.app.call("act", lines=["press #1"], observed_table=tree, observed_box=(94, 12, 60, 20))
+        self.assertEqual(self.client.simulated, [])
+        await self.app.call("observe")
+        await self.app.call("act", lines=["press #2"], observed_table=tree, observed_box=(94, 12, 60, 20))
+        self.assertEqual([cmd["line"] for cmd in self.client.simulated], ["press #2"])
+
+    async def test_ambiguous_request_stops_before_any_press(self):
+        from freefall.elements import ElementTable
+        self.app.window_pin = "123.456.789"
+        await self.app.call("observe")
+        controls = {n: dict(role="button", title=label, x=x, y=12, w=46, h=20)
+                    for n, x, label in [(1, 8, "Option"), (2, 66, "Option"), (3, 124, "Next")]}
+        tree = ElementTable("t1", 1, 192, 112, controls)
+        self.app.session.elements.put(tree)
+        await self.app.call("observe")
+        with self.assertRaisesRegex(ValueError, "target_changed"):
+            await self.app.call("act", lines=["press #1", "press #3"], observed_table=tree)
+        await self.app.call("observe")
+        with self.assertRaisesRegex(ValueError, "clarification_required"):
+            await self.app.call("act", lines=["press #1"], observed_table=tree)
+        self.assertFalse(any(c["line"].startswith("press ") for c in self.client.simulated))
+
+    async def test_pinned_observation_does_not_export_pixels_or_prompt_text(self):
+        self.app.window_pin = "123.456.789"
+        result = await self.app.call("observe")
+        self.assertEqual(result, dict(seq=1, mode="dry-run", controls_current=False))
+        with self.assertRaises(ValueError):
+            await self.app.call("act", lines=["press #1"])
+        self.assertNotIn("computer.commands", self.client.events)
+
     async def test_background_is_separate_and_no_self_approval(self):
         app = self.app
         app.options.allow_background = True

@@ -1,5 +1,7 @@
 """Host-enforced policy. Model output can never grant approval."""
 import re
+import subprocess
+import sys
 
 from .types import Action
 from risk import CRITICAL, SYSTEM_APPS, category
@@ -50,10 +52,35 @@ class Safety:
             raise SafetyBlock("System- und Terminalfenster sind für Pipeline-Eingaben gesperrt.")
 
 
+# A modal prompt must not hold the input worker indefinitely. Keep the dialog in
+# its own process so a timeout closes it, too. No target data on the command line.
+_PROMPT_SECONDS = 30
+_PROMPT = r"""
+import ctypes, sys
+message = sys.stdin.buffer.read().decode("utf-8")
+# YESNO | ICONWARNING | DEFBUTTON2 (No) | SETFOREGROUND | TOPMOST
+flags = 0x04 | 0x30 | 0x100 | 0x10000 | 0x40000
+answer = ctypes.windll.user32.MessageBoxW(None, message, "SkyUse", flags)
+if answer == 6:  # IDYES
+    sys.stdout.buffer.write(b"yes")
+"""
+
+
 def windows_confirmation(action, effect, label):
-    import ctypes
     message = (f"SkyUse möchte einen kritischen Schritt ausführen.\n\n"
                f"Art: {effect}\nAktion: {action.action}\n"
-               f"Ziel: {label or action.target or action.key}\n\nAusführen?")
-    # Default is No, and only the affirmative button grants this single action.
-    return ctypes.windll.user32.MessageBoxW(None, message, "SkyUse", 0x134) == 6
+               f"Ziel: {label or action.target or action.key}\n\n"
+               f"Ohne Antwort wird nach {_PROMPT_SECONDS} Sekunden abgebrochen.\nAusführen?")
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-S", "-c", _PROMPT],
+            input=message.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=_PROMPT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise SafetyBlock("Zeitlimit für die Bestätigung abgelaufen. Keine Freigabe.") from exc
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise SafetyBlock("Bestätigungsdialog nicht verfügbar. Keine Freigabe.") from exc
+    if result.returncode or result.stdout != b"yes":
+        raise SafetyBlock("Schritt nicht bestätigt. Keine Freigabe.")
+    return True

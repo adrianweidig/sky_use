@@ -64,7 +64,7 @@ class InputMenu:
         text = _default() if key is None else self.labels.get(key, self.live.device_name)
         self.widget.warning = key is not None and (key == self.missing or not text)
         if self.widget.warning:
-            text = tr("Nicht verfügbar", "Unavailable") + (" · " + text if text else "")
+            text = (text + " (" + tr("nicht verfügbar", "unavailable") + ")" if text else tr("Nicht verfügbar", "Unavailable"))
         self.widget.text = text
         self.widget.draw()
 

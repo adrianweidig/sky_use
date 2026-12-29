@@ -36,7 +36,8 @@ class Output(unittest.IsolatedAsyncioTestCase):
         self.speaker.GetVoices.return_value = SimpleNamespace(Count=3, Item=self.tokens.__getitem__)
         self.speaker.WaitUntilDone.return_value = True
 
-    def test_local_inventory_skips_malformed_tokens_without_speaking(self):
+    @patch.object(speech.neural_pack, 'choices', return_value=[])
+    def test_local_inventory_skips_malformed_tokens_without_speaking(self, _pack):
         self.assertEqual(speech.voices(), [dict(name="Voice A", language="en"), dict(name="Voice B", language="de")])
         self.speaker.Speak.assert_not_called()
         self.com.CoInitialize.assert_called_once()

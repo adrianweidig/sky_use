@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import http.server
 import json
 import os
@@ -105,6 +107,57 @@ async def exercise():
         await lane.close()
 
 
+def reader_checks():
+    """Exercise the optional read-only adapter against the same temporary local page."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from skydive_pipeline.browser import BrowserDOM
+    task = json.load(sys.stdin)
+    url = task["url"]
+    assert url.startswith("http://127.0.0.1:") and url.endswith("/test")
+    reader = BrowserDOM("http://127.0.0.1:" + str(int(task["port"])), url)
+    try:
+        # Only the test fixture changes the document. The reader never dispatches input.
+        page = reader.page
+        assert {it["label"] for it in reader.elements()} == {"Urgent", "Note", "Reset", "Save"}
+        page.evaluate("""() => {
+            const panel = document.createElement('section');
+            panel.innerHTML = '<button disabled>Disabled</button><button style="opacity:0">Invisible</button>' +
+                '<input type="text" autocomplete="one-time-code" aria-label="Private">' +
+                '<button style="position:absolute;left:45px;top:380px">Covered</button>' +
+                '<div style="z-index:2;position:absolute;left:20px;top:365px;width:210px;height:120px"></div>' +
+                '<button style="position:absolute;left:10px;top:2000px">Offscreen</button>' +
+                '<label for="other">Description</label><textarea id="other">Not a label</textarea>';
+            document.body.appendChild(panel);
+        }""")
+        rows = reader.elements()
+        assert {it["label"] for it in rows} == {"Urgent", "Note", "Reset", "Save", "Description"}, rows
+        assert all(set(it) == {"label", "role"} for it in rows)
+        page.evaluate("""() => {
+            for (let i=0;i<210;i++) {
+                const b=document.createElement('button');
+                b.hidden=true; b.textContent='Other'; document.body.append(b);
+            }
+            const duplicate=document.createElement('button');
+            duplicate.textContent='Save'; document.body.append(duplicate);
+        }""")
+        try:
+            reader.matching("Save")
+        except ValueError as exc:
+            assert "mehrfach" in str(exc)
+        else:
+            raise AssertionError("A duplicate outside the original scan limit was accepted")
+        page.reload(wait_until="domcontentloaded", timeout=6500)
+        try:
+            reader.elements()
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("The binding followed a replacement document")
+        print(json.dumps({"labels": len(rows), "duplicate": "blocked", "reload": "blocked"}))
+    finally:
+        reader.close()
+
+
 def run(args):
     from playwright.sync_api import sync_playwright
     plan = PLAN
@@ -119,9 +172,15 @@ def run(args):
     if profile.resolve().parent != tmp.resolve():
         raise ValueError("Unexpected temporary directory.")
     try:
-        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server, sync_playwright() as pw:
+        with ExitStack() as stack:
+            server = stack.enter_context(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture))
+            pw = stack.enter_context(sync_playwright())
             origin = f"http://127.0.0.1:{server.server_port}"
-            threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
+            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+            thread.start()
+            # Stop the fixture even if a browser is missing or fails during startup.
+            stack.callback(thread.join)
+            stack.callback(server.shutdown)
             context = pw.chromium.launch_persistent_context(
                 profile, headless=True, viewport=dict(width=960, height=720),
                 args=["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
@@ -151,11 +210,22 @@ def run(args):
                 assert page.locator("#result").inner_text() == NOTE
                 assert page.locator("#events").inner_text().strip() == "input save"
                 assert not page.locator("#urgent").is_checked()
+                # Keep the original route handler active during the same-URL reload.
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    reader = pool.submit(
+                        subprocess.run, [str(args.reader_python), "-I", "-B", "-X", "utf8", str(SCRIPT), "--reader"],
+                        input=json.dumps({"port": port, "url": origin + "/test"}),
+                        text=True, encoding="utf-8", capture_output=True, timeout=20)
+                    while not reader.done():
+                        page.wait_for_timeout(35)
+                    check = reader.result()
+                if check.returncode:
+                    raise RuntimeError(check.stderr[-1400:])
                 print(json.dumps({"chromium": context.browser.version, "checks": "ok",
-                                  "actions": json.loads(done.stdout), "events": ["input", "save"]}))
+                                  "actions": json.loads(done.stdout), "events": ["input", "save"],
+                                  "reader": json.loads(check.stdout)}))
             finally:
                 context.close()
-                server.shutdown()
     finally:
         if (profile.is_dir() and not profile.is_symlink() and profile.resolve().parent == tmp.resolve()
                 and os.path.samestat(original, profile.stat())):
@@ -166,9 +236,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--companion", type=Path, default=sys.executable)
     parser.add_argument("--actions", type=Path)
+    parser.add_argument("--reader-python", type=Path, default=sys.executable)
+    parser.add_argument("--reader", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
-    if options.worker:
+    if options.reader:
+        reader_checks()
+    elif options.worker:
         asyncio.run(exercise())
     else:
         run(options)

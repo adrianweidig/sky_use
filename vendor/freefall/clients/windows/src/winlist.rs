@@ -8,6 +8,42 @@
 
 use freefall_client_core::privacy::{TargetBinding, WindowInfo, is_password_manager, visible_vaults};
 
+/// Optional restriction for one verified SkyUse background action. The PID
+/// and its creation time prevent accidentally following another app instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowPin {
+    pub hwnd: isize,
+    pub owner: TargetBinding,
+}
+
+impl WindowPin {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        let invalid = "expected a positive window, process and creation time";
+        let mut fields = raw.split('.');
+        let mut number = || {
+            let item = fields.next().ok_or(invalid)?;
+            if item.starts_with('0') || !item.bytes().all(|c| c.is_ascii_digit()) {
+                return Err(invalid);
+            }
+            item.parse::<u64>().map_err(|_| invalid)
+        };
+        let hwnd = isize::try_from(number()?).map_err(|_| invalid)?;
+        let pid = u32::try_from(number()?).map_err(|_| invalid)?;
+        let start_time = number()?;
+        if fields.next().is_some() {
+            return Err(invalid.into());
+        }
+        Ok(Self {
+            hwnd,
+            owner: TargetBinding { pid, start_time },
+        })
+    }
+
+    pub fn keep(self, windows: &mut Vec<(isize, WindowInfo)>) {
+        windows.retain(|(h, w)| *h == self.hwnd && w.on_screen && w.owner == self.owner);
+    }
+}
+
 /// Which monitor streams a re-enumerated layout invalidates (#748), pure:
 /// a stream (keyed by -(display index + 1)) survives only when its monitor
 /// still exists at the same index with the same handle and rect. Handles
@@ -495,6 +531,39 @@ mod tests {
             password_manager_rects(&raws, &exe, &title),
             vec![[0.0, 0.0, 200.0, 300.0]]
         );
+    }
+
+    #[test]
+    fn single_window_does_not_follow_the_topmost_process_or_a_reused_pid() {
+        let pin = WindowPin::parse("81.4.723").unwrap();
+        let other = TargetBinding { pid: 7, start_time: 12 };
+        let old = TargetBinding {
+            pid: 4,
+            start_time: 722,
+        };
+        let window = |owner, on_screen| WindowInfo {
+            owner,
+            on_screen,
+            rect: [1., 1., 40., 40.],
+        };
+        let mut visible = vec![
+            (19, window(other, true)),
+            (80, window(pin.owner, true)),
+            (81, window(old, true)),
+            (81, window(pin.owner, false)),
+        ];
+        pin.keep(&mut visible);
+        assert!(visible.is_empty());
+        visible.push((81, window(pin.owner, true)));
+        pin.keep(&mut visible);
+        assert_eq!(
+            find_target(&visible, "Test.exe", &|_| Some("Test.exe".into())),
+            Ok(pin.owner)
+        );
+        assert!(find_target(&visible, "Other.exe", &|_| Some("Test.exe".into())).is_err());
+        for malformed in ["", "81.4", "0.4.723", "+1.4.723", "81.4.723.0", "81.4294967296.1"] {
+            assert!(WindowPin::parse(malformed).is_err());
+        }
     }
 
     #[test]

@@ -1384,6 +1384,19 @@ class Brain:
             for n, el in table.elements.items()
             if str(el.get("role") or "") == role and element_name(el) == name
         ]
+        # A local reader may explicitly select a role, full name AND
+        # rectangle. Resolve that narrower request on the original table.
+        # All safety and confirmation decisions still see the complete tree.
+        scope = getattr(self, "_target_area", None)
+        if scope is not None:
+            observed, box = scope
+            if (table is not observed or table.truncated or table_id != table.table
+                    or cmd.verb not in {"el_press", "el_type"}):
+                raise ValueError("stale_target")
+            matches = [(n, el) for n, el in matches
+                       if all(abs(el[k] - v) <= 1 for k, v in zip("xywh", box))]
+            if len(matches) != 1 or matches[0][0] != cmd.args.get("el"):
+                raise ValueError("stale_target")
         if len(matches) < 2:
             return
         if table_id is not None and table_id != getattr(table, "table", None):

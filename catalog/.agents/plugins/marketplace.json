@@ -1,7 +1,7 @@
 {
   "name": "asus-local",
   "interface": {
-    "displayName": "ASUS lokal"
+    "displayName": "SkyUse Local"
   },
   "plugins": [
     {

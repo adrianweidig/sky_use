@@ -85,6 +85,10 @@ CLARIFICATION_TTL_S = 120.0  # a low-confidence question expires after two minut
 MAX_MEMORY_CHARS = 2000
 
 
+class PostActionFramePending(ValueError):
+    """The input finished. Only a post-action observation may be retried."""
+
+
 class SpendCapReached(ValueError):
     """Today's priced spend reached daily_budget_usd: the task is refused."""
 
@@ -2996,7 +3000,7 @@ class Session(QueuedSession):
         await self.ring.wait_for(ready, 0.35)
         frame = self.ring.newest()
         if self._mcp_after is not after or frame is None or not ready(frame):
-            raise ValueError("stale frame: wait for a new frame after the action, then observe again")
+            raise PostActionFramePending("stale frame: wait for a new frame after the action, then observe again")
         if self.frames_held is not None or self.frame_hold(frame) is not None:
             raise ValueError(self.held_message())
         return frame
@@ -3037,13 +3041,12 @@ class Session(QueuedSession):
                 await self.fresh()
                 after = self._mcp_after
                 f = await self._mcp_observe_frame()
-                out = dict(
-                    jpeg=f.b64(),
-                    seq=f.seq,
-                    label=self.status,
-                    mode=self.mode,
-                    tasks=await self.call("tasks"),
-                )
+                # The local window-bound helper reads the structured table in
+                # this process. Do not copy pixels or render unneeded UI text.
+                controls_only = args.get("controls_only") is True
+                out = dict(seq=f.seq, mode=self.mode)
+                if not controls_only:
+                    out.update(jpeg=f.b64(), label=self.status, tasks=await self.call("tasks"))
                 # The element table the planner would see: an MCP agent needs
                 # the #N ids to act in modes that take element commands only.
                 # Only when a table can exist at all — a local session or one
@@ -3062,7 +3065,12 @@ class Session(QueuedSession):
                     table = await self.elements.wait_for(f.seq, f.width, f.height, wait_empty=wait_empty)
                     if wait_empty:
                         self._observe_waited_for_elements = True
-                    out["elements"] = table.lines() if table else []
+                    if controls_only:
+                        out["controls_current"] = bool(
+                            table and table.frame_seq == f.seq and table is self.elements.latest
+                        )
+                    else:
+                        out["elements"] = table.lines() if table else []
                 if self._mcp_after is not after:
                     raise ValueError("stale frame: an action completed while observing, observe again")
                 if self.frames_held is not None or self.frame_hold(f) is not None:
@@ -3110,6 +3118,9 @@ class Session(QueuedSession):
                     before = self.ring.newest()
                     posted = self.action_times[-1] if self.action_times else None
                     try:
+                        if args.get("observed_table") is not None:
+                            return await brain.raw(args["lines"], observed_table=args["observed_table"],
+                                                   observed_box=args.get("observed_box"))
                         return await brain.raw(args["lines"])
                     finally:
                         # A batch may have succeeded only in part. Track the

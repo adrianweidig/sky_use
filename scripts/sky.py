@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import argparse
+from contextlib import ExitStack
 import ctypes as C
 from ctypes import wintypes as W
 import json
@@ -145,18 +146,73 @@ class Session:
                 self.event=None
             self.reserve("observe")
 
+    def _local_state(self,owner):
+        if (not self.event or self.done.is_set() or self.stopped.is_set() or owner is None
+                or owner is not engine.task or dll.sky_watch(0)):
+            raise RuntimeError("Lokale Fensteraufnahme beendet oder gewechselt.")
+        return native("stats")
+
+    def local_control(self,region,*,safety,approve=None,label=None,calibration=None):
+        """Owner-thread integration only. Never registers an IPC or MCP command."""
+        from skydive_pipeline.local_interop import LocalControl
+        owner=engine.task
+        def state():
+            return self._local_state(owner)
+        def observed(options):
+            state()
+            return self.dispatch(dict(op="observe",**options))
+        def run(step):
+            state()
+            return self.dispatch(dict(op="run",plan=[step],apply=True))
+        state()
+        return LocalControl(state=state,observe=observed,run=run,validate=engine.validate,
+                            anchors=owner.anchors,region=region,access=self.access,safety=safety,
+                            approve=approve,label=label,calibration=calibration,
+                            review_keys=engine.review_keys)
+
+    def encoded_stream(self,region,size,options=None):
+        """In-process cropped packets from the current host, without a new capture."""
+        from skydive_pipeline.encoded_video import EncodedStream
+        from skydive_pipeline.vision_marks import validate_preview
+        validate_preview(dict(region=list(region),preview=True))
+        owner=engine.task
+        state=self._local_state(owner)
+        x,y,w,h=region
+        width,height=state["bounds"][2:]
+        ensure(x+w<=width and y+h<=height and (w,h)!=(width,height) and w*h<=4_000_000,
+               "Video benötigt einen lokalen Teilausschnitt.")
+        def check():
+            current=self._local_state(owner)
+            ensure(current["foreground"] and all(current[k]==state[k] for k in ("window","generation","bounds")),
+                   "Videobereich nicht mehr aktiv.")
+        return EncodedStream(dll,state["generation"],region,size,options,check=check)
+
     def dispatch(self,req):
         session_access.require_access(self.access,req["op"])
-        return session_access.report(request(req, observer=self.access=="observe"),self.access)
+        try:
+            result=request(req, observer=self.access=="observe")
+        except (ValueError,RuntimeError) as exc:
+            if str(exc)!="Manuelle Übernahme oder Stopp.":raise
+            result={"error":str(exc)}
+        if isinstance(result,dict) and result.get("error")=="Manuelle Übernahme oder Stopp.":
+            reason=self.end_reason
+            if reason is None:
+                try:native("stats")
+                except RuntimeError as exc:reason=session_end.classify(str(exc))
+            session_end.interruption(result,reason,manual=K.WaitForSingleObject(self.event,0)!=258)
+        return session_access.report(result,self.access)
 
     def open(self,window,activate,continuous=False,idle=600,*,goal=None,success_label=None,
              model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,
-             simulation_rules=None,task_permissions=None,access="control"):
+             simulation_rules=None,task_permissions=None,access="control",cursor_speed="balanced"):
+        from skydive_pipeline.cursor_motion import preset
+        preset(cursor_speed)
         mode=session_access.select(access,activate,permissions=simulation_rules is not None or task_permissions is not None)
         target=engine.window_id(window)
         from skydive_pipeline.task import Task
         from skydive_pipeline.config import Settings
         task=Task(goal,Settings.load(),success_label)
+        task.cursor_speed=cursor_speed
         if assessments is not None:
             ensure(model_watch is None,"model_watch oder assessments angeben.")
             ensure(not getattr(task.settings.decision,"remote",False),"Mehrfachbewertung nur für lokale Dienste.")
@@ -180,7 +236,8 @@ class Session:
         from indicator import Indicator
         ensure(native("desktop")["desktop"]=="interactive","Windows gesperrt oder Desktop inaktiv. Keine Eingabe.")
         engine.task=task
-        engine.indicator=Indicator(target["hwnd"],display_state,task.settings.appearance,access=self.access)
+        engine.indicator=Indicator(target["hwnd"],display_state,task.settings.appearance,
+                                   access=self.access,cursor_dll=dll)
         result=native("open",activate=activate,**target)
         if simulation_rules is not None or task_permissions is not None:
             from skydive_pipeline.simulation import request as request_simulation
@@ -208,28 +265,29 @@ class Session:
     def close(self):
         if not self.event:return
         self.done.set()
-        if self.monitor:self.monitor.join(1)
-        try:
-            # Release keys first and finish all frame readers before closing WinRT.
+        # ExitStack runs every teardown even if a reader or the indicator fails.
+        # Publish availability last, after the process-wide input lease is gone.
+        with ExitStack() as cleanup:
+            event=self.event
+            cleanup.callback(setattr,self,"event",None)
+            cleanup.callback(K.CloseHandle,event)
+            cleanup.callback(ownership.release,self)
+            cleanup.callback(engine._grounding.clear)
+            cleanup.callback(engine._color_motion.clear)
+            from skydive_pipeline import image_compute
+            cleanup.callback(image_compute.close)
+            engine.task=None
+            hud,engine.indicator=engine.indicator,None
+            if hud:cleanup.callback(hud.stop)
+            cleanup.callback(native,"close")
+            encoder,engine.live=engine.live,None
+            if encoder:cleanup.callback(encoder.close)
+            watcher,engine.watcher=engine.watcher,None
+            if watcher:cleanup.callback(watcher.stop)
             if self.monitor:
+                self.monitor.join(1)
                 try:native("disarm")
                 except RuntimeError:pass
-            watcher,engine.watcher=engine.watcher,None
-            if watcher:watcher.stop()
-            encoder,engine.live=engine.live,None
-            if encoder:encoder.close()
-        finally:
-            try:
-                native("close")
-            finally:
-                hud,engine.indicator=engine.indicator,None
-                if hud:hud.stop()
-                engine._grounding.clear()
-                engine._color_motion.clear()
-                engine.task=None
-                K.CloseHandle(self.event)
-                self.event=None
-                ownership.release(self)
 
     def serve(self,token,stream):
         # Restricted to this machine. Only the starter receives the random pipe identifier.
@@ -338,7 +396,9 @@ def stop():
 
 def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,success_label=None,
           model_watch=None,model_region=None,parallel=None,stagger_ms=None,latency_target_ms=None,assessments=None,
-          simulation_rules=None,task_permissions=None,access="control"):
+          simulation_rules=None,task_permissions=None,access="control",cursor_speed="balanced"):
+    from skydive_pipeline.cursor_motion import preset
+    preset(cursor_speed)
     session_access.select(access,activate,permissions=simulation_rules is not None or task_permissions is not None)
     engine.window_id(window)
     engine.number(idle_seconds,0,3600,"idle_seconds")
@@ -346,6 +406,7 @@ def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,s
     ensure(isinstance(goal,str) and 1<=len(goal.strip())<=600 and len(goal)<=600,"Kurzes Auftragsziel (goal) erforderlich.")
     token=secrets.token_hex(12)
     context=pack({"goal":goal,"token":token,"access":access,"success_label":success_label,"model_watch":model_watch,"model_region":model_region,
+                  "cursor_speed":cursor_speed,
                   "parallel":parallel,"stagger_ms":stagger_ms,"latency_target_ms":latency_target_ms,
                   "assessments":assessments,"simulation_rules":simulation_rules,"task_permissions":task_permissions})
     worker=Path(__file__).resolve().parents[1]/"pipeline-venv"/"Scripts"/"python.exe"
@@ -368,7 +429,7 @@ def start(window,activate=False,native_only=False,idle_seconds=600,*,goal=None,s
 
 
 def main():
-    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","local-mcp","references","local-model","app","companion","indicator","update","pilot","live","dictate","studio","learn","lernmodus","memory","routines","launcher","shortcut"):
+    if sys.argv[1:2] and sys.argv[1] in ("freefall","native","local-mcp","background","references","local-model","app","companion","indicator","update","pilot","live","dictate","studio","learn","lernmodus","memory","routines","launcher","shortcut"):
         from skyuse_companion import command
         raise SystemExit(command(Path(__file__).resolve().parents[1], sys.argv[1], sys.argv[2:]))
     parser=argparse.ArgumentParser(prog="skyuse")
@@ -391,6 +452,8 @@ def main():
             p.add_argument("--idle",type=int,default=600)
         if action=="start":
             p.add_argument("--access",choices=session_access.MODES,default="control")
+            p.add_argument("--cursor-speed",choices=("deliberate","balanced","fast"),default="balanced",
+                           help="Zeigertempo für diese Sitzung. Pro Aktion mit speed anpassbar.")
             group=p.add_mutually_exclusive_group()
             group.add_argument("--model-watch")
             group.add_argument("--assessments",nargs="+")
@@ -440,7 +503,7 @@ def main():
     if a.op=="stop" and a.all:return stop()
     if a.op=="start":
         return start(a.target,a.activate,a.native,a.idle,goal=a.goal,success_label=a.success_label,access=a.access,
-                     model_watch=a.model_watch,model_region=a.model_region,parallel=a.parallel,
+                     cursor_speed=a.cursor_speed,model_watch=a.model_watch,model_region=a.model_region,parallel=a.parallel,
                      stagger_ms=a.stagger_ms,latency_target_ms=a.latency_target_ms,assessments=a.assessments)
     if a.op=="observe":
         args={"op":"observe","timeout_ms":a.timeout,"threshold":a.threshold,"region":a.region,
@@ -478,6 +541,7 @@ def main():
             context={"goal":a.goal,"success_label":a.success_label}
         stream=s.open(a.target,getattr(a,"activate",False),a.op=="serve" and not a.native,getattr(a,"idle",600),
                       goal=context["goal"],success_label=context.get("success_label"),
+                      cursor_speed=context.get("cursor_speed","balanced"),
                       model_watch=context.get("model_watch"),model_region=context.get("model_region"),
                       parallel=context.get("parallel"),stagger_ms=context.get("stagger_ms"),
                       latency_target_ms=context.get("latency_target_ms"),assessments=context.get("assessments"),

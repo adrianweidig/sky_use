@@ -6,7 +6,7 @@ control in a Windows desktop agent\par}
 \vspace{3pt}
 {\sffamily\large\color{Muted}Paired desktop timings and the value of local decisions under load\par}
 \vspace{8pt}
-{\sffamily\small SkyUse project \quad$\cdot$\quad Working manuscript \quad$\cdot$\quad Single-host study\par}
+{\sffamily\small SkyUse 4.7.3 \quad Working manuscript \quad Single-host study\par}
 
 \topic{Abstract}
 Desktop agents must act while their observations are current. We measured how long an input and a fresh accessibility read take, when parallel inference helps, and how the contents of a request affect accuracy.
@@ -19,9 +19,11 @@ A measured direction and a separate stop question raised exact action classifica
 
 Two live runs reached the tenth stage of an unmodified browser game. In a recorded run the median local control interval from the latest frame was 15.47\,ms. At input changes, the evidence used by a decision was 359.2\,ms old, using medians across blocks.
 
+A local SkyUse 4.7.3 build selected ten painted targets without accessibility labels. The median time from the source frame to a confirmed visual change was 237~ms.
+
 \result{Main finding}{A useful decision has to arrive while its evidence still applies. Input time, response rate and action accuracy describe different properties of a desktop agent.}
 
 \topic{Scope and contributions}
-Sections 01--08 present the original study. Appendices C and D examine SkyUse 3.3. Appendices E--H add a 4.4.0 replication, component timings and two decision experiments. Appendix I tests label order and a 4.5.0 recheck rule. Appendix J times spoken questions in 4.6.1. All measurements come from the project.
+Sections 01--08 present the original study. Appendices C--H cover SkyUse 3.3, a 4.4.0 replication, component timings and two decision experiments. Appendices I--K cover label order, speech and pixel-only clicks. Appendix L tests a neural accelerator on wake words and visual search.
 
 {\small\textbf{Keywords}\quad Computer use, visual servoing, decision models, information age, multimodal inference, human oversight.\par}

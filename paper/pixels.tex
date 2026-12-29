@@ -1,0 +1,91 @@
+\chapterpage{K\quad PIXEL-ONLY CONTROL}{Clicks on a painted surface}
+\result{237 ms to visual confirmation}{In ten trials on one Windows ARM64 host, SkyUse clicked the requested circle ten times. The application recorded no wrong or double clicks. The slowest took 269~ms.}
+
+\topic{A target without an accessibility label}
+A single Windows surface painted one blue and two grey circles. The blue circle moved between three positions in a fixed sequence. A separate inspection found zero UI Automation targets in the selection area. The controller received the instruction \emph{Blue circle} and a $504\times110$ pixel crop. Only the test window knew the order and recorded which circle received each click.
+
+In the local 4.7.3 build, \code{clef\_pixels} separates visible shapes at gaps between edges. It offers one to twelve positions and an abstention choice to Clef Flash. Eclipse vLLM serves the model locally through SystemOne. Each decision uses one unmarked image, with no OCR or control names. The model picks a position. SkyUse calculates its centre, moves the pointer locally and checks the target again before sending input.
+
+\topic{Where the time went}
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Interval & Minimum & Median & p95 \\
+\midrule
+Visual call, including encoding and transport & 155.2 & 170.1 & 174.4 \\
+Frame to selection & 160.9 & 176.7 & 182.6 \\
+Frame to input dispatch & 180.7 & 198.6 & 220.0 \\
+\textbf{Frame to confirmed change} & \textbf{217.8} & \textbf{236.7} & \textbf{269.1} \\
+Local tool call to return & 216.7 & 234.5 & 266.8 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table K1}{Milliseconds for the same ten clicks. The intervals overlap. Frame age can predate the tool call. Dispatch is timed immediately before the input request. With ten observations the nearest-rank p95 is the maximum.}
+
+\topic{What can stop a click}
+The default policy requires a score of at least 0.85 and a lead of at least 0.15 over the next choice. These scores have no demonstrated probability calibration. The controller checks window identity, foreground ownership, manual takeover and a 450~ms age limit through dispatch. A change to the target cancels the click. An uncertain effect stops the sequence for a new observation.
+
+\topic{Two independent checks}
+SkyUse watched a separate $460\times34$ pixel band. It required a quiet baseline and a later frame with at least 3\% changed pixels. The window independently logged the actual hit. A colour change alone cannot establish that an arbitrary application completed a task.
+
+The session and model were already running. A 244 ms preview preceded the series. Startup, permission and external planning time are excluded. Capture ran at a reported median of 34.6 frames per second. A moving stripe outside both crops kept frames arriving. Each click required one model decision, including moves with several pointer updates.
+
+\chapterpage{K\quad PIXEL-ONLY CONTROL}{Window controls and frame selection}
+\topic{Four confirmed clicks in two applications}
+We supplied a narrow title-bar crop containing three symbols and bounded the permitted click area around the size control. Clef selected the position from the pixels. SkyUse checked the square outline before clicking. It then verified a size change and the requested Windows state across a desktop composition boundary.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Application & Requested state & Selection & Dispatch & Confirmed \\
+\midrule
+Discord & Restored & 297.0 & 301.1 & 352.7 \\
+Discord & Maximized & 315.6 & 318.4 & 366.1 \\
+Outlook Classic & Restored & 280.5 & 284.3 & 332.3 \\
+Outlook Classic & Maximized & 297.9 & 301.4 & 348.8 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table K2}{Milliseconds from the source frame, in execution order. Six requests allowed input. Two Discord requests stopped before a click because a shape was clipped or the evidence grew stale. We inspected the window again before proceeding.}
+
+The first click preceded a change to refresh idle capture. These exploratory trials cover only the bounded controls. They exclude automatic discovery across a whole window, messaging and any comparison with another agent. Both applications returned to their initial minimized state.
+
+\topic{Should the controller wait for ten frames?}
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Input strategy & Correct in time & Median (ms) & p95 (ms) & KiB \\
+\midrule
+Fresh image & 10/10 & 180.7 & 437.3 & 608 \\
+Latest of ten buffered images & 10/10 & 190.9 & 197.3 & 302 \\
+Changed area & 10/10 & 171.8 & 192.0 & 174 \\
+Two images per request & 10/10 & 200.1 & 313.7 & 300 \\
+Ten images per request & 0/10 & 807.8 & 840.2 & 396 \\
+Two overlapping requests & 10/10 & 254.5 & 330.8 & 281 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table K3}{Separate synthetic two-choice task. Timing includes preparation through response, with prefilled history and no mouse input. KiB measures peak traced Python allocations per strategy. The model had a separate 3 GiB key--value cache.}
+
+At 40 frames per second, collecting ten consecutive images spans 225 ms. Even with that wait excluded, all ten-image requests exceeded 450 ms. We use a single fresh crop and reject stale decisions. The comparison used a fixed order and ten trials per strategy. It cannot resolve small differences between single-image timings. The traced allocations exclude native graphics and server memory. Data and offline checks for this local revision are in \code{paper/v47/}.
+
+\chapterpage{K\quad PIXEL-ONLY CONTROL}{Three clicks from one local plan}
+\result{1.024 seconds for the sequence}{SkyUse found three successive targets in a new painted window. One tool call included three mouse clicks and a final visual check. The window independently recorded three correct hits and no double clicks.}
+
+\topic{Search without a supplied rectangle}
+The caller provided only the ordered targets \emph{Menü}, \emph{Ansicht} and \emph{Dunkel}, with \emph{Aktiv} as the expected final result. The $1000\times600$ window initially contained nine visible controls. Inspection found zero accessible targets. The test excluded OCR, screen tags and supplied coordinates.
+
+The \code{clef\_window} route separates visible items along gaps in an edge map of the chosen window. SkyUse presents the resulting crops to Clef Flash in an unmarked grid. It maps the selected crop back to the original window and checks the target before dispatch. The model receives no pointer coordinates and cannot add steps.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Requested target & Detected & Offered & Model (ms) & Selection (ms) & Input (ms) \\
+\midrule
+Menü & 9 & 9 & 167.2 & 192.3 & 234.7 \\
+Ansicht & 7 & 3 & 157.4 & 167.6 & 212.1 \\
+Dunkel & 7 & 3 & 150.0 & 159.6 & 201.9 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table K4}{One run in execution order. Detected counts visible items. Offered counts candidates retained for the model. Selection and input are measured from each source frame. The 252~ms preview and session setup preceded the timed request.}
+
+\topic{How the sequence advances}
+After each click, SkyUse waits for a later frame and checks changed items for the next requested target. That visual match both confirms the transition and supplies the next selection. A local recheck precedes every input. Elapsed intervals overlap. Adding the per-click confirmation times would double-count the shared decisions.
+
+The final call to Clef took 175.3~ms and identified \emph{Aktiv}. Four visual decisions sufficed for the three clicks and the closing check. This one run provides no estimate of tail latency or general task success.
+
+\topic{A denser layout exposed two limits}
+A separate follow-up used 16 generated controls and no mouse. SkyUse sent two grids in one request and checked which grid contained the target. Three of five choices were correct within the time limit. The first call took 495~ms and expired. Another request produced conflicting choices. Both were withheld. This test timed selection after segmentation. It used the later two-grid implementation.

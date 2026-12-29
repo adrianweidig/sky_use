@@ -16,7 +16,7 @@ from skyuse_profiles import CORE_FILES, core_file
 
 
 EXACT = {
-    "bootstrap.py", "setup_studio.py", "setup.cmd", "setup.sh", "requirements-core.txt", "requirements-studio.txt",
+    "bootstrap.py", "setup_studio.py", "setup_downloads.py", "setup.cmd", "setup.sh", "requirements-core.txt", "requirements-studio.txt",
     ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json",
     "LICENSE", "COMMERCIAL.md", "LICENSES.md", "README.md", "README.de.md", "native/Cargo.toml", "native/Cargo.lock",
     "scripts/stream-31.dll", "scripts/features.dll",
@@ -29,10 +29,25 @@ EXACT = {
 }
 
 
+# The full installer can service an existing managed ARM64 installation through
+# its original updater. These files are never deployed by a portable install.
+MANAGED = {
+    "distribution/managed_install.ps1", "distribution/managed_files.ps1", "distribution/retire_codex.py",
+    "requirements-pipeline.txt", "scripts/config.yaml", "enable_hermes.py", "hermes/plugin.yaml",
+    "hermes/__init__.py", "agents/openai.yaml", "SKILL.md", "skyuse.cmd", "skydivelocal.cmd",
+    "sky_use.cmd", "freefall.cmd", "bin/skyuse-managed.cmd", "bin/freefall-managed.cmd",
+    "catalog/.agents/plugins/marketplace.json", "catalog/plugins/skyuse/.mcp.json",
+    "catalog/plugins/skyuse/mcp.json", "catalog/plugins/skyuse/plugin.json",
+    "catalog/plugins/skyuse/.codex-plugin/plugin.json", "catalog/plugins/skyuse/launch.cmd",
+    "benchmarks/fixtures/labels.json", "benchmarks/fixtures/text-actions.json",
+    *(f"benchmarks/fixtures/case-{i:02}.jpg" for i in range(12)),
+}
+
+
 def include(name):
     path = PurePosixPath(name)
     parent = str(path.parent)
-    if name in EXACT:
+    if name in EXACT or name in MANAGED or (parent == "benchmarks" and path.suffix == ".py"):
         return True
     if name.startswith("plugins/skyuse/"):
         return path.suffix in {".json", ".cmd", ".py", ".md", ".cjs"}
@@ -54,6 +69,8 @@ def assemble(source, output, *, core=False):
         selector = core_file if core else include
         payload = {name: src.read(original) for name, original in paths.items() if selector(name)}
         required = (CORE_FILES | {name for name in EXACT if core_file(name)}) if core else EXACT
+        if not core and MANAGED.intersection(paths):
+            required = required | MANAGED
         if not required <= payload.keys():
             raise ValueError(f"Missing files: {sorted(required - payload.keys())}")
         vendor = {} if core else json.loads(payload["vendor/freefall/skyuse-runtime.json"])["files"]

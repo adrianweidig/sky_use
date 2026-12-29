@@ -315,7 +315,8 @@ class Turns(DesktopCase, unittest.IsolatedAsyncioTestCase):
 
         self.window.invoke.side_effect = occupied
         self.assertTrue(live.inbox.claim_voice())
-        await live.accept("mic", "Öffne Outlook")
+        with patch.dict(self.window.rows[0], bounds=[-102, 5, 800, 600]):
+            await live.accept("mic", "Öffne Outlook")
         self.assertEqual((live.status, self.events[-1]["reason"]), ("needs_input", "input_unavailable"))
         self.assertEqual(len(self.window.calls("skyuse_start")), 1)
         self.assertFalse(any(self.window.calls(op) for op in ("skyuse_apps", "skyuse_run", "skyuse_stop")))

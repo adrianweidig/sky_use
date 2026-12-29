@@ -64,7 +64,9 @@ def listen_plan(*, platform, companion, stt, voice, device=None, device_key="", 
     if voice.alternate:
         prompt += " " + tr("Auch „{}“ allein aktiviert SkyUse.", "“{}” alone also wakes SkyUse.").format(voice.alternate)
     if personal:
-        prompt = quick_prompt(voice)
+        prompt = quick_prompt(voice, stt) + " " + tr(
+            "Alternativ startet „Sprechen“ in der Stoppleiste einen einzelnen Auftrag ohne Weckwort.",
+            "Alternatively, use Speak on the stop bar for a single request without the wake phrase.")
     if full_access:
         args += ["--full-access", "--activate", "--apply", "--report-owner"]
         grant = tr("Vollzugriff für diese Sitzung. Nach dem Aktivierungswort dürfen gesprochene Befehle "
@@ -88,14 +90,14 @@ def listen_plan(*, platform, companion, stt, voice, device=None, device_key="", 
     elif full_access and decider != "local":
         raise ValueError(tr("Wähle unter „Verbindung“ die integrierten Regeln oder ein lokales Modell.",
                             "Choose built-in rules or a local model in Connection."))
-    return spec.Plan(tuple(args), "\n\n".join((_durations()[seconds] + "  ·  " + intro,
+    return spec.Plan(tuple(args), "\n\n".join((_durations()[seconds] + "    " + intro,
                                                prompt, grant, studio_heard.disclosure(), end)))
 
 
 class _ListenBar(tk.Toplevel):
     """Small, movable indicator. No transcript, user-defined phrase or window title."""
 
-    def __init__(self, listener):
+    def __init__(self, listener, *, full_access):
         s = listener.s
         super().__init__(s.root, bg=BASE, takefocus=False, highlightbackground=BLUE, highlightthickness=1)
         self.listener, self.closed = listener, False
@@ -105,16 +107,27 @@ class _ListenBar(tk.Toplevel):
             self.overrideredirect(True)
             self.attributes("-topmost", True)
             self.title("SkyUse")
-            self.geometry(f"{d(372)}x{d(54)}+{max(0, (self.winfo_screenwidth()-d(372))//2)}+{d(8)}")
-            end = tr("Stopp · Esc", "Stop · Esc") if s.platform == "win32" else tr("Stopp", "Stop")
+            self.turn = None
+            self.geometry(f"{d(490)}x{d(66)}+{max(0, (self.winfo_screenwidth()-d(490))//2)}+{d(8)}")
+            end = tr("Stopp (Esc)", "Stop (Esc)") if s.platform == "win32" else tr("Stopp", "Stop")
             self.end = Button(self, t, end, self.stop,
                               icon="stop", kind="danger", height=38)
             self.end.pack(side="right", padx=d(7))
+            self.talk = Button(self, t, tr("Sprechen", "Speak"), self._talk,
+                               kind="primary", height=38, width=112)
+            self.talk.set_enabled(False)
             self.wave = tk.Canvas(self, width=d(42), height=d(32), bg=BASE, highlightthickness=0, bd=0)
             self.wave.pack(side="left", padx=d(9))
-            self.status = t.label(self, size=13, bold=True)
-            self.status.pack(side="left", fill="both", expand=True)
-            for widget in (self.wave, self.status):
+            # Show only the scope from the approved launch arguments. Neither
+            # later checkbox edits nor a worker event can change this label.
+            self.caption = tk.Frame(self, bg=BASE)
+            self.caption.pack(side="left", fill="x", expand=True)
+            title = tr("Vollzugriff", "Full access") if full_access else tr("Nur Entwurf", "Draft only")
+            self.scope = t.label(self.caption, title, size=11, bold=True, color=WARN if full_access else MUTED)
+            self.scope.pack(fill="x")
+            self.status = t.label(self.caption, size=13, bold=True)
+            self.status.pack(fill="x")
+            for widget in (self.wave, self.scope, self.status):
                 widget.configure(cursor="fleur")
                 widget.bind("<ButtonPress-1>", self._grab_point)
                 widget.bind("<B1-Motion>", self._move)
@@ -129,6 +142,22 @@ class _ListenBar(tk.Toplevel):
         except tk.TclError:
             self.close()
             raise
+
+    def can_talk(self, turn):
+        if type(turn) is int and 0 < turn < 2**31:
+            if not self.talk.winfo_manager():
+                self.talk.pack(side="right", before=self.wave)
+            self.turn = turn
+        else:
+            self.turn = None
+        self.talk.set_enabled(self.turn is not None)
+
+    def _talk(self):
+        turn = self.turn
+        self.can_talk(None)
+        if (turn and not self.closed and self.listener.bar is self
+                and self.listener._owns_job() and not self.listener.owner.stopping):
+            self.listener.owner.request_wake(turn)
 
     def _grab_point(self, event):
         self.offset = event.x_root - self.winfo_x(), event.y_root - self.winfo_y()
@@ -230,7 +259,7 @@ class Listener:
         self.action = Button(row, t, tr("Einschalten", "Switch on") if ready else
                              tr("Sprache einrichten", "Set up speech"), self.submit,
                              kind="primary", icon="mic" if ready else "settings", height=41, size=14)
-        self.stop_button = Button(row, t, tr("Stopp · Esc", "Stop · Esc"), self.stop,
+        self.stop_button = Button(row, t, tr("Stopp (Esc)", "Stop (Esc)"), self.stop,
                                   kind="danger", icon="stop", height=41)
         self.action.pack(side="right")
         self.locked.append(self.action)
@@ -441,7 +470,7 @@ class Listener:
         if s.job or s.closing or s.page != "listen":
             return "break"
         try:
-            self.bar = _ListenBar(self)
+            self.bar = _ListenBar(self, full_access="--full-access" in plan.args)
         except tk.TclError:
             s.note(tr("Die Stoppleiste ist nicht verfügbar. Das Mikrofon bleibt aus.",
                       "The stop bar is unavailable. The microphone stays off."), WARN)
@@ -556,6 +585,8 @@ class Listener:
         label = status_text(status)
         color = WARN if status in ("error", "unverified", "needs_input") else BLUE
         mic = status == "listening" and payload.get("mic") is True
+        if status == "needs_input" and payload.get("reason") == "vision_needs_view":
+            label = tr("Bildfrage in Live stellen", "Ask about the image in Live")
         if status == "listening":
             label = speech_status(payload, (self.running_voice or self.s.live.voice).word) or tr("Warte auf das Aktivierungswort", "Waiting for wake phrase")
             color = GREEN if mic and not wake_wait(payload) else BLUE
@@ -565,6 +596,8 @@ class Listener:
             label = tr("Entwurf in Studio", "Draft in Studio")
         self.state.configure(text=label, fg=color)
         if self.bar:
+            if self.running_personal:
+                self.bar.can_talk(payload.get("wake_turn") if mic and not payload.get("awaiting_command") else None)
             self.bar.show(label, color, mic)
         message = feedback(payload)
         if payload.get("reason") == "unsupported_request":

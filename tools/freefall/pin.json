@@ -52,9 +52,9 @@
     "tests/fixtures/voice/silence.wav"
   ],
   "base_sha256": "b419b33caba9eb5170a37568e408c30c644709464f292565f78fb6787cdda2df",
-  "snapshot_sha256": "9cb4c82d14588173cb9e0471871498e82da6c901ebf3be629808b95e336264d7",
-  "patch_sha256": "997ec6faf2cdc3d53d67fd3b3bd5d030d837909468c03cfeaccba919e7b0554d",
-  "runtime_sha256": "22bf1a4e1248a5cf2d08064f3381c6dae3edf9bd54a9f18e2bc1b903f4fecf46",
+  "snapshot_sha256": "ea94a7a3fb35711534cbdf1b81019c0745241aeeb2d40b18c795739688f01a09",
+  "patch_sha256": "597bc4d3d6aafd7a39d793ab98d15a691ce1126706622b4570fc79b41b7f2838",
+  "runtime_sha256": "0fa0cf47c2c84b93dd60fc0ded889f55210d1bd305c018aa7bf06ea43abac3bd",
   "patched": [
     "BENCHMARKS.md",
     "LICENSE-Dexter",

@@ -99,8 +99,11 @@ class Preview:
             return tuple(origin+((2*v+1)*extent)//(2*cap)
                          for origin,extent,v,cap in zip(self.region[:2],self.region[2:],p,self.size))
         markers=[step["point"]]
-        if step.get("action")=="drag":markers.append(step["to"])
+        if step.get("action")=="drag":
+            markers.append(step["to"])
+            markers.extend(step.get("waypoints",()))
         points=[physical(p) for p in markers]
+        self.route_points=tuple(points[2:])
         for n,p in enumerate(markers):
             x,y=p
             a,b=x//TILE*TILE,y//TILE*TILE
@@ -108,6 +111,9 @@ class Preview:
                 for j in range(b-TILE,b+TILE+1,TILE):
                     if (i,j) in self.cells and self.digest(image,i,j)!=self.cells[i,j]:
                         raise ChangedTarget(self.region,points)
+            # An intermediate point may intentionally be on a blank surface.
+            # Its neighborhood must match, only the two targets need edges.
+            if n>1:continue
             tile=image.crop((max(0,x-30),max(0,y-30),min(image.width,x+31),min(image.height,y+31)))
             if max(hi-lo for lo,hi in tile.getextrema())<12:
                 radius=bounded_fill(image,x,y)

@@ -200,18 +200,18 @@ class Task:
             args = ["pilot", "--window", self.window]
             if self.whole_window:
                 args.extend(["--whole-window", "--share-window"])
-                notes.append(f"{self.app or self.window} · " + tr("Ganzes Fenster", "Entire window") + f" · {w} × {h}")
+                notes.append(f"{self.app or self.window}    " + tr("Ganzes Fenster", "Entire window") + f"    {w} × {h}")
             else:
                 args.extend(["--region", *map(str, region)])
-                notes.append(tr("Nur {0} · Ausschnitt {1} × {2} ab ({3}, {4}).", "Only {0} · region {1} × {2} at ({3}, {4}).").format(self.app,w,h,x,y))
+                notes.append(tr("Nur {0}    Ausschnitt {1} × {2} ab ({3}, {4}).", "Only {0}    region {1} × {2} at ({3}, {4}).").format(self.app,w,h,x,y))
             args.extend(["--text", text])
             label = clean(self.success_label, tr("Erfolgszeile"), allow_empty=True)
             if label:
                 if len(label)>120 or not label.isprintable():
                     raise ValueError(tr("Gib eine sichtbare Erfolgszeile mit höchstens 120 Zeichen ein."))
                 args.extend(["--success-label", label])
-                notes.append(tr("Erfolgszeile") + "  ·  " + label if self.whole_window else
-                             tr("Exakte Erfolgszeile im Ausschnitt  ·  {}", "Exact success line in the region  ·  {}").format(label))
+                notes.append(tr("Erfolgszeile") + "    " + label if self.whole_window else
+                             tr("Exakte Erfolgszeile im Ausschnitt    {}", "Exact success line in the region    {}").format(label))
             if self.mode == LIVE:
                 args.append("--live")
             if self.activate:
@@ -272,8 +272,8 @@ class Task:
             if stt in ("fake", "off"):
                 raise ValueError(tr("Wähle eine Spracherkennung unter „Verbindung“ aus."))
             notes.append(tr("Das Mikrofon wird aktiviert.") if self.source == MIC else tr("Die WAV-Datei wird verarbeitet."))
-            notes.append(tr("Spracherkennung  ·  {}", "Speech recognition  ·  {}").format(stt))
-        notes.append(tr("Planung  ·  {0}\nEntscheidung  ·  {1}", "Planner  ·  {0}\nDecision  ·  {1}").format(provider or tr("Direktbefehl", "Direct command"), decider))
+            notes.append(tr("Spracherkennung    {}", "Speech recognition    {}").format(stt))
+        notes.append(tr("Planung    {0}\nEntscheidung    {1}", "Planner    {0}\nDecision    {1}").format(provider or tr("Direktbefehl", "Direct command"), decider))
         if bound is None and (provider not in ("", "fake:demo") or decider not in ("local", "skyuse") or
                 (voice and not stt.startswith(("whisper-local", "parakeet:", "canary:", "whisper:")))):
             if self.engine == PILOT and not self.allow_hosted:

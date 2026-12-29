@@ -130,15 +130,32 @@ def task_planner(s):
     return s.local_planner
 
 
+def direct_live(s, text, mic):
+    """Only a broken protected binding can offer a disclosed direct-only launch."""
+    from .desktop_commands import parse
+    return (isinstance(s.saved_planner, Checked) and not s.preview_planner
+            and planner_problem(s) and (parse(text) is not None or not text and mic))
+
+
 def launch_planner(s, args):
     """Review the final launch, including the dedicated planner-free question path."""
     if args[0] not in ("pilot", "live") and tuple(args[:2]) != ("freefall", "run"):
         return None
     from .studio_bound_planner import OPTION
+    from .provider_routes import check_args
+    if check_args(args):
+        return None  # explicitly disclosed external request, no local binding
     if args[0] == "live" and "--text" in args and OPTION not in args and "--provider" not in args:
         from .live_questions import is_question
         pos = args.index("--text") + 1
         if pos < len(args) and is_question(args[pos]):
+            return None
+    if (args[0] == "live" and OPTION not in args and "--provider" not in args
+            and "--watch" not in args and "--ground" not in args and "--prepare-direct" not in args
+            and "--decider" in args and args[-1] not in ("--text", "--decider")
+            and args[args.index("--decider")+1] == "local"):
+        text = args[args.index("--text")+1] if "--text" in args else ""
+        if direct_live(s, text, "--mic" in args):
             return None
     target = s.local_planner
     if planner_problem(s) or bool(target) != (OPTION in args):
@@ -150,9 +167,9 @@ def summary(s):
     provider = s.provider.get().strip()
     if not provider:
         if s.decider.get() == "skyuse":
-            return tr("Direktbefehle", "Direct commands") + "  ·  " + check_name("skyuse")
+            return tr("Direktbefehle", "Direct commands") + "    " + check_name("skyuse")
         return model_name(provider)
-    return model_name(provider) + "  ·  " + check_name(s.decider.get())
+    return model_name(provider) + "    " + check_name(s.decider.get())
 
 
 def connection_row(s, row, *, direct=True):

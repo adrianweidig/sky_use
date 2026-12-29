@@ -76,7 +76,7 @@ def show(user32):
     from threading import Thread
     root=tk.Tk()
     root.withdraw()
-    root.title("SkyUse · Testfeld")
+    root.title("SkyUse Testfeld")
     root.overrideredirect(True)
     sw,sh=user32.GetSystemMetrics(0),user32.GetSystemMetrics(1)
     w,h=size_for(sw,sh)

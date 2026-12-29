@@ -90,6 +90,7 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(private, str(self.events))
 
     async def test_studio_can_show_a_miss_without_arming_or_logging_it(self):
+        self.enterContext(patch("skydive_pipeline.wake_audio.hybrid_enabled",return_value=False))
         private = []
         self.owner.emit = private.append
         self.owner.opts.studio_heard = True
@@ -237,6 +238,8 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
 
     async def test_stop_with_or_without_wake_word_and_recognizer_cancellation(self):
         for words in (("Stopp!",), ("Jarvis abbrechen",), ("Jarvis", "Stopp"),
+                      ("Jarvis, warte, stopp.",),("Jarvis. Warte. Stop .",),
+                      ("Jarvis","Nein , stop ."),("Jarvis, stoppen .",),
                       (dictate.DictationError("dictation_cancelled"),)):
             with self.assertRaisesRegex(Halt, "^voice_stop$"):
                 await self.hear(*words)
@@ -277,9 +280,9 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
         self.speech.queue("found", "private content")
         self.assertEqual(self.speech.queued, "Hier ist das Ziel.")
         self.speech.queue("needs_input", "full_access_required")
-        self.assertEqual(self.speech.queued, live_speech.response("grant", "de"))
+        self.assertEqual(self.speech.queued, "Für App-Wechsel zuerst Live stoppen und Vollzugriff wählen.")
         self.speech.queue("applied", "draft_verified")
-        self.assertEqual(self.speech.queued, "Der Entwurf ist geöffnet.")
+        self.assertEqual(self.speech.queued, "Outlook-Entwurf geöffnet und geprüft. Nichts gesendet.")
         self.speech.clear()
         self.speech.queue("ready", None)
         self.assertIsNone(self.speech.queued)
@@ -291,6 +294,19 @@ class VoiceTurns(unittest.IsolatedAsyncioTestCase):
 
 
 class VoiceOptions(unittest.TestCase):
+    def test_isolated_stops_and_non_stops(self):
+        for value in ("Computer warte Stop .","Computer. Nein! Stopp?",
+                      "Computer. Stop, stop!", "Computer, bitte stoppen",
+                      "Computer warte , stopp .","Computer STOP ,","Computer, no, stop.",
+                      "Computer stoppt.","Computer, nein , stoppt"):
+            self.assertEqual(voice.decode_heard(value,"Computer"),("stop",""),value)
+        for value in ("stop the timer","nicht stoppen","bitte nicht abbrechen",
+                      "Schreibe folgenden Text. Warte, stopp.","Stoppuhr starten",
+                      "Nein, stock","Nein","Stoff","neun Stopp"):
+            self.assertEqual(voice.decode_heard("Computer, "+value,"Computer"),("task",value))
+        self.assertEqual(voice.decode_heard("Computr, warte, Stopp .","Computer",
+                                          alternate="Computr"),("stop",""))
+
     def test_merged_repetitions_cannot_be_submitted_as_actions(self):
         for word in ("Orbit", "Hallo Computer", "SkyUse"):
             self.assertEqual(voice.decode_heard(f"{word}, {word}! {word}.", word), ("wake", ""))
@@ -453,6 +469,11 @@ class VoiceOptions(unittest.TestCase):
 
 
 class VoicePreferences(unittest.TestCase):
+    def test_newly_reserved_names_keep_the_muted_preference(self):
+        old={**asdict(JARVIS),"word":"Warte stopp","mode":"off"}
+        got=self.load(json.dumps(old).encode())
+        self.assertEqual(got,replace(JARVIS,word=voice.Voice.word,mode="off"))
+
     def test_voice_profile_without_variant_still_loads(self):
         old = asdict(JARVIS)
         old.pop("alternate")

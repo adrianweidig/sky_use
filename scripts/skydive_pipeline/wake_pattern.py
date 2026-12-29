@@ -50,8 +50,6 @@ def features(pcm):
         return None
     first = max(0, active[0] - 1)
     last = min(len(power), active[-1] + 2)
-    if last - first > 128:
-        return None
     window, filters, basis = _basis()
     emphasized = samples.copy()
     emphasized[1:] -= .96 * samples[:-1]
@@ -66,7 +64,28 @@ def features(pcm):
     if np.median(lengths) < 4 or np.mean(np.std(vectors, axis=0)) < 1:
         return None
     scaled = vectors / np.maximum(lengths, 5)
+    # Keep both ends of a longer phrase within the existing on-disk bound.
+    # Previously the entire sample was discarded at about 1.94 seconds.
+    if len(scaled) > 128:
+        scaled = scaled[np.linspace(0, len(scaled)-1, 128).round().astype(int)]
     return np.rint(120 * scaled).astype(np.int8).tolist()
+
+
+def analyze(pcm):
+    """Use one sample per utterance. Keep the enrollment format unchanged."""
+    from .wake_signal import prepare
+    clean = prepare(pcm)
+    return features(clean), clean != pcm
+
+
+def accepts(detector, sample, *, filtered=False):
+    # Filtered speech must clear the learned distance by an extra margin.
+    # Never vote twice for raw and filtered versions of the same word.
+    margin = .90 if filtered else 1.
+    if detector.score(sample) <= detector.threshold * margin:
+        return True
+    second = getattr(detector, "device", None)
+    return second is not None and second.score(sample) <= second.threshold * margin
 
 
 def _rescale(sample):
@@ -163,5 +182,58 @@ class Detector:
         best = sorted(_distance(self.templates, self._prepare(sample)))[:3]
         return float(sum(best) / 3) if best[-1] <= .32 else 2.
 
+    device = None
+    short_name = False
+
     def matches(self, pcm):
-        return self.score(features(pcm)) <= self.threshold
+        sample, filtered = analyze(pcm)
+        return accepts(self, sample, filtered=filtered)
+
+
+def shortlist(pool):
+    """Choose five consistent examples for a later, independent listening test."""
+    if not QUICK_REPETITIONS <= len(pool) <= 7 or any(not 16 <= len(e) <= 128 for e in pool):
+        raise ValueError("inconsistent_wake_samples")
+    import numpy as np
+    from itertools import combinations
+    templates = np.stack([_envelope(e) for e in pool])
+    scores = np.stack([_distance(templates, t) for t in templates])
+    def spread(ids):
+        return float(scores[np.ix_(ids, ids)].sum())
+
+    for ids in sorted(combinations(range(len(pool)), QUICK_REPETITIONS), key=spread):
+        selected = [pool[i] for i in ids]
+        try:
+            model = Detector(selected)
+        except ValueError:
+            continue
+        return selected, model, ids
+    raise ValueError("inconsistent_wake_samples")
+
+
+def training_bank(examples):
+    """Retain the original bank where possible. Recover a short profile only
+    when additional samples independently support the same smoothed pattern.
+    """
+    try:
+        Detector(examples)
+        return examples
+    except ValueError:
+        if len(examples) != REPETITIONS or min(map(len, examples)) < 16:
+            raise
+
+    # Reserve the last three attempts exclusively for validation.
+    selected, model, ids = shortlist(examples[:7])
+    seen = {t.tobytes() for t in model.templates}
+    hits = held_out = 0
+    for i, example in enumerate(examples):
+        if i in ids:
+            continue
+        key = _envelope(example).tobytes()
+        if key not in seen and model.score(example) <= model.threshold:
+            hits += 1
+            held_out += i >= 7
+        seen.add(key)
+    if hits < 3 or held_out < 2:
+        raise ValueError("inconsistent_wake_samples")
+    return selected

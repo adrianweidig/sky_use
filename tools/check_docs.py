@@ -28,16 +28,17 @@ SKIP = {".git", ".venv", ".pytest_cache", "__pycache__", "build", "dist", "node_
 
 # Each new page appears automatically. These lists specify the preferred order.
 GROUPS = {
-    "Install and update": "getting-started core distribution updates windows-setup mac-release-issues",
-    "Use SkyUse": "studio studio.it skydive control learning sessions memory guide-references vision-marks browser",
+    "Install and update": "getting-started core distribution updates windows-setup mac-release-issues legacy-settings",
+    "Use SkyUse": "studio studio.it skydive control learning sessions memory guide-references vision-marks browser graphics",
+    "Windows interoperability": "skydive-interop skydive-coverage skydive-commands skydive-motion skydive-media windows-isolation",
     "Connect clients and models": "mcp-clients codex-preview local-mcp provider-issues account-issues decision-issues",
     "Voice and companion": "live live.de voices voices.de phone-link companion freefall-coverage",
     "Privacy and safety": "review security-review client-privacy-issues",
-    "Measurements and costs": "self-benchmark decision-benchmark costs live-evidence validation-v4 benchmark-issues",
+    "Measurements and costs": "offline-verification self-benchmark decision-benchmark costs live-evidence validation-v4 benchmark-issues",
     "Platform and issue notes": "wayland windows-issues mac-issues linux-issues linux-dbus native-issues "
                                 "input-issues planner-issues voice-issues engineering-issues reliability-issues reproduction-issues",
     "Contribute": "roadmap upstream",
-    "German guides": "handbook.de installation studio.de memory.de models platforms performance video",
+    "German guides": "handbook.de installation studio.de memory.de models platforms windows-flow background-check voice-review.de performance video",
 }
 LABELS = {
     "index.html": "Official SkyUse website",
@@ -66,6 +67,9 @@ EXTRAS = {
     "llms-install.md": "Installation instructions for agents",
     "SECURITY.md": "Report a security issue privately",
     "paper/README.md": "Research paper and data",
+    "paper/v47/README.md": "Pixel-only selection and window verification on Windows ARM64",
+    "paper/v47/acceleration.md": "Wake detection and visual search with CPU, Direct3D and DLA",
+    "paper/v47/check_acceleration.py": "Recompute all three acceleration tables offline",
     "paper/data/desktop-4.4.json": "Windows 4.4.0 click measurements and application receipts",
     "paper/paired_checks.py": "Verify the paired Windows measurements offline",
     "benchmarks/direct_intents.py": "Compare app commands with rules and an optional local model",
@@ -92,6 +96,10 @@ AGENT_GUIDES = {
     "docs/core.md": "Install SkyUse Core without Studio, Tk, audio or a model",
     "docs/review.md": "Trace desktop permissions, Esc, data transfers and benchmark evidence in the source",
     "docs/skydive.md": "Compare SkyUse with OpenAI Skydive and check the scope of the comparison",
+    "docs/skydive-coverage.md": "Check the boundaries of the independent Windows implementation",
+    "docs/offline-verification.md": "Verify local graphics, optional wake acceleration and synthetic fixtures",
+    "paper/v47/README.md": EXTRAS["paper/v47/README.md"],
+    "paper/v47/acceleration.md": EXTRAS["paper/v47/acceleration.md"],
     "docs/mcp-clients.md": "Configure another MCP host over local stdio",
     "docs/sessions.md": "Choose observe or control access and handle a busy session",
     "docs/wayland.md": "Check single-window sharing through the read-only Wayland portal",
@@ -432,7 +440,7 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
         if "docs/live-evidence.md" in paths:
             lines.extend([
                 "## Why did SkyUse Live stop?", "",
-                "In Studio 4.7.2 open Details → Live diagnostics or run `skyuse diagnostics`. "
+                "In Studio open Details → Live diagnostics or run `skyuse diagnostics`. "
                 "Check the last stage, elapsed time and error code before retrying an action. "
                 "A wake_match followed by output_failed points to playback. "
                 "Check the speaker before retraining the wake phrase. "
@@ -450,7 +458,7 @@ def reading_list(sections, *, machine: bool, full: bool = False) -> str:
                 "## MCP Registry", "",
                 "Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher "
                 "requires Node.js 18 or later. Keep tool approval enabled.", "",
-                "- [io.github.adrianweidig/skyuse 4.7.2](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.2)", "",
+                "- [io.github.adrianweidig/skyuse](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest)", "",
             ])
         if {"paper/data/desktop-4.4.json", "paper/paired_checks.py"} <= paths:
             lines.extend([

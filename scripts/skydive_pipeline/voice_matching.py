@@ -1,5 +1,11 @@
 """Conservative comparisons of individual words. Callers apply their own consent rules."""
 
+import unicodedata
+
+
+def normalize(value):
+    return " ".join(unicodedata.normalize("NFC", value).casefold().replace("’", "'").split())
+
 
 def one_edit(x, y):
     """One insertion, deletion, substitution or adjacent transposition."""

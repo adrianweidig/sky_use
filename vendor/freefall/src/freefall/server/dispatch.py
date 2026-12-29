@@ -1274,7 +1274,7 @@ class SessionBrain(Brain):
             if self.browser is not None:
                 await self.browser.close()
 
-    async def raw(self, lines, untasked=True):
+    async def raw(self, lines, untasked=True, *, observed_table=None, observed_box=None):
         """Run command lines the caller wrote (MCP act, Live act, Insert,
         Instant) through the gate and the client. `untasked`: no task text
         stands behind them, so a pixel line on no known element asks when the
@@ -1298,9 +1298,22 @@ class SessionBrain(Brain):
         # The table read for this frame, as a planner turn waits for it
         # (BrainLoop._turn): the client sends it just after the frame.
         table = await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
+        # A local SkyUse action carries the very same immutable selection. Never
+        # reinterpret the numbered row against a replacement accessibility tree.
+        if observed_table is not None and (
+            len(lines) != 1 or table is not observed_table or table.frame_seq < frame.seq
+        ):
+            raise ValueError("stale_target")
         commands = [parse_line(line, width=frame.width, height=frame.height, elements=table) for line in lines]
         if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
             raise ValueError("invalid command batch")
+        if observed_box is not None and (
+            observed_table is None or observed_table.truncated or len(commands) != 1
+            or commands[0].verb not in {"el_press", "el_type"}
+            or type(observed_box) is not tuple or len(observed_box) != 4
+            or not all(type(v) is int for v in observed_box) or min(observed_box[2:]) < 1
+        ):
+            raise ValueError("stale_target")
         self.task = "Direct commands"
         # The gate names what a pixel click lands on from this table (a
         # password field, a Pay button), as in a model turn.
@@ -1324,10 +1337,25 @@ class SessionBrain(Brain):
                         newest = self.ring.newest() or frame
                         self.table = await self.elements.wait_for(newest.seq, frame.width, frame.height)
                         self._table_for = newest.seq
+                        if observed_table is not None and (
+                            self.table is not observed_table or self.table.frame_seq < newest.seq
+                        ):
+                            raise ValueError("stale_target")
                     t = self.clock.now()
-                    await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
+                    self._target_area = (observed_table, observed_box) if observed_box is not None else None
+                    try:
+                        await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
+                    finally:
+                        self._target_area = None
                     last = self.timings[-1].extra
-                    if self.interrupted.is_set() or last["verdict"] == "deny" and not last.get("soft"):
+                    # A withheld command may have a question but no verdict.
+                    # Never advance a batch after a question or missing decision.
+                    if last.get("clarification"):
+                        if observed_table is not None:
+                            raise ValueError("target_clarification")
+                        break
+                    if (self.interrupted.is_set() or not last.get("verdict")
+                            or last["verdict"] == "deny" and not last.get("soft")):
                         break
             finally:
                 # MCP act, Live act and Insert end here, and the caller then goes

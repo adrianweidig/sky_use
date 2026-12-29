@@ -33,7 +33,7 @@ def table(parent, theme, columns, rows, *, lines=5):
 
 def modal(root, title):
     top = tk.Toplevel(root, bg=BASE)
-    top.title(title+" · SkyUse")
+    top.title(title+" – SkyUse")
     top.transient(root)
     top.bind("<Escape>", lambda e: top.destroy())
     top.grab_set()
@@ -89,9 +89,9 @@ class Picker:
             size = " × ".join(str(p) for p in bounds[2:4]) if len(bounds)==4 else "–"
             label = str(w.get("app", "App")).replace("\n", " ")[:64]
             if w.get("kind") == "desktop":
-                label = tr("Desktop · alle Monitore", "Desktop · all monitors")
+                label = tr("Alle Monitore", "All monitors")
             elif w.get("active", w.get("foreground")):
-                label += tr("  ·  aktiv")
+                label += tr(" (aktiv)")
             rows.append((label, size, "–" if w.get("kind") in ("monitor", "desktop") else w.get("window", "")))
         source = tr("Quelle", "Source") if self.allow_whole else tr("Anwendung")
         panel, self.tree = table(box, theme, (("app",source,242,True), ("size","Pixel",132,False),

@@ -18,7 +18,7 @@ Wähle zum Ausprobieren **Zugriff → Nur Entwurf** und bestätige **Einschalten
 
 ## Profile und Voraussetzungen für Supertonic 3
 
-Du brauchst die [optionale Freefall-Erweiterung](installation.md#studio-und-lauschmodus-einrichten) mit ONNX Runtime. Der Prozessor deines Rechners erzeugt die Sprache lokal. SkyUse lädt den Antworttext dafür nicht hoch.
+Du brauchst die [optionale Freefall-Erweiterung](installation.md#stimme-einrichten) mit ONNX Runtime. Der Prozessor deines Rechners erzeugt die Sprache lokal. SkyUse lädt den Antworttext dafür nicht hoch.
 
 Jede der zehn Stimmen kann in [31 Sprachen](https://huggingface.co/supertone-oss-archive/supertonic-3#supported-languages) antworten. Wenn du das Antwortfeld leer lässt, hörst du die Standardbegrüßung in der gewählten Sprache. Deinen eigenen Text liest SkyUse so vor, wie du ihn eingibst. Die Sprache deiner Befehle und die Sprache der Oberfläche bleiben unabhängig davon. Für Chinesisch wählst du eine installierte Systemstimme.
 

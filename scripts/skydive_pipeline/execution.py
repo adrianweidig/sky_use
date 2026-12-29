@@ -3,7 +3,12 @@ import time
 
 from .grounding import normalize
 from .decision import Decision
+from .native import finish_move
 from .types import Action
+
+
+# A frame delta is only a hint to the caller, never proof of success.
+_CHANGE_PROBE_SECONDS = .25
 
 
 class Execution:
@@ -59,7 +64,25 @@ class Execution:
             return {"status":"preview", "target":target.label if target else action.key}
         self.native.activity(action.action)
         self.native.check()
-        before = self.observer.snapshot(timeout=1)
+        moving = action.action == "move"
+        origin = self.native.call("stats") if moving else None
+        moved = 0
+        if target and getattr(type(self.native),"approach",None) is not None:
+            moved = self.native.approach(target.center, state=origin) if moving else self.native.approach(target.center)
+            if moved and action.action != "move":
+                self.native.check()
+                if target.source in ("controls", "ocr", "uia"):
+                    source = "controls" if target.source == "uia" else target.source
+                    matches = [item.box for item in self.observer.elements(source, action.region)
+                               if normalize(item.label) == normalize(target.label)]
+                    if matches != [target.box]:
+                        raise RuntimeError("Zeigerziel während der Bewegung verändert.")
+                else:
+                    x,y = target.center
+                    fresh = self.native.call("compare", x=x, y=y, radius=46)
+                    if fresh["change"] >= .025 or fresh["contrast"] < 12:
+                        raise RuntimeError("Bildziel während der Bewegung verändert.")
+        before = None if moving else self.observer.snapshot(timeout=1)
         if action.action == "wait":
             time.sleep(min(.25,self.settings.settle_timeout_s))
         elif action.action == "key":
@@ -70,20 +93,37 @@ class Execution:
             self.native.call("send", kind="click", x=x, y=y)
             self.native.check()
             self.native.call("keyboard", text=action.text)
-        else:
+        elif action.action != "move" or not moved:
             x,y = target.center
             self.native.call("send", kind=action.action, x=x, y=y, ticks=action.ticks)
-        end = time.monotonic() + self.settings.settle_timeout_s
-        while time.monotonic() < end:
+        if moving:
             self.native.check()
-            if action.expect:
+            boundary = finish_move(self.native.call, origin, target.center)
+        # Without a named outcome both "changed" and "unverified" stop the
+        # pipeline for inspection. Do not spend the full verification budget
+        # re-reading a static frame or delaying that inspection.
+        budget = self.settings.settle_timeout_s
+        if not action.expect:
+            budget = min(budget, _CHANGE_PROBE_SECONDS)
+        end = time.monotonic() + budget
+        cursor = boundary["frames"] if moving else (before.frame if before else 0)
+        opts = {"generation":origin["generation"]} if moving else {}
+        wait_move = moving
+        while (remaining := end - time.monotonic()) > 0:
+            self.native.check()
+            if action.expect and not wait_move:
                 if self.visible(action.expect):
                     return {"status":"verified", "verified":True}
+                time.sleep(min(.04, max(0, end-time.monotonic())))
             else:
-                snap = self.observer.snapshot(after=before.frame if before else 0, timeout=.2)
-                if snap and snap.change >= self.settings.delta_threshold:
+                snap = self.observer.snapshot(after=cursor, timeout=min(.1, remaining), **opts)
+                self.native.check()
+                if not snap:
+                    continue
+                cursor = snap.frame
+                wait_move = False
+                if not action.expect and snap.change >= self.settings.delta_threshold:
                     return {"status":"changed", "verified":False}
-            time.sleep(.04)
         return {"status":"unverified", "verified":False}
 
     @staticmethod

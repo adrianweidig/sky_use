@@ -275,7 +275,23 @@ def _process_api():
         return None
 
 
-def matches_window(token: str, kind: str, target: str) -> bool:
+def _frame_child(hwnd, owner):
+    """Only the sole direct CoreWindow of an authenticated Windows frame."""
+    user = ctypes.WinDLL("user32.dll", winmode=0x800)
+    find = user.FindWindowExW
+    find.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+    find.restype = ctypes.c_void_p
+    cls = "Windows.UI.Core.CoreWindow"
+    child = find(hwnd, None, cls, None)
+    if not child or find(hwnd, child, cls, None):
+        return None
+    pid = ctypes.c_uint32()
+    if owner(child, ctypes.byref(pid)) and pid.value:
+        return f"{child}.{pid.value}"
+    return None
+
+
+def matches_window(token: str, kind: str, target: str, *, _frame=True) -> bool:
     """Match one Windows registration. Never return the process path or package ID."""
     if not isinstance(token, str) or not re.fullmatch(r"[1-9]\d{0,19}\.[1-9]\d{0,9}", token, re.ASCII):
         return False
@@ -310,7 +326,23 @@ def matches_window(token: str, kind: str, target: str) -> bool:
                     PureWindowsPath(path.value) == PureWindowsPath(target) and same_owner())
         size = ctypes.c_uint32(256)
         app_id = ctypes.create_unicode_buffer(size.value)
-        return model_id(proc, ctypes.byref(size), app_id) == 0 and app_id.value == target and same_owner()
+        if model_id(proc, ctypes.byref(size), app_id) == 0:
+            return app_id.value == target and same_owner()
+        if not _frame or sys.platform != "win32":
+            return False
+        size = ctypes.c_uint32(32768)
+        path = ctypes.create_unicode_buffer(size.value)
+        if not image_name(proc, 0, path, ctypes.byref(size)):
+            return False
+        system = ctypes.create_unicode_buffer(32768)
+        kernel = ctypes.WinDLL("kernel32.dll", winmode=0x800)
+        if not 0 < kernel.GetSystemDirectoryW(system, len(system)) < len(system):
+            return False
+        if PureWindowsPath(path.value) != PureWindowsPath(system.value) / "ApplicationFrameHost.exe":
+            return False
+        child = _frame_child(hwnd, owner)
+        return bool(child and matches_window(child, kind, target, _frame=False)
+                    and _frame_child(hwnd, owner) == child and same_owner())
     except (ValueError, OSError, OverflowError):
         return False
     finally:

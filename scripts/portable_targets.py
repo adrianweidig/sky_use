@@ -153,6 +153,7 @@ class Lookup:
             frame=self.feed.read()
             point,end=view.verify(jpeg(frame.crop(view.region),1024),step)
             return point,dict(source="preview",frame=frame.frame,checked_frame=frame.frame,
+                              **({"route_points":view.route_points} if step.get("waypoints") else {}),
                               **({"end_point":list(end)} if end else {}))
         if "anchor" in step:
             step, expected = self.task.anchors.restrict(state, step)

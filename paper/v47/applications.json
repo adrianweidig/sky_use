@@ -1,0 +1,88 @@
+{
+  "version": "4.7.3",
+  "model": "Cloudflare/clef-flash",
+  "date": "2026-12-28",
+  "source": "Selected fields transcribed from local tool responses. No screen captures or account identifiers.",
+  "withheld_before_click": [
+    {
+      "app": "Discord",
+      "window_state": "maximized",
+      "reason": "clipped_region"
+    },
+    {
+      "app": "Discord",
+      "window_state": "maximized",
+      "reason": "stale_evidence"
+    }
+  ],
+  "steps": [
+    {
+      "app": "Discord",
+      "window_state": "restored",
+      "candidates": 3,
+      "confidence": 0.9783,
+      "decision_ms": 270.9,
+      "vision_select_ms": 296.96,
+      "vision_to_input_ms": 301.07,
+      "vision_to_confirmation_ms": 352.7,
+      "request_ms": 341.01,
+      "moves": 1,
+      "region_size": [
+        155,
+        42
+      ],
+      "revision": "before_idle_refresh"
+    },
+    {
+      "app": "Discord",
+      "window_state": "maximized",
+      "candidates": 3,
+      "confidence": 0.9803,
+      "decision_ms": 266.2,
+      "vision_select_ms": 315.62,
+      "vision_to_input_ms": 318.43,
+      "vision_to_confirmation_ms": 366.06,
+      "request_ms": 352.14,
+      "moves": 0,
+      "region_size": [
+        148,
+        35
+      ],
+      "revision": "final"
+    },
+    {
+      "app": "Outlook Classic",
+      "window_state": "restored",
+      "candidates": 3,
+      "confidence": 0.9544,
+      "decision_ms": 219.8,
+      "vision_select_ms": 280.45,
+      "vision_to_input_ms": 284.33,
+      "vision_to_confirmation_ms": 332.34,
+      "request_ms": 317.43,
+      "moves": 1,
+      "region_size": [
+        199,
+        44
+      ],
+      "revision": "final"
+    },
+    {
+      "app": "Outlook Classic",
+      "window_state": "maximized",
+      "candidates": 3,
+      "confidence": 0.9789,
+      "decision_ms": 251.4,
+      "vision_select_ms": 297.93,
+      "vision_to_input_ms": 301.37,
+      "vision_to_confirmation_ms": 348.82,
+      "request_ms": 336.14,
+      "moves": 1,
+      "region_size": [
+        199,
+        44
+      ],
+      "revision": "final"
+    }
+  ]
+}

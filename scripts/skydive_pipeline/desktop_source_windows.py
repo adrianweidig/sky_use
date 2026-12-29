@@ -12,6 +12,74 @@ import subprocess
 from . import session_access
 
 
+class _Monitor:
+    """One exact output under the existing reader's stop event. No monitor discovery."""
+    def __init__(self, dll, event, device, bounds):
+        prefix,sep,_ = device.partition("/")
+        if not (event and sep and prefix.isascii() and prefix.isdigit()
+                and len(prefix)<=20 and 0<int(prefix)<1<<(8*C.sizeof(C.c_void_p))):
+            raise RuntimeError("screen_binding")
+        self.scope = device,tuple(bounds)
+        self.token = 0
+        self.closed = False
+        self.method = "gdi"
+        # Older SkyUse builds have no duplication entry point. A failed
+        # in-progress read must never fall back to another capture method.
+        open_monitor = getattr(dll,"sky_display_open",None)
+        if open_monitor is None:
+            return
+        self._read,self._close=dll.sky_display_read,dll.sky_display_close
+        ptr,u32=C.c_void_p,C.c_uint32
+        open_monitor.argtypes=[ptr,ptr,C.POINTER(W.RECT),C.POINTER(u32)]
+        open_monitor.restype=C.c_int32
+        self._read.argtypes=[u32,u32,u32,ptr,u32]
+        self._read.restype=C.c_int32
+        self._overview=getattr(dll,"sky_display_overview",self._read)
+        self._overview.argtypes=self._read.argtypes
+        self._overview.restype=self._read.restype
+        self._close.argtypes=[u32]
+        self._close.restype=None
+        x,y,w,h=bounds
+        rect=W.RECT(x,y,x+w,y+h)
+        token=u32()
+        code=open_monitor(int(prefix),event,C.byref(rect),C.byref(token))
+        if code==0 and not token.value:
+            return
+        if code!=1 or not token.value:
+            raise RuntimeError("screen_unavailable")
+        self.method="dxgi"
+        self.token=token.value
+
+    def close(self):
+        self.closed=True
+        if self.token:
+            self._close(self.token)
+            self.token=0
+
+    def sample(self,device,bounds,size,legacy,*,overview=False):
+        if self.closed or self.scope!=(device,tuple(bounds)):
+            self.close()
+            raise RuntimeError("screen_changed")
+        w,h=size
+        if (type(w) is not int or type(h) is not int or not 1<=w<=bounds[2]
+                or not 1<=h<=bounds[3] or w*h>36_000_000):
+            raise ValueError("screen_size")
+        if self.method=="gdi":
+            return legacy(bounds,size)
+        length=w*h*4
+        data=(C.c_ubyte*length)()
+        try:
+            read=self._overview if overview else self._read
+            if read(self.token,w,h,data,length)!=1:
+                raise RuntimeError("screen_capture_failed")
+            return bytes(data)
+        except BaseException:
+            self.close()
+            raise
+        finally:
+            C.memset(data,0,length)
+
+
 class Windows:
     def __init__(self):
         # Import no desktop engine and create no HWND during source discovery.
@@ -36,6 +104,8 @@ class Windows:
         self.create = api(ui.K, "CreateEventW", ptr, ptr, W.BOOL, W.BOOL, W.LPCWSTR)
         self.wait = api(ui.K, "WaitForSingleObject", W.DWORD, ptr, W.DWORD)
         self.event = None
+        self._monitor = None
+        self.sampling = "gdi"
 
     @contextmanager
     def _physical(self):
@@ -80,9 +150,26 @@ class Windows:
         return self.wait(self.event, 0) != 258 or bool(self.key(0x1B) & 0x8000)
 
     def close(self):
+        if getattr(self,"_monitor",None) is not None:
+            self._monitor.close()
+            self._monitor=None
         if self.event:
             self.ui.closeSlot(self.event)
             self.event = None
+
+    def overview_monitor(self, device, bounds, size):
+        return self.read_monitor(device,bounds,size,overview=True)
+
+    def read_monitor(self, device, bounds, size, *, overview=False):
+        """Only for a single monitor explicitly selected on DesktopSource."""
+        if not self.event or self.cancelled():
+            raise RuntimeError("screen_stopped")
+        with self._physical():
+            if self._monitor is None:
+                from engine import dll
+                self._monitor=_Monitor(dll,self.event,device,bounds)
+                self.sampling=self._monitor.method
+            return self._monitor.sample(device,bounds,size,self.read,overview=overview)
 
     def read(self, bounds, size):
         """Copy precisely the selected source rectangle, including negative origins."""

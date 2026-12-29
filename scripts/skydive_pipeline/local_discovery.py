@@ -30,12 +30,15 @@ class Discovery:
     speech_models: tuple[str, ...]
     wsl: tuple[str, ...] = field(repr=False)
     decision: dict
+    decisions: tuple[Target, ...] = field(default=(), repr=False)
 
 
 # vLLM, oMLX and generic compatible servers share one preset port. Ask it only once.
 _PORTS = {SERVERS[k][1]: k for k in ("ollama", "lmstudio", "openai-compatible")}
 _TIMEOUT = .75
 _LIMIT = 1_048_576
+_NON_CHOICE = re.compile(
+    r"(?:^|[.:/_@-])(?:embed(?:ding)?s?|rerank(?:er)?|whisper|tts|asr|moderation|cloud)(?:$|[.:/_@-])", re.I)
 _NOT_PLANNER = re.compile(
     r"(?:^|[.:/_@-])(?:embed(?:ding)?s?|rerank(?:er)?|whisper|tts|asr|moderation|decision|"
     r"clef-flash|d3-flash|cloud)(?:$|[.:/_@-])|(?:^|/)gemma3:(?:1b|270m)(?:$|-)", re.I)
@@ -115,7 +118,8 @@ def _rank(row, model):
     return 2 * vision + int(bool(features & {"tools", "tool_use", "function_calling"}))
 
 
-def _probe(port):
+def _probe(port, decisions=None):
+    """Reuse the same listing for both purposes, without weakening planner filters."""
     found = {}
     try:
         rows = _listing(port)
@@ -128,14 +132,19 @@ def _probe(port):
             model = model_id(row.get("id"))
         except ValueError:
             continue
-        rank = _rank(row, model)
-        if rank is None:
-            continue
         server = _PORTS[port]
         owner = row.get("owned_by")
         if server == "openai-compatible" and isinstance(owner, str) and owner.lower() in ("vllm", "omlx"):
             server = owner.lower()
         target = Target(server, default_url(server), model)
+        if decisions is not None and not (row.get("remote_host") or row.get("remote_model")):
+            # Decision and text-only models can answer choices but are not planners.
+            tags = (model, row.get("task"), row.get("type"))
+            if not any(isinstance(v, str) and _NON_CHOICE.search(v) for v in tags):
+                decisions.add(target)
+        rank = _rank(row, model)
+        if rank is None:
+            continue
         # A repeated ID on the same origin is one endpoint, even if an owner field is missing.
         old = found.get(model)
         if old is None or rank > old[1]:
@@ -197,11 +206,14 @@ def discover() -> Discovery:
     with ThreadPoolExecutor(max_workers=len(_PORTS) + 2) as pool:
         wsl = pool.submit(_wsl)
         freefall = pool.submit(_freefall)
-        probes = [pool.submit(_probe, port) for port in _PORTS]
+        choices = {port: set() for port in _PORTS}
+        probes = [pool.submit(_probe, port, choices[port]) for port in _PORTS]
         decision = companion.decision_status()
         scores = {target: rank for probe in probes for target, rank in probe.result().items()}
     planners = tuple(sorted(scores, key=lambda x: (-scores[x], x.server, x.model.casefold(), x.model)))
     ambiguous = len(planners) > 1 and scores[planners[0]] == scores[planners[1]]
     recommended = planners[0] if planners and not ambiguous else None
     enabled, local_stt, speech = freefall.result()
-    return Discovery(planners, recommended, ambiguous, enabled, local_stt, speech, wsl.result(), decision)
+    candidates = tuple(sorted((t for rows in choices.values() for t in rows),
+                              key=lambda t: ("decision" not in t.model.casefold(), t.model.casefold(), t.url, t.model)))
+    return Discovery(planners, recommended, ambiguous, enabled, local_stt, speech, wsl.result(), decision, candidates)

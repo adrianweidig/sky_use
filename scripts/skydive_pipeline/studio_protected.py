@@ -66,7 +66,7 @@ class _Dialog:
         t.label(panel, title, 21, bold=True).pack(fill="x")
         card = tk.Frame(panel, bg=CARD, padx=d(14), pady=d(11))
         card.pack(fill="x", pady=d(14))
-        t.label(card, "vLLM  ·  " + target.model, 15, BLUE, True).pack(fill="x")
+        t.label(card, "vLLM    " + target.model, 15, BLUE, True).pack(fill="x")
         t.label(card, target.url, 13, MUTED).pack(fill="x", pady=(d(4), 0))
         t.label(panel, tr("Die lokale Anmeldung gilt nur für dieses Modell an dieser Adresse. "
                           "Der Test sendet ausschließlich eine Prüfzahl und ein erzeugtes Zahlenbild. "

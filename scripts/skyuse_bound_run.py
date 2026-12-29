@@ -9,5 +9,5 @@ if __name__ == "__main__":
         raise SystemExit(run(sys.argv[1:]))
     except Exception:
         # A transport exception may include a URL, user prompt or model data.
-        print("SkyUse · Freefall stopped. Check the local planner and capture settings.", file=sys.stderr)
+        print("SkyUse Freefall stopped. Check the local planner and capture settings.", file=sys.stderr)
         raise SystemExit(2)

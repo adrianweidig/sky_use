@@ -167,7 +167,7 @@ def _summary(result):
         tags.append(tr("WSL läuft", "WSL running"))
     # Planner discovery is cached for the window. Short-lived decision leases
     # belong to Connection, where the user can refresh their current state.
-    return "    ·    ".join(tags)
+    return "    ".join(tags)
 
 
 class _Dialog(tk.Toplevel):
@@ -285,7 +285,7 @@ class _Dialog(tk.Toplevel):
     def pick(self, *_):
         selection = self.list.selection()
         self.target = self.targets[int(selection[0])] if selection else None
-        self.detail.set(f"{self.target.url}  ·  {self.target.model}" if self.target else
+        self.detail.set(self.target.url if self.target else
                         tr("Wähle einen Planer für den Test.", "Select a planner to test.") if self.targets else "")
         self.address.xview_moveto(0)
         checkable = self.target is not None and (self.target != self.scan.protected or

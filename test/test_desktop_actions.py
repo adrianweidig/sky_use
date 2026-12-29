@@ -134,6 +134,17 @@ class Windows(SessionTests):
         self.assertEqual(self.d.effects(), [("skyuse_apps", dict(id=self.d.app["id"], session=self.d.token,
                                                                  apply=True, wait_window_ms=2200))])
 
+    def test_screen_late_arrival_is_verified_without_a_second_launch(self):
+        self.d.rows = []
+        def late():
+            if self.d.effects():
+                self.d.rows = [dict(self.d.target, active=True)]
+        self.d.on_windows = late
+        with patch("time.sleep"):
+            result = self.action("Open Editor", screen=True)
+        self.assertTrue(result["verified"])
+        self.assertEqual(len(self.d.effects()), 1)
+
     def test_visible_launch_binds_only_the_window_confirmed_by_index_and_stream(self):
         self.d.rows = []
         self.d.launch.update(window_state="visible", matched_by="local_app_index", windows=[self.d.target])

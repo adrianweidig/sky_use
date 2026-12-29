@@ -79,6 +79,10 @@ Der Hinweis über der Zeitleiste erklärt das letzte Problem, das Studio zuordne
 | `input_short_block` oder `input_too_old` | Der Ton war unvollständig oder mehr als zwei Sekunden alt. Der Auftrag wurde verworfen. |
 | `input_buffer_120ms`, `input_buffer_300ms`, `input_buffer_600ms` | So viel Ton stand mindestens zum Lesen bereit. Die höchste erreichte Stufe zählt. Einen Pufferüberlauf meldet der Treiber gesondert. |
 | `wake_missed` | SkyUse hat ein Signal erkannt. Teste das Wort allein am ausgewählten Mikrofon. |
+| `wake_steady_floor` | Ein gleichmäßiges leises Geräusch lag beim Start über der Sprachschwelle. SkyUse passt den Ruhepegel für diesen Eingang an. |
+| `wake_filtered` | Der Klangvergleich konnte ein gleichmäßiges Hintergrundgeräusch an beiden Rändern abschätzen und dämpfen. |
+| `wake_no_features`, `wake_duration`, `wake_distance` | Das Signal liefert kein brauchbares Muster, die Dauer weicht ab oder das Muster ist zu verschieden. Die optionale Wortprüfung kann noch folgen. |
+| `wake_primary_veto`, `wake_secondary_veto`, `wake_other_word` | Die erste oder zweite Erkennung ließ kein eindeutiges einzelnes Aktivierungswort zu oder beide erkannten dasselbe andere Wort. |
 | `acoustic_match` → `ack_within_250ms`, `ack_within_500ms`, `ack_within_1s` oder `ack_over_1s` | Beim persönlichen Aktivierungswort misst SkyUse die Zeit vom Treffer bis zum ersten Antwortblock. Der Wert erscheint nach erfolgreicher Ausgabe. Lautsprecher und Bluetooth können weitere Zeit benötigen. |
 | `speech_worker_unavailable` oder `speech_worker_lost` | Der lokale Hilfsprozess konnte nicht starten oder wurde unterbrochen. Bei `rearm_required` warte auf die Bereitschaft und beginne erneut mit dem Aktivierungswort. |
 | `wake_match` → `output_ok` → `waiting_command` | Warte auf die Aufforderung zum Sprechen. Sage jetzt den Auftrag. |
@@ -91,6 +95,12 @@ Der Hinweis über der Zeitleiste erklärt das letzte Problem, das Studio zuordne
 | `missing_result` | Der Prozess endete ohne Abschlussmeldung. Prüfe die letzten Schritte und den Zustand der App, bevor du den Auftrag erneut erteilst. |
 
 Studio speichert standardmäßig die Startzeit, die SkyUse-Version, Betriebsart, Freigabestufen, Zeitabstände und feste Statuscodes für bis zu sechs Live-Sitzungen im lokalen SkyUse-Ordner unter `diagnostics`. Bei langen Sitzungen bleiben der Start und die letzten 144 Einträge erhalten. Die Diagnose enthält weder Aufnahmen noch Transkripte, Bildschirmbilder, Fenstertitel, Dateipfade oder Modellantworten. Es erfolgt kein Upload. Unter **Live-Diagnose** kannst du die Speicherung ausschalten oder die Berichte löschen. Wenn du Hilfe brauchst, genügen meist die letzten betreffenden Schritte ohne Datum und Uhrzeit.
+
+## Windows und Hintergrundbetrieb
+
+Solange Studio läuft, zeigt Windows das SkyUse-Symbol im Infobereich neben der Uhr oder unter **∧**. Mit **In den Hintergrund** blendest du das Hauptfenster aus. Ein Klick auf das Symbol öffnet es wieder. Ein Rechtsklick bietet unter anderem **Mikrofon testen**, **Sitzung stoppen**, **Über SkyUse**, **Nach Updates suchen** und **Beenden**. Das Schließen des Hauptfensters beendet Studio. Das Symbol startet keine Sprachsitzung. Bei laufender Sprachsteuerung bleibt die Stoppleiste sichtbar.
+
+Unter **Über SkyUse** siehst du die installierte Version, den Build und bei verwalteten Installationen die Einstellung für automatische Updates. Die manuelle Suche prüft die offizielle stabile Veröffentlichung auf GitHub. Sie installiert keine Dateien.
 
 ## Schnellstart
 
@@ -109,7 +119,37 @@ Unter Windows kann das Einschalten kurz dauern. Bei aktiver Sprachausgabe hält 
 
 Beim Warten funktionieren **Stopp** auf der Leiste und **Esc** in Studio. Gesprochenes „Stopp“ versteht SkyUse im Schnellstart erst nach der Aktivierung. Eine zuvor freigegebene Ansicht bleibt beim Warten sichtbar. Das Einlernen erteilt keine Berechtigung. Auch eine andere Stimme oder eine abgespielte Aufnahme kann das Wort auslösen.
 
-SkyUse speichert lokal ein Klangmuster in `wake-pattern.json`. Behandle die Datei vertraulich. Es entsteht keine Tondatei. Beim Warten läuft der Klangvergleich ohne Sprach- oder Bildmodell. Das Mikrofon pausiert während der Antwort und noch einen Moment danach, damit kein Echo zum Auftrag wird. Der erste Auftrag kann länger dauern, während die Spracherkennung lädt. [Messwerte und Fehlaktivierungen](../paper/v42/keyword-spotting.md) · [Terminalbefehle](live.md#quick-wake)
+### Eigene Aktivierungswörter prüfen
+
+Wähle unter **Stimme und Sprache** dein Aktivierungswort oder eine kurze Phrase aus bis zu fünf Wörtern. Verwende für einen ersten Versuch die normale lokale Spracherkennung. Sage zum Beispiel „Blaue Eule“ und warte auf die Antwort, bevor du den Auftrag sprichst. Unter **Nur Stimme → Wort lernen** kannst du ein Klangmuster einlernen und mit **Gegenprobe** einen verwechselbaren Namen testen.
+
+Unter **Nur Stimme → Wort lernen** kannst du **Aktivierungswort zusätzlich lokal prüfen** einschalten. Das geht auch ohne Einlernen. SkyUse merkt sich die Auswahl für dieses Wort. Sie ist anfangs ausgeschaltet. Wähle **Wort testen** für eine Probe oder **Gegenprobe** für einen anderen Ausdruck. Im Test werden keine Aufträge ausgeführt.
+
+Bei der lokalen Prüfung wartet SkyUse rund eine halbe Sekunde auf das Ende der Äußerung. Sehr kurze Geräusche beenden die Probe nicht. Bei fehlendem Text kann ein eindeutiger Treffer eines passenden Schlüsselwortmodells eine neue Sprachrunde öffnen. Ein einzelner schwacher Hinweis reicht nicht aus. Bei kurzen Namen mit bis zu vier Zeichen muss das Wort bestätigt sein oder es müssen zwei starke, voneinander unabhängige akustische Treffer vorliegen. Erkennt SkyUse beispielsweise „Nora“ statt „Nova“, gilt dieser ähnliche Name als Gegenbeleg.
+
+Auch ohne Spezialmodell werden die eingestellte Phrase, ihre Groß- und Kleinschreibung und bei längeren Namen getrennte Silben berücksichtigt. Eine kurze Begrüßung oder eine bestätigte ähnliche Schreibweise kann nur einen neuen Sprachdurchgang anfordern. Warte dafür das Signal ab. Nur ein genau erkanntes Aktivierungswort darf einen Direktbefehl einleiten. Die Berechtigungen der Sitzung gelten weiterhin.
+
+Falls lokal installiert, kann Canary Deutsch, Englisch, Französisch und Spanisch zusätzlich prüfen. Für eine einzelne kleine Schreibabweichung in einem längeren Wort kann der in SkyUse verbundene lokale Entscheidungsdienst herangezogen werden. Er erhält die gewählte Phrase, die ähnliche Schreibweise und die Sprache. Er muss mit einem Wert über 0,80 zustimmen. Der Dienst ist optional. SkyUse startet dafür keinen Server und übergibt den Ton keinem Cloud-Anbieter.
+
+Optionale vortrainierte Modelle werden über `voice-trials/wake-models.json` ausschließlich ihrer eingetragenen Phrase und Erkennungssprache zugeordnet. Ein für ein anderes Wort trainiertes Modell wird übersprungen. Die Modelle werden beim Wechsel des Aktivierungsworts weder heruntergeladen noch umtrainiert.
+
+Mit dem optionalen lokalen [Sherpa-Schlüsselwortmodell](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) kann SkyUse auch neue Phrasen ohne eigene Wortdatei prüfen. Das Paket unter `voice-trials/sherpa` benötigt die Python-Laufzeit `sherpa_onnx`, `tokens.txt` und die zusammengehörigen Dateien `encoder`, `decoder` und `joiner` mit der Endung `-epoch-12-avg-2-chunk-16-left-64.int8.onnx`. Die Tokenfolge muss das ganze Wort abdecken. Die Aussprache hängt von der Sprache des Modells ab. Bei fehlendem Paket oder unbekannten Zeichen bleiben die übrigen Erkennungswege verfügbar.
+
+SkyUse kann ein Windows-Mikrofon mit drei Eingangskanälen verwenden, wenn das Gerät Mono und Stereo ablehnt. **Muster lernen** hält den Eingang während der Lernbeispiele offen. Wenn das erste Beispiel abweicht, sucht SkyUse unter sechs oder sieben Proben nach fünf passenden. Zum Prüfen öffnet es das Mikrofon jeweils neu. Dabei gelten weiterhin die ursprünglichen Grenzwerte.
+
+Über das Symbol neben der Uhr öffnest du **Mikrofon testen**. **Antwort anhören** verwendet nur den Lautsprecher. **Nur testen** zeigt die lokale Erkennung kurz an und führt keine Befehle aus. **Muster lernen** prüft nach dem Einlernen drei neue Beispiele. Bei mindestens zwei Treffern speichert es das neue Klangmuster. Wenn bereits ein Profil vorhanden ist, bleibt es erhalten. Das zusätzliche Profil liegt unter `wake-devices` und kann mit **Muster entfernen** für das gewählte Mikrofon gelöscht werden.
+
+Im Modus **Nur Stimme** erscheint bei aktivem Schnellstart **Sprechen** in der Stoppleiste, solange SkyUse auf das Weckwort wartet. Ein Klick öffnet genau einen Sprachdurchgang. Warte die Antwort ab. Die Berechtigungen bleiben gleich. **Nur Entwurf** öffnet keine Programme. Zum Ausführen von „Öffne Outlook“ muss diese Sitzung die entsprechenden Rechte haben.
+
+### Mikrofontest unter Windows
+
+Bei einer lokalen Prüfung mit zwei synthetischen Stimmen erkannte die Wortprüfung „Nova“, „Computer“, „Luna“, „Hey Mira“, „Aurora“ und „Bonne étoile“ jeweils bei beiden Stimmen. Keine der zwölf Gegenproben mit anderer Zielphrase aktivierte die Erkennung. Die Probe kam ohne ein vortrainiertes Modell für diese Wörter aus. Beim reinen Klangvergleich löste „Nora“ das Muster für „Nova“ aus. Mit zusätzlicher lokaler Prüfung wurde „Nova“ angenommen, „Nora“ und „Nina“ wurden abgelehnt. Bei stark verändertem Sprechtempo ließ sich für „Computer“ kein stabiles Muster bilden und „Hallo Mira“ wurde einmal verfehlt. Diese Einzeltests erlauben keine Aussage über die Trefferquote bei anderen Stimmen, Mikrofonen oder Räumen.
+
+**Freefall vergleichen** zeichnet für drei Sekunden denselben Standardmikrofoneingang parallel über WASAPI und MME im Arbeitsspeicher auf. Diese Schaltfläche erscheint nur bei eindeutig zugeordnetem und kompatiblem Windows-Standardmikrofon. Für jede Spur zeigt der Dialog die Lautstärke, den Text des gesamten Ausschnitts, den ersten erkannten Sprachabschnitt mit der SkyUse- und Freefall-Pausenerkennung und einen Versuch mit Tiefenabsenkung und angepasstem Pegel. Alle Zeilen verwenden dasselbe lokale Parakeet-Modell. Die Eingänge können unterschiedlichen Zeitversatz haben.
+
+**Modelle vergleichen** prüft dieselben drei Sekunden mit den verfügbaren Erkennern für das eingestellte Aktivierungswort. Das Fenster führt keine Aktion aus, schaltet kein Modell für den Regelbetrieb um und löscht die Anzeige nach 45 Sekunden. Die optionalen Testmodelle liegen unter `voice-trials` außerhalb des verteilten Programms. Der Vergleich nutzt die in SkyUse integrierte [Freefall-Bibliothek](../vendor/freefall/SKYUSE.md). Für optionale Modelle wie [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) und [openWakeWord](https://github.com/dscripka/openWakeWord#license) gelten die jeweiligen Modelllizenzen.
+
+SkyUse speichert lokal ein Klangmuster in `wake-pattern.json`. Behandle die Datei vertraulich. Es entsteht keine Tondatei. Beim rein akustischen Schnellstart läuft der Klangvergleich ohne Sprach- oder Bildmodell. Das Mikrofon pausiert während der Antwort und noch einen Moment danach, damit kein Echo zum Auftrag wird. Der erste Auftrag kann länger dauern, während die Spracherkennung lädt. [Messwerte und Fehlaktivierungen](../paper/v42/keyword-spotting.md) · [Terminalbefehle](live.md#quick-wake)
 
 ## Aktivierungswort testen
 
@@ -149,7 +189,7 @@ Die Liste fasst bis zu 64 Begriffe mit je höchstens 64 Zeichen und insgesamt 1.
 ### Einschalten und beenden
 
 1. Wähle **10 Minuten**, **1 Stunde** oder **Bis zum Stopp**. Lass für den ersten Versuch **Zugriff → Nur Entwurf** ausgewählt. Klicke auf **Einschalten**, prüfe Mikrofon, Dauer und Freigaben und bestätige.
-2. Lass Studio geöffnet. Die verschiebbare Leiste zeigt auch über anderen Apps den Zustand und **Stopp**. Dein Auftrag bleibt auf der Leiste unsichtbar. Verschwindet sie, endet der Lauschmodus.
+2. Lass Studio geöffnet. Die verschiebbare Leiste zeigt auch über anderen Apps **Nur Entwurf** oder **Vollzugriff**, den aktuellen Zustand und **Stopp**. Dein Auftrag bleibt auf der Leiste unsichtbar. Verschwindet sie, endet der Lauschmodus.
 3. Sage dein Aktivierungswort, warte auf die Antwort oder das Signal auf der Leiste und sprich einen Auftrag. Sage zum Beispiel `SkyUse`, warte auf `Ja, ich höre.` und sage dann `Öffne Outlook`. Im Modus **Nur Entwurf** behält Studio den Text, ohne die App zu starten.
 4. Klicke auf **Stopp** in der Leiste oder drücke **Esc** in Studio. Unter Windows funktioniert Esc auch in einer anderen App. Beim Diktieren eines Auftrags genügt **„Stopp“**. Auch das Schließen von Studio beendet die Sitzung. Mikrofonwahl und Freigaben gelten nur für diese Sitzung.
 
@@ -198,6 +238,22 @@ Bei einer Bildschirmansicht trennt SkyUse die Aufnahme von der Eingabe. Für jed
 Mit `Öffne Outlook und schreibe eine neue Mail an test@example.org mit dem Betreff „Planung“ und dem Text „Hallo zusammen!“` forderst du einen echten Entwurf an. Der Direktbefehl unterstützt einen Empfänger, einen Betreff und einfachen Text. Er versendet keine E-Mail. Dein Postfach kann den Entwurf speichern und synchronisieren.
 
 Das klassische Outlook kann den Entwurf speichern und anzeigen. Bei eindeutiger Zuordnung kann SkyUse die Felder im neuen Fenster prüfen. Beim neuen Outlook kann SkyUse das Verfassen anfordern, die eingetragenen Werte über diesen Weg aber nicht zurücklesen. Wenn beide Versionen installiert sind, wähle zuerst das gewünschte Outlook-Fenster. Prüfe Empfänger, Betreff und Text selbst, bevor du weitermachst.
+
+## KI-Anbieter nach Aufgabe wählen
+
+Unter Windows mit installiertem Freefall öffnest du **Verbindung → KI-Anbieter** oder **Live → KI-Anbieter**. Wähle einen Bereich, einen Anbieter und die Modell-ID deines Kontos. **Auswahl speichern** ändert nur den gewählten Bereich. Mit **Lokal · wie bisher** kehrst du dort wieder zu deiner lokalen Einrichtung zurück.
+
+| Bereich | So verwendest du ihn | Was bei einem externen Anbieter ankommt |
+|---|---|---|
+| Textfragen | Gib im Dialog eine Frage ein und wähle **Fragen**. | Der eingegebene Text. Die Antwort löst keine Aktionen aus. |
+| Bildfragen | Starte **Live** mit „Was siehst du?“ oder „Bildfrage: Woran erkenne ich den Fehler?“. Alternativ starte mit Mikrofon, leerem Auftrag und ohne Eingabe- oder Fokusfreigabe. | Pro Bildfrage der Fragetext und ein Bild der gewählten Ansicht. Die Freigabe gilt bis zum Ende dieser reinen Fragesitzung. |
+| Fensteraufträge | Wähle unter **Aufgabe** ein Fenster, einen Ausschnitt und eine Aufgabe für die KI. | Der Auftrag und gegebenenfalls mehrere Bilder des gewählten Bereichs. Auch ein Trockenlauf kann Anfragen senden. |
+
+**Codex · ChatGPT** verwendet unter Windows die signierte, über npm installierte Codex-CLI und deren vorhandene Anmeldung. Die Modell-ID `default` übernimmt die Auswahl der CLI. **Zugang prüfen** fragt die Anmeldung ab und prüft die Werkzeugbeschränkungen, ohne einen Modellauftrag zu starten.
+
+Für **Google Gemini**, **OpenAI API**, **Anthropic Claude**, **OpenRouter**, **xAI Grok** und **DeepSeek** kannst du den Schlüssel des jeweiligen Dienstes im verdeckten Feld eingeben und **Schlüssel speichern** wählen. Die Windows-Anmeldeinformationsverwaltung hält ihn für dein Benutzerkonto vor. Alternativ akzeptiert SkyUse die im Dialog angezeigten Umgebungsvariablen. **Zugang prüfen** prüft bei diesen Diensten nur das Vorhandensein eines Schlüssels. Ob das Modell für dein Konto freigeschaltet ist, zeigt erst die Anfrage. Wähle für Bildfragen und Fensteraufträge ein Modell mit Bildeingabe.
+
+Wähle einen möglichst kleinen Ausschnitt ohne vertrauliche Daten. SkyUse zeigt den Empfänger und den Umfang vor der Freigabe an. Das Aktivierungswort und die Sprachaufnahme werden lokal verarbeitet. Bei einem Fehler gibt es keinen automatischen Wechsel zu einem anderen externen Anbieter. Die gespeicherte lokale Verbindung bleibt erhalten.
 
 ## Einen lokalen Planer verwenden
 

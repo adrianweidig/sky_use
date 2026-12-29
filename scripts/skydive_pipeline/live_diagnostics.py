@@ -26,7 +26,7 @@ _CODES = frozenset("""
     with_planner direct_only observe input_enabled full_access session_grant
     process_started start_failed studio_stop process_exit exit_ok exit_error
     missing_result exit_access_violation exit_abort exit_killed truncated
-    wake_match wake_missed recognized cue_prepare cue_ready cue_uncached
+    wake_match wake_missed wake_duration wake_distance wake_decision_yes wake_decision_no wake_decision_unavailable wake_keyword wake_local wake_inline wake_decode_failed wake_overlong recognized cue_prepare cue_ready cue_uncached
     synthesis_failed standby_failed output_ok output_failed output_fallback
     rearm_required speech_unavailable no_speech command_expired wake_missing echo_ignored
     opening warming listening quiet speech speaking awake transcribing waiting_command
@@ -37,7 +37,8 @@ _CODES = frozenset("""
     capture_ended input_unavailable full_access_required input_ownership_lost
     unsupported_request invalid_request ambiguous_window voice_stop listener_unavailable
     app_not_found ambiguous_target folder_unavailable draft_unavailable
-    window_not_found window_outside_screen choose_input_window
+    provider_unavailable vision_needs_view vision_waiting_view vision_wait_expired
+    vision_unavailable window_not_found window_outside_screen choose_input_window
     desktop_unavailable keyboard_focus_unavailable target_not_in_foreground
     companion_required read_only_desktop wake_profile_unavailable local_decision_changed
     local_decision_required local_vision_required local_vision_unavailable
@@ -50,6 +51,7 @@ _CODES = frozenset("""
     input_device_changed input_short_block input_too_old input_stalled
     input_buffer_120ms input_buffer_300ms input_buffer_600ms
     speech_worker_started speech_worker_unavailable speech_worker_lost
+    wake_steady_floor wake_filtered wake_no_features wake_primary_veto wake_secondary_veto wake_other_word
     acoustic_match ack_within_250ms ack_within_500ms ack_within_1s ack_over_1s
     output_open_failed output_underflow output_timeout output_busy output_worker_failed output_disconnected
     app_check_unavailable app_check_unclear question_only no_scroll_context prepared_target_changed

@@ -63,13 +63,37 @@ pub fn disclosure(a: &Args) -> String {
 /// Windows backends (Windows only).
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let a = match runner::parse_args(&args) {
+    // A separate flag makes old binaries refuse a scoped request rather
+    // than silently sharing the topmost process with the same executable.
+    let (pin, rest) = if args.first().is_some_and(|s| s == "--skyuse-window") {
+        match args.get(1).and_then(|v| winlist::WindowPin::parse(v).ok()) {
+            Some(pin) => (Some(pin), &args[2..]),
+            None => {
+                eprintln!("invalid private window");
+                return 2;
+            }
+        }
+    } else {
+        (None, &args[..])
+    };
+    let a = match runner::parse_args(rest) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             return 2;
         }
     };
+    if pin.is_some()
+        && (!cfg!(windows)
+            || !a.share_app_with_mcp
+            || a.private.is_none()
+            || !a.brain_explicit
+            || a.show_password_managers
+            || a.local_ocr)
+    {
+        eprintln!("a private window requires a verified private Windows background session");
+        return 2;
+    }
     let print = |line: String| println!("{line}");
     let result = if a.fake {
         // --fake never starts a brain: it is the Start menu entry's check
@@ -77,7 +101,7 @@ pub fn main() -> i32 {
         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
         runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print).map_err(explain)
     } else {
-        run_real(&a, print)
+        run_real(&a, pin, print)
     };
     runner::exit_code(result)
 }
@@ -98,9 +122,16 @@ fn preflight(
 }
 
 /// Check the requested private target first, then ensure the brain (#1213).
-fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
+fn run_real(a: &Args, pin: Option<winlist::WindowPin>, print: impl FnMut(String)) -> Result<(), String> {
     #[cfg(windows)]
-    let target = preflight(a, win::init, win::find_target)?;
+    let target = preflight(a, win::init, |name| match pin {
+        Some(restriction) => winlist::find_target(
+            &win::probe::scoped_windows(Some(restriction)),
+            name,
+            &win::probe::image_path,
+        ),
+        None => win::find_target(name),
+    })?;
     #[cfg(not(windows))]
     let target = None;
     let exe = std::env::current_exe().unwrap_or_default();
@@ -138,7 +169,7 @@ fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
         };
         runner::run_with_output(CLIENT_NAME, a, backends, hooks, print)
     } else {
-        real(a, target, owner_token, print)
+        real(a, target, pin, owner_token, print)
     };
     match &mut started {
         // The brain this run started: if it died, its own output says why.
@@ -164,10 +195,11 @@ pub fn explain(error: String) -> String {
 fn real(
     a: &Args,
     target: Option<TargetBinding>,
+    pin: Option<winlist::WindowPin>,
     owner_token: Option<String>,
     output: impl FnMut(String),
 ) -> Result<(), String> {
-    let backends = win::backends(target, a.mode == freefall_client_core::protocol::Mode::Background)?;
+    let backends = win::scoped_backends(target, a.mode == freefall_client_core::protocol::Mode::Background, pin)?;
     let monitor = win::monitor::Monitor::start()?;
     let hooks = RunHooks {
         // Unused without --private (full screen binds nothing).
@@ -182,7 +214,13 @@ fn real(
 }
 
 #[cfg(not(windows))]
-fn real(a: &Args, _: Option<TargetBinding>, owner_token: Option<String>, _: impl FnMut(String)) -> Result<(), String> {
+fn real(
+    a: &Args,
+    _: Option<TargetBinding>,
+    _: Option<winlist::WindowPin>,
+    owner_token: Option<String>,
+    _: impl FnMut(String),
+) -> Result<(), String> {
     let _ = RunHooks {
         target: FAKE_TARGET,
         user_events: Box::new(Vec::new),

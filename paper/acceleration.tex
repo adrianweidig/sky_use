@@ -1,0 +1,64 @@
+\chapterpage{L\quad DEVICE SELECTION}{What changes the time to a wake decision?}
+\result{The CPU change accounted for most of the gain}{On one Windows ARM64 system, the median for two detectors fell from 112.62 to 45.33~ms after software changes. Adding a local accelerator brought the median to 43.22~ms.}
+
+\topic{Compare three implementations on the same signals}
+We used a SkyUse 4.7.3 development build on an NVIDIA N1X. The first path repeated work on overlapping audio windows. The second reused features on the CPU and, when using two detectors, skipped calls once the decision was settled. The third used the NVIDIA deep learning accelerator (DLA) for the openWakeWord embedding, with a CPU check on possible matches. TensorRT 11.5 ran this part in FP16 with GPU fallback disabled.
+
+The combined test used openWakeWord and Sherpa on 48 generated signals. The single-detector test used 64 signals three times in each load condition. Route order varied across signals. Model warm-up preceded timing. Repeats share stimuli and are correlated. No microphone, personal enrollment, transcription, command or audio reply was timed.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Task & Trials & Original & Revised CPU & DLA + CPU & DLA wins \\
+\midrule
+Two detectors & 48 & 112.62 & 45.33 & 43.22 & 24/48 \\
+One detector & 192 & 39.32 & 7.92 & 7.10 & 116/192 \\
+One with graphics load & 192 & 39.20 & 7.86 & 7.22 & 114/192 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table L1}{Median milliseconds per decision. The last column compares the guarded DLA path with the revised CPU on the same trial. Graphics load combines Direct3D and CUDA work.}
+
+\topic{Why the two-detector comparison is close}
+Subtracting the medians gives 2.12~ms. Subtracting the times within each pair first gives a median saving of just 0.06~ms. The accelerator won exactly half of those pairs. With one detector the median paired savings were 0.89~ms at idle and 0.73~ms under load. A lower median did not guarantee shorter waits in the tail.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Task & Original & Revised CPU & DLA + CPU \\
+\midrule
+Two detectors & 150.62 & 69.62 & 64.74 \\
+One detector & 55.32 & 12.18 & 12.82 \\
+One with graphics load & 55.74 & 11.77 & 13.41 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table L2}{95th percentile in milliseconds, linearly interpolated at index $0.95(n-1)$ from zero. The two single-detector rows have higher tail latency with the accelerator.}
+
+\topic{Availability matters}
+The local helper needs a qualified model, device-specific plans and compatible libraries. It checks speed on startup. The CPU handles requests during startup and when the helper is busy or unavailable. The release includes the integration code. These results apply to the separately prepared device.
+
+\chapterpage{L\quad DEVICE SELECTION}{Which results can the accelerator decide?}
+\result{10 of 22 near-threshold votes changed}{The first FP16 trial disagreed with the reference on ten deliberately difficult synthetic signals. SkyUse now rechecks uncertain results and confirms all potential matches on the CPU.}
+
+\topic{Preserving the reference decision}
+The original openWakeWord path partitions scores at 0.50 and 0.90. A small change in a score can change the class. In the revised path the DLA can discard a clear negative. Scores close to a boundary trigger the original FP32 computation. A positive candidate requires separate CPU confirmation. A wake match grants no permission to operate a desktop.
+
+The guarded test matched the CPU on 64 regular cases, 22 boundary cases and 208 additional signals. All 22 boundary cases used the reference check. In the separate two-detector test all paths agreed on 48 decisions, including 16 matches. The reference itself can be wrong. These trials establish agreement on the fixtures only. A speaker study would need real voices, background sounds, misses and false activations over time.
+
+\topic{A different outcome for visual search}
+A second test started with a synthetic Direct3D surface. Four routes produced edge masks for the same search, simulated an input and checked the changed frame. Both DLA routes used CUDA for data preparation and transfer. FP16 and FP32 label their interfaces. The neural computation used FP16 in both. The CPU and fused Direct3D paths were the alternatives available to the controller.
+
+\art{\small\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Controls & Graphics load & CPU & Direct3D 11 & DLA FP16 & DLA FP32 \\
+\midrule
+12 & Idle & 6.13 & 6.41 & 10.03 & 11.99 \\
+12 & Added & 6.43 & 6.39 & 10.53 & 12.56 \\
+36 & Idle & 10.75 & 11.52 & 17.58 & 21.27 \\
+36 & Added & 11.22 & 11.60 & 18.64 & 21.82 \\
+\bottomrule
+\end{tabular*}}
+\capline{Table L3}{Median milliseconds for 64 searches per cell, in four blocks of 16 after warm-up. The 12-control surface measured $640\times384$ pixels and the 36-control surface $1024\times640$. All 1,024 searches and 2,048 mask comparisons passed.}
+
+\topic{When to keep the existing route}
+The DLA lost all four median comparisons with the faster existing route. Visual search retains the CPU and graphics paths. A fast individual kernel or transfer cannot establish that the full search is faster. These measurements exclude real screen capture, physical input and any remote planning.
+
+\topic{Check the numbers offline}
+The release includes the timings, numerical checks and method notes under \code{paper/v47/}. Run \code{python -I -B -S paper/v47/check\_acceleration.py} from the repository root. The check reads the stored observations without starting a model or accessing a desktop.

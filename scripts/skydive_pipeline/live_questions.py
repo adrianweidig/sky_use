@@ -89,7 +89,35 @@ def lookup(text: str) -> str | None:
     return "" if _RESERVED.search(task) else None
 
 
+# Reserve requests for a visual description even if the planner is offline.
+# An image question has no input path, including when a sentence adds an action.
+_VISUAL = re.compile(
+    r"^(?:bildfrage|bildanalyse|vision|screen question)\b|"
+    r"^(?:was (?:siehst du|ist (?:hier|auf (?:dem|meinem) (?:bildschirm|bild))|"
+    r"zeigt (?:das|dieses|mein|der) (?:fenster|bild|bildschirm))|"
+    r"(?:beschreibe?|erkläre?) (?:mir )?(?:bitte )?(?:den |das |meinen |diesen |dieses )?"
+    r"(?:bildschirm|bild|fenster|symbol|ausschnitt|fehler)|"
+    r"was (?:bedeutet|ist) (?:das|der|die|dieser|diese|dieses) (?:\w+ ){0,2}"
+    r"(?:symbol|icon|fehler|fehlermeldung|zeichen|hinweis|warnung|schaltfläche)|"
+    r"wie (?:heißt|heisst) (?:dieser|dieses|diese|die|der|das) (?:schaltfläche|symbol|button|knopf|icon)|"
+    r"gibt es (?:hier )?(?:eine[n]? )?(?:fehlermeldung|fehler|warnung)|"
+    r"wo (?:ist|finde ich) (?:der |die )?(?:knopf|button|schaltfläche) zum \w+|"
+    r"welche (?:farbe|form|symbole)|wo (?:ist|finde ich) (?:das |ein |der |die )?"
+    r"(?:\w+ ){0,2}(?:symbol|icon|kreis|dreieck|quadrat)|"
+    r"what (?:do you see|is (?:on (?:the |my )?screen|visible))|"
+    r"describe (?:the |this |my )?(?:screen|window|image))\b", re.I)
+
+
+def visual_question(text):
+    if not isinstance(text, str):
+        return False
+    _, value = split_grant(text)
+    return bool(_VISUAL.search(_POLITE.sub("", value.strip())))
+
+
 def is_question(text: str) -> bool:
     """Only legacy, exactly quoted Show retains its explicit activation option."""
+    if visual_question(text):
+        return True
     label = lookup(text)
     return label is not None and not (label and GUIDE.fullmatch(text.strip()))

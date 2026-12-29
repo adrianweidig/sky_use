@@ -22,7 +22,7 @@ def surface(quick=False):
     from queue import SimpleQueue
     from threading import Thread
     root=tk.Tk()
-    root.title("SkyUse  ·  Testfeld")
+    root.title("SkyUse Testfeld")
     root.configure(background="#0d192a")
     root.geometry("860x480+180+160")
     root.resizable(False,False)
@@ -72,7 +72,7 @@ def surface(quick=False):
         else:hits["other"]+=1
         hits["times"].append(time.perf_counter()*1000)
         marker(evt.x,evt.y,len(hits["times"]),hits["other"]==0)
-        board.itemconfigure(msg,text=f'Treffer   {hits["click"]+hits["star"]}     ·     Daneben   {hits["other"]}')
+        board.itemconfigure(msg,text=f'Treffer   {hits["click"]+hits["star"]}      Daneben   {hits["other"]}')
     board.bind("<Button-1>",click)
     def moved(evt):
         if trail:

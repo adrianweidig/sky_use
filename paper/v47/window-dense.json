@@ -1,0 +1,55 @@
+[
+  {
+    "index": 0,
+    "target": "Photos",
+    "hit": null,
+    "stopped": "expired",
+    "ms": 494.89
+  },
+  {
+    "index": 4,
+    "target": "Options",
+    "hit": 4,
+    "stopped": null,
+    "ms": 283.05,
+    "confidence": 0.9209,
+    "decision_ms": 283.0,
+    "model_calls": 1,
+    "group_size": 16,
+    "sheets": 2,
+    "sheet_confidence": 0.9361
+  },
+  {
+    "index": 9,
+    "target": "Setting",
+    "hit": 9,
+    "stopped": null,
+    "ms": 278.92,
+    "confidence": 0.9291,
+    "decision_ms": 278.9,
+    "model_calls": 1,
+    "group_size": 16,
+    "sheets": 2,
+    "sheet_confidence": 0.9454
+  },
+  {
+    "index": 14,
+    "target": "Project",
+    "hit": null,
+    "stopped": "Widerspr\u00fcchliche Bildziele im Fenster.",
+    "ms": 294.23
+  },
+  {
+    "index": 15,
+    "target": "Review",
+    "hit": 15,
+    "stopped": null,
+    "ms": 267.49,
+    "confidence": 0.9383,
+    "decision_ms": 267.5,
+    "model_calls": 1,
+    "group_size": 16,
+    "sheets": 2,
+    "sheet_confidence": 0.9539
+  }
+]

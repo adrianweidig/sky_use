@@ -16,16 +16,17 @@
 use freefall_client_core::backend::{Accessibility, AxAction};
 use freefall_client_core::privacy::{AxNode, TargetBinding};
 use freefall_client_core::protocol::AxElement;
+use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest, IUIAutomationElement,
     IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern,
-    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Subtree,
-    UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId,
-    UIA_ExpandCollapsePatternId, UIA_HasKeyboardFocusPropertyId, UIA_HelpTextPropertyId, UIA_InvokePatternId,
-    UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId, UIA_LabeledByPropertyId,
-    UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId, UIA_PROPERTY_ID,
-    UIA_ProcessIdPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
+    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Element,
+    TreeScope_Subtree, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId,
+    UIA_ControlTypePropertyId, UIA_ExpandCollapsePatternId, UIA_HasKeyboardFocusPropertyId, UIA_HelpTextPropertyId,
+    UIA_InvokePatternId, UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId, UIA_IsPasswordPropertyId,
+    UIA_LabeledByPropertyId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId,
+    UIA_PROPERTY_ID, UIA_ProcessIdPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
     UIA_WindowIsModalPropertyId,
 };
 use windows::core::{BSTR, Interface};
@@ -71,12 +72,13 @@ unsafe fn cached_bool(e: &IUIAutomationElement, id: i32) -> bool {
 }
 
 pub struct WinAx {
+    pub(super) pin: Option<winlist::WindowPin>,
     /// Background mode (#747): focus-stealing UIA actions are refused.
     background: bool,
     uia: IUIAutomation,
     cache: IUIAutomationCacheRequest,
     /// Pin each live element to the top-level HWND it was read from.
-    store: Vec<(IUIAutomationElement, isize)>,
+    store: Vec<(IUIAutomationElement, isize, RECT)>,
     last: Vec<UiaElement>,
     cut: bool,
 }
@@ -130,6 +132,7 @@ impl WinAx {
                 .SetTreeFilter(&uia.ControlViewCondition().map_err(err("control view"))?)
                 .map_err(err("tree filter"))?;
             Ok(WinAx {
+                pin: None,
                 background,
                 uia,
                 cache,
@@ -137,6 +140,21 @@ impl WinAx {
                 last: Vec::new(),
                 cut: false,
             })
+        }
+    }
+
+    fn cached_label(e: &IUIAutomationElement, process_id: i32) -> String {
+        // SAFETY: only follow cached, non-secret labels in the same process.
+        unsafe {
+            e.CachedLabeledBy()
+                .ok()
+                .filter(|label| {
+                    label.CachedProcessId().ok() == Some(process_id)
+                        && label.CachedIsPassword().is_ok_and(|pw| !pw.as_bool())
+                })
+                .and_then(|label| label.CachedName().ok())
+                .map(|name| uia::clip_value(&name.to_string()))
+                .unwrap_or_default()
         }
     }
 
@@ -158,15 +176,7 @@ impl WinAx {
             let labeled_by = if is_password || under_password || process_id <= 0 {
                 String::new()
             } else {
-                e.CachedLabeledBy()
-                    .ok()
-                    .filter(|label| {
-                        label.CachedProcessId().ok() == Some(process_id)
-                            && label.CachedIsPassword().is_ok_and(|pw| !pw.as_bool())
-                    })
-                    .and_then(|label| label.CachedName().ok())
-                    .map(|name| uia::clip_value(&name.to_string()))
-                    .unwrap_or_default()
+                Self::cached_label(e, process_id)
             };
             let r = e.CachedBoundingRectangle().unwrap_or_default();
             let mut out = UiaElement {
@@ -193,7 +203,7 @@ impl WinAx {
                 ],
                 ..Default::default()
             };
-            self.store.push((e.clone(), top));
+            self.store.push((e.clone(), top, r));
             if uia::reads_value(control_type, is_password, under_password)
                 && let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
                 && let Ok(v) = p.CurrentValue()
@@ -253,6 +263,77 @@ impl WinAx {
     }
 }
 
+/// A classic Win32 button provider can activate the window during Invoke,
+/// even with UIA automatic focus disabled. Notify only the verified parent of
+/// a standard push button. The caller cannot supply a message, recipient or ID.
+fn notify_push_button(
+    item: &UiaElement,
+    top: isize,
+    rect: &RECT,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BN_CLICKED, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, BS_TYPEMASK, GWL_STYLE, GetDlgCtrlID, GetDlgItem, GetParent,
+        GetWindowLongW, GetWindowRect, IsChild, IsWindowVisible, SMTO_ABORTIFHUNG, SMTO_BLOCK, SMTO_ERRORONEXIT,
+        SendMessageTimeoutW, WM_COMMAND,
+    };
+    let button = probe::hwnd(item.native_window);
+    let window = probe::hwnd(top);
+    check()?;
+    // SAFETY: all handles are from the live restricted UIA tree. All lookups
+    // are read-only and the notification carries the verified child handle.
+    unsafe {
+        let parent = GetParent(button).map_err(err("button parent"))?;
+        let id = GetDlgCtrlID(button);
+        let style = GetWindowLongW(button, GWL_STYLE);
+        let mut current = RECT::default();
+        if item.control_type != uia::control::BUTTON
+            || !probe::class_name(button).eq_ignore_ascii_case("Button")
+            || !(1..=65535).contains(&id)
+            || GetDlgItem(Some(parent), id).ok() != Some(button)
+            || !IsChild(window, button).as_bool()
+            || (parent != window && !IsChild(window, parent).as_bool())
+            || probe::pid_of(parent) != item.process_id
+            || probe::pid_of(button) != item.process_id
+            || !IsWindowVisible(button).as_bool()
+            || !IsWindowEnabled(button).as_bool()
+            || !IsWindowEnabled(parent).as_bool()
+            || !IsWindowEnabled(window).as_bool()
+            || style == 0
+            || !matches!(style & BS_TYPEMASK, BS_PUSHBUTTON | BS_DEFPUSHBUTTON)
+            || GetWindowRect(button, &mut current).is_err()
+            || current != *rect
+        {
+            return Err("unsupported_background_button".into());
+        }
+        check()?;
+        if GetParent(button).ok() != Some(parent)
+            || GetDlgItem(Some(parent), id).ok() != Some(button)
+            || GetDlgCtrlID(button) != id
+            || !IsWindowEnabled(button).as_bool()
+            || probe::pid_of(parent) != item.process_id
+            || probe::pid_of(button) != item.process_id
+        {
+            return Err("stale_target".into());
+        }
+        let status = SendMessageTimeoutW(
+            parent,
+            WM_COMMAND,
+            WPARAM(id as usize | ((BN_CLICKED as usize) << 16)),
+            LPARAM(item.native_window),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
+            500,
+            None,
+        );
+        if status.0 == 0 {
+            return Err(freefall_client_core::backend::INPUT_INTERRUPTED.into());
+        }
+    }
+    Ok(())
+}
+
 fn map_rects(e: &mut UiaElement, region: [f64; 4], frame: [u32; 2]) {
     let r = e.rect;
     e.rect = uia::frame_rect([r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64], region, frame);
@@ -275,7 +356,7 @@ impl Accessibility for WinAx {
         }
         // Only the target's own top-level windows: no other process is read.
         // File Explorer's desktop and taskbars are left out (winlist::ax_windows).
-        let windows = probe::windows();
+        let windows = probe::scoped_windows(self.pin);
         let classes: Vec<(isize, String)> = winlist::paint_order(&windows, target)
             .into_iter()
             .rev()
@@ -322,8 +403,52 @@ impl Accessibility for WinAx {
         let guard = self.background.then(|| super::input::watch_background(target));
         let start = probe::memo_start_time();
         let found = uia::locate(&self.last, element, &start, target).ok_or("stale_target")?;
-        let (live, top) = self.store.get(found.handle).ok_or("stale_target")?;
+        let (live, top, rect) = self.store.get(found.handle).ok_or("stale_target")?;
+        // One provider round trip per check. Never reuse the result of a
+        // previous check, and do not read field values into the cache.
+        let recheck = if self.pin.is_some() {
+            // SAFETY: Clone creates an independent cache request for this action.
+            unsafe {
+                let request = self.cache.Clone().map_err(err("element check"))?;
+                request.SetTreeScope(TreeScope_Element).map_err(err("element scope"))?;
+                Some(request)
+            }
+        } else {
+            None
+        };
         let before_action = || {
+            if let Some(pin) = self.pin {
+                let hwnd = probe::hwnd(*top);
+                // SAFETY: only query the already-bound live automation element.
+                let current = unsafe {
+                    let request = recheck.as_ref().ok_or("stale_target")?;
+                    let fresh = live.BuildUpdatedCache(request).map_err(err("live element"))?;
+                    fresh.CachedIsEnabled().is_ok_and(|v| v.as_bool())
+                        && fresh.CachedIsPassword().is_ok_and(|v| !v.as_bool())
+                        && fresh.CachedProcessId().ok() == Some(target.pid as i32)
+                        && fresh.CachedControlType().is_ok_and(|v| v.0 == found.control_type)
+                        && fresh.CachedBoundingRectangle().is_ok_and(|v| v == *rect)
+                        && fresh.CachedName().is_ok_and(|v| v.to_string() == found.name)
+                        && fresh
+                            .CachedAutomationId()
+                            .is_ok_and(|v| v.to_string() == found.automation_id)
+                        && fresh.CachedHelpText().is_ok_and(|v| v.to_string() == found.help_text)
+                        && Self::cached_label(&fresh, target.pid as i32) == found.labeled_by
+                        && (found.native_window == 0
+                            || fresh
+                                .CachedNativeWindowHandle()
+                                .is_ok_and(|v| v.0 as isize == found.native_window))
+                };
+                if !current
+                    || *top != pin.hwnd
+                    || pin.owner != target
+                    || !probe::on_monitor(hwnd)
+                    || probe::owner_of(hwnd).0 != target.pid
+                    || probe::start_time(target.pid) != Some(target.start_time)
+                {
+                    return Err("stale_target".into());
+                }
+            }
             if let Some(guard) = &guard {
                 super::input::check_recipient(guard, Some(probe::hwnd(*top)))?;
             }
@@ -366,8 +491,28 @@ impl Accessibility for WinAx {
             .as_ref()
             .and_then(|p| unsafe { p.CurrentValue() }.ok())
             .map(|v| v.to_string());
+        // An append must never replace a concurrent edit or use a clipped prefix.
+        if self.pin.is_some() && value.is_some() && found.value.as_deref() != current.as_deref() {
+            return Err("stale_target".into());
+        }
         let act = uia::plan_act(&e, action, current.as_deref(), self.background)?;
         before_action()?;
+        if self.pin.is_some()
+            && self.background
+            && matches!(action, AxAction::Press)
+            && (found.class_name.eq_ignore_ascii_case("Button") && found.native_window != 0
+                || found.native_window != 0
+                    && probe::class_name(probe::hwnd(found.native_window)).eq_ignore_ascii_case("Button"))
+        {
+            if !matches!(act, UiaAct::Invoke | UiaAct::DefaultAction) {
+                return Err("unsupported_background_button".into());
+            }
+            notify_push_button(found, *top, rect, before_action)?;
+            if let Some(guard) = &guard {
+                super::input::check_background(guard)?;
+            }
+            return Ok("ax-button-notify");
+        }
         // A provider lookup may block. Repeat the check immediately before
         // calling the returned pattern to avoid acting after a focus change.
         macro_rules! invoke {
@@ -390,7 +535,19 @@ impl Accessibility for WinAx {
                     DoDefaultAction
                 ),
                 UiaAct::Focus => live.SetFocus(),
-                UiaAct::SetValue(v) => value.as_ref().ok_or("stale_target")?.SetValue(&BSTR::from(v.as_str())),
+                UiaAct::SetValue(v) => {
+                    let field = value.as_ref().ok_or("stale_target")?;
+                    if self.pin.is_some() {
+                        if !field.CurrentIsReadOnly().is_ok_and(|b| !b.as_bool())
+                            || !live.CurrentIsPassword().is_ok_and(|b| !b.as_bool())
+                            || field.CurrentValue().ok().map(|s| s.to_string()) != current
+                        {
+                            return Err("stale_target".into());
+                        }
+                        before_action()?;
+                    }
+                    field.SetValue(&BSTR::from(v.as_str()))
+                }
             }
         };
         if let Some(guard) = &guard {

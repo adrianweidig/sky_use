@@ -15,6 +15,7 @@ import time
 from .studio_commands import command
 
 _ACTIVATE = object()
+_WAKE = object()
 _TEST_WORD = object()
 
 
@@ -105,6 +106,9 @@ class Runner:
             env = job_environment(args, local_planner)
             if args[0] == "freefall" and bool(interactive) != ("--live" in args):
                 raise ValueError("Invalid Freefall confirmation channel.")
+        elif args and args[0] in ("live", "pilot") and ("--studio-external" in args or "--image-provider" in args):
+            from .provider_routes import check_args, environment
+            env = environment(check_args(args))
         elif args and args[0] == "planner-check":
             if len(args) != 1 or local_home or interactive:
                 raise ValueError("Invalid model check.")
@@ -209,6 +213,13 @@ class Runner:
             raise ValueError("Invalid live request.")
         self.outbox.put(text)
 
+    def request_wake(self, turn):
+        if (not self.listening or not self.live or self.stopping or self.proc.poll() is not None
+                or type(turn) is not int or not 0 < turn < 2**31):
+            return False
+        self.outbox.put((_WAKE, turn))
+        return True
+
     def grant_focus(self, owner):
         if (not self.allow_activation or self.stopping or self.proc.poll() is not None
                 or type(owner) is not int or not 0 < owner < 0xffffffff):
@@ -227,6 +238,8 @@ class Runner:
                     return
                 if self.stopping or text is None:
                     item = {"op": "stop"}
+                elif isinstance(text, tuple) and text[0] is _WAKE:
+                    item = {"op": "wake", "turn": text[1]}
                 elif text is _ACTIVATE:
                     item = {"op": "activate"}
                 elif isinstance(text, tuple) and text[0] is _TEST_WORD:

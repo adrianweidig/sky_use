@@ -1,8 +1,15 @@
 # SkyUse security and privacy review
 
-**26 December 2026 · Selected changes through SkyUse 4.7.2**
+**29 December 2026   Selected changes through SkyUse 4.7.3**
 
 The SkyUse maintainers checked specific changes in each version below. The original review on 25 December covered selected controls in the [4.2.0 source](https://github.com/adrianweidig/sky_use/commit/01db14392418c33828674f7a5ddefe92ac309d98) and the dependency checks below. The local all-PR integration branch is separate. This report does not certify third-party services, the operating system, the user's account or every possible desktop action.
+
+## Review of the 4.7.3 changes
+
+- **Windows setup.** The [launcher](../distribution/setup_windows.cs) embeds the full Studio archive. If a compatible interpreter is missing, the [runtime helper](../distribution/setup_runtime.cs) requests a separate download and checks the archive digest before extracting it into the user's profile. Review the additional [package and model downloads](../setup_downloads.py) separately. GitHub build provenance covers the launcher itself. This release has no Windows publisher signature. A clean online installation on a new Windows machine remains a separate test.
+- **Visual selection.** The [pixel tests](../paper/v47/README.md) include withheld requests and one known layout. Check the [input scope](control.md) before sharing any crop with a model. A selected item supplies a candidate and the controller checks freshness and scope before dispatch. A changed picture alone cannot prove that a transaction succeeded.
+- **Local interoperability.** The [matrix](skydive-coverage.md) separates read-only inventory, simulated messages and implemented local operations. Never import another application's credentials, recordings or active sessions. A corresponding command name provides no assurance about private transports.
+- **Wake words.** The [optional accelerator](../scripts/skydive_pipeline/wake_dla.py) gates device-specific code on a matching local qualification and verifies possible matches on the CPU. Trusted plans, classifier weights and libraries remain separate. [Numerical checks](../paper/v47/acceleration.md) cover a known boundary failure and the revised behavior on synthetic examples. Voice matching does not authenticate a speaker.
 
 ## Review of the 4.7.2 changes
 

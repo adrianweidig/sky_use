@@ -148,6 +148,9 @@ class DiscoveryTests(unittest.TestCase):
         result = discovery.discover()
         self.assertFalse(result.planners or result.ambiguous or result.recommended or result.freefall)
         self.assertEqual(result.decision, {"state": "expired"})
+        self.assertEqual({t.model for t in result.decisions},
+                         {"nemotron-decision", "Cloudflare/clef-flash", "gemma3:1b-q4", "vision-a", "vision-b"})
+        self.assertEqual(result.decisions[0].model, "nemotron-decision")
         self.assertFalse(result.wsl)
 
     def test_no_redirects_auth_retry_or_use_of_broken_lists(self):

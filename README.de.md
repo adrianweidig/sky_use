@@ -7,13 +7,15 @@
 [**Im Browser ausprobieren**](https://adrianweidig.github.io/sky_use/practice.html?lang=de) · [**Echter Codex-Test · 66 s**](https://adrianweidig.github.io/sky_use/plugin/#recording) · [**Agent verbinden**](docs/getting-started.md#connect-your-client) · [English](README.md)
 
 [![Aktuelle Version](https://img.shields.io/github/v/release/adrianweidig/sky_use?label=SkyUse&color=ff80bb&labelColor=212537)](https://github.com/adrianweidig/sky_use/releases/latest) [![Plattformtests](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml/badge.svg?branch=main)](https://github.com/adrianweidig/sky_use/actions/workflows/compatibility.yml)
-[![MCP Registry · gelistet](https://img.shields.io/badge/MCP_Registry-gelistet-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.2) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
+[![MCP Registry · gelistet](https://img.shields.io/badge/MCP_Registry-gelistet-63e3cc?labelColor=212537)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest) [![MCP · stdio](https://img.shields.io/badge/MCP-stdio-63e3cc?labelColor=212537)](docs/mcp-clients.md) [![4.4.0 · 14/14 schneller](https://img.shields.io/badge/4.4.0-14%2F14%20schneller-ff80bb?labelColor=212537)](docs/decision-benchmark.md#with-and-without-advice) [![Median · 153 ms](https://img.shields.io/badge/Median-153%20ms-63e3cc?labelColor=212537)](paper/data/desktop-4.4.json) [![UI · 7 Sprachen](https://img.shields.io/badge/UI-7%20Sprachen-849bff?labelColor=212537)](https://adrianweidig.github.io/sky_use/) [![Lizenz · PolyForm NC](https://img.shields.io/badge/Lizenz-PolyForm%20NC-b59dff?labelColor=212537)](LICENSE)
 
 [![SkyUse 4.4.0 und Codex Computer Use in 14 Messpaaren. Klick und Auslesen im Median in 153,0 statt 288,6 Millisekunden.](docs/media/skyuse-latency.svg)](https://adrianweidig.github.io/sky_use/benchmarks/de.html#click)
 
 **47 % weniger Zeit im Median** für einen Klick und das erneute Auslesen per UI Automation. SkyUse brauchte **153,0 ms** und Codex Computer Use **288,6 ms**. SkyUse 4.4.0 auf einem Windows-11-PC mit ARM64, ohne Einrichtung und Denkzeit. [**Alle 14 Paare vergleichen**](https://adrianweidig.github.io/sky_use/benchmarks/de.html#click) · [Rohdaten](paper/data/desktop-4.4.json) · [Grafik nachrechnen](tools/readme_chart.py)
 
-[**Core 4.7.2**](https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-Core-4.7.2.pyz) · [**Studio 4.7.2**](https://github.com/adrianweidig/sky_use/releases/download/v4.7.2/SkyUse-4.7.2.pyz) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt)
+**Neu in 4.7.3**   Unter Windows führt die EXE durch die Einrichtung und bietet bei Bedarf Python für das eigene Benutzerkonto an. SkyUse prüft das Ziel vor einem Klick erneut und berechnet überlappende Audioabschnitte für die Weckworterkennung gemeinsam. [Bildauswahl und Grenzen](paper/v47/README.md)   [Messungen mit CPU, GPU und NPU](paper/v47/acceleration.md)   [Lokale Skydive-Kompatibilität](docs/skydive-coverage.md)
+
+[**Windows-Setup 4.7.3**](https://github.com/adrianweidig/sky_use/releases)   [**Core 4.7.3**](https://github.com/adrianweidig/sky_use/releases) · [**Studio 4.7.3**](https://github.com/adrianweidig/sky_use/releases) · [Download prüfen](docs/distribution.md#check-before-opening) · [Installation](docs/installation.md) · [Handbuch](docs/handbook.de.md) · [llms.txt](https://adrianweidig.github.io/sky_use/llms.txt)
 
 ## Warum SkyUse lokal nutzen?
 
@@ -49,8 +51,8 @@ flowchart LR
 
 | Plattform | Core installieren |
 |---|---|
-| Windows PowerShell | `py -3.13 SkyUse-Core-4.7.2.pyz install` |
-| macOS oder Linux | `python3.13 SkyUse-Core-4.7.2.pyz install` |
+| Windows PowerShell | `py -3.13 SkyUse-Core-4.7.3.pyz install` |
+| macOS oder Linux | `python3.13 SkyUse-Core-4.7.3.pyz install` |
 
 Falls das Terminal `skyuse` nicht findet, verwende den [vollständigen Pfad](docs/getting-started.md#installed-launcher).
 
@@ -69,7 +71,7 @@ Falls das Terminal `skyuse` nicht findet, verwende den [vollständigen Pfad](doc
 
 ## Studio und lokale Sprachsteuerung ausprobieren
 
-Öffne das [vollständige Installationsprogramm](docs/getting-started.md#install-once) mit Python 3.13 und Tk. Wähle **Installieren → Studio öffnen**, dann **F1 → Beispiel einfügen → Prüfen**. Der Rundgang nutzt Beispieldaten.
+Öffne das [Windows-Setup](docs/installation.md) oder starte die [PYZ-Datei](docs/getting-started.md#install-once) mit Python 3.13 und Tk. Wähle Studio, prüfe die Downloads und bestätige die Installation. Öffne Studio und wähle **F1 → Beispiel einfügen → Prüfen**.
 
 Wähle in [Live](docs/live.de.md) **Mit Bildschirm** und ein Übungsfenster. Mit Eingabefreigabe kannst du `Scroll nach unten` oder `Nächster Tab` ohne Planer ausprobieren. Mit dem optionalen Sprachpaket diktierst du unter **Nur Stimme → Nur Entwurf**. **Zuletzt gehört** zeigt den erkannten Wortlaut. [Aktivierungswort einrichten](docs/live.de.md#schnellstart) · [Zehn Hörproben](https://adrianweidig.github.io/sky_use/voices.html?lang=de)
 

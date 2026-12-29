@@ -43,7 +43,7 @@ def _quick_default():
             rate = int(device["default_samplerate"])
             if not 8000 <= rate <= 96000 or rate != device["default_samplerate"]:
                 return None
-            sd.check_input_settings(device=device["index"], samplerate=rate, channels=1, dtype="int16")
+            _input_settings(sd, device, rate)
             return device["index"], input_key(device, "Windows WASAPI")
         except Exception:
             pass
@@ -72,9 +72,26 @@ def input_key(info, host):
     return hashlib.sha256(raw.encode("ascii")).hexdigest()
 
 
-def mono(stereo):
+def _input_settings(sd, info, rate):
+    """Some Windows microphone arrays accept only their native three channels."""
+    cap = min(3, info["max_input_channels"])
+    for channels in range(1, cap + 1):
+        settings = dict(device=info["index"], samplerate=rate, channels=channels, dtype="int16")
+        try:
+            sd.check_input_settings(**settings)
+        except sd.PortAudioError as exc:
+            if exc.args[1:2] != (_INVALID_CHANNEL_COUNT,) or channels == cap:
+                raise
+        else:
+            return settings
+    raise RuntimeError("unavailable input")
+
+
+def mono(data, channels=2):
     samples = array("h")
-    samples.frombytes(stereo)
+    samples.frombytes(data)
+    if channels == 3:
+        return array("h", ((a+b+c)//3 for a,b,c in zip(samples[::3], samples[1::3], samples[2::3]))).tobytes()
     return array("h", ((l + r) // 2 for l, r in zip(samples[::2], samples[1::2]))).tobytes()
 
 
@@ -101,14 +118,7 @@ async def _device_pcm(device, rate, key):
     if not 8000 <= native <= 96000 or native != int(native):
         raise RuntimeError("unsupported input rate")
     native = int(native)
-    settings = dict(device=index, samplerate=native, channels=1, dtype="int16")
-    try:
-        sd.check_input_settings(**settings)
-    except sd.PortAudioError as exc:
-        if exc.args[1:2] != (_INVALID_CHANNEL_COUNT,) or info["max_input_channels"] < 2:
-            raise
-        settings["channels"] = 2
-        sd.check_input_settings(**settings)
+    settings = _input_settings(sd, info, native)
 
     frames = native * CHUNK_MS // 1000
     if _quick.get():
@@ -140,7 +150,7 @@ async def _device_pcm(device, rate, key):
                 if band > peak:
                     peak = band
                     audio_health.mark(f"input_buffer_{band}ms")
-            pcm = mono(data) if settings["channels"] == 2 else bytes(data)
+            pcm = mono(data, settings["channels"]) if settings["channels"] > 1 else bytes(data)
             yield resample(pcm, native, rate)
             if available >= 2 * frames:
                 await asyncio.sleep(0)  # let Stop interrupt a buffered backlog

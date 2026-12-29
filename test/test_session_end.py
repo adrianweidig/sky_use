@@ -40,6 +40,19 @@ class TerminationTests(unittest.TestCase):
         for message in ("Videostream beendet.", "Fenster verschoben oder skaliert. Sitzung neu starten."):
             self.assertEqual(end.classify(message),end.End.CAPTURE)
 
+    def test_focus_needs_evidence_and_never_overrides_an_explicit_stop(self):
+        generic = {"error":"Manuelle Übernahme oder Stopp."}
+        self.assertEqual(end.interruption(generic.copy(),end.End.FOCUS)["code"],"input_interrupted")
+        self.assertEqual(end.interruption(generic.copy(),end.End.FOCUS,manual=True),generic)
+        self.assertEqual(end.interruption(generic.copy(),None),generic)
+        direct = {"error":"Esc gedrückt."}
+        self.assertEqual(end.interruption(direct.copy(),end.End.FOCUS),direct)
+        self.worker.wait.side_effect = subprocess.TimeoutExpired("worker",2)
+        result = end.unavailable("own","stop",109)
+        self.assertEqual(result["code"],"release_pending")
+        self.assertNotIn("stopped",result)
+        self.worker.wait.assert_called_once_with(timeout=2)
+
     def test_worker_handles_are_bounded(self):
         for n in range(32):
             end.remember(str(n),Mock())

@@ -209,6 +209,18 @@ def _window(session, command):
         if receipt.get("window_state") != "visible" or receipt.get("matched_by") != "local_app_index":
             return session.result("app_requested")
         rows = receipt.get("windows", [])
+        # Let the splash screen settle. Never repeat a launch or chase another PID.
+        if len(rows) == 1 and _WINDOW.fullmatch(rows[0].get("window", "")):
+            import time
+            pid = rows[0]["window"].split(".")[1]
+            for i in range(10):
+                time.sleep(.1)
+                latest = _windows(session, name, app_id)
+                if len(latest) != 1 or latest[0].get("window", "").split(".")[-1] != pid:
+                    continue
+                rows = latest
+                if i >= 3 and rows[0].get("active") is True:
+                    break
     if len(rows) != 1:
         raise _Blocked("ambiguous_window" if rows else "window_not_found")
     row = rows[0]
@@ -230,7 +242,7 @@ def _window(session, command):
     return session.result("window_focused", verified=True, window=window, bounds=list(state["bounds"]))
 
 
-def execute(command, desktop, *, token, lease, full_access, check):
+def execute(command, desktop, *, token, lease, full_access, check, screen=False):
     """Called only for a parsed, direct user turn. Never pass a model or screen result."""
     session = _Session(desktop, token, lease, check)
     if full_access is not True:
@@ -249,7 +261,27 @@ def execute(command, desktop, *, token, lease, full_access, check):
             raise _Blocked("unsupported_request")
         if command.kind == "open_folder":
             return _folder(session, command.target)
-        return _window(session, command)
+        try:
+            result = _window(session, command)
+            if not screen or result["reason"] != "app_requested":
+                return result
+        except _Blocked as exc:
+            if str(exc) != "focus_denied" or not session.applied or command.kind != "open_app" or not screen:
+                raise
+            result = session.result(str(exc))
+        # A screen session releases the temporary controller after this turn.
+        # Verify delayed foreground arrival without sending further input.
+        import time
+        session.guard()
+        app_id = _app_id(session, command.target)
+        if app_id:
+            for _ in range(12):
+                time.sleep(.12)
+                rows = _windows(session, command.target, app_id)
+                if len(rows) == 1 and rows[0].get("active") is True:
+                    session.guard()
+                    return session.result("window_focused", verified=True)
+        return result
     except Halt:
         raise
     except _Blocked as exc:

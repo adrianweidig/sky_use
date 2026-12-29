@@ -216,7 +216,7 @@ class PhoneDialog(tk.Toplevel):
             self.reject.set_enabled(bool(self.pending))
             self.insert.set_enabled(bool(self.pending and not self.live.text.get()))
         else:
-            self.status.configure(text=tr("Einmalcode · {} s", "One-time code · {} s").format(view.seconds))
+            self.status.configure(text=tr("Einmalcode für {} s", "One-time code for {} s").format(view.seconds))
 
     def status_changed(self, phase):
         self.phase=phase

@@ -40,7 +40,7 @@ In Studio 4.7, open Live and choose Voice only. Start in Draft only to see Last 
 
 ## Why did SkyUse Live stop?
 
-In Studio 4.7.2 open Details → Live diagnostics or run `skyuse diagnostics`. Check the last stage, elapsed time and error code before retrying an action. A wake_match followed by output_failed points to playback. Check the speaker before retraining the wake phrase. The six latest reports stay on the device. They omit speech, screen contents and transcripts. [Interpret the codes](https://github.com/adrianweidig/sky_use/blob/main/docs/live.md#when-live-goes-quiet-or-stops)
+In Studio open Details → Live diagnostics or run `skyuse diagnostics`. Check the last stage, elapsed time and error code before retrying an action. A wake_match followed by output_failed points to playback. Check the speaker before retraining the wake phrase. The six latest reports stay on the device. They omit speech, screen contents and transcripts. [Interpret the codes](https://github.com/adrianweidig/sky_use/blob/main/docs/live.md#when-live-goes-quiet-or-stops)
 
 ## How fast are spoken questions?
 
@@ -50,7 +50,7 @@ In 24 synthetic pairs, a Live reader using local Parakeet v3 reduced median time
 
 Install SkyUse on the desktop host before launching this bundle. The local MCPB launcher requires Node.js 18 or later. Keep tool approval enabled.
 
-- [io.github.adrianweidig/skyuse 4.7.2](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/4.7.2)
+- [io.github.adrianweidig/skyuse](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.adrianweidig%2Fskyuse/versions/latest)
 
 ## Windows click measurements
 
@@ -72,6 +72,10 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Install SkyUse Core without Studio, Tk, audio or a model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/core.md)
 - [Trace desktop permissions, Esc, data transfers and benchmark evidence in the source](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/review.md)
 - [Compare SkyUse with OpenAI Skydive and check the scope of the comparison](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive.md)
+- [Check the boundaries of the independent Windows implementation](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive-coverage.md)
+- [Verify local graphics, optional wake acceleration and synthetic fixtures](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/offline-verification.md)
+- [Pixel-only selection and window verification on Windows ARM64](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v47/README.md)
+- [Wake detection and visual search with CPU, Direct3D and DLA](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v47/acceleration.md)
 - [Configure another MCP host over local stdio](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mcp-clients.md)
 - [Choose observe or control access and handle a busy session](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/sessions.md)
 - [Check single-window sharing through the read-only Wayland portal](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/wayland.md)
@@ -114,8 +118,9 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 
 - [SkyUse downloads](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/distribution.md)
 - [Check for SkyUse updates](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/updates.md)
-- [Windows · SkyUse Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
-- [SkyUse 4.7.2 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [Windows setup and Studio launcher](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-setup.md)
+- [SkyUse 4.7.3 on macOS](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/mac-release-issues.md)
+- [SkydiveLocal compatibility review](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/legacy-settings.md)
 
 ## Use SkyUse
 
@@ -124,6 +129,15 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Memory on this device](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/memory.md)
 - [Give Guide a local reference](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/guide-references.md)
 - [A private browser task in SkyUse](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/browser.md)
+- [Automatic graphics selection in SkyUse](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/graphics.md)
+
+## Windows interoperability
+
+- [Skydive interoperability on Windows](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive-interop.md)
+- [Owner-bound local command profile](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive-commands.md)
+- [Windows motion and media compatibility](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive-motion.md)
+- [Local Windows media path](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/skydive-media.md)
+- [Windows mit eigenem Mauszeiger testen](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-isolation.md)
 
 ## Connect clients and models
 
@@ -174,6 +188,9 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Memory on this device](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/memory.de.md)
 - [Connect your decision model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/models.md)
 - [Windows, macOS and Linux](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/platforms.md)
+- [Windows-Abläufe mit SkyUse](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/windows-flow.md)
+- [Hintergrundbedienung unter Windows prüfen](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/background-check.md)
+- [SkyUse 4.7.3 – Sprachverarbeitung und Bedienung](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/voice-review.de.md)
 - [Choose a level of parallelism](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/performance.md)
 - [Record a SkyUse session](https://raw.githubusercontent.com/adrianweidig/sky_use/main/docs/video.md)
 
@@ -182,6 +199,7 @@ In the SkyUse 4.5 study, 12 new goals in English and German appeared in three la
 - [Project overview in German](https://raw.githubusercontent.com/adrianweidig/sky_use/main/README.de.md)
 - [Report a security issue privately](https://raw.githubusercontent.com/adrianweidig/sky_use/main/SECURITY.md)
 - [Research paper and data](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/README.md)
+- [Recompute all three acceleration tables offline](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v47/check_acceleration.py)
 - [Compare app commands with rules and an optional local model](https://raw.githubusercontent.com/adrianweidig/sky_use/main/benchmarks/direct_intents.py)
 - [All 24 paired app intent checks before the desktop step](https://raw.githubusercontent.com/adrianweidig/sky_use/main/benchmarks/results/windows-direct-intents-4.7.0.json)
 - [Parallel request experiments](https://raw.githubusercontent.com/adrianweidig/sky_use/main/paper/v41/README.md)

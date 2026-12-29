@@ -8,6 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 import json
 import math
+import re
 import unicodedata
 
 from . import neural_catalog as catalog, neural_pack as pack, speech_cache
@@ -114,13 +115,36 @@ def render(text: str, voice: Voice, ui: str, stop):
             or not pack.installed()):
         return None
 
+    # Supertonic can fuse comma-separated short words or drop a second
+    # sentence. Synthesize the complete units, then open a single stream.
+    language = voice.lang(ui)
+    if text.strip() == voice.acknowledgment(ui) and len(text) <= 64:
+        # Keep the user's language for both halves of a short acknowledgement.
+        text = re.sub(r"(?<=\w)[,，]\s*(?=\w)", ". ", text)
+    sentences = re.split(r"(?<=[.!?。！？])\s+(?=\w)", text)
+    parts = [(part, language) for part in sentences]
+    audio = []
+    for part, lang in parts:
+        _check(stop)
+        result = _render_part(part, voice, lang, stop)
+        if result is None:
+            return None
+        audio.append(result)
+    gap = bytes((RATE * 95 // 1000) * 2)
+    pcm = gap.join(audio)
+    if len(pcm) > 2 * RATE * 25:
+        return None
+    return speech_cache.Reply(pcm, rate=RATE)
+
+
+def _render_part(text, voice, language, stop):
     import numpy as np
     import onnxruntime as ort
 
     folder = pack.directory()
     slot = catalog.NAMES[voice.name]
     data = json.loads(pack.asset(folder, "voice_styles/" + slot + ".json"))
-    tokens = _ids(_index(folder), text, voice.lang(ui))
+    tokens = _ids(_index(folder), text, language)
     stop.run_options = ort.RunOptions()
 
     def apply(graph, **params):
@@ -153,7 +177,7 @@ def render(text: str, voice: Voice, ui: str, stop):
                        current_step=np.asarray([step], dtype=np.float32), **fixed)
     waveform = apply(vocoder, latent=latent).reshape(-1)[:samples]
     _check(stop)
-    return speech_cache.Reply(_shape(waveform, voice.volume), rate=RATE)
+    return _shape(waveform, voice.volume)
 
 
 def speak(text, voice, ui, cancelled, timeout):

@@ -6,6 +6,8 @@ import threading
 from time import perf_counter as clock
 from risk import category, SYSTEM_APPS
 from skydive_pipeline.local_commands import tab_keys
+from skydive_pipeline import input_review
+from skydive_pipeline.cursor_motion import DragPath, Flight, validate_speed
 
 HANDOFF = "Maus übernommen. Eingabe angehalten."
 INTERRUPTED = "Fokuswechsel. Eingabe angehalten."
@@ -41,6 +43,7 @@ def chord(keys):
 
 def validate(step, *, permit=None):
     require(isinstance(step, dict), "Ungültiger Schritt.")
+    validate_speed(step)
     op = step.get("action")
     if op == "wait_label":
         from skydive_pipeline.label_wait import validate_label
@@ -48,7 +51,7 @@ def validate(step, *, permit=None):
     fields = dict(key={"key"}, hold={"keys","duration_ms"}, type={"text"},
                   focus={"window"}, wait_change={"threshold","timeout_ms","region"})
     require(op in fields or op in MOUSE, "Unbekannte Aktion.")
-    allowed = fields.get(op, {"target","via","region","colors","tolerance","ticks","duration_ms","to","anchor","point"})
+    allowed = fields.get(op, {"target","via","region","colors","tolerance","ticks","duration_ms","to","anchor","point","speed","waypoints"})
     require(set(step) <= allowed | {"action", "wait_ms"}, "Unpassende Aktionsfelder.")
     number(step.get("wait_ms", 0), 0, 10000, "wait_ms")
     if op == "focus":
@@ -181,6 +184,7 @@ class Guard:
                 if self.cursor:self.cursor.close()
 
     def check(self, initial=False):
+        input_review.check()
         if self.feed.closed.is_set():
             raise RuntimeError(self.feed.reason)
         pos, buttons, esc, extra = self.io.states()
@@ -251,6 +255,15 @@ class Guard:
             self.until = clock() + ttl / 1000 if desired else 0
 
     def delay(self, ms):
+        if input_review.active():
+            end=clock()+ms/1000
+            while True:
+                input_review.check()
+                left=end-clock()
+                if left<=0:
+                    return
+                if self.feed.closed.wait(min(.008,left)):
+                    raise RuntimeError(self.feed.reason)
         if self.feed.closed.wait(ms / 1000):
             raise RuntimeError(self.feed.reason)
 
@@ -283,6 +296,7 @@ class Guard:
             self.field("control" if op == "hold" or (len(keys) == 1 and (len(keys[0]) == 1 or keys[0] == "space"))
                        else "navigate")
             duration = step.get("duration_ms", 24)
+            input_review.check(duration/1000)
             self.keys(keys, duration)
             self.delay(duration)
             self.release()
@@ -300,9 +314,38 @@ class Guard:
             require(self.io.hit(self.target), "Mausziel wird von einem anderen Fenster verdeckt.")
             if self.cursor:self.cursor.show("move",self.pointer)
 
-    def mouse(self, step, point, gesture=None):
+    def mouse(self, step, point, gesture=None, *, recheck=None, immediate=False):
         op = step["action"]
-        self.move(point)
+        speed = step.get("speed", getattr(self,"cursor_speed","balanced"))
+        drag_path = None
+        if op == "drag":
+            drag_path = DragPath.plan(point, step["to"], bounds=self.target.bounds[2:],
+                                      waypoints=step.get("waypoints",()), speed=speed,
+                                      duration_ms=step.get("duration_ms"))
+        with self.lock:
+            self.check()
+            require(self.armed, "Maussteuerung beendet.")
+            left, top, width, height = self.target.bounds
+            require(0 <= point[0] < width and 0 <= point[1] < height, "Ziel außerhalb des Fensters.")
+            if drag_path:
+                require(0 <= drag_path.target[0] < width and 0 <= drag_path.target[1] < height,
+                        "Ziehziel außerhalb des Fensters.")
+            origin = (self.pointer[0]-left, self.pointer[1]-top)
+        def guarded():
+            with self.lock:
+                self.check()
+                require(self.armed, "Maussteuerung beendet.")
+        if (not immediate and step.get("via") != "color" and 0 <= origin[0] < width and 0 <= origin[1] < height
+                and tuple(point) != origin):
+            flight = Flight.plan(origin, point, speed=speed)
+            input_review.check(flight.seconds)
+            flight.play(lambda x, y: self.move((x, y)), guarded, sleep=lambda dt: self.delay(dt*1000))
+            if flight.seconds and recheck and op != "move":
+                guarded()
+                recheck()
+                guarded()
+        else:
+            self.move(point)
         if op == "move":
             return
         if op == "wheel":
@@ -313,6 +356,8 @@ class Guard:
                 if self.cursor:self.cursor.show("wheel",self.pointer)
             return
         button = 3 if op == "right" else 1
+        if op == "drag":
+            input_review.check(sum(p.seconds for p in drag_path.segments))
         for seq in range(1, 3 if op == "double" else 2):
             if seq > 1:
                 self.delay(65)
@@ -321,20 +366,23 @@ class Guard:
                 require(self.io.hit(self.target), "Ziel verdeckt.")
                 if gesture:gesture.begin()
                 self.pressed.add(button)
+                if op=="drag":self.until=clock()+2.58
                 self.io.button(button, True, seq)
                 if gesture:gesture.pressed(point)
                 if self.cursor and op=="drag":self.cursor.show("down",self.pointer)
             if op == "drag":
-                duration = step.get("duration_ms", 350)
-                n = max(3, duration // 12)
-                for i in range(1, n+1):
-                    self.delay(duration/n)
-                    coordinate=[round(a+(b-a)*i/n) for a,b in zip(point, step["to"])]
-                    self.move(coordinate)
+                def drag_move(x, y):
+                    coordinate = (x, y)
+                    with self.lock:
+                        require(button in self.pressed, "Ziehbewegung abgelaufen.")
+                        self.move(coordinate)
                     if gesture:gesture.moved(coordinate)
+                drag_path.play(drag_move, guarded, sleep=lambda dt: self.delay(dt*1000))
+                guarded()
             with self.lock:
                 self.io.button(button, False, seq)
                 self.pressed.discard(button)
+                if op=="drag":self.until=0
                 if gesture:gesture.released()
                 if self.cursor and (op!="double" or seq==2):
                     self.cursor.show("up" if op=="drag" else op,self.pointer)

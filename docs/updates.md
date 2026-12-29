@@ -58,7 +58,13 @@ Starting with 4.1.2, the [managed installer](../distribution/managed_files.ps1) 
 
 ## Preparing an official release
 
+Start from the [repository instructions](../AGENTS.md). Use the version in `package.json` for current instructions. Keep the date, measured version and scope on older studies. Run `python -I -B tools/check_release_links.py` and `python -I -B tools/check_docs.py --check` before pushing. The version check reads local files only. The optional `--published` check also requires final download links. During the build, point new package instructions at the release list until those exact assets are public.
+
 The [compatibility workflow](../.github/workflows/compatibility.yml) runs a clean install on Windows and Linux plus Apple silicon and Intel macOS. Its provenance job runs only after those checks succeed for a push to main. Before tagging, run `python -I -B tools/release_check.py RUN_ID` in a clean checkout. This read-only check rejects a different head, a failed or skipped job and a build from a different workflow. Verify the downloaded artifacts as described in the [distribution guide](distribution.md#check-before-opening). This is a maintainer release procedure. It does not impose a GitHub organization rule on unrelated forks.
+
+The Windows job builds the executable and checks the embedded resource without starting it. The provenance job independently compares that payload with the Studio archive. Verify all eight files of `skyuse-attested-source` against the source commit, including the installer, both Python archives, source ZIP, npm tarball, MCP bundle, registry metadata and Codex preview. Package the matching [paper](../paper/README.md), source bundle, dependency inventory and demonstration files. Check each release asset against its draft digest. Include all assets except the checksum list itself in `SHA256SUMS`.
+
+Once public, compare the tag target, asset digests and registry bundle with the verified records. Publish the exact download links in both READMEs and the Pages site. Run `python -I -B tools/check_release_links.py --published` and verify the actual Pages build against the final documentation commit. Inspect the live language and platform selectors, paper, download links and generated indexes. The tag and the final link update can have different commit IDs.
 
 ## Machine-readable results for the metadata check
 

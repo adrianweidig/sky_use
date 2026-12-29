@@ -16,7 +16,7 @@ import tomllib
 FLAGS = ["-I", "-B", "-X", "utf8"]
 PY = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
 FREEFALL = ("run", "serve", "doctor", "local-model", "notes", "references", "routines", "models", "replay", "bench", "speech-model", "update")
-ACTIONS = ("status", "capabilities", "benchmark", "freefall", "native", "local-mcp", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "diagnostics", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
+ACTIONS = ("status", "capabilities", "benchmark", "freefall", "native", "local-mcp", "background", "app", "companion", "indicator", "pilot", "live", "listen", "dictate", "voice", "windows", "studio", "diagnostics", "shortcut", "launcher", "learn", "lernmodus", "memory", "measure", *FREEFALL)
 TOOLS = ("observe", "run_task", "task_status", "tasks", "act", "point", "decide", "stop", "set_mode")
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -163,7 +163,7 @@ asyncio.run(main())
     write(marker, tag.encode())
     write(manifest(home), (json.dumps(cfg, indent=2, ensure_ascii=False) + "\n").encode())
     from skydive_pipeline import __version__
-    print(f"SkyUse {__version__} + Freefall {cfg['version']} · {len(tools)} additional MCP tools. Reopen your agent.", flush=True)
+    print(f"SkyUse {__version__} + Freefall {cfg['version']} provides {len(tools)} additional MCP tools. Reopen your agent.", flush=True)
     return cfg
 
 
@@ -200,7 +200,7 @@ def setup(home, args):
     if opts.decision and opts.operation != "status":
         p.error("--decision requires status")
     from skydive_pipeline import __version__
-    from skyuse_profiles import core_only
+    from skyuse_profiles import core_only, voice_interface
     if core_only(home):
         if opts.operation != "status":
             p.error("Install the Studio profile to use the optional companion.")
@@ -226,7 +226,8 @@ def setup(home, args):
         # Studio and new consumers use the two named fields, even when disabled.
         version = options(home)[0]["version"]
         revision = json.loads((source_dir(home) / "skyuse-runtime.json").read_bytes())["revision"]
-        info = dict(skyuse_version=__version__, profile="studio", freefall_version=version,
+        interface = "voice-only" if voice_interface(home) else "studio"
+        info = dict(skyuse_version=__version__, profile=interface, freefall_version=version,
                     freefall_revision=revision, enabled=bool(cfg), version=version,
                     tools=[t["name"] for t in cfg["tools"]] if cfg else [],
                     local_stt=bool(cfg and cfg.get("local_stt")),
@@ -282,7 +283,7 @@ def command(home, action, args):
         if action != "--version" and core:
             print("SkyUse Core: " + ", ".join(sorted(CORE_ACTIONS)))
         elif action != "--version":
-            print("Commands: status, capabilities, benchmark, studio, diagnostics, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, config, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, app, freefall.")
+            print("Commands: status, capabilities, benchmark, studio, diagnostics, shortcut, launcher, indicator, update, learn, memory, windows, model, check, measure, mcp, config, companion, pilot, live, listen, dictate, voice, local-model, references, routines, native, local-mcp, background, app, freefall.")
             print("Use 'skyuse freefall --help' for the original CLI or 'skyuse learn --help' for the app index.")
         return 0
     if core and action not in CORE_ACTIONS:
@@ -295,6 +296,16 @@ def command(home, action, args):
         print(report() or "No Live diagnostics saved.")
         return 0
     if action == "benchmark":
+        if "--npu" in args:
+            from skydive_pipeline.npu import cli
+            options = list(args)
+            options.remove("--npu")
+            return cli(options)
+        if "--graphics" in args:
+            from skydive_pipeline.graphics import cli
+            options = list(args)
+            options.remove("--graphics")
+            return cli(options)
         if "--decision" in args:
             from skydive_pipeline.decision_benchmark import cli
             options = list(args)
@@ -393,6 +404,17 @@ def command(home, action, args):
         raise RuntimeError("Enable Freefall with 'skyuse companion install' or 'setup install --with-freefall'.")
     python = python_path(home, cfg)
     src = source_dir(home)
+    if action == "background":
+        if sys.platform != "win32":
+            raise ValueError("The background command requires Windows.")
+        size = 65537 if "--flow" in args else 4097 if "--type" in args else 0
+        data = sys.stdin.buffer.read(size) if size and sys.stdin and not sys.stdin.isatty() else b""
+        child = subprocess.run([python, *FLAGS, home / "scripts" / "skyuse_background.py", *args],
+                               input=data, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        sys.stdout.buffer.write(child.stdout)
+        if child.returncode and not child.stdout:
+            print('{"state":"unavailable","effect_verified":false,"check_effect_before_retry":true}')
+        return child.returncode
     if action == "dictate":
         return subprocess.call([python, *FLAGS, home / "scripts" / "skyuse_dictate.py", *args])
     if action == "local-mcp":
@@ -425,5 +447,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(command(ROOT, sys.argv[1] if len(sys.argv)>1 else "companion", sys.argv[2:]))
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        print(f"SkyUse · {exc}", file=sys.stderr)
+        print(f"SkyUse  {exc}", file=sys.stderr)
         raise SystemExit(1)

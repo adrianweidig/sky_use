@@ -24,7 +24,7 @@ def result_label(result):
         "skipped": tr("Übersprungen", "Skipped"),
     }
     status, elapsed = result
-    return labels[status] + (f"  ·  {elapsed} ms" if status != "skipped" else "")
+    return labels[status] + (f" ({elapsed} ms)" if status != "skipped" else "")
 
 
 class LocalModelDialog(tk.Toplevel):

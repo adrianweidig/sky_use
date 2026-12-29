@@ -88,6 +88,15 @@ def config(options):
             return local_config(target, live=options.live)
     except (TypeError, ValueError):
         raise Halt("local_profile_changed") from None
+    if getattr(options, "studio_external", False):
+        from skydive_pipeline.provider_service import cloud_config
+        if (not options.allow_hosted or options.core_only or options.decider != "local"
+                or getattr(options, "studio_live", False)):
+            raise Halt("external_model_requires_allow_hosted")
+        try:
+            return cloud_config(options.provider, live=options.live)
+        except (ValueError, OSError):
+            raise Halt("provider_unavailable") from None
     if local_plan(options):
         return None
     if options.core_only:
@@ -637,6 +646,7 @@ def arguments(argv=None):
     p.add_argument("--decider", default="local", help="local (offline), skyuse (configured local service), or Freefall spec.")
     p.add_argument("--live", action="store_true", help="Allow the guarded controller to send inputs to this window.")
     p.add_argument("--activate", action="store_true", help="Bring the selected window to the front, even in dry-run.")
+    p.add_argument("--studio-external", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--allow-hosted", action="store_true", help="Allow this request and the selected area to reach external providers.")
     p.add_argument("--fps", type=int, default=8, help="Maximum periodic crop updates per second, 1 to 30. Default 8.")
     opts = p.parse_args(argv)

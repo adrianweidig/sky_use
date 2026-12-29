@@ -166,6 +166,15 @@ class NativeLauncherTests(unittest.TestCase):
         self.assertEqual(args, cmd[7:])
         self.assertNotIn("--brain", cmd)
 
+    def test_managed_build_id_ignores_only_unshipped_test_json(self):
+        digest = native._revision(self.clients)
+        fixture = self.clients / "core" / "fixtures" / "sample.json"
+        fixture.parent.mkdir(parents=True)
+        fixture.write_text("{}", encoding="utf-8")
+        self.assertEqual(native._revision(self.clients), digest)
+        fixture.with_suffix(".rs").write_text("fn main() {}", encoding="utf-8")
+        self.assertNotEqual(native._revision(self.clients), digest)
+
     def test_reuses_only_current_build_and_rejects_modified_binary(self):
         self.assertEqual(0, self.invoke("build", "--offline"))
         self.assertIn("--offline", self.build.call_args.args[0])

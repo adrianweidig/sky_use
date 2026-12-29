@@ -24,8 +24,9 @@
 - [SkyUse Core](core.md)
 - [SkyUse downloads](distribution.md)
 - [Check for SkyUse updates](updates.md)
-- [Windows · SkyUse Studio launcher](windows-setup.md)
-- [SkyUse 4.7.2 on macOS](mac-release-issues.md)
+- [Windows setup and Studio launcher](windows-setup.md)
+- [SkyUse 4.7.3 on macOS](mac-release-issues.md)
+- [SkydiveLocal compatibility review](legacy-settings.md)
 
 ## Use SkyUse
 
@@ -39,6 +40,16 @@
 - [Give Guide a local reference](guide-references.md)
 - [Numbered previews and target tables](vision-marks.md)
 - [A private browser task in SkyUse](browser.md)
+- [Automatic graphics selection in SkyUse](graphics.md)
+
+## Windows interoperability
+
+- [Skydive interoperability on Windows](skydive-interop.md)
+- [SkyUse implementation and verification matrix](skydive-coverage.md)
+- [Owner-bound local command profile](skydive-commands.md)
+- [Windows motion and media compatibility](skydive-motion.md)
+- [Local Windows media path](skydive-media.md)
+- [Windows mit eigenem Mauszeiger testen](windows-isolation.md)
 
 ## Connect clients and models
 
@@ -61,12 +72,13 @@
 
 ## Privacy and safety
 
-- [Review SkyUse 4.7.2](review.md)
+- [Review SkyUse 4.7.3](review.md)
 - [SkyUse security and privacy review](security-review.md)
 - [Who receives a native session?](client-privacy-issues.md)
 
 ## Measurements and costs
 
+- [Offline verification of local controls and acceleration](offline-verification.md)
 - [Measure the local SkyUse MCP server](self-benchmark.md)
 - [When should SkyUse ask a decision model?](decision-benchmark.md)
 - [What does one hour of SkyUse cost?](costs.md)
@@ -102,6 +114,9 @@
 - [Memory on this device](memory.de.md)
 - [Connect your decision model](models.md)
 - [Windows, macOS and Linux](platforms.md)
+- [Windows-Abläufe mit SkyUse](windows-flow.md)
+- [Hintergrundbedienung unter Windows prüfen](background-check.md)
+- [SkyUse 4.7.3 – Sprachverarbeitung und Bedienung](voice-review.de.md)
 - [Choose a level of parallelism](performance.md)
 - [Record a SkyUse session](video.md)
 
@@ -112,6 +127,9 @@
 - [Installation instructions for agents](../llms-install.md)
 - [Report a security issue privately](../SECURITY.md)
 - [Research paper and data](../paper/README.md)
+- [Pixel-only selection and window verification on Windows ARM64](../paper/v47/README.md)
+- [Wake detection and visual search with CPU, Direct3D and DLA](../paper/v47/acceleration.md)
+- [Recompute all three acceleration tables offline](../paper/v47/check_acceleration.py)
 - [Windows 4.4.0 click measurements and application receipts](../paper/data/desktop-4.4.json)
 - [Verify the paired Windows measurements offline](../paper/paired_checks.py)
 - [Compare app commands with rules and an optional local model](../benchmarks/direct_intents.py)

@@ -102,11 +102,14 @@ class DesktopSource:
                 or type(fps) is not int or not 1 <= fps <= 30):
             raise ValueError("screen_consent_required")
         self.backend = _backend()
-        self._target = next((s for s in _choices(self.backend.monitors()) if s["id"] == source), None)
+        layout = list(self.backend.monitors())
+        self._target = next((s for s in _choices(layout) if s["id"] == source), None)
         if self._target is None:
             raise RuntimeError("screen_changed")
         self.source, self.fps = source, fps
         self._bounds = tuple(self._target["bounds"])
+        self._device = (next(d[0] for d in layout if tuple(d[2])==self._bounds)
+                        if self._target["kind"]=="monitor" else None)
         self._region = (0, 0, *self._bounds[2:])
         self.closed = threading.Event()
         self._io = threading.RLock()
@@ -182,9 +185,11 @@ class DesktopSource:
 
     def _state(self):
         self.check()
+        sampling=getattr(self.backend,"sampling",None)
+        details={"sampling":sampling} if type(sampling) is str and sampling in ("dxgi","gdi") and self._frame else {}
         return report(dict(window=self.source, app=self._target["app"], bounds=list(self._bounds),
                            generation=self.generation, frames=self._frame, foreground=True,
-                           is_screen=True, kind=self._target["kind"]), "observe")
+                           is_screen=True, kind=self._target["kind"],**details), "observe")
 
     def _require_region(self, region):
         if (not isinstance(region, (list, tuple)) or any(type(n) is not int for n in region)
@@ -205,12 +210,18 @@ class DesktopSource:
         self.check()
         return _View(self, size)
 
-    def _read(self, size):
+    def _read(self, size, *, overview=False):
         with self._io:
             self.check()
             at = clock()
             try:
-                pixels = self.backend.read(self._bounds, size)
+                if self._device is not None and callable(getattr(type(self.backend),"read_monitor",None)):
+                    read = self.backend.read_monitor
+                    if overview and callable(getattr(type(self.backend),"overview_monitor",None)):
+                        read = self.backend.overview_monitor
+                    pixels = read(self._device,self._bounds,size)
+                else:
+                    pixels = self.backend.read(self._bounds, size)
                 if len(pixels) != size[0] * size[1] * 4:
                     raise ValueError()
             except Exception:
@@ -219,6 +230,28 @@ class DesktopSource:
             self.check()  # discard a read overlapping a display change, manual stop or lock
             self._frame += 1
             return self._frame, pixels, (clock() - at) * 1000
+
+    def overview(self, *, active=0, size=(1024,640), rotations=None):
+        """One local read-only layout within this source's existing display consent."""
+        from .display_overview import compose
+        with self._io:
+            self.check()
+            if self._target["kind"]=="monitor":
+                displays=[self._bounds]
+            else:
+                layout=_choices(self.backend.monitors())
+                if self._target not in layout:
+                    self._stop(End.CAPTURE)
+                    raise RuntimeError("screen_changed")
+                displays=[s["bounds"] for s in layout if s["kind"]=="monitor"]
+            if type(active) is not int or not 0<=active<len(displays):
+                raise ValueError("invalid_display_selection")
+            source_size=_fit(*self._bounds[2:],2048)
+            number,raw,_=self._read(source_size,overview=True)
+            result=compose(raw,source_size,self._bounds,displays,frame=number,generation=self.generation,
+                           size=size,active=active,rotations=rotations)
+            self.check()
+            return result
 
     def _preview(self):
         size = _fit(*self._region[2:], 1024)

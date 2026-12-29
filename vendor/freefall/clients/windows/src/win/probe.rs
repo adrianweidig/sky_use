@@ -13,9 +13,9 @@ use windows::Win32::System::Threading::{
     QueryFullProcessImageNameW, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetWindowDisplayAffinity, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, WS_EX_APPWINDOW, WS_EX_LAYERED,
-    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    EnumChildWindows, EnumWindows, GA_ROOT, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetWindowDisplayAffinity,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -234,6 +234,24 @@ fn raw_window(h: HWND) -> RawWindow {
 /// Visible top-level windows with their app instance, topmost first.
 pub fn windows() -> Vec<(isize, WindowInfo)> {
     winlist::window_infos(&raw_windows(), &start_time)
+}
+
+/// Apply only to the private capture and accessibility lists. The vault
+/// masking and foreground checks always retain their own unfiltered views.
+pub fn scoped_windows(pin: Option<winlist::WindowPin>) -> Vec<(isize, WindowInfo)> {
+    let Some(pin) = pin else {
+        return windows();
+    };
+    let h = hwnd(pin.hwnd);
+    // SAFETY: a read-only query on the requested handle. A child or a stale
+    // handle cannot take the place of the selected top-level window.
+    if unsafe { GetAncestor(h, GA_ROOT) } != h || !on_monitor(h) {
+        return Vec::new();
+    }
+    // Do not open every other app process on each capture and UIA read.
+    let mut list = winlist::window_infos(&[raw_window(h)], &start_time);
+    pin.keep(&mut list);
+    list
 }
 
 /// On-screen password manager windows, `[x, y, w, h]` (winlist::password_manager_rects).

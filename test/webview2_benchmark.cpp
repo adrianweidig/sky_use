@@ -1,5 +1,5 @@
-// Optional WebView2 provider test. Own no-activate native window and synthetic
-// markup. No screen capture, network navigation, user input or external window.
+// Optional WebView2 provider test. Synthetic markup in a non-activating window.
+// --draft-lab exposes only fixture controls for external SkyUse background tests.
 #include "../scripts/stream.cpp"
 #include <wrl.h>
 #include <WebView2.h>
@@ -31,6 +31,7 @@ static int measure(HWND hwnd){
     sample.win=hwnd;
     sample.pid=GetCurrentProcessId();
     sample.area=bounds(hwnd);
+    sample.monitor.bind(hwnd);
     sample.check();
     require(sample.area.w==3840 && sample.area.h==2088,L"Unexpected window dimensions.");
     for(auto roi:{Box{2960,0,880,200},Box{3740,70,95,80},Box{0,0,3840,2088}}){
@@ -63,8 +64,45 @@ static int measure(HWND hwnd){
     return failures?1:0;
 }
 
+static wstring draftMarkup(){
+    return LR"html(<!doctype html><meta charset="utf-8"><title>Local draft lab</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>body{margin:8px;font:16px sans-serif}button{height:32px;margin-right:8px}
+textarea,div[contenteditable]{display:block;border:1px solid;margin:12px;width:590px;height:110px;overflow:auto;white-space:pre-wrap}
+section{margin:12px;width:540px;height:108px}section>*{display:block;height:24px}</style>
+<button>Lab room</button><button id="a">Plain empty</button><button id="b">Rich empty</button>
+<button id="k">No key events</button>
+<textarea aria-label="Plain note"></textarea>
+<div role="textbox" aria-multiline="true" aria-label="Rich note" contenteditable="true"></div>
+<section><span>Updated report</span><span>Report.txt</span><span id="progress">Idle</span></section>
+<script>
+const mark=(id,label)=>document.getElementById(id).textContent=label;
+const expected="First paragraph\n\n"+String.fromCharCode(96).repeat(3)+"\n"+"sample line\n".repeat(22)+String.fromCharCode(96).repeat(3);
+function check(el,id,prefix){
+  let edits=0;
+  el.addEventListener("input",()=>{
+    edits++;
+    const value=typeof el.value==="string"?el.value:el.innerText;
+    mark(id,prefix+(edits!==1?" multiple inputs":value===expected?" verified":" mismatch"));
+  });
+}
+check(document.querySelector("textarea"),"a","Plain");
+check(document.querySelector("[contenteditable]"),"b","Rich");
+document.addEventListener("keydown",()=>mark("k","Key detected"),true);
+function startFixture(){
+  mark("progress","Uploading");
+  setTimeout(()=>{
+    const a=document.createElement("a");
+    a.href="#local";a.textContent="Download";
+    document.getElementById("progress").replaceWith(a);
+  },5200);
+}
+</script>)html";
+}
+
 int wmain(int argc,wchar_t**argv){
-    if(argc!=2)return 2;
+    bool lab=argc==3 && wstring(argv[2])==L"--draft-lab";
+    if(argc!=2 && !lab)return 2;
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     init_apartment(apartment_type::single_threaded);
     auto loader=LoadLibraryExW(argv[1],nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -72,11 +110,14 @@ int wmain(int argc,wchar_t**argv){
     auto create=reinterpret_cast<decltype(&CreateCoreWebView2EnvironmentWithOptions)>(
         GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions"));
     if(!create)return 4;
-    int x=GetSystemMetrics(SM_XVIRTUALSCREEN)-4000, y=GetSystemMetrics(SM_YVIRTUALSCREEN);
-    HWND win=CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,L"STATIC",
-        L"SkyUse synthetic web surface",WS_POPUP|WS_CLIPCHILDREN,x,y,3840,2088,
+    // Keep a valid display binding for the synthetic provider test.
+    int x=GetSystemMetrics(SM_CXSCREEN)-1, y=GetSystemMetrics(SM_CYSCREEN)-1;
+    if(lab){x=80;y=120;}
+    int width=lab?680:3840,height=lab?520:2088;
+    HWND win=CreateWindowExW(WS_EX_NOACTIVATE | (lab?0:WS_EX_TOOLWINDOW),L"STATIC",
+        lab?L"SkyUse web draft lab":L"SkyUse synthetic web surface",WS_POPUP|WS_CLIPCHILDREN,x,y,width,height,
         nullptr,nullptr,nullptr,nullptr);
-    if(!win || !SetWindowPos(win,HWND_BOTTOM,x,y,3840,2088,SWP_NOACTIVATE|SWP_SHOWWINDOW) ||
+    if(!win || !SetWindowPos(win,HWND_BOTTOM,x,y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW) ||
        owner(win)!=GetCurrentProcessId() || GetForegroundWindow()==win)return 5;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> view;
@@ -98,14 +139,14 @@ int wmain(int argc,wchar_t**argv){
                 // Coordinates in this fixture are physical pixels. Real apps
                 // choose their own rasterization and expose physical UIA boxes.
                 ComPtr<ICoreWebView2Controller3> pixels;
-                RECT r{0,0,3840,2088};
+                RECT r{0,0,width,height};
                 if(FAILED(controller.As(&pixels)) || FAILED(pixels->put_ShouldDetectMonitorScaleChanges(FALSE)) ||
                    FAILED(pixels->put_RasterizationScale(1.0)) ||
                    FAILED(pixels->put_BoundsMode(COREWEBVIEW2_BOUNDS_MODE_USE_RAW_PIXELS)) ||
                    FAILED(controller->put_Bounds(r)) || FAILED(controller->put_ZoomFactor(1.0)) ||
                    FAILED(controller->get_CoreWebView2(&view)) ||
                    FAILED(view->add_NavigationCompleted(loaded.Get(),&token)) ||
-                   FAILED(view->NavigateToString(markup().c_str()))){status=9;done=true;return E_FAIL;}
+                   FAILED(view->NavigateToString((lab?draftMarkup():markup()).c_str()))){status=9;done=true;return E_FAIL;}
                 return S_OK;
             });
     auto environment=Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
@@ -124,16 +165,25 @@ int wmain(int argc,wchar_t**argv){
     if(FAILED(create(nullptr,profile.c_str(),nullptr,environment.Get())))return 11;
     std::thread worker;
     MSG msg{};
-    double end=now()+22000;
+    bool progress=false;
+    double end=now()+(lab?360000:22000);
     while(!done && now()<end){
         while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
         if(GetForegroundWindow()==win){status=12;break;}
-        if(ready && now()>ready && !worker.joinable()){
+        if(lab && ready && now()>ready){
+            if(!progress && std::filesystem::exists("progress")){
+                progress=true;
+                if(FAILED(view->ExecuteScript(L"startFixture()",nullptr))){status=14;break;}
+            }
+            if(std::filesystem::exists("stop")){status=0;break;}
+        }
+        if(!lab && ready && now()>ready && !worker.joinable()){
             worker=std::thread([&]{
                 try{status=measure(win);}
+                catch(hresult_error const& ex){std::cerr<<to_string(ex.message())<<std::endl;status=13;}
                 catch(...){status=13;}
                 done=true;
             });

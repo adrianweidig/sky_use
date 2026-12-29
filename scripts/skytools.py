@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
-VERSION="4.7.2"
+VERSION="4.7.3"
 def obj(props,required=()):
     return {"type":"object","properties":props,"required":list(required),"additionalProperties":False}
 def label(text):
@@ -22,19 +22,29 @@ boolean={"type":"boolean"}
 bounds={"region":dict(fixed(4),description="Ausschnitt [x,y,Breite,Höhe] in Fensterpixeln einschließlich Rahmen.")}
 change={"threshold":{"type":"number","minimum":0,"maximum":2,"description":"Lokale Merkmalsänderung, z. B. 0.08."},
         "timeout_ms":integer(0,60000)}
-step=obj({"action":{"type":"string","enum":["focus","type","key","hold","click","double","right","move","drag","wheel","wait_change","wait_label"]},
+step=obj({"action":{"type":"string","enum":["focus","type","key","hold","click","double","right","move","drag","wheel","wait_change","wait_label"]+(["draft","middle","hwheel"] if sys.platform=="win32" else [])},
     "window":window,
     "target":label("Mausziel oder bei wait_label die erwartete vollständige Beschriftung. wait_label benötigt region, liest lokal über OCR und setzt nur bei genau einem Treffer fort. timeout_ms 1–5000, Standard 1500. Kein focus im selben Plan."),
     "anchor":dict(label("Zielreferenz aus inspect oder bei via=preview aus der letzten expliziten Vorschau. Maximal 45 Sekunden. Quelle und Ausschnitt werden erneut geprüft."),pattern="^[0-9a-f]{16}$"),
     "point":dict(fixed(2),description="Nur via=preview. [x,y] in den Pixeln des letzten Vorschaubildes ab links oben. anchor und target angeben, region weglassen. Bei drag auch to in Vorschaupixeln."),
-    "text":label("type schreibt einzeiligen Unicode-Text ins fokussierte Feld. Keine Geheimnisse."),
+    "text":label("type schreibt einzeiligen Unicode-Text ins fokussierte Feld. Keine Geheimnisse." +
+                 (" draft setzt auch Absätze und Codeblöcke einmalig ohne Enter. Exakten UIA-Namen als target und dessen box als region angeben. Nur leere fokussierte Eingabefelder." if sys.platform=="win32" else "")),
     "key":label("key sendet z. B. ctrl+l, ctrl+a, tab, shift+tab, space oder left. Enter, Backspace und Ctrl+Z nur in skyuse_pipeline mit Einzelbestätigung."),
     "keys":{"type":"array","minItems":1,"maxItems":6,"uniqueItems":True,
             "items":{"type":"string","pattern":"^(left|right|up|down|space|[a-zA-Z0-9])$"},
             "description":"hold hält diese Tasten gleichzeitig für duration_ms."},
-    "via":{"type":"string","enum":["auto","uia","ocr","decision","vision","color","preview"]},
+    "via":{"type":"string","description":"clef nutzt Bild und UIA mit choices und wait_label. clef_pixels für Einzelklick mit region und effect_region oder window_state. clef_window für lokale Bildsuche im ganzen freigegebenen Fenster ohne Koordinaten, OCR oder UIA. 1–8 click-Schritte mit target, nur im letzten Schritt expect. Beide nur mit lokalem Eclipse Clef Flash.","enum":["auto","uia","ocr","decision","clef","clef_pixels","clef_window","vision","color","preview"]},
+    "expect":dict(label("Nur bei clef_window am Ende. Neu sichtbares Abschlussmerkmal. Davor gilt das nächste neu erscheinende Ziel als Prüfung. Bei apply=false wird nur das erste Ziel geprüft."),minLength=1,maxLength=200),
+    "within":dict(fixed(4),description="Bei clef_pixels optionale zusätzliche Klickgrenze in Fensterpixeln innerhalb der region."),
+    "effect_region":dict(fixed(4),description="Bei clef_pixels separater, vorher ruhiger Kontrollbereich für die sichtbare Wirkung. Ein Farbwechsel allein bestätigt kein Auftragsziel."),
+    "window_state":{"type":"string","enum":["maximized","restored"],"description":"Bei clef_pixels mit within um das quadratische Symbol. Bei clef_window nur action=click, via und window_state. Nur auf ausdrücklichen Auftrag ein oder zwei gegensätzliche Größenwechsel in der aktiven App. Die Sitzung endet bei Größenwechsel."},
     "colors":{"type":"object","description":"Sichtbare Zielnamen mit 1 bis 200 Zeichen und je einem Farbwert #RRGGBB. Für eine einzelne Farbe exakt den Namen aus target verwenden.","additionalProperties":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$"}},
     "tolerance":integer(0,45),"follow_ms":integer(0,15000),"ticks":integer(-12,12),"to":fixed(2),
+    "waypoints":{"type":"array","minItems":1,"maxItems":32,"items":fixed(2),
+                 "description":"Optionale Zwischenpunkte für drag. Gleiches Koordinatensystem wie to. Die Dauer gilt für den gesamten Weg."},
+    "speed":{"oneOf":[{"type":"string","enum":["deliberate","balanced","fast"]},
+                      {"type":"number","minimum":1}],
+             "description":"Zeigerbewegung in Desktop-Punkten/s oder Profil (Standard balanced). fast und mehr als 5200 Punkte/s bewegen ohne Zwischenpunkte, außer beim Ziehen. Nicht mit duration_ms, follow_ms, color oder Clef kombinieren."},
     "duration_ms":dict(integer(16,2500),description="Bei hold 16–2500 ms, bei drag 60–2500 ms."),
     "wait_ms":dict(integer(0,10000),description="Wartezeit vor diesem Schritt. Für die Wirkung eines Klicks im Anschluss wait_change verwenden."),
     "choices":{"type":"array","items":{"type":"string"},"maxItems":32},
@@ -76,7 +86,8 @@ task_permissions=obj({
 step["properties"]["context"]=label("Only for route_by_label with task_permissions. Exact second OCR line for a scoped click.")
 specs={
     "apps":("Lokales App-Verzeichnis nach aktivem Lernmodus verwenden. Genau query (Programmname) oder id aus einem Treffer. Nur bei beauftragtem Start id mit apply=true und bei laufendem Auftrag auch dessen session angeben. Mit wait_window_ms direkt passende Fenster erhalten. Keine Dateien oder Befehle.",
-            obj({**session,"query":dict(label("Programmname oder gelernter Spitzname."),minLength=1,maxLength=96),
+            obj({**session,"query":dict(label("Programmname oder gelernter Spitzname. Für placement der exakte EXE-Name."),minLength=1,maxLength=96),
+                 "window":window,"placement":{"type":"string","enum":["restore","minimize"],"description":"Vorhandenes Fenster ausdrücklich wiederherstellen oder aktives Fenster minimieren. Nur mit window, query=EXE und apply=true. Kein App-Start."},
                  "id":dict(label("Exakte ID aus der lokalen Suche."),pattern="^[a-f0-9]{16}$"),"apply":boolean,
                  "wait_window_ms":dict(integer(1,5000),description="Bei beauftragtem Start z. B. 1500 ms auf Fenster der App warten. Keine Titel oder Eingaben. Den Start nicht wiederholen.")}),False),
     "control":("Kurzzeitig eine der freigegebenen Tastenoptionen per Modell wählen lassen. Nur im bereits aktiven Fenster. "
@@ -113,6 +124,7 @@ specs={
             obj({}),False),
     "windows":("Windows-Fenster für einen konkreten App-Auftrag finden. Bei reiner Vorführung skyuse_demo nehmen. query durchsucht App und Titel. Titel nur wenn nötig.",
                obj({"query":label("Optionaler Suchtext."),"titles":boolean,
+                    "include_minimized":dict(boolean,description="Mit exaktem EXE-Namen als query auch minimierte Fenster ohne Titel auflisten."),
                     "app_id":dict(label("Nur die Fenster zum exakten Treffer aus skyuse_apps. Ohne query und titles."),pattern="^[a-f0-9]{16}$")}),True),
     "status":("Ohne session zeigt models.decision die aktive Verbindung mit state, model und capabilities. SkyUse startet keine Modelle. Mit session die aktiven Live-Zähler lesen.",
               obj(session),True),
@@ -129,6 +141,8 @@ specs={
                   **schedule,
                   "assessments":dict(proposals,description="Alternativ zu model_watch bis zu 16 Vorschläge je Bild in einer gemeinsamen lokalen Anfrage laufend bewerten. Nur Hinweise unter model_stream.latest.items."),
                   "model_region":dict(fixed(4),description="Ausschnitt für model_watch oder assessments [x,y,Breite,Höhe]. Bei Fensterwechsel pausiert diese Auswertung."),
+                  "cursor_speed":{"type":"string","enum":["deliberate","balanced","fast"],
+                                  "description":"Zeigerprofil für diese Sitzung. Standard balanced. Einzelne Schritte können speed angeben."},
                   "activate":boolean,"native_only":dict(boolean,description="Nur auf Wunsch ohne Live-Encoder. Neue Frames über after_frame, kein wait_change oder threshold > 0."),
                   "idle_seconds":dict(integer(0,3600),description="Standard 600. 0 bis zum expliziten Stopp.")},["window","goal"]),False),
     "inspect":("Sichtbare Ziele mit label und box finden. Windows sucht mit match bei leerem UIA-Ergebnis einmal per OCR. Bei bestätigtem UIA-Zeitlimit nur lesend mit match und Teilausschnitt, dann nur ganze Zeilen. ocr=false nur UIA, true direkt OCR.",
@@ -140,7 +154,7 @@ specs={
                     "after_frame":dict(integer(0,2147483647),description="Erst ein neueres Bild derselben Aufnahme auswerten. Nach Eingaben input_frame des Schritts nutzen. Bei timed_out nur den Zustand neu prüfen."),
                     "preview":dict(boolean,description="Nur auf ausdrücklichen Abruf ein JPEG des Vordergrund-Ausschnitts an diesen Client übergeben. Erfordert region. Nicht mit Modellbewertungen oder Textsuche kombinieren. Keine vertraulichen Inhalte."),
                     "marks":dict(boolean,description="Nur mit preview=true und region. Lokale OCR markiert Textzeilen im selben JPEG und liefert preview.marks. Nummern sind reine Hinweise, keine Eingabeziele oder Bestätigungen."),
-                    "assess":dict(label("Nächster Schritt zur Bewertung mit Sitzungsziel und Bild oder facts."),minLength=1,maxLength=250),
+                    "assess":dict(label("Nächster Schritt zur Bewertung mit Sitzungsziel und Bild oder facts. Unter Windows für eine lokale Bildfrage „Vision: Frage“ mit region, ohne marks und preview. Liefert visual_answer ohne Eingabe."),minLength=1,maxLength=250),
                     "suggest":dict(obj({
                         "goal":dict(label("Suchziel. Keine Geheimnisse."),minLength=1,maxLength=250),
                         "labels":{"type":"array","minItems":2,"maxItems":8,
@@ -149,7 +163,7 @@ specs={
                     "facts":dict(label("Mit assess eine kurze geprüfte Textbeobachtung ohne Bild lokal bewerten. Keine Geheimnisse, keine Eingabe, keine Bestätigung der Bildlage."),minLength=1,maxLength=600),
                     "assessments":dict(proposals,description="Bis zu 16 Vorschläge gemeinsam am selben Bild bewerten. Eine lokale Anfrage, ohne Eingabe. Alternativ zu assess."),
                     "verify_goal":boolean},["session"]),True),
-    "run":("Maus und Tastatur bündeln. apply=true führt aus, false prüft. Erkannte kritische Schritte in critical_steps ab 1 stoppen den Plan vor der ersten Eingabe. wait_label wartet im Plan auf sichtbaren Text in region. key tippt, hold hält keys für duration_ms. Bei foreground=false zuerst beauftragten focus mit window ausführen. Sonst arbeiten alle Schritte im aktuellen Fenster. Allgemeine Vorführung über skyuse_demo.",
+    "run":("Maus und Tastatur bündeln. apply=true führt aus, false prüft. Erkannte kritische Schritte in critical_steps ab 1 stoppen den Plan vor der ersten Eingabe. wait_label wartet im Plan auf sichtbaren Text in region. key tippt, hold hält keys für duration_ms. Bei foreground=false nur einen beauftragten Fokuswechsel ausführen. Bei dialog_pending den zugeordneten Dialog prüfen. Windows-Hintergrundhelfer mit --flow für lokale Folgen, Dateiauswahl und Entwürfe. Sonst arbeiten alle Schritte im aktuellen Fenster. Allgemeine Vorführung über skyuse_demo.",
            obj({**session,"plan":{"type":"array","minItems":1,"maxItems":32,"items":step},
                 "simulation_click":dict(boolean,description="Nur nach lokaler Freigabe über simulation_rules. Genau ein click mit via=ocr, target und frischem anchor aus inspect mit region. Nur apply=true. Keine weiteren Optionen."),
                 "task_click":dict(boolean,description="With task_permissions only. One exact OCR click with fresh anchor, separate context and apply=true. Re-inspect after input."),
@@ -180,7 +194,12 @@ if PORTABLE:
     bounds["region"]["description"]="Ausschnitt [x,y,Breite,Höhe] in lokalen Pixeln des gewählten Fensterstreams."
     step["properties"]["key"]["description"]="Einzelne Taste oder freigegebenes Tastenkürzel. Keine Sende-, Lösch- oder Systembefehle."
     step["properties"]["via"]["enum"]=["auto","ocr","color","accessibility","preview"]
-    for prop in ("choices","follow_ms"):
+    step["properties"]["via"]["description"]="Ziel über Automatik, Bedienungshilfen, OCR, Farbe oder Vorschau auswählen."
+    step["properties"]["speed"]["description"]="Profil oder Desktop-Punkte pro Sekunde. Nicht mit duration_ms oder Farbsuche kombinieren."
+    specs["windows"][1]["properties"].pop("include_minimized",None)
+    for prop in ("window","placement"):
+        specs["apps"][1]["properties"].pop(prop,None)
+    for prop in ("choices","follow_ms","within","effect_region","window_state","expect"):
         step["properties"].pop(prop,None)
     start_props=specs["start"][1]["properties"]
     start_props.pop("native_only",None)
@@ -204,6 +223,11 @@ if PORTABLE:
 # A core archive deliberately has no Tk demo or optional companion.
 if not (ROOT/"demo.py").is_file():
     specs.pop("demo", None)
+HAS_LOCAL_VISION = (ROOT/"skydive_pipeline/local_vision.py").is_file()
+if (PORTABLE or not HAS_LOCAL_VISION) and "observe" in specs:
+    assess = specs["observe"][1]["properties"].get("assess")
+    if assess:
+        assess["description"] = "Nächster Schritt zur Bewertung mit Sitzungsziel und Bild oder facts."
 
 TOOLS=[{"name":"skyuse_"+key,"description":desc,"inputSchema":schema,
         "annotations":{"readOnlyHint":read,"destructiveHint":key in ("run","pipeline","control"),"openWorldHint":key in ("run","pipeline","control","apps"),"idempotentHint":read}}
@@ -288,7 +312,11 @@ def explain(result):
         return result
     if not isinstance(state,dict) or not state.get("window") or "foreground" not in state:
         return result
-    if not state["foreground"]:
+    if state.get("modal"):
+        result.pop("focus_step",None)
+        result.update(input_state="dialog_pending",
+                      next="Hauptfenster blockiert. Zugehörigen Dialog separat prüfen. Keinen Fokuswechsel oder Eingabeversuch wiederholen.")
+    elif not state["foreground"]:
         result.update(input_state="background",focus_step={"action":"focus","window":state["window"]},
                       next="Nur Beobachtung. Bei beauftragten Eingaben focus_step als ersten Schritt in skyuse_run mit derselben session verwenden. Kein Neustart. Bei manueller Übernahme stoppen.")
     else:
@@ -365,6 +393,10 @@ def _invoke(name,args,*,local=None):
         from skydive_pipeline.learning import ITEM
         ensure(len(args)==1 and ITEM.fullmatch(args["app_id"]), "app_id erfordert eine einzelne Treffer-ID ohne query und titles.")
         return _for_app(args["app_id"],lambda tool,params:invoke(tool,params,local=local))
+    if key=="apps" and {"window","placement"}.intersection(args):
+        ensure(not PORTABLE,"Fensterzustand nur unter Windows.")
+        from skydive_pipeline.window_placement import change
+        return change(args)
     if key=="apps" and "wait_window_ms" in args:
         from skyuse_windows import after_launch
         launch = dict(args)
@@ -419,6 +451,11 @@ def _invoke(name,args,*,local=None):
                    "context im Schritt erfordert route_by_label.")
             warning = plan_warning(args["plan"],windows=not PORTABLE,apply=args["apply"])
             if warning:return warning
+            if len(args["plan"])>1 and any(isinstance(s,dict) and s.get("via")=="clef_window"
+                                           and "window_state" in s for s in args["plan"]):
+                ensure(not PORTABLE and local is None,"Größenfolge nur in einer eigenen Windows-Sitzung.")
+                from skydive_pipeline import clef_caption
+                return explain(clef_caption.paired(invoke,args))
     if key=="observe" and "suggest" in args:
         from skydive_pipeline.label_choice import validate_request
         validate_request(args)
@@ -482,6 +519,10 @@ def _invoke(name,args,*,local=None):
         return r
     if key=="status" and not args:
         status=sky.status()
+        status["local_vision"]={"bound":False}
+        if HAS_LOCAL_VISION:
+            from skydive_pipeline import local_vision
+            status["local_vision"]=local_vision.status()
         if local is None:
             from skydive_pipeline.session_access import MODES
             status.update(session_modes=list(MODES),**sky.desktop_access())
@@ -497,6 +538,10 @@ def _invoke(name,args,*,local=None):
     if key=="inspect":
         return explain(inspect_targets(sky,token,opts))
     if key=="observe":
+        if opts.get("assess","").casefold().startswith("vision:"):
+            ensure(HAS_LOCAL_VISION, "Vision benötigt ein in Studio geprüftes lokales Modell.")
+            from skydive_pipeline import local_vision
+            return local_vision.observe(sky, token, opts)
         watch={k:v for k,v in opts.items() if k in ("region","threshold","timeout_ms","assess","facts","suggest","assessments","verify_goal","preview","marks","after_frame")}
         ensure(not ("assess" in opts and "assessments" in opts),"assess oder assessments angeben.")
         ensure("assess" not in opts or bool(opts["assess"].strip()),"Konkreten nächsten Schritt angeben.")
@@ -541,7 +586,7 @@ def reply(msg):
                         instructions="SkyUse für lokale Fenster. skyuse_windows, dann skyuse_start mit window und goal. Zum Lesen access=observe. Keine fremde Sitzung beenden. Fähigkeiten und Freigaben prüfen. Selbstständig bis zum bestätigten Ziel weiterarbeiten, dann skyuse_stop. Bei Übernahme stoppen.")
         return dict(protocolVersion=version,capabilities={"tools":{"listChanged":False}},
                     serverInfo={"name":"skyuse","title":"SkyUse","version":VERSION},
-                    instructions="SkyUse für Windows-Aufgaben. skyuse_windows, dann skyuse_start mit window und goal aus dem Auftrag. Zum Lesen access=observe. Keine fremde Sitzung beenden. Freigaben aus dem Auftrag übernehmen. Schritte bündeln, Wirkung prüfen und selbstständig bis zum bestätigten Ziel weiterarbeiten. Bei klarem Erfolg stoppen. Bei Hintergrundfenster focus_step beachten. Manuelle Übernahme respektieren." + (" Allgemeine Mausdemo direkt mit skyuse_demo." if "demo" in specs else ""))
+                    instructions="SkyUse für Windows-Aufgaben. skyuse_windows, dann skyuse_start mit window und goal aus dem Auftrag. Zum Lesen access=observe. Keine fremde Sitzung beenden. Freigaben aus dem Auftrag übernehmen. Schritte bündeln, Wirkung prüfen und selbstständig bis zum bestätigten Ziel weiterarbeiten. Bei klarem Erfolg stoppen. Windows ohne Fokuswechsel über den privaten Hintergrundhelfer, für Folgen und mehrzeilige Entwürfe mit --flow. Bei dialog_pending keinen Fokus erzwingen. Manuelle Übernahme respektieren." + (" Allgemeine Mausdemo direkt mit skyuse_demo." if "demo" in specs else ""))
     if method=="ping":return {}
     if method=="tools/list":return {"tools":TOOLS}
     if method=="tools/call":

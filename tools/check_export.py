@@ -19,6 +19,7 @@ PRIVATE = frozenset({
     "managed-install.json", "auth.json", "credentials.json", "engine.key",
     "update-policy.json", "update-result.json", ".update.lock", ".studio-shortcut.json", "live-voice.json",
     "voice-words.json", "studio-recognizer.json", "studio-planner.json", "wake-pattern.json", "live.off",
+    "qualified.json", "cudla.dll", "nvdla_compiler.dll",
 })
 STATE = re.compile(r"\.(?:sqlite3?|db)(?:$|[-.])", re.I)
 CONTENTS = (
@@ -37,6 +38,9 @@ def reject_path(path: str) -> bool:
     return (item.is_absolute() or ".." in item.parts or "\\" in path
             or bool(re.fullmatch(r"live-[0-9]{8}-[0-9]{6}-[0-9]{6}-[a-f0-9]{12}\.json", name))
             or (item.parent.name.casefold() == "diagnostics" and name.startswith(".live-"))
+            or any(part.casefold() in {"wake-dla-1", "tensorrt_lean"} for part in item.parts)
+            or name.startswith("nvinfer") and name.endswith(".dll")
+            or name.endswith((".plan", ".engine", ".nvdla", ".pyd", ".onnx", ".safetensors"))
             or name in PRIVATE or name.startswith((".env.", ".live-voice-", ".voice-words-", ".studio-recognizer-",
                                                    ".studio-planner-", ".wake-pattern-"))
             or bool(STATE.search(name)) or "__pycache__" in item.parts

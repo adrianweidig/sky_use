@@ -124,7 +124,9 @@
   const command = el("command");
   const copy = el("copy");
   const label = copy.querySelector("span");
-  const file = command.textContent.split(" ").at(-1);
+  const primary = el("download-setup");
+  const pythonFile = command.textContent.split(" ").at(-1);
+  const winFile = pythonFile.replace("SkyUse-", "SkyUse-Setup-").replace(".pyz", ".exe");
   let timer;
   function setCopyText(key) {
     label.dataset.t = key;
@@ -139,18 +141,24 @@
       args: ["-I", "-B", "-X", "utf8", home + "/scripts/skytools.py"]};
     el("open-vscode").href = "vscode:mcp/install?" + encodeURIComponent(JSON.stringify(entry));
   }
-  setAgentLink("win");
   function setSystem(system) {
     setAgentLink(system);
     for (const button of systems) button.setAttribute("aria-pressed", String(button.dataset.os === system));
-    command.textContent = (system === "win" ? "py -3.13 " : "python3.13 ") + file;
+    const windows = system === "win";
+    primary.href = el(windows ? "download-win" : "download-pyz").href;
+    primary.querySelector("span").dataset.t = primary.hasAttribute("data-preparing")
+      ? "release" : windows ? "setupWin" : "download";
+    el("setup-requirements").dataset.t = windows ? "reqWin" : "reqLine";
+    el("install-lead").dataset.t = windows ? "installWin" : "installLead";
+    command.textContent = windows ? ".\\" + winFile : "python3.13 " + pythonFile;
     clearTimeout(timer);
     setCopyText("copy");
   }
   for (const button of systems) button.addEventListener("click", () => setSystem(button.dataset.os));
   const platform = navigator.userAgentData?.platform || navigator.platform;
   if (/mac/i.test(platform)) setSystem("mac");
-  else if (/linux/i.test(platform)) setSystem("linux");
+  else if (/win/i.test(platform)) setSystem("win");
+  else setSystem("linux");
 
   copy.addEventListener("click", async () => {
     const value = command.textContent;

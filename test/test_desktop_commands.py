@@ -15,6 +15,7 @@ class DesktopCommandTests(unittest.TestCase):
             ("Kannst du bitte TestSentinel öffnen ?", "Kannst du bitte [APP] öffnen?"),
             ("Könntest du TestSentinel starten?", "Könntest du [APP] starten?"),
             ("Öffne TestSentinel, bitte.", "Öffne [APP]"),
+            ("Öffne bitte, TestSentinel.", "Öffne [APP]"),
             ("Bitte öffne TestSentinel .", "Bitte öffne [APP]"),
         ):
             with self.subTest(text=text):
@@ -25,6 +26,8 @@ class DesktopCommandTests(unittest.TestCase):
                      "Kannst du bitte TestSentinel nicht öffnen?", "Kannst du A und B öffnen?",
                      "Könntest du bitte TestSentinel starten und klicke auf OK?",
                      "Öffne keine TestSentinel", "Kannst du meine Dokumente öffnen?",
+                     "Öffne ich den Rechner.", "Öffne bitte nichts.", "Starte ich Rechner",
+                     "Öffne bitte, nicht TestSentinel.", "Öffne bitte, A und B.",
                      "Öffne TestSentinel nie.", "Öffne auf keinen Fall TestSentinel",
                      "Open TestSentinel instead", "Apri TestSentinel mai"):
             self.assertIsNone(parse(text), text)

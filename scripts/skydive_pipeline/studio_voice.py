@@ -176,7 +176,7 @@ class _Dialog(tk.Toplevel):
         self.withdraw()
         self.transient(root)
         self.heading = _title(getattr(self.s, "page", "live"))
-        self.title(self.heading + " · SkyUse")
+        self.title(self.heading + " – SkyUse")
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", self.close)
         self.bind("<Destroy>", self._destroyed)
@@ -318,7 +318,7 @@ class _Dialog(tk.Toplevel):
             if devices is None:
                 options[selected] = previous or tr("Mikrofon wird gesucht …", "Looking for the microphone…")
             elif previous:
-                options[selected] = tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=previous)
+                options[selected] = tr("{name} (nicht verfügbar)", "{name} (unavailable)").format(name=previous)
             else:
                 options[selected] = tr("Bisheriges Mikrofon nicht verfügbar", "Previous microphone unavailable")
         return options
@@ -329,7 +329,7 @@ class _Dialog(tk.Toplevel):
         if selected not in options:
             title = pack.display_name(selected)
             options[selected] = (title if names is None else
-                                 tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=title))
+                                 tr("{name} (nicht verfügbar)", "{name} (unavailable)").format(name=title))
         return options
 
     def _default(self, *_):
@@ -341,7 +341,7 @@ class _Dialog(tk.Toplevel):
             if not neural_catalog.supported(lang):
                 return pack.label("unsupported")
             if self.voices is not None and name not in self.voices:
-                return tr("Nicht verfügbar · {name}", "Unavailable · {name}").format(name=pack.display_name(name))
+                return tr("{name} (nicht verfügbar)", "{name} (unavailable)").format(name=pack.display_name(name))
         return ""
 
     def _selection_note(self, *_):
@@ -358,7 +358,7 @@ class _Dialog(tk.Toplevel):
 
     @staticmethod
     def _with_voice(name, text):
-        return f"{pack.display_name(name)} · {text}" if neural_catalog.alias(name) else text
+        return f"{pack.display_name(name)}    {text}" if neural_catalog.alias(name) else text
 
     def _read(self):
         word, answer = self.word.get().strip(), self.answer.get().strip()

@@ -32,7 +32,7 @@ def check_motion(settings):
     from skydive_pipeline.control import authorized_keys
     model=motion_advisor(settings)
     fake=SimpleNamespace(goal="Align the visible marker with the moving target, then wait.")
-    print("Entscheidungsdienst",model.model,"· Bewegungsmerkmale")
+    print("Entscheidungsdienst",model.model,"für Bewegungsmerkmale")
     for seen in (True,False):
         start=perf_counter()
         facts=dict(marker_visible=seen,axis="horizontal",motion_target=seen,
@@ -107,8 +107,8 @@ def check(parallel=None,motion=False):
     if parallel is not None:
         if type(parallel) is not int or not 1<=parallel<=16:raise ValueError("parallel muss zwischen 1 und 16 liegen.")
         if getattr(ep,"remote",False):raise RuntimeError("Paralleltest nur für lokale Dienste. Keine Anfrage gesendet.")
-    print("Modell",ep.model,"·",getattr(ep,"protocol","systemone"),
-          "·", "externer Dienst" if getattr(ep,"remote",False) else "lokaler Dienst")
+    print("Modell",ep.model,"   ",getattr(ep,"protocol","systemone"),
+          "   ", "externer Dienst" if getattr(ep,"remote",False) else "lokaler Dienst")
     verify(ep)
     choices=[{"value":v,"description":v.title()+" side"} for v in ("LEFT","RIGHT")]
     q={"type":"choice","name":"side","choices":choices,
@@ -155,8 +155,8 @@ def check(parallel=None,motion=False):
     durations=[(end-start)*1000 for start,end,_ in rows]
     elapsed=(max(r[1] for r in rows)-min(r[0] for r in rows))*1000
     correct=sum(r[2] for r in rows)
-    print(f"Paralleltest · {correct}/{parallel} richtig · Median {median(durations):.0f} ms · "
-          f"alle Antworten nach {elapsed:.0f} ms · {sum(t<1000 for t in durations)}/{parallel} unter 1 s")
+    print(f"Paralleltest mit {correct}/{parallel} richtigen Antworten. Median {median(durations):.0f} ms.\n"
+          f"Alle Antworten nach {elapsed:.0f} ms, {sum(t<1000 for t in durations)}/{parallel} unter 1 s")
     if correct!=parallel:raise RuntimeError("Paralleltest mit unsicheren oder falschen Entscheidungen.")
 
 

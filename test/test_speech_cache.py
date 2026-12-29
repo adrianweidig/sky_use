@@ -153,6 +153,36 @@ class Cache(unittest.IsolatedAsyncioTestCase):
             route.assert_not_called()
         self.sd.RawOutputStream.assert_not_called()
 
+    async def test_headphone_output_preserves_every_sample_and_drains_in_the_same_stream(self):
+        self.sd.query_devices = Mock(return_value={"name":"Kopfhörer (Testgerät)"})
+        reply = cache.Reply(b"\x32\x01" * 29022, 44100)
+        sent = bytearray()
+
+        def run():
+            opts = self.sd.RawOutputStream.call_args.kwargs
+            self.assertEqual(opts["latency"], .04)
+            for _ in range(500):
+                out = bytearray(1024)
+                try:
+                    opts["callback"](out, 512, None, SimpleNamespace(output_underflow=False))
+                except Stop:
+                    sent.extend(out)
+                    opts["finished_callback"]()
+                    return
+                sent.extend(out)
+            self.fail("stream never drained")
+
+        self.sink.start.side_effect = run
+        self.assertTrue(await speech.play_reply(reply))
+        prefix = (reply.rate * 650 // 1000) * 2
+        self.assertEqual(sent[:prefix], bytes(prefix))
+        self.assertEqual(sent[prefix:prefix+len(reply.pcm)], reply.pcm)
+        tail = sent[prefix+len(reply.pcm):]
+        self.assertGreaterEqual(len(tail), reply.rate)
+        self.assertFalse(any(tail))
+        self.sink.close.assert_called_once()
+        self.sink.abort.assert_not_called()
+
     def test_44100_timeout_uses_the_duration_at_the_actual_rate(self):
         reply = cache.Reply(b"xx" * 44100, 44100)
         # One second of audio plus two seconds' driver grace.

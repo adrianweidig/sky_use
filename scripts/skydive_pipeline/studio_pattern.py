@@ -26,8 +26,8 @@ def _result(value):
                                "Time is up. Repeat the phrase with short pauses.")),
         "storage": (WARN, tr("Klangmuster nicht verfügbar. Prüfe den Zugriff auf den SkyUse-Ordner.",
                             "Sound pattern unavailable. Check access to the SkyUse folder.")),
-        "inconsistent": (WARN, tr("Die Beispiele klingen zu unterschiedlich. Versuche es in ruhiger Umgebung.",
-                                 "The examples differ too much. Try again in a quiet room.")),
+        "inconsistent": (WARN, tr("Kein verlässliches Klangmuster gefunden. Das bisherige Profil bleibt erhalten. Du kannst das Wort auch ohne Schnellstart verwenden.",
+                                 "No reliable pattern found. Your previous profile is unchanged. You can also use the phrase without Quick wake.")),
     }
     return messages[value] if value in messages else diagnosis(value)
 
@@ -37,6 +37,7 @@ class Pattern:
         self.profile, self.s, self.word = profile, profile.s, profile.saved.word
         live = self.s.live
         self.args = command(None if live.device is None else (live.device, live.device_key))
+        self.negative = False
         self.job = self.timer = None
         self.closed = self.closing = self.shutdown = self.cancelled = False
         t, d = self.s.t, self.s.d
@@ -44,7 +45,7 @@ class Pattern:
         top.withdraw()
         top.transient(self.s.root)
         title = tr("Schnellstart", "Quick wake")
-        top.title(title + " · SkyUse")
+        top.title(title + " – SkyUse")
         top.protocol("WM_DELETE_WINDOW", self.close)
         top.bind("<Escape>", self.close)
         top.bind("<Unmap>", self._hidden)
@@ -52,8 +53,8 @@ class Pattern:
         body = tk.Frame(top, bg=BASE, padx=d(22), pady=d(19))
         body.pack(fill="both", expand=True)
         t.label(body, title, 21, TEXT, True).pack(fill="x")
-        intro = tr("Sag das Wort fünfmal mit kurzen Pausen. Bei großen Unterschieden fragt SkyUse nach fünf weiteren Beispielen.",
-                   "Say the phrase five times with short pauses. If the samples vary, SkyUse asks for five more.")
+        intro = tr("Für die lokale Wortprüfung brauchst du kein Klangmuster. Optional kannst du mit „Einlernen“ fünf Beispiele aufnehmen.",
+                   "Local phrase detection works without a sound pattern. To add one, select Start training and say the phrase five times.")
         t.label(body, intro, 14, MUTED, wraplength=d(484)).pack(fill="x", pady=(d(6),d(14)))
         panel = tk.Frame(body, bg=CARD, padx=d(16), pady=d(14), highlightthickness=1, highlightbackground=LINE)
         panel.pack(fill="x")
@@ -74,7 +75,18 @@ class Pattern:
         self._progress(0)
         note = tr("Bis zu 90 Sekunden. Erst nach der Prüfung ersetzt SkyUse das bisherige Muster. Nur Klangmerkmale bleiben lokal gespeichert.",
                   "Up to 90 seconds. SkyUse replaces your pattern after validation. Only sound features are saved locally.")
-        t.label(body, note, 12, MUTED, wraplength=d(484)).pack(fill="x", pady=(d(12),d(8)))
+        from .wake_audio import hybrid_enabled
+        t.label(body, note, 12, MUTED, wraplength=d(484)).pack(fill="x", pady=(d(12),d(6)))
+        self.hybrid = tk.BooleanVar(top, value=hybrid_enabled(self.word))
+        self.verify = t.check(body, tr("Aktivierungswort zusätzlich lokal prüfen",
+                                       "Also verify this wake phrase locally"), self.hybrid)
+        self.verify.pack(fill="x")
+        self.hybrid.trace_add("write", self._verification)
+        t.label(body, tr("Prüft Sprache und verfügbare Schlüsselwortmodelle getrennt. "
+                         "Ein Klangtreffer allein öffnet nur einen neuen Sprachdurchgang.",
+                         "Checks speech and available keyword models independently. "
+                         "An acoustic match alone can only start a new turn."),
+                12, MUTED, wraplength=d(484)).pack(fill="x", pady=(0,d(6)))
         options = tk.Frame(body, bg=BASE)
         options.pack(fill="x")
         self.enabled = tk.BooleanVar(top)
@@ -86,39 +98,56 @@ class Pattern:
         Button(footer, t, tr("Schließen", "Close"), self.close).pack(side="left")
         self.begin = Button(footer, t, tr("Einlernen", "Start training"), lambda: self.start(True),
                             kind="primary", icon="mic")
+        self.counter = Button(footer, t, tr("Gegenprobe", "Negative test"), lambda: self.start(False, negative=True))
         self.test = Button(footer, t, tr("Wort testen", "Test phrase"), lambda: self.start(False), kind="primary")
         self.stop = Button(footer, t, tr("Stopp", "Stop"), self.cancel, icon="stop", kind="danger")
         self.refresh()
         if self.profile.enrolled:
             self._saved_progress()
         device = (live.device_name if live.device is not None else tr("Standardmikrofon", "Default microphone"))
-        self.status.configure(text=tr("Mikrofon aus · {}", "Microphone off · {}").format(device))
+        self.status.configure(text=tr("Mikrofon aus    {}", "Microphone off    {}").format(device))
         top.deiconify()
         center(top, self.s.root)
         top.minsize(top.winfo_reqwidth(), top.winfo_reqheight())
         top.grab_set()
-        (self.test if profile.enrolled else self.begin).focus_set()
+        (self.test if profile.enrolled or self.hybrid.get() else self.begin).focus_set()
+
+    def _verification(self, *_):
+        from .wake_audio import set_hybrid, hybrid_enabled
+        try:
+            set_hybrid(self.word, self.hybrid.get())
+        except (ValueError, OSError, TypeError, RuntimeError):
+            self.hybrid.set(hybrid_enabled(self.word))
+            self.status.configure(text=_result("storage")[1], fg=WARN)
+            return
+        self.status.configure(text=tr("Prüfung für dieses Wort gespeichert. Mikrofon aus.",
+                                      "Verification setting saved for this phrase. Microphone off."), fg=GREEN)
+        self.refresh()
 
     def _toggle(self, *_):
-        if self.profile.enrolled:
+        if self.profile.enrolled or self.hybrid.get():
             self.profile.skip_pattern = not self.enabled.get()
             self.profile.changed()
 
     def refresh(self):
+        self.verify.set_enabled(True)
         self.stop.pack_forget()
         self.use.pack_forget()
         self.remove.pack_forget()
         self.test.pack_forget()
+        self.counter.pack_forget()
         self.profile.enrolled = wake_store.has(self.word)
         self.begin.pack_forget()
-        self.begin.kind = "" if self.profile.enrolled else "primary"
+        available = self.profile.enrolled or self.hybrid.get()
+        self.begin.kind = "" if available else "primary"
         self.begin.draw()
-        if self.profile.enrolled:
+        if available:
             self.enabled.set(not self.profile.skip_pattern)
             self.use.set_enabled(True)
             self.use.pack(side="left")
             self.test.pack(side="right")
-        self.begin.pack(side="right", padx=self.s.d(8) if self.profile.enrolled else 0)
+            self.counter.pack(side="right")
+        self.begin.pack(side="right", padx=self.s.d(8) if available else 0)
         if self.profile.enrolled or wake_store.exists():
             self.remove.set_enabled(True)
             self.remove.pack(side="right")
@@ -155,10 +184,11 @@ class Pattern:
         self.refresh()
         self.status.configure(text=tr("Muster gelöscht.", "Pattern deleted."), fg=GREEN)
 
-    def start(self, learn):
+    def start(self, learn, *, negative=False):
         if (self.job or self.closed or self.closing or self.s.job or not self.top.winfo_viewable()
                 or not self.profile.visible() or self.profile.saved.word != self.word):
             return
+        self.negative = negative
         self.learn = learn
         args = ["voice", "--learn-wake" if learn else "--check-pattern", *self.args[2:]]
         self.counted, self.rest, self.result = -1, "", None
@@ -171,8 +201,10 @@ class Pattern:
             return
         self.begin.pack_forget()
         self.test.pack_forget()
+        self.counter.pack_forget()
         self.remove.set_enabled(False)
         self.use.set_enabled(False)
+        self.verify.set_enabled(False)
         self.stop.pack(side="right")
         self.stop.set_enabled(True)
         self.stop.focus_set()
@@ -206,6 +238,8 @@ class Pattern:
                 text = (tr("Sag jetzt nur „{}“.", "Say only “{}” now.").format(self.word)
                         if n not in (QUICK_REPETITIONS, REPETITIONS)
                         else tr("Prüfe die Beispiele …", "Checking the examples…"))
+                if self.negative:
+                    text = tr("Sag jetzt einen anderen, ähnlich klingenden Namen.", "Say a different, similar sounding name.")
                 self.status.configure(fg=GREEN, text=text)
             elif self.learn and key == "more" and n == self.counted == QUICK_REPETITIONS and not self.more:
                 self.more = True
@@ -271,8 +305,15 @@ class Pattern:
         else:
             self._progress(self.counted if result == "learned" else 0)
         color, text = _result(result)
+        if self.negative and result in ("matched", "missed"):
+            if result == "matched":
+                color, text = WARN, tr("Fehlaktivierung. Lerne das Wort neu ein und wiederhole beide Tests.",
+                                       "False wake. Retrain the phrase and repeat both tests.")
+            else:
+                color, text = GREEN, tr("Gegenprobe bestanden. Der andere Name wurde abgelehnt.",
+                                        "Negative test passed. The other name was rejected.")
         self.status.configure(text=text, fg=color)
-        (self.test if self.profile.enrolled else self.begin).focus_set()
+        (self.test if self.profile.enrolled or self.hybrid.get() else self.begin).focus_set()
         center(self.top, self.s.root)
 
     def _hidden(self, event):

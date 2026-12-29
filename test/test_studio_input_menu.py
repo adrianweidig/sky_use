@@ -134,7 +134,7 @@ class InputMenuTests(unittest.TestCase):
         self.finish(device((0, "c" * 64)), device((1, "invalid"), "Bad"),
                     device(SECOND, "Duplicate"), device(SECOND, "Duplicate"))
         self.assertTrue(self.field.warning)
-        self.assertEqual(self.field.text, "Unavailable · Desk microphone")
+        self.assertEqual(self.field.text, "Desk microphone (unavailable)")
         self.assertEqual(list(self.rows.values()), ["Default microphone", "Desk microphone", "Refresh"])
         self.assertEqual((self.live.device, self.live.device_key), FIRST)
         self.live.voice_changed.assert_called_once_with()

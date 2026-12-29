@@ -4,7 +4,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from .studio_i18n import tr
-from .studio_theme import BASE, BLUE, FIELD, GREEN, LINE, MUTED, PINK, WARN, Button, mark
+from .studio_theme import BASE, BLUE, FIELD, GREEN, LINE, MUTED, PINK, TEXT, WARN, Button, mark
 
 
 class LiveBar(tk.Toplevel):
@@ -21,7 +21,7 @@ class LiveBar(tk.Toplevel):
         self.withdraw()
         try:
             name = live.window.get("app", "")
-            self.title("SkyUse Live" + ("  ·  " + name[:48] if isinstance(name, str) and name.isprintable() and name else ""))
+            self.title("SkyUse Live" + ("    " + name[:48] if isinstance(name, str) and name.isprintable() and name else ""))
             self.resizable(False, False)
             self.attributes("-topmost", True)
             self.protocol("WM_DELETE_WINDOW", self.stop)
@@ -44,6 +44,9 @@ class LiveBar(tk.Toplevel):
             width = min(d(618), root.winfo_screenwidth() - d(28))
             x = max(0, (root.winfo_screenwidth() - width) // 2)
             self.geometry(f"{width}x{d(136 if live.mic.get() else 94)}+{x}+{d(48)}")
+            self.answer_box = t.label(self, "", 14, TEXT, wraplength=width-d(36), anchor="w", justify="left")
+            self.answer_box.configure(textvariable=live.answer)
+            self.show_answer()
             self.deiconify()
             root.withdraw()
             self.entry.icursor(live.entry.index("insert"))
@@ -51,6 +54,17 @@ class LiveBar(tk.Toplevel):
         except tk.TclError:
             self.dismiss()
             raise
+
+    def show_answer(self):
+        d = self.s.d
+        height = d(136 if self.live.mic.get() else 94)
+        if self.live.answer.get():
+            self.answer_box.pack(fill="x", padx=d(16), pady=(0, d(12)))
+            self.update_idletasks()
+            height += self.answer_box.winfo_reqheight() + d(14)
+        else:
+            self.answer_box.pack_forget()
+        self.geometry(f"{min(d(618), self.s.root.winfo_screenwidth()-d(28))}x{height}")
 
     def _header(self, t, d):
         live = self.live
@@ -65,6 +79,8 @@ class LiveBar(tk.Toplevel):
         self.mic = t.label(top, size=12, color=MUTED)
         self.mic.pack(side="right", padx=(0, d(9)))
         mode = tr("Steuerung", "Control") if live.apply.get() else tr("Hinweise", "Guidance")
+        if live.shared_provider:
+            mode = live.shared_provider
         t.label(top, mode, 12, PINK if live.apply.get() else BLUE, True).pack(side="right", padx=d(8))
         self.status = t.label(top, size=13, bold=True)
         self.status.pack(side="left", fill="x", expand=True)
@@ -86,7 +102,7 @@ class LiveBar(tk.Toplevel):
         row = tk.Frame(self, bg=BASE, height=d(40))
         row.pack(fill="x", padx=d(12), pady=(d(2), d(12)))
         row.pack_propagate(False)
-        self.end = Button(row, t, tr("Stopp · Esc", "Stop · Esc"), self.stop,
+        self.end = Button(row, t, tr("Stopp (Esc)", "Stop (Esc)"), self.stop,
                           icon="stop", kind="danger", height=39)
         self.end.pack(side="right")
         self.send = Button(row, t, tr("Senden", "Send"), self.submit,
@@ -95,6 +111,7 @@ class LiveBar(tk.Toplevel):
         field = tk.Frame(row, bg=FIELD, highlightthickness=1, highlightbackground=LINE)
         field.pack(side="left", fill="both", expand=True)
         self.entry = t.entry(field, self.live.text, width=1, exportselection=False)
+        self.live.composer.attach(self.entry)
         self.entry.configure(highlightthickness=0)
         self.entry.pack(fill="both", expand=True, padx=d(10))
         self.entry.bind("<Return>", self.submit)
@@ -133,8 +150,10 @@ class LiveBar(tk.Toplevel):
             label = tr("Bereit für einen Auftrag", "Ready for a request")
         if live.pending:
             label, color = tr("Auftrag übermittelt.", "Request sent."), BLUE
-        if live.paused and not live.activate.get():
-            label, color = tr("Pausiert · Zielfenster öffnen", "Paused · return to the app"), WARN
+        if live.awaiting_view:
+            label, color = tr("Zur Bildfrage ins Fenster wechseln", "Switch windows for the image question"), WARN
+        elif live.paused and not live.activate.get():
+            label, color = tr("Pausiert. Zielfenster öffnen", "Paused. Return to the app"), WARN
         self.status.configure(text=label, fg=color)
         self._fit()
 

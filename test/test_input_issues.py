@@ -23,7 +23,7 @@ except ImportError:
     desktop_x11 = None
 
 
-class WindowsBridge(unittest.TestCase):
+class _WindowsFixture(unittest.TestCase):
     def setUp(self):
         spec = spec_from_file_location("offline_input_engine", SCRIPTS / "engine.py")
         self.e = module_from_spec(spec)
@@ -32,6 +32,8 @@ class WindowsBridge(unittest.TestCase):
                 patch("skydive_pipeline.motion.library",return_value=Mock()):
             spec.loader.exec_module(self.e)
 
+
+class WindowsBridge(_WindowsFixture):
     def test_denied_capture_keeps_error_number_and_explains_permissions(self):
         from skydive_pipeline.native import Native
         pipeline=Native.__new__(Native)
@@ -60,6 +62,8 @@ class WindowsBridge(unittest.TestCase):
 
     def test_action_receipt_uses_dispatch_fence_for_text_click_and_drag(self):
         e = self.e
+        # Every timed drag sample consults the real bridge's integer stop flag.
+        e.dll.sky_watch.return_value = 0
         e.U.GetWindowThreadProcessId.side_effect = lambda _, p:setattr(p._obj,"value",45)
         def app(_,flags,buffer,size):
             buffer.value = "fixture.exe"
@@ -80,6 +84,8 @@ class WindowsBridge(unittest.TestCase):
                 receipt=e.execute_step(action,True)
                 self.assertEqual(receipt["input_frame"],expected)
                 self.assertNotIn("Neutral",str(receipt))
+                if action["action"]=="drag":
+                    self.assertGreater(e.dll.sky_watch.call_count,1)
         self.assertEqual(e.input_boundary({},17),17)
         self.assertEqual(e.input_boundary({"input_frame":11},17),17)
 
@@ -92,6 +98,90 @@ class WindowsBridge(unittest.TestCase):
             self.assertIn(b"sky_call",raw)
             self.assertIn(b"sky_watch",raw)
             self.assertIn("DPI-Skalierung".encode("utf-16le"),raw)
+
+
+class MoveReceipts(_WindowsFixture):
+    """Run the actual dispatcher with fake process, pointer, capture and clock."""
+    def setUp(self):
+        super().setUp()
+        e=self.e
+        self.state=dict(window="22.45",generation=3,foreground=True,frames=8,dpi=96,bounds=[0,0,320,240])
+        self.events=[]
+        self.now=0.
+        self.end=dict(frames=17,input_frame=17)
+        e.clock=lambda:self.now
+        e.dll.sky_watch.return_value=0
+        e.U.GetWindowThreadProcessId.side_effect=lambda _,p:setattr(p._obj,"value",45)
+        e.K.QueryFullProcessImageNameW.side_effect=lambda _,f,b,n:setattr(b,"value","fixture.exe") or True
+        e.locate=lambda step:((40,10),{})
+        e.native=self.native
+
+    def native(self,cmd,**args):
+        if cmd=="stats":
+            if not args:return dict(self.state)
+            self.assertEqual(args,dict(after_move=True,generation=3,x=40,y=10))
+            self.events.append("finish")
+            if isinstance(self.end,Exception):raise self.end
+            return dict(self.state,**self.end)
+        if cmd=="motion_origin":return dict(local=[4,10])
+        if cmd=="compare":return dict(frame=8,change=0,contrast=30)
+        if cmd=="send":
+            self.assertEqual(args["kind"],"move")
+            self.events.append((args["x"],args["y"]))
+            return {}
+        if cmd=="color":
+            return dict(box=[34+self.state["frames"]-8,5,10,10],
+                        frame=self.state["frames"],timestamp=self.now*1000)
+        if cmd=="wait":
+            self.events.append("frame")
+            self.now+=.010
+            self.state["frames"]+=1
+            return dict(self.state)
+        self.fail(cmd)
+
+    def test_direct_and_legacy_stats(self):
+        step=dict(action="move",target="Test")
+        self.e.execute_step(step,False)
+        self.assertFalse(self.events)
+        self.end=dict(frames=16)
+        self.assertEqual(self.e.execute_step(step,True)["input_frame"],16)
+        self.assertEqual(self.events,[(40,10),"finish"])
+
+    def test_timed_samples_only_fence_the_destination(self):
+        self.state.update(timed_pointer=True,motion_samples=True)
+        def sample(gen,x,y,out):
+            self.assertEqual(gen,3)
+            self.events.append((x,y))
+            out[0],out[1]=x,y
+            return 1
+        self.e.dll.sky_move_sample.side_effect=sample
+        def play(send,check):
+            check();send(20,10)
+            check();send(40,10)
+            return 2
+        with patch.object(self.e.Flight,"plan",return_value=Record(seconds=.015,play=play)):
+            result=self.e.execute_step(dict(action="move",target="Test"),True)
+        self.assertEqual(result["input_frame"],17)
+        self.assertEqual(self.events,[(20,10),(40,10),"finish"])
+
+    def test_follow_keeps_intermediate_frames(self):
+        step=dict(action="move",target="Test",via="color",colors={"Test":"#101010"},follow_ms=15)
+        self.assertEqual(self.e.execute_step(step,True)["input_frame"],17)
+        self.assertEqual(self.events,[(39,10),"frame",(40,10),"frame","finish"])
+
+    def test_failed_or_stale_completion_never_replays(self):
+        for self.end in (RuntimeError("stopped"),dict(generation=4),dict(foreground=False),
+                         dict(frames=2),dict(frames=17,input_frame=18)):
+            self.events.clear()
+            with self.subTest(end=self.end),self.assertRaises(RuntimeError):
+                self.e.execute_step(dict(action="move",target="Test"),True)
+            self.assertEqual(self.events,[(40,10),"finish"])
+
+    def test_stop_after_dispatch_prevents_completion(self):
+        self.e.dll.sky_watch.return_value=1
+        with self.assertRaisesRegex(ValueError,"Stopp"):
+            self.e.execute_step(dict(action="move",target="Test"),True)
+        self.assertEqual(self.events,[(40,10)])
 
 
 class PortableGuard(unittest.TestCase):
@@ -118,6 +208,27 @@ class PortableGuard(unittest.TestCase):
             self.assertTrue(self.guard.armed)
             self.assertEqual(self.guard.down,("left","space"))
         self.assertEqual(self.io.key.call_args_list[-2:],[call("space",False),call("left",False)])
+
+    def test_scoped_stop_releases_drag_and_preserves_surrounding_owner(self):
+        from skydive_pipeline.input_review import Stop
+        stop=Stop()
+        self.io.button.side_effect=lambda *event: stop.set() if event[1] else None
+        with self.assertRaisesRegex(ValueError,"stopped"), stop.scope(lambda:1,20,lambda:True):
+            with self.guard.arm():
+                self.guard.mouse({"action":"drag","to":[471,72],"duration_ms":60},(460,40))
+        self.assertEqual(self.io.button.call_args_list,[call(1,True,1),call(1,False)])
+        self.assertFalse(self.guard.armed or self.guard.pressed or self.feed.closed.is_set())
+
+    def test_scoped_stop_releases_keys_before_duration_and_preserves_owner(self):
+        from skydive_pipeline.input_review import Stop
+        stop=Stop()
+        self.io.access.return_value=("control","sample")
+        self.io.key.side_effect=lambda key,down: stop.set() if down else None
+        with self.assertRaisesRegex(ValueError,"stopped"), stop.scope(lambda:1,20,lambda:True):
+            with self.guard.arm():
+                self.guard.keyboard(dict(action="hold",keys=["a"],duration_ms=2500))
+        self.assertEqual(self.io.key.call_args_list,[call("a",True),call("a",False)])
+        self.assertFalse(self.guard.armed or self.guard.down or self.feed.closed.is_set())
 
     def test_one_failed_release_does_not_skip_other_keys_or_mouse_up(self):
         with self.assertRaisesRegex(RuntimeError,"freigegeben"):

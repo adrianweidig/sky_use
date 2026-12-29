@@ -3,11 +3,75 @@
 #include <cassert>
 #include <limits>
 #include <string>
+#include <vector>
 
 using namespace skyuse_input;
 using namespace std::literals;
 
 int main() {
+    const Recipient bindingTarget{5,21,143,12,95,1031};
+    assert(bindingTarget.binding()==L"5.21.143.12.95.1031");
+    for (const auto& other : {Recipient{6,21,143,12,95,1031},Recipient{5,22,143,12,95,1031},
+            Recipient{5,21,144,12,95,1031},Recipient{5,21,143,13,95,1031},Recipient{5,21,143,12,96,1031},
+            Recipient{5,2,1143,12,95,1031},Recipient{5,21,0,12,95,1031},
+            Recipient{5,21,143,12,95,1033},Recipient{5,21,143,12,95,0}}) {
+        assert(bindingTarget.binding()!=other.binding());
+    }
+    assert(Recipient{}.binding().empty());
+    // Every possible interruption point in a shortcut, single character
+    // or supplementary pair. Simulate the input queue independently.
+    for(bool literal:{false,true})for(std::size_t count=1;count<=(literal?2u:3u);++count){
+        const auto total=count*2;
+        for(std::size_t sent=0;sent<=total;++sent){
+            std::vector<std::size_t> held;
+            for(std::size_t j=0;j<sent;++j){
+                if(literal?!(j&1):j<count)held.push_back(j);
+                else held.pop_back();
+            }
+            releaseOutstanding(total,sent,literal,[&](std::size_t index){
+                assert(!held.empty() && held.back()==index);
+                held.pop_back();
+            });
+            assert(held.empty());
+        }
+    }
+    releaseOutstanding(4,5,false,[](std::size_t){assert(false);});
+    releaseOutstanding(3,1,true,[](std::size_t){assert(false);});
+    LiteralCadence pace;
+    for(int i=1;i<=21;++i)
+        assert(pace.delay(false,true,-4,90)==(i>=16?8u:i>=8?4u:i>=4?1u:0u));
+    assert(pace.delay(false,true,-3,90)==0 && pace.pending==1);
+    assert(pace.delay(false,true,-3,100)==0 && pace.pending==1);
+    for(int i=2;i<=17;++i)
+        assert(pace.delay(false,false,999,999)==(i%8==0?2u:0u));
+    assert(!pace.visible && pace.x==0 && pace.y==0);
+    assert(pace.delay(false,true,-3,100)==0 && pace.pending==1);
+    assert(pace.delay(true,true,-1,90)==15 && pace.delay(true,false,0,0)==15);
+    assert(pinnedAxis(1920,1920,1920,1919,1919));
+    assert(pinnedAxis(-1920,-1920,-1920,-1920,-1920));
+    assert(!pinnedAxis(1920,1920,1920,1919,1920)); // would move the pointer
+    assert(!pinnedAxis(1919,1920,1920,1919,1919));
+    assert(!pinnedAxis(1920,1920,1920,1918,1918));
+    assert(!pinnedAxis(1919,1919,1920,1919,1919));
+
+    assert(gameControl(1,32,0) && gameControl(1,32,180));
+    assert(gameControl(1,'E',0) && gameControl(1,'E',180) && !gameControl(1,'E',181));
+    for (auto k : "WASD"sv) {
+        assert(gameControl(1,k,300));
+        assert(!gameControl(1,k,0));
+    }
+    assert(!gameControl(2,32,0) && !gameControl(2,'W',300));
+    assert(!gameControl(1,'X',300) && !gameControl(1,13,0));
+    constexpr GamePane safe{true,true,true,true,true,false,false,false,false};
+    static_assert(safe.acceptsControl());
+    for (auto field : {&GamePane::sameWindow,&GamePane::sameProcess,&GamePane::pane,
+                       &GamePane::focused,&GamePane::enabled,&GamePane::password,
+                       &GamePane::value,&GamePane::text,&GamePane::children}) {
+        auto changed=safe;
+        changed.*field=!(changed.*field);
+        assert(!changed.acceptsControl());
+    }
+
     // PRs 2754, 2785. Primary/secondary are logical. Keep a press and release
     // paired even if the primary-button preference changes during a drag.
     for (bool swapped : {false,true}) {

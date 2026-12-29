@@ -81,7 +81,7 @@ class Tutorial:
         if self.step == _LISTEN:
             label = tr("Freiwillige Übung", "Optional exercise")
         t.label(row, label, 14, PINK, True).pack(side="left")
-        t.label(row, tr("Übung  ·  Nur Beispieldaten", "Practice  ·  Sample data only"), 12, MUTED).pack(side="right")
+        t.label(row, tr("Übung mit Beispieldaten", "Practice with sample data"), 12, MUTED).pack(side="right")
         row = s.row(header, 31)
         for i, (name, *_rest) in enumerate(lessons_now):
             slot = tk.Frame(row, bg=CARD)
@@ -115,7 +115,7 @@ class Tutorial:
         if self.step in (0, 2):
             self.typed(surface)
         elif self.step == 1:
-            t.label(surface, "Sky Notes    ·    960 × 600", 14, BLUE, True).pack(fill="x")
+            t.label(surface, "Sky Notes    960 × 600", 14, BLUE, True).pack(fill="x")
             self.check_button = Button(surface, t, tr("Fenster wählen", "Choose window"),
                                        self.open_picker, icon="window", kind="primary")
             self.check_button.pack(anchor="w", pady=d(14))
@@ -165,7 +165,7 @@ class Tutorial:
     def verify(self, *_):
         if self.step == 0:
             ok = (spec.application_search(self.answer.get()) or "").casefold() == _APP.casefold()
-            self.result.configure(text=tr("Suchtreffer   ·   Sky Notes", "Search result   ·   Sky Notes") if ok else "")
+            self.result.configure(text=tr("Suchtreffer in Sky Notes", "Search result in Sky Notes") if ok else "")
             self.grade(ok, tr("Richtig. Der App-Start braucht eine eigene Bestätigung.",
                               "Correct. Launching the app needs separate confirmation."),
                        tr("Versuche „Öffne Sky Notes“.", "Try “Open Sky Notes”."))
@@ -204,7 +204,7 @@ class Tutorial:
             label = tr("Klicke auf „Weiter“.", 'Click "Next".')
             choices = (tr("Trockenlauf", "Dry run"), "Live")
         else:
-            label = tr("Sky Notes   ·   Seite 2 von 4", "Sky Notes   ·   Page 2 of 4")
+            label = tr("Sky Notes    Seite 2 von 4", "Sky Notes    Page 2 of 4")
             choices = (tr("Weiter", "Next"), tr("Seite 2 von 4", "Page 2 of 4"), tr("Seite 2", "Page 2"))
         t.label(surface, label, 15, BLUE, True).pack(fill="x")
         row = self.s.row(surface, 67)
@@ -296,12 +296,12 @@ class Tutorial:
                          "You can now start a dry run with a real target."),
                 15, MUTED, wraplength=d(650)).pack(fill="x", pady=(d(12),d(25)))
         for text in (
-            tr("Lernmodus   ·   Erfasse Apps und vergib lokale Spitznamen.",
-               "Learning   ·   Index your apps and give them local nicknames."),
-            tr("Gedächtnis   ·   Wähle selbst, was SkyUse behalten darf.",
-               "Memory   ·   Decide what SkyUse may remember."),
-            tr("Verbindung   ·   Lege Planer, Entscheidungsmodell und Sprache fest.",
-               "Connection   ·   Choose a planner, a decision model and speech recognition.")):
+            tr("Im Lernmodus erfasst du Apps und vergibst lokale Spitznamen.",
+               "Use Learning to index your apps and give them local nicknames."),
+            tr("Im Gedächtnis legst du fest, was SkyUse behalten darf.",
+               "Choose what SkyUse may remember in Memory."),
+            tr("Unter Verbindung wählst du Planer, Entscheidungsmodell und Sprache.",
+               "Choose a planner, decision model and speech recognition in Connection.")):
             t.label(body, text, 14, BLUE).pack(fill="x", pady=d(5))
         row = s.row(body, 40)
         Button(row, t, tr("Noch einmal üben", "Practice again"), self.restart, kind="link").pack(side="left")
@@ -354,8 +354,8 @@ class Tutorial:
         self.simulating = True
         self.wake_button.set_enabled(False)
         voice = self.s.live.voice
-        reply = (tr("Nur Text · Sprachausgabe aus", "Text only · Spoken feedback off")
-                 if voice.mode == "off" else "SkyUse   ·   " + voice.acknowledgment(language()))
+        reply = (tr("Nur Text ohne Sprachausgabe", "Text without spoken feedback")
+                 if voice.mode == "off" else "SkyUse    " + voice.acknowledgment(language()))
         self.reply.configure(text=_fit(reply, self.s.t.f(14, True), self.s.d(375)), fg=GREEN)
         self.feedback.configure(text=tr("Wähle jetzt den Auftrag.", "Now select the request."))
         self.check_button = self.request_button

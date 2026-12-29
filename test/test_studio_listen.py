@@ -86,8 +86,14 @@ class Flag:
     def get(self):
         return self.value
 
+    def trace_add(self, mode, callback):
+        assert mode == "write"
+        self.on_write = callback
+
     def set(self, value):
         self.value = value
+        if hasattr(self, "on_write"):
+            self.on_write()
 
 
 class LiveVoiceTests(unittest.TestCase):
@@ -116,7 +122,7 @@ class LiveVoiceTests(unittest.TestCase):
         live, s = self.live, self.s
         for stage in ("opening", "listening", "quiet", "speech", "transcribing"):
             label = self.send(stage, "speech_unavailable", mic=stage not in ("opening", "transcribing"), mode="drive")
-            self.assertEqual(label, "No reply · repeat wake phrase")
+            self.assertEqual(label, "No reply. Repeat the wake phrase")
             self.assertTrue(live.waiting)
             self.assertFalse(live.apply.get() or live.full.get() or live.activate.get())
             self.assertIn("Guidance only", live.counters.configure.call_args.kwargs["text"])
@@ -134,7 +140,7 @@ class LiveVoiceTests(unittest.TestCase):
         live.apply.set(True)
         self.assertEqual(self.send("quiet", "output_fallback"), "Waiting for wake phrase")
         self.assertEqual(self.send("opening", "output_fallback", armed=True, mic=False), "Starting microphone")
-        self.assertEqual(self.send("listening", "output_fallback", armed=True, mode="drive"), "Tone · speak now")
+        self.assertEqual(self.send("listening", "output_fallback", armed=True, mode="drive"), "Speak now")
         self.assertIn("Input allowed", live.counters.configure.call_args.kwargs["text"])
         self.assertIn("tone", s.status["text"])
         s.note("Newer feedback")
@@ -146,7 +152,7 @@ class LiveVoiceTests(unittest.TestCase):
         live.receive('{"event":"live","status":"stopped","reason":"user_stop","voice_notice":"wake_missed"}\n')
         self.assertNotIn("voice_notice", live.result)
         live.ended(live.result)
-        self.assertEqual(live.state.configure.call_args.kwargs["text"], "Live ended · input was allowed")
+        self.assertEqual(live.state.configure.call_args.kwargs["text"], "Live ended with input enabled")
         self.assertFalse(live.mic.get() or live.apply.get())
 
     def test_microphone_and_control_are_never_inferred_from_an_event(self):
@@ -166,7 +172,7 @@ class LiveVoiceTests(unittest.TestCase):
             self.assertTrue(self.live.waiting)
             self.assertNotIn("Mic on", self.live.counters.configure.call_args.kwargs["text"])
         label = self.send("listening", "output_fallback", status="needs_input", armed=True)
-        self.assertEqual(label, "Tone · speak now")
+        self.assertEqual(label, "Speak now")
 
 
 class ListenerTests(unittest.TestCase):
@@ -192,7 +198,7 @@ class ListenerTests(unittest.TestCase):
         p.locked = [p.action]
 
     def start(self, args, label, callback):
-        self.indicator.assert_called_once_with(self.listener)
+        self.indicator.assert_called_once_with(self.listener, full_access="--full-access" in args)
         self.s.operation, self.s.job = args[0], self.job
         self.listener.busy(True)
 
@@ -213,8 +219,8 @@ class ListenerTests(unittest.TestCase):
         p = self.listener
         p.submit()
         for notice, armed, label in (("wake_missed", False, "Wake phrase not recognized"),
-                                      ("speech_unavailable", False, "No reply · repeat wake phrase"),
-                                      ("output_fallback", True, "Tone · speak now")):
+                                      ("speech_unavailable", False, "No reply. Repeat the wake phrase"),
+                                      ("output_fallback", True, "Speak now")):
             p.receive(event("listening", mic=True, mic_stage="listening", voice_notice=notice, awaiting_command=armed))
             self.assertEqual(self.bar.show.call_args.args[0], label)
             self.assertEqual(p.state.configure.call_args.kwargs["text"], label)
@@ -512,6 +518,7 @@ class ListeningPageTests(unittest.TestCase):
         self.assertEqual(s.live.voice, VOICE)
         self.assertFalse(p.profile.menu.widget.enabled)
         self.assertTrue(p.bar.winfo_viewable() and p.stop_button.enabled)
+        self.assertEqual(p.bar.scope["text"], "Draft only")
         self.assertFalse(p.action.enabled or p.voice_button.enabled)
         self.assertLess(p.bar.winfo_width(), root.winfo_width() // 2)
         job.events.put(("out", event("listening", mic=True, mic_stage="listening")))

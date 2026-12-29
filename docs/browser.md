@@ -2,6 +2,10 @@
 
 Use this opt-in Freefall companion feature for a test page you own. It gives the local planner the labels of visible controls in **one temporary Chromium tab**. It supports `press #N`, `focus #N` and single-line `type #N "text"` on ordinary text fields. It is off by default.
 
+### Optional Windows label reader
+
+The separate Windows pipeline can connect to an explicitly configured local Chromium endpoint and exact page URL for label hints. It binds to the document it opened. Reloading the same URL or opening a second copy invalidates the lookup. The reader filters out hidden, obscured, disabled and credential-shaped controls. Its results contain labels and roles only. Windows resolves the actual control separately. Use the [isolated browser check](../test/browser_e2e.py) with `--reader-python` to test the installed reader dependencies alongside the companion.
+
 ## Start with a dry run
 
 1. Have your own test harness create a fresh, **signed-out** Chromium profile in the system temporary directory. Name the directory `skyuse-browser-` followed by 32 random lowercase hexadecimal characters. Use a user-only directory, no extensions, no passwords, no sync, no account and no other pages. Keep the debugging interface on IPv4 loopback only. The harness must use Chromium's ephemeral debugging port and supply the resulting port and the target ID of the page it created. SkyUse launches no browser, selects no tab and scans no ports.
