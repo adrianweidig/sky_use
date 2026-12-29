@@ -123,7 +123,7 @@ def stage_identity(folder: Path) -> None:
 
     settings = swift / "FreefallApp/SettingsView.swift"
     replace_once(settings, r"Version \(Freefall.version). Open source, model-agnostic.",
-                 f"Version {product_version()}\nIncludes Freefall (MIT)")
+                 rf"Version {product_version()}\nIncludes Freefall (MIT)")
     for file, text in (
         ("SpeechModel.swift", "On-device speech is not part of this brain. Freefall.dmg includes it; "
          "for a source install with Python 3.12 or 3.13, run in the SkyUse folder: make app"),

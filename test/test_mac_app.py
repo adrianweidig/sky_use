@@ -72,7 +72,9 @@ class MacAppTests(unittest.TestCase):
         self.assertIn('if [ "$name" = SkyUse ]; then', bundle)
         self.assertNotIn("$OUT/Freefall.app", bundle)
         self.assertIn('Text("SkyUse")', (src / "FreefallApp/PopoverView.swift").read_text("utf-8"))
-        self.assertIn("Includes Freefall (MIT)", (src / "FreefallApp/SettingsView.swift").read_text("utf-8"))
+        # A physical newline inside this single-line Swift literal prevents compilation.
+        self.assertIn(f'Text("Version {app.product_version()}\\nIncludes Freefall (MIT)")',
+                      (src / "FreefallApp/SettingsView.swift").read_text("utf-8"))
         self.assertIn("Application Support/SkyUse/Freefall/readiness.json",
                       (src / "FreefallCore/InputReadiness.swift").read_text("utf-8"))
         self.assertIn("skyuse companion install --local-stt", (src / "FreefallApp/SpeechModel.swift").read_text("utf-8"))
